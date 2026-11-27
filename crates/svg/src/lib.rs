@@ -369,6 +369,7 @@ fn fonts() -> Arc<fontdb::Database> {
 /// by re-reading the drawing at a different resolution.
 fn parse_options(load_fonts: bool) -> usvg::Options<'static> {
     let mut options = usvg::Options::default();
+    options.image_href_resolver = image_href_resolver();
     if load_fonts {
         options.fontdb = fonts();
         // A drawing names a family, not glyphs, and an office document names
@@ -385,6 +386,45 @@ fn parse_options(load_fonts: bool) -> usvg::Options<'static> {
         };
     }
     options
+}
+
+/// How an `<image href>` inside a drawing is read.
+///
+/// usvg's default reads any `href` that names a path — absolute, or relative to
+/// the process's working directory — straight off the disk. A drawing comes
+/// from the document being converted, so that would let a hostile package paint
+/// a file of the converting user's into the picture it writes out. Only an image
+/// the drawing carries itself, as a `data:` URI, is read; a path, a `file:` URI
+/// or a remote URL draws nothing. An embedded raster is held to the same grid
+/// ceiling as the canvas, so a small drawing cannot carry a gigapixel picture.
+fn image_href_resolver() -> usvg::ImageHrefResolver<'static> {
+    let data = usvg::ImageHrefResolver::default_data_resolver();
+    usvg::ImageHrefResolver {
+        resolve_data: Box::new(move |mime, bytes, options| {
+            if mime != "image/svg+xml" && !embedded_raster_fits(&bytes) {
+                return None;
+            }
+            data(mime, bytes, options)
+        }),
+        resolve_string: Box::new(|_, _| None),
+    }
+}
+
+/// Whether an embedded raster's header states a grid within the canvas limits.
+/// A raster whose header cannot be read is not drawn.
+fn embedded_raster_fits(bytes: &[u8]) -> bool {
+    let Ok(reader) = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()
+    else {
+        return false;
+    };
+    match reader.into_dimensions() {
+        Ok((width, height)) => {
+            width <= MAX_SIDE
+                && height <= MAX_SIDE
+                && u64::from(width) * u64::from(height) <= MAX_AREA
+        }
+        Err(_) => false,
+    }
 }
 
 /// The pixel grid a drawing is rasterised into.
@@ -709,5 +749,87 @@ mod tests {
                 .count();
             assert!(dark > 0, "{family} drew no glyph: {dark} dark pixels");
         }
+    }
+
+    /// A 4 x 4 opaque red PNG, the colour no drawing below paints itself.
+    fn red_png() -> Vec<u8> {
+        let image = image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 0, 0, 255]));
+        let mut out = Vec::new();
+        image::DynamicImage::ImageRgba8(image)
+            .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+            .expect("encode the PNG");
+        out
+    }
+
+    fn base64(bytes: &[u8]) -> String {
+        const TABLE: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for chunk in bytes.chunks(3) {
+            let n =
+                chunk.iter().fold(0u32, |n, &b| n << 8 | u32::from(b)) << (8 * (3 - chunk.len()));
+            for i in 0..=chunk.len() {
+                out.push(TABLE[(n >> (18 - 6 * i) & 63) as usize] as char);
+            }
+            out.extend(std::iter::repeat_n('=', 3 - chunk.len()));
+        }
+        out
+    }
+
+    fn has_red(raster: &Raster) -> bool {
+        raster
+            .pixels
+            .chunks(4)
+            .any(|p| p[0] > 200 && p[1] < 60 && p[2] < 60 && p[3] > 200)
+    }
+
+    fn drawing_with_image(href: &str) -> String {
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="40"><image x="0" y="0" width="40" height="40" xlink:href="{href}"/></svg>"#
+        )
+    }
+
+    /// A drawing comes from the document being converted, so an `href` naming
+    /// a file on this machine — by absolute path or `file:` URI — must draw
+    /// nothing: otherwise a package could paint the converting user's files
+    /// into the picture written beside the JSON.
+    #[test]
+    fn an_image_href_naming_a_local_file_draws_nothing() {
+        let dir = std::env::temp_dir().join(format!("pdfe-svg-href-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch directory");
+        let secret = dir.join("secret.png");
+        std::fs::write(&secret, red_png()).expect("write the local picture");
+        let absolute = secret.to_str().expect("UTF-8 path").replace('\\', "/");
+        for href in [
+            absolute.clone(),
+            format!("file:///{}", absolute.trim_start_matches('/')),
+        ] {
+            let raster = rasterize(drawing_with_image(&href).as_bytes(), Options::default())
+                .expect("the drawing itself is valid");
+            assert!(!has_red(&raster), "{href} was read off the disk");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The picture a drawing carries itself still draws.
+    #[test]
+    fn an_embedded_data_uri_image_still_draws() {
+        let href = format!("data:image/png;base64,{}", base64(&red_png()));
+        let raster = rasterize(drawing_with_image(&href).as_bytes(), Options::default())
+            .expect("the drawing is valid");
+        assert!(has_red(&raster), "the embedded picture was lost");
+    }
+
+    /// An embedded raster over the canvas limits is not decoded.
+    #[test]
+    fn an_embedded_raster_over_the_grid_limit_is_not_drawn() {
+        // A PNG header claiming 100,000 x 100,000 pixels, nothing behind it.
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&100_000u32.to_be_bytes());
+        png.extend_from_slice(&100_000u32.to_be_bytes());
+        png.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        assert!(!embedded_raster_fits(&png));
+        assert!(embedded_raster_fits(&red_png()));
     }
 }
