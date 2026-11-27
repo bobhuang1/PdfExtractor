@@ -103,8 +103,14 @@ pub fn ascii85(data: &[u8]) -> Option<Vec<u8>> {
 
 /// Decode `/RunLengthDecode`: a length byte, then either literal bytes or one
 /// repeated byte. `128` ends the stream.
-pub fn run_length(data: &[u8]) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(data.len() * 2);
+///
+/// `max_out` bounds the output: a repeat run turns two bytes into 128, so a
+/// stream may ask for 64 times its size, and the decoder stops as soon as the
+/// output would pass the ceiling rather than producing it and being capped
+/// afterwards. A stopped stream returns what was decoded, one byte past the
+/// ceiling, so the caller's cap reports it as too large.
+pub fn run_length(data: &[u8], max_out: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(data.len().saturating_mul(2).min(max_out));
     let mut i = 0usize;
     while i < data.len() {
         let length = data[i];
@@ -119,6 +125,10 @@ pub fn run_length(data: &[u8]) -> Option<Vec<u8>> {
                 }
                 out.extend_from_slice(&data[i..i + count]);
                 i += count;
+                if out.len() > max_out {
+                    out.truncate(max_out.saturating_add(1));
+                    return Some(out);
+                }
             }
             // 129..=255: the next byte is repeated `257 - length` times.
             _ => {
@@ -126,6 +136,10 @@ pub fn run_length(data: &[u8]) -> Option<Vec<u8>> {
                 let byte = *data.get(i)?;
                 out.extend(std::iter::repeat_n(byte, count));
                 i += 1;
+                if out.len() > max_out {
+                    out.truncate(max_out.saturating_add(1));
+                    return Some(out);
+                }
             }
         }
     }
@@ -139,13 +153,19 @@ pub fn run_length(data: &[u8]) -> Option<Vec<u8>> {
 ///
 /// `early_change` is `/DecodeParms /EarlyChange`, which producers set to `1`
 /// (the default) a code early.
-pub fn lzw(data: &[u8], early_change: bool) -> Option<Vec<u8>> {
+///
+/// `max_out` bounds the output. One 12-bit code can stand for a string of up to
+/// 4,096 bytes, so a small stream can ask for thousands of times its size; the
+/// decoder stops once the output passes the ceiling (keeping one byte past it,
+/// so the caller's cap reports the stream as too large) instead of allocating
+/// all of it first.
+pub fn lzw(data: &[u8], early_change: bool, max_out: usize) -> Option<Vec<u8>> {
     const CLEAR: u16 = 256;
     const EOD: u16 = 257;
     const FIRST_CODE: u16 = 258;
     const MAX_CODE: u16 = 4096;
 
-    let mut out = Vec::with_capacity(data.len() * 2);
+    let mut out = Vec::with_capacity(data.len().saturating_mul(2).min(max_out));
     // Dictionary entries as (previous code, appended byte): a prefix tree is
     // enough to expand any code without storing the strings themselves.
     let mut prefix: Vec<u16> = vec![0; MAX_CODE as usize];
@@ -210,6 +230,10 @@ pub fn lzw(data: &[u8], early_change: bool) -> Option<Vec<u8>> {
             }
         }
         previous = Some(code);
+        if out.len() > max_out {
+            out.truncate(max_out.saturating_add(1));
+            break;
+        }
     }
     Some(out)
 }
@@ -307,11 +331,11 @@ mod tests {
     fn run_length_expands_literals_and_repeats() {
         // 2 literal bytes, then 4 copies of 0x41, then the end marker.
         let data = [1u8, b'h', b'i', 253, b'A', 128];
-        assert_eq!(run_length(&data).unwrap(), b"hiAAAA");
+        assert_eq!(run_length(&data, usize::MAX).unwrap(), b"hiAAAA");
         // Without an end marker the data still decodes.
-        assert_eq!(run_length(&[0, b'x']).unwrap(), b"x");
+        assert_eq!(run_length(&[0, b'x'], usize::MAX).unwrap(), b"x");
         assert!(
-            run_length(&[5, b'x']).is_none(),
+            run_length(&[5, b'x'], usize::MAX).is_none(),
             "a truncated run is malformed"
         );
     }
@@ -321,7 +345,7 @@ mod tests {
         // The specification's own example: ten input bytes of `-----A---B`
         // (45 45 45 45 45 65 45 45 45 66) compress to these nine bytes.
         let encoded = [0x80u8, 0x0b, 0x60, 0x50, 0x22, 0x0c, 0x0c, 0x85, 0x01];
-        let decoded = lzw(&encoded, true).expect("the example should decode");
+        let decoded = lzw(&encoded, true, usize::MAX).expect("the example should decode");
         assert_eq!(decoded, vec![45, 45, 45, 45, 45, 65, 45, 45, 45, 66]);
     }
 
@@ -360,12 +384,15 @@ mod tests {
             if next < 4096 {
                 dict.insert(candidate, next);
                 next += 1;
+                // The decoder adds each entry one code later than the encoder
+                // (it needs the next code's first byte), so the encoder widens
+                // one entry after the point at which the decoder does.
                 let limit = if early_change {
                     (1 << width) - 1
                 } else {
                     1 << width
                 };
-                if next == limit && width < 12 {
+                if next == limit + 1 && width < 12 {
                     width += 1;
                 }
             }
@@ -400,7 +427,7 @@ mod tests {
                 &b"abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc".repeat(40)[..],
             ] {
                 let encoded = encode(input, early_change);
-                let decoded = lzw(&encoded, early_change)
+                let decoded = lzw(&encoded, early_change, usize::MAX)
                     .unwrap_or_else(|| panic!("failed to decode {} bytes", input.len()));
                 assert_eq!(
                     decoded,
@@ -435,20 +462,71 @@ mod tests {
             }
             encoded.push(byte);
         }
-        assert_eq!(lzw(&encoded, true).unwrap(), b"AAB");
+        assert_eq!(lzw(&encoded, true, usize::MAX).unwrap(), b"AAB");
     }
 
     #[test]
     fn malformed_lzw_does_not_panic() {
         // An empty stream decodes to nothing.
-        assert_eq!(lzw(&[], true).unwrap(), Vec::<u8>::new());
+        assert_eq!(lzw(&[], true, usize::MAX).unwrap(), Vec::<u8>::new());
         // Code 0 is the literal NUL byte. One byte holds only eight of the nine
         // bits a code needs, so it is the second byte that completes it, and the
         // seven bits left over are correctly discarded.
-        assert_eq!(lzw(&[0x00], true).unwrap(), Vec::<u8>::new());
-        assert_eq!(lzw(&[0x00, 0x00], true).unwrap(), vec![0]);
+        assert_eq!(lzw(&[0x00], true, usize::MAX).unwrap(), Vec::<u8>::new());
+        assert_eq!(lzw(&[0x00, 0x00], true, usize::MAX).unwrap(), vec![0]);
         // A stream whose first code is already above the dictionary has nothing
         // to expand from; it must fail rather than loop or panic.
-        assert_eq!(lzw(&[0xff, 0xff, 0xff], true), None);
+        assert_eq!(lzw(&[0xff, 0xff, 0xff], true, usize::MAX), None);
+    }
+
+    /// A RunLength stream asks for 64 times its size; the decoder stops one
+    /// byte past its ceiling rather than producing all of it.
+    #[test]
+    fn run_length_stops_at_its_ceiling() {
+        let bomb: Vec<u8> = [0x81u8, 0x00].repeat(1_000_000); // 128 MB asked for
+        let out = run_length(&bomb, 1 << 20).expect("decodes");
+        assert_eq!(out.len(), (1 << 20) + 1);
+        // The buffer grows by doubling, so it may hold up to twice the ceiling:
+        // bounded by the ceiling, not by what the stream asked for.
+        assert!(out.capacity() <= 2 << 20, "{}", out.capacity());
+    }
+
+    /// The reference encoder above is held to a real one: libtiff's LZW (which
+    /// is PDF's, `/EarlyChange 1`), written by Pillow
+    /// (`test-data/make_lzw_vector.py`), crosses every code width and its
+    /// dictionary-full clear codes, and decodes to the exact bytes it encoded.
+    #[test]
+    fn lzw_decodes_a_libtiff_stream_across_every_code_width() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data/lzw");
+        let encoded = std::fs::read(dir.join("libtiff_lzw.bin")).expect("the vector is committed");
+        let plain = std::fs::read(dir.join("libtiff_plain.bin")).expect("the vector is committed");
+        assert_eq!(lzw(&encoded, true, usize::MAX).as_deref(), Some(&plain[..]));
+        // And the reference encoder round-trips the same bytes.
+        assert_eq!(
+            lzw(&encode(&plain, true), true, usize::MAX).as_deref(),
+            Some(&plain[..])
+        );
+        assert_eq!(
+            lzw(&encode(&plain, false), false, usize::MAX).as_deref(),
+            Some(&plain[..])
+        );
+    }
+
+    /// LZW: one code can stand for thousands of bytes. 4 MiB of zeros encodes
+    /// to a few kilobytes (the dictionary never fills, so no clear code is
+    /// needed); decoded under a 256 KiB ceiling it stops there.
+    #[test]
+    fn lzw_stops_at_its_ceiling() {
+        let encoded = encode(&vec![0u8; 4 << 20], true);
+        assert!(encoded.len() < 16 << 10, "{}", encoded.len());
+        assert_eq!(
+            lzw(&encoded, true, usize::MAX).map(|o| o.len()),
+            Some(4 << 20)
+        );
+        let out = lzw(&encoded, true, 256 << 10).expect("decodes");
+        assert_eq!(out.len(), (256 << 10) + 1);
+        assert!(out.iter().all(|&b| b == 0));
+        // Within the ceiling nothing changes.
+        assert_eq!(lzw(&encode(b"ABABAB", true), true, 6).unwrap(), b"ABABAB");
     }
 }

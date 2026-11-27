@@ -419,3 +419,4 @@ test-data/golden/README.md	crates/cli/tests/documentation_test.rs
 test-data/golden/README.md	crates/cli/tests/tracked_fixtures_test.rs
 test-data/outline_headings.pdf	crates/cli/tests/md_golden_test.rs
 test-data/outline_headings.pdf	crates/cli/tests/tracked_fixtures_test.rs
+test-data/lzw/*	crates/pdf-parser#lib

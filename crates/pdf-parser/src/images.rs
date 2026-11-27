@@ -335,14 +335,19 @@ pub fn apply_predictor(
     }
 }
 
-fn row_len(colors: usize, bpc: usize, columns: usize) -> usize {
-    (columns * colors * bpc).div_ceil(8)
+/// Bytes in one predicted row, or `None` when `/Columns` is so large the
+/// product overflows: the file states the width, and an untrusted width must not
+/// wrap round to a small row or ask for an allocation the stream cannot fill.
+fn row_len(colors: usize, bpc: usize, columns: usize) -> Option<usize> {
+    Some(columns.checked_mul(colors)?.checked_mul(bpc)?.div_ceil(8))
 }
 
 /// PNG predictors (10-15): every row is prefixed by its filter type byte.
 fn png_predictor(data: &[u8], colors: usize, bpc: usize, columns: usize) -> Option<Vec<u8>> {
-    let len = row_len(colors, bpc, columns);
-    if len == 0 {
+    let len = row_len(colors, bpc, columns)?;
+    // A row longer than the whole stream holds no complete row to undo; the
+    // previous-row buffer is never sized from the file's claim alone.
+    if len == 0 || len > data.len() {
         return None;
     }
     // Bytes per pixel, rounded up; at least 1 so `Sub` can make progress.
@@ -398,7 +403,7 @@ fn tiff_predictor(data: &[u8], colors: usize, bpc: usize, columns: usize) -> Opt
     if bpc != 8 {
         return None;
     }
-    let len = row_len(colors, bpc, columns);
+    let len = row_len(colors, bpc, columns)?;
     if len == 0 {
         return None;
     }
@@ -466,6 +471,16 @@ mod tests {
     fn predictor_one_is_passthrough() {
         let data = [1u8, 2, 3];
         assert_eq!(apply_predictor(&data, 1, 1, 8, 3).unwrap(), data.to_vec());
+    }
+
+    /// `/Columns` is the file's claim: one that overflows the row size, or a row
+    /// longer than the stream, is refused rather than wrapped or allocated.
+    #[test]
+    fn a_predictor_row_the_stream_cannot_fill_is_refused() {
+        let data = [0u8, 1, 2, 3];
+        assert_eq!(apply_predictor(&data, 12, 32, 16, usize::MAX), None);
+        assert_eq!(apply_predictor(&data, 12, 1, 8, 1 << 40), None);
+        assert_eq!(apply_predictor(&data, 2, 32, 8, usize::MAX), None);
     }
 
     #[test]

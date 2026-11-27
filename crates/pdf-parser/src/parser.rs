@@ -2221,6 +2221,10 @@ impl PdfDocument {
         } else {
             Cow::Borrowed(raw)
         };
+        // The expanding decoders stop one byte past the ceiling instead of
+        // producing everything a stream asks for and being cut afterwards: an
+        // LZW code can stand for 4,096 bytes and a RunLength pair for 128.
+        let max_out = usize::try_from(ceiling).unwrap_or(usize::MAX);
         for (index, f) in filter.iter().enumerate() {
             match f.as_str() {
                 "ASCIIHexDecode" | "AHx" => match filters::ascii_hex(&data) {
@@ -2237,14 +2241,14 @@ impl PdfDocument {
                         return Cow::Borrowed(raw);
                     }
                 },
-                "LZWDecode" | "LZW" => match filters::lzw(&data, early_change) {
+                "LZWDecode" | "LZW" => match filters::lzw(&data, early_change, max_out) {
                     Some(out) => data = Cow::Owned(out),
                     None => {
                         tracing::warn!("LZWDecode failed; using raw stream bytes");
                         return Cow::Borrowed(raw);
                     }
                 },
-                "RunLengthDecode" | "RL" => match filters::run_length(&data) {
+                "RunLengthDecode" | "RL" => match filters::run_length(&data, max_out) {
                     Some(out) => data = Cow::Owned(out),
                     None => {
                         tracing::warn!("RunLengthDecode failed; using raw stream bytes");
