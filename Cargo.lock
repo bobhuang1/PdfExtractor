@@ -3473,6 +3473,7 @@ dependencies = [
  "pdfextractor-image-parser",
  "pdfextractor-limits",
  "pdfextractor-picture-formats",
+ "rustix",
 ]
 
 [[package]]

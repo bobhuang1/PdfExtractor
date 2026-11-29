@@ -19,5 +19,10 @@ pdfextractor-image-parser = { path = "../image-parser" }
 # accepts and the extractor writes an extracted picture out with.
 pdfextractor-picture-formats = { path = "../picture-formats" }
 
+# A timed-out LibreOffice is stopped by its process group, so the converter the
+# launcher started (`soffice.bin`) goes with it.
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["process"] }
+
 [lints]
 workspace = true

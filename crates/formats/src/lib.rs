@@ -729,6 +729,15 @@ fn bridge_command(
         .arg(out)
         .arg(input)
         .env_remove(PDF_PASSWORD_ENV);
+    // `soffice` is a launcher: on Linux and macOS a script, on Windows an exe,
+    // that starts `soffice.bin` and waits for it. The conversion is put in a
+    // process group of its own so that stopping it stops the converter too,
+    // not only the launcher (see `stop_bridge`).
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
     command
 }
 
@@ -763,7 +772,30 @@ fn wait_for_bridge(child: &mut Child, produced: &Path, budget: &Limits) -> Resul
 }
 
 /// Kill a bridge conversion and reap it, so nothing is left running.
+///
+/// Killing the launcher alone would orphan `soffice.bin`, which keeps the
+/// document, the CPU and the scratch profile. On Unix the whole process group
+/// the conversion was started in is killed; on Windows the process tree, with
+/// the system's own `taskkill` at its fixed path.
 fn stop_bridge(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        if let Some(group) = rustix::process::Pid::from_raw(child.id() as i32) {
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::Kill);
+        }
+    }
+    #[cfg(windows)]
+    {
+        let system = std::env::var_os("SystemRoot")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+        let _ = Command::new(system.join("System32").join("taskkill.exe"))
+            .args(["/T", "/F", "/PID", &child.id().to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
     let _ = child.kill();
     let _ = child.wait();
 }
@@ -872,6 +904,68 @@ mod tests {
             "the conversion was left running"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `soffice` is a launcher that starts the real converter and waits for it.
+    /// Stopping a conversion stops the process the launcher started too, not
+    /// only the launcher: the stand-in here starts a `sleep` the way the launcher
+    /// starts `soffice.bin`, and that grandchild must be gone afterwards.
+    #[cfg(unix)]
+    #[test]
+    fn stopping_a_bridge_stops_the_converter_its_launcher_started() {
+        let dir = private_scratch_dir("bridge-group").expect("scratch");
+        let pid_file = dir.join("grandchild.pid");
+        let mut command = Command::new("sh");
+        command
+            .arg("-c")
+            .arg(format!(
+                "sleep 60 & echo $! > '{}'; wait",
+                pid_file.display()
+            ))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
+        let mut child = command.spawn().expect("spawn the launcher stand-in");
+        let mut grandchild = None;
+        for _ in 0..200 {
+            if let Some(pid) = std::fs::read_to_string(&pid_file)
+                .ok()
+                .and_then(|text| text.trim().parse::<i32>().ok())
+            {
+                grandchild = Some(pid);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let grandchild = grandchild.expect("the launcher started its converter");
+        stop_bridge(&mut child);
+        // Gone, or a zombie waiting for init to reap it: either way not running.
+        let running = |pid: i32| {
+            std::fs::read_to_string(format!("/proc/{pid}/stat"))
+                .map(|stat| !stat.contains(") Z "))
+                .unwrap_or(false)
+                || (!std::path::Path::new("/proc").exists()
+                    && Command::new("kill")
+                        .args(["-0", &pid.to_string()])
+                        .status()
+                        .is_ok_and(|status| status.success()))
+        };
+        let mut still = true;
+        for _ in 0..200 {
+            if !running(grandchild) {
+                still = false;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            !still,
+            "the converter {grandchild} outlived its stopped launcher"
+        );
     }
 
     /// The bridge is watched while it runs: a conversion that outlives its time
