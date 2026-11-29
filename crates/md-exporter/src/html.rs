@@ -289,7 +289,7 @@ impl Renderer<'_> {
                         .hyperlink
                         .as_deref()
                         .map(str::trim)
-                        .filter(|url| !url.is_empty())
+                        .filter(|url| crate::safe_link(url))
                     {
                         Some(url) if index == 0 => {
                             format!("<a href=\"{}\">{text}</a>", escape(url))
@@ -719,7 +719,7 @@ fn inline_html(item: &TextItem) -> String {
         .hyperlink
         .as_deref()
         .map(str::trim)
-        .filter(|url| !url.is_empty())
+        .filter(|url| crate::safe_link(url))
     {
         Some(url) => format!("<a href=\"{}\">{text}</a>", escape(url)),
         None => text,

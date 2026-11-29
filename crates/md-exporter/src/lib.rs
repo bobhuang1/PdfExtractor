@@ -794,8 +794,14 @@ pub fn open_under(base: &Path, path: &Path) -> Option<(PathBuf, std::fs::File)> 
         if checked.file_type().is_symlink() {
             return None;
         }
+        #[cfg(windows)]
+        let before = same_file::Handle::from_path(&candidate).ok()?;
         let file = std::fs::File::open(&candidate).ok()?;
-        same_file(&checked, &file.metadata().ok()?).then_some((candidate, file))
+        #[cfg(windows)]
+        let same = same_file::Handle::from_file(file.try_clone().ok()?).ok()? == before;
+        #[cfg(not(windows))]
+        let same = same_file(&checked, &file.metadata().ok()?);
+        same.then_some((candidate, file))
     }
 }
 
@@ -837,12 +843,6 @@ fn open_beneath(base: &Path, path: &Path) -> Option<std::fs::File> {
 fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::MetadataExt;
     a.dev() == b.dev() && a.ino() == b.ino()
-}
-
-#[cfg(windows)]
-fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    a.volume_serial_number() == b.volume_serial_number() && a.file_index() == b.file_index()
 }
 
 #[cfg(not(any(unix, windows)))]
@@ -972,9 +972,40 @@ pub(crate) fn note_paragraphs(text: &str) -> Vec<String> {
 /// address, and leaving the text plain says what the document does.
 pub(crate) fn inline_linked(text: &str, hyperlink: Option<&str>) -> String {
     let text = inline(text);
-    match hyperlink.map(str::trim).filter(|url| !url.is_empty()) {
+    match hyperlink.map(str::trim).filter(|url| safe_link(url)) {
         Some(url) => format!("[{text}]({})", destination(url)),
         None => text,
+    }
+}
+
+/// Whether a document's link may be written as a link in the prose exports.
+///
+/// The address is the document's, and the document is untrusted: a PDF `/URI`,
+/// a DOCX relationship or an HTML `href` can say `javascript:`, `vbscript:` or
+/// `data:text/html`, which the exported page would hand to whoever opens it in a
+/// browser. Only the schemes a reader follows to another document are kept —
+/// `http`, `https`, `mailto`, `ftp`, `tel` — together with fragments
+/// (`#page=3`) and scheme-less relative references; anything else, and an empty
+/// address, leaves the text plain. The JSON and YAML keep the link as written.
+pub(crate) fn safe_link(url: &str) -> bool {
+    // Browsers ignore control characters and whitespace inside a scheme, so
+    // `java	script:` is `javascript:`; strip them before reading it.
+    let compact: String = url
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control() && !c.is_whitespace())
+        .collect();
+    if compact.is_empty() {
+        return false;
+    }
+    let scheme_end = compact.find(|c: char| matches!(c, ':' | '/' | '?' | '#'));
+    match scheme_end {
+        Some(at) if compact[at..].starts_with(':') => {
+            let scheme = compact[..at].to_ascii_lowercase();
+            matches!(scheme.as_str(), "http" | "https" | "mailto" | "ftp" | "tel")
+        }
+        // No scheme: a fragment, a relative path or a query.
+        _ => true,
     }
 }
 
@@ -1022,6 +1053,45 @@ pub(crate) fn is_bullet_glyph(marker: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A link the document states is written only when it leads to another
+    /// document: script and data schemes leave the text plain, in either case
+    /// and however the scheme is broken up.
+    #[test]
+    fn only_document_link_schemes_are_written_as_links() {
+        for kept in [
+            "https://example.com/a?b=1",
+            "HTTP://example.com",
+            "mailto:someone@example.com",
+            "ftp://example.com/f",
+            "tel:+15550100",
+            "#page=3",
+            "chapter2.html",
+            "../up/one.html",
+            "?q=1",
+        ] {
+            assert!(safe_link(kept), "{kept} should be kept");
+        }
+        for dropped in [
+            "javascript:alert(1)",
+            "JaVaScRiPt:alert(1)",
+            " javascript:alert(1)",
+            "java\tscript:alert(1)",
+            "java\u{0}script:alert(1)",
+            "vbscript:msgbox",
+            "data:text/html,<script>alert(1)</script>",
+            "file:///etc/passwd",
+            "",
+            "   ",
+        ] {
+            assert!(!safe_link(dropped), "{dropped:?} should be dropped");
+        }
+        assert_eq!(inline_linked("x", Some("javascript:alert(1)")), "x");
+        assert_eq!(
+            inline_linked("x", Some("https://example.com")),
+            "[x](https://example.com)"
+        );
+    }
     use pdfextractor_core::{
         DocumentBuilder, GridCell, GridTable, HtmlHead, PictureData, TextLabel,
     };
@@ -1139,6 +1209,7 @@ mod tests {
 
     /// The handle is held to the path by identity: two names for one file are
     /// one file, and two files are not.
+    #[cfg(unix)]
     #[test]
     fn a_handle_is_held_to_the_file_the_path_names() {
         let root = std::env::temp_dir().join(format!("pdfe-md-identity-{}", std::process::id()));
