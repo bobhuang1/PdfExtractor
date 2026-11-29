@@ -919,3 +919,32 @@ and two repository gates were already red.
   warnings` and `cargo fmt --all --check` clean; `documentation_test` 4 passed
   with the new counts.
 
+
+### 2026-11-28 — review round: hostile input, external programs, Windows
+
+- **Pulled first.** Local `main` was the pre-rewrite clone (`e6c0520`, no commit shared
+  with GitHub); it now points at `origin/main` (`c9115cb`) and the old one is kept as
+  `backup/stale-main-e6c0520`. The round's commits are on `finish-plan-2026-11`, on top
+  of `c9115cb`; nothing is pushed.
+- **What landed** (findings R1–R16 in plan.md, *Review round — 2026-11-28*):
+  `d53b58b` LZW/RunLength ceilings and the predictor row check, with a libtiff LZW
+  vector that showed the test encoder widening a code early; `9d1c4d2` SVG images only
+  from `data:`; `1beb68f` safe link schemes in HTML/Markdown, and `md-exporter` building
+  on Windows again; `2878dfd` every `pdftoppm` run bounded, `--preview-dpi` 36–600;
+  `569a0c7` a timed-out LibreOffice stopped with its converter; `86033ad`
+  `OMP_THREAD_LIMIT=1` from the window and no per-object clone in the PDF parser;
+  `35b7d71` Actions pinned to commits; `c9db480` metafile record and time caps;
+  `7320d0b` `--no-bridge`; `721a0ec` the window's CSP; `44c0094` three fuzz targets;
+  `d650976` the Windows-only test failures and this round's lints.
+- **Checks, Linux** (`ubuntu:24.04` with the `test.yml` packages, rustc 1.99.0,
+  `docling-core==2.101.1` as `DOCLING_PY`): `cargo test --workspace --locked`
+  **1,393 passed, 1 ignored** (the German scan, no `deu` model), the one failure the
+  count this note corrects (1,379 → **1,395** listed; `cli_test` **146**);
+  `cargo clippy --workspace --all-targets --locked -- -D warnings` clean with and without
+  default features; `cargo fmt --all --check` clean; the compare gate exit 0, every
+  document at or above the ratchet (4 `.doc` not held, no LibreOffice).
+- **Checks, Windows** (`--no-default-features`, `DOCLING_PY` set): the workspace run
+  **1,315 passed, 25 ignored** (OCR tests), its 3 failures the Windows-only tests fixed in
+  `d650976`, which then passed alone (`tracked_fixtures_test`, `documentation_test` 4/4,
+  the two Markdown picture tests); clippy `-D warnings` and `cargo fmt --check` clean;
+  `pdfextractor-ui --selftest` converted with the CSP in force, Compare panel included.

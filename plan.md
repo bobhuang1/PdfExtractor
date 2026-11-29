@@ -163,7 +163,7 @@ workstream is four phases and not eight.
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is
 built with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,379 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,395 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -329,8 +329,47 @@ grouping is an index rather than a sort); R3 the streaming count in the ZIP gate
 pipeline unit suites green, and workspace clippy `-D warnings` with `cargo fmt
 --all --check` clean.
 
+## Review round — 2026-11-28: hostile input, external programs, Windows
+
+A second read of every place an untrusted file meets the process, after the 2026-11-25
+round, against `c9115cb`. Each finding was confirmed in the code before it was fixed, and
+each fix has a test that fails without it.
+
+| # | Finding | Severity | State |
+|---|---|---|---|
+| R1 | An SVG inside a package could paint a local file: usvg's default image resolver reads any `href` that is a path (`crates/svg/src/lib.rs`, `parse_options`). | High: local-file disclosure into the output PNG | **fixed** (`9d1c4d2`) — only `data:` images draw, and a raster one only when its header fits the canvas; `an_image_href_naming_a_local_file_draws_nothing`, `an_embedded_data_uri_image_still_draws`, `an_embedded_raster_over_the_grid_limit_is_not_drawn` |
+| R2 | LZW and RunLength grew their output until the stream ended; the per-stream ceiling was applied afterwards (`crates/pdf-parser/src/filters.rs`). One LZW code stands for up to 4,096 bytes. | High: one small stream can ask for gigabytes | **fixed** (`d53b58b`) — both stop one byte past the ceiling, which the existing cap reports; `lzw_stops_at_its_ceiling`, `run_length_stops_at_its_ceiling` |
+| R3 | `/Columns` was unchecked in the predictor row size (`crates/pdf-parser/src/images.rs`, `row_len`). | Medium: overflow, or an allocation the stream cannot fill | **fixed** (`d53b58b`) — checked arithmetic, a row longer than the stream refused; `a_predictor_row_the_stream_cannot_fill_is_refused` |
+| R4 | The LZW tests never crossed a code-width boundary; the test-only reference encoder widened one code early. | Medium: the decoder's hardest path was untested | **fixed** (`d53b58b`) — a libtiff stream written by Pillow (`test-data/make_lzw_vector.py`) crosses 9 to 12 bits and the clear codes; the decoder matched it byte for byte, the encoder is corrected; `lzw_decodes_a_libtiff_stream_across_every_code_width` |
+| R5 | HTML and Markdown exports wrote any link scheme a document stated (`javascript:`, `vbscript:`, `data:text/html`). | Medium: script in an exported page | **fixed** (`1beb68f`) — `safe_link` keeps http(s), mailto, ftp, tel, fragments and relative references; JSON and YAML keep the link as written; `only_document_link_schemes_are_written_as_links` |
+| R6 | `md-exporter` did not compile on Windows: `open_under` used the unstable `MetadataExt::file_index`. | High for Windows: no build | **fixed** (`1beb68f`) — the handle is held to its path through `same-file` on Windows |
+| R7 | `pdftoppm` (preview and `--ocr-vector-pages`) ran with no timeout, no output bound, at any `--preview-dpi`, with the document's name as given; a vector page rendered into a predictable shared temp name. | Medium: a hung or disk-filling run; a name starting with `-` read as an option | **fixed** (`2878dfd`) — one watch loop (time and output budgets), stdout discarded, an absolute input path, a private scratch directory, `--preview-dpi` 36–600 (refused in the window too); `a_renderer_over_its_time_budget_is_killed`, `a_renderer_over_its_output_budget_is_stopped`, `the_document_is_never_passed_as_an_option`, `a_preview_resolution_outside_the_clis_range_is_refused` |
+| R8 | Killing a timed-out LibreOffice killed only the `soffice` launcher; `soffice.bin` kept running. | Medium: a busy converter left behind per hostile file | **fixed** (`569a0c7`) — a process group of its own on Unix, killed whole; `taskkill /T` on Windows; `stopping_a_bridge_stops_the_converter_its_launcher_started` |
+| R9 | No way to keep untrusted files away from LibreOffice's importers. | Medium | **fixed, opt-in** (`7320d0b`) — `--no-bridge`: `.doc` by the built-in reader, the bridge-only formats refused by name; `no_bridge_reads_a_doc_itself_and_refuses_what_only_the_bridge_reads`. The default is the owner's decision (below) |
+| R10 | Parallel OCR runs oversubscribed the CPU: each worker's OpenMP Tesseract starts a thread per core. libgomp reads `OMP_THREAD_LIMIT` at load time, so the CLI cannot set it for itself without `unsafe`. | Medium: efficiency | **fixed where it can be** (`86033ad`) — the window passes `OMP_THREAD_LIMIT=1` to runs of more than one worker; README tells CLI callers; `a_parallel_run_caps_each_engines_openmp_threads` |
+| R11 | The PDF parser deep-copied every object once to test whether a stream followed. | Low: efficiency | **fixed** (`86033ad`) |
+| R12 | The EMF/WMF player had no record count and no clock. | Low: CPU exhaustion | **fixed** (`c9db480`) — 1,000,000 records, 30 s; `a_metafile_of_too_many_records_is_refused` |
+| R13 | The window had no Content-Security-Policy (`tauri.conf.json`). | Low: defence in depth | **fixed** (`721a0ec`) — `pdfextractor-ui --selftest` converts and runs the Compare panel with it in force |
+| R14 | Every GitHub Action was referenced by a mutable tag, the release job included. | Low: supply chain | **fixed** (`35b7d71`) — each pinned to a commit with its tag as a comment |
+| R15 | No fuzz target for the metafile player, the SVG renderer, the legacy Word reader or the flow readers. | Low | **fixed** (`44c0094`) — `drawings`, `legacy_doc`, `flow_text`, seeded from fixtures; the weekly job runs ten |
+| R16 | Three tests failed only on Windows (path separators in two, cli_test's Unix-only cases in the count). | Low | **fixed** (`d650976`) |
+
+**Not done, and why:**
+
+- **A process-wide memory budget** across parallel documents (per-document ceilings
+  times `--parallel 256`) and **per-page parallelism inside one large document**: both
+  change how the pipeline schedules work and need the benchmark from 2026-11-27 run before
+  and after; recorded as the next efficiency workstreams.
+- **Release profile** (`lto`, `codegen-units = 1`, `strip`), **tokenizer libraries behind
+  a feature**, **folding clippy and the compare gate into the test job**, **Dependabot
+  for actions** (its PRs would spend Actions minutes), **replacing `chrono`**: owner
+  decisions, listed below.
+
 ## Blocked — needs a decision only the owner can make
 
+- **`--no-bridge` as the default** for folder runs (R9), and a window toggle for it.
+- **Release profile, tokenizer feature, CI consolidation, Dependabot, `chrono`** (see the
+  2026-11-28 round).
 - **Pushing the branch.** The rounds recorded above are on `origin/main`
   (`ad82c90`), pushed on the owner's ask; `main` is that plus one local commit
   (the docling gate), and nothing here pushes without the owner asking.
