@@ -23,6 +23,10 @@ pdfextractor-ods-parser = { path = "../crates/ods-parser" }
 pdfextractor-odp-parser = { path = "../crates/odp-parser" }
 pdfextractor-image-parser = { path = "../crates/image-parser" }
 pdfextractor-formats = { path = "../crates/formats" }
+pdfextractor-metafile = { path = "../crates/metafile" }
+pdfextractor-svg = { path = "../crates/svg" }
+pdfextractor-doc-parser = { path = "../crates/doc-parser" }
+pdfextractor-text-parser = { path = "../crates/text-parser" }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 quick-xml = { version = "0.42", features = ["serialize"] }
 
@@ -74,3 +78,21 @@ debug = true
 # The fuzz crate is a separate workspace: cargo-fuzz builds it with the nightly
 # sanitizer runtime, while the product workspace stays on the stable toolchain.
 [workspace]
+
+[[bin]]
+name = "drawings"
+path = "fuzz_targets/drawings.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "legacy_doc"
+path = "fuzz_targets/legacy_doc.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "flow_text"
+path = "fuzz_targets/flow_text.rs"
+test = false
+doc = false
