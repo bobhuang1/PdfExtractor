@@ -10856,15 +10856,14 @@ fn a_markdown_picture_is_not_read_from_an_absolute_path() {
     let ws = Workspace::new("markdown-picture-absolute");
     let absolute = repository_root().join("test-data/images/scan.jpg");
     assert!(absolute.is_file(), "the image fixture");
+    // Written with `/`: a Windows path's backslashes are Markdown escapes, so
+    // the page would otherwise name a different destination than the file.
+    let absolute = absolute.to_string_lossy().replace('\\', "/");
     // The page is `source.md`, so the run's own `--to md` writes `page.md`
     // rather than overwriting the document being read.
     let input = ws.write(
         "source.md",
-        format!(
-            "# Absolute\n\nBefore ![outside]({}) after.\n",
-            absolute.display()
-        )
-        .as_bytes(),
+        format!("# Absolute\n\nBefore ![outside]({absolute}) after.\n").as_bytes(),
     );
 
     let json = ws.join("page.json");
@@ -10894,7 +10893,7 @@ fn a_markdown_picture_is_not_read_from_an_absolute_path() {
     );
     let markdown = std::fs::read_to_string(ws.join("page.md")).expect("the Markdown");
     assert!(
-        markdown.contains(&format!("![outside]({})", absolute.display()))
+        markdown.contains(&format!("![outside]({absolute})"))
             && markdown.contains("Before")
             && markdown.contains("after."),
         "the page's own words were lost:\n{markdown}"

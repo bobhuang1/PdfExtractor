@@ -175,6 +175,8 @@ fn untracked_fixtures(root: &Path) -> Vec<String> {
             .strip_prefix(root)
             .unwrap_or_else(|_| panic!("{} is not under the repository", fixture.display()))
             .to_path_buf();
+        // Named the way the index names it, `/`-separated on every platform.
+        let shown = relative.to_string_lossy().replace('\\', "/");
         if tracked.contains(&relative) {
             continue;
         }
@@ -183,14 +185,10 @@ fn untracked_fixtures(root: &Path) -> Vec<String> {
             continue;
         }
         untracked.push(match hiding {
-            Some(rule) => format!(
-                "{}: hidden by `{rule}` — a fresh checkout would not have it",
-                relative.display()
-            ),
-            None => format!(
-                "{}: not in the index — it has never been added",
-                relative.display()
-            ),
+            Some(rule) => {
+                format!("{shown}: hidden by `{rule}` — a fresh checkout would not have it")
+            }
+            None => format!("{shown}: not in the index — it has never been added"),
         });
     }
     untracked

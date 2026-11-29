@@ -998,7 +998,7 @@ pub(crate) fn safe_link(url: &str) -> bool {
     if compact.is_empty() {
         return false;
     }
-    let scheme_end = compact.find(|c: char| matches!(c, ':' | '/' | '?' | '#'));
+    let scheme_end = compact.find([':', '/', '?', '#']);
     match scheme_end {
         Some(at) if compact[at..].starts_with(':') => {
             let scheme = compact[..at].to_ascii_lowercase();

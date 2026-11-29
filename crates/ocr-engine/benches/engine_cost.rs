@@ -64,6 +64,9 @@ fn main() -> anyhow::Result<()> {
         let engine = OcrEngine::new("eng")?;
         construction.push(started.elapsed());
         black_box(&engine);
+        // Without the `tesseract` feature the engine holds nothing to drop; with
+        // it, this is the teardown a per-document build pays.
+        #[allow(clippy::drop_non_drop)]
         drop(engine);
     }
     report("engine construction", construction.clone());

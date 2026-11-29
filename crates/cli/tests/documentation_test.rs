@@ -561,11 +561,20 @@ fn documented_test_counts_match_the_test_list() {
          documented total counts the Unix-only tests in `job_test`",
         workspace.len()
     );
+    // `cli_test` has Unix-only cases too (symlink walks), so its documented
+    // count is the Unix one, as the workspace total is.
+    #[cfg(unix)]
     check_count(
         &mut stale,
         "the `cli_test` suite",
         &count_before(&plan, " end-to-end tests in `cli_test`"),
         cli.len(),
+    );
+    #[cfg(not(unix))]
+    println!(
+        "skipped the `cli_test` count on this platform: it lists {} tests, and the \
+         documented count includes its Unix-only cases",
+        cli.len()
     );
     check_count(
         &mut stale,

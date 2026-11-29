@@ -290,7 +290,7 @@ impl<'a> Player<'a> {
             if played > crate::MAX_RECORDS {
                 return Err(Error::Undrawable("more records than a drawing is allowed"));
             }
-            if played % 1024 == 0 && started.elapsed() > crate::MAX_PLAY_TIME {
+            if played.is_multiple_of(1024) && started.elapsed() > crate::MAX_PLAY_TIME {
                 return Err(Error::Undrawable("the drawing took too long to play"));
             }
             let kind = read_u32(self.data, offset).unwrap_or(14);

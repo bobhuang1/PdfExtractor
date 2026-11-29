@@ -368,8 +368,10 @@ fn fonts() -> Arc<fontdb::Database> {
 /// pixels, and the size the document asks for is applied by the transform, not
 /// by re-reading the drawing at a different resolution.
 fn parse_options(load_fonts: bool) -> usvg::Options<'static> {
-    let mut options = usvg::Options::default();
-    options.image_href_resolver = image_href_resolver();
+    let mut options = usvg::Options {
+        image_href_resolver: image_href_resolver(),
+        ..usvg::Options::default()
+    };
     if load_fonts {
         options.fontdb = fonts();
         // A drawing names a family, not glyphs, and an office document names
