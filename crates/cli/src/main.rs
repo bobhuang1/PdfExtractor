@@ -424,6 +424,13 @@ struct Args {
     #[arg(long)]
     ocr_vector_pages: bool,
 
+    /// Never hand a document to LibreOffice. The bridge runs LibreOffice's own
+    /// importers over the file with your rights; for files you do not trust,
+    /// this reads a legacy `.doc` with the built-in reader instead and refuses
+    /// the formats only LibreOffice reads (Works, WordPerfect, `.xls`, `.ppt`)
+    #[arg(long)]
+    no_bridge: bool,
+
     /// Also write an HTML page preview with every extracted box drawn on it
     #[arg(long)]
     preview: bool,
@@ -1710,6 +1717,7 @@ fn build_document(
         despeckle: args.ocr_despeckle,
         deskew: args.ocr_deskew,
         vector_pages: args.ocr_vector_pages,
+        no_bridge: args.no_bridge,
         page_range: args.page_range.as_ref(),
         pdf_password: args.pdf_password.as_deref(),
         image_base: Some(&image_base),
@@ -1744,6 +1752,12 @@ fn flag_named(error: pdfextractor_pipeline::PipelineError) -> anyhow::Error {
                 unit.counted(total)
             )
         }
+        PipelineError::BridgeRefused { path, label } => anyhow::anyhow!(
+            "{}: {label} is read only through LibreOffice, and --no-bridge is set; re-save it \
+             as a format read here (DOCX, XLSX, PPTX, ODF) on a machine you trust, or convert \
+             it without --no-bridge",
+            path.display()
+        ),
         PipelineError::RendererMissing { page_no } => anyhow::anyhow!(
             "--ocr-vector-pages: page {page_no} has no text layer and no picture — its text is \
              drawn as vector art — and rendering it needs `pdftoppm` (install poppler, or name the \

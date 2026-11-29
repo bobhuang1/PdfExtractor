@@ -71,6 +71,15 @@ pub struct ConvertOptions<'a> {
     /// is told so by name ([`PipelineError::RendererMissing`]) rather than
     /// handed a page with its text silently missing.
     pub vector_pages: bool,
+    /// Never hand a document to LibreOffice.
+    ///
+    /// The bridge runs LibreOffice's own importers — for Works, WordPerfect,
+    /// legacy `.xls`, `.ppt` and `.doc` — over the file, with the converting
+    /// user's rights, and those importers have a long history of security
+    /// fixes. A caller converting files it does not trust can refuse that: a
+    /// legacy `.doc` is then read by the built-in reader, and a format only the
+    /// bridge reads is refused by name ([`PipelineError::BridgeRefused`]).
+    pub no_bridge: bool,
     /// The budgets this conversion is held to.
     ///
     /// The conversion's own, not the process's: an embedder that reads two
@@ -105,6 +114,7 @@ impl Default for ConvertOptions<'_> {
             despeckle: false,
             deskew: false,
             vector_pages: false,
+            no_bridge: false,
             limits: Limits::default(),
             page_range: None,
             pdf_password: None,
@@ -143,6 +153,9 @@ pub enum PipelineError {
     /// A page's text exists only as vector art, the caller asked for it to be
     /// rasterised, and no `pdftoppm` was found.
     RendererMissing { page_no: i32 },
+    /// The format is read only through LibreOffice, and the caller asked for
+    /// no document to be handed to it.
+    BridgeRefused { path: PathBuf, label: &'static str },
     /// The file could not be opened, or its size read.
     Io {
         path: PathBuf,
@@ -247,6 +260,12 @@ impl std::fmt::Display for PipelineError {
                 f,
                 "page {page_no}: its text is drawn as vector art and rendering it needs \
                  `pdftoppm` (install poppler, or name the program with `PDFE_PDFTOPPM`)"
+            ),
+            PipelineError::BridgeRefused { path, label } => write!(
+                f,
+                "{}: {label} is read only through LibreOffice, and handing documents to \
+                 LibreOffice was refused",
+                path.display()
             ),
             PipelineError::Io { path, .. } => write!(f, "read {}", path.display()),
             PipelineError::Other(error) => write!(f, "{error}"),
@@ -471,6 +490,14 @@ fn build_with_engine(
                 engine,
             )?
         }
+        Format::Doc if options.no_bridge => {
+            note_flow_format(options.preview, path);
+            tracing::info!(
+                "{}: reading the legacy Word document with the built-in reader (--no-bridge)",
+                path.display()
+            );
+            convert_doc(path, image_base, &options.limits)?
+        }
         Format::Doc => {
             note_flow_format(options.preview, path);
             match bridge_with_limits(
@@ -509,6 +536,13 @@ fn build_with_engine(
             mimetype,
             label,
         } => {
+            if options.no_bridge {
+                return Err(PipelineError::BridgeRefused {
+                    path: path.to_path_buf(),
+                    label,
+                }
+                .into());
+            }
             match target {
                 BridgeTarget::Pptx => {
                     if options.preview.is_some() {
@@ -4466,6 +4500,31 @@ mod tests {
         }
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// With the bridge refused, no document reaches LibreOffice: a legacy
+    /// `.doc` is read by the built-in reader, and a workbook or deck only the
+    /// bridge reads is refused by name. Neither depends on LibreOffice being
+    /// installed, so the test holds the same on every machine.
+    #[test]
+    fn no_bridge_reads_a_doc_itself_and_refuses_what_only_the_bridge_reads() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data");
+        let options = ConvertOptions {
+            ocr: OcrMode::Never,
+            no_bridge: true,
+            ..ConvertOptions::default()
+        };
+        let doc = build_document(&data.join("legacy_brief.doc"), &options)
+            .expect("the built-in reader reads the legacy document");
+        assert!(!doc.texts.is_empty(), "the built-in reader found no text");
+        for refused in ["ledger.xls", "legacy_deck.ppt"] {
+            match build_document(&data.join(refused), &options) {
+                Err(PipelineError::BridgeRefused { label, .. }) => {
+                    assert!(!label.is_empty(), "{refused}")
+                }
+                other => panic!("{refused}: expected the bridge to be refused, got {other:?}"),
+            }
+        }
     }
 
     /// The limits are the conversion's, not the process's: two documents read in
