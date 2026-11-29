@@ -948,3 +948,5 @@ and two repository gates were already red.
   `d650976`, which then passed alone (`tracked_fixtures_test`, `documentation_test` 4/4,
   the two Markdown picture tests); clippy `-D warnings` and `cargo fmt --check` clean;
   `pdfextractor-ui --selftest` converted with the CSP in force, Compare panel included.
+- **Fuzz smoke, Linux nightly:** `drawings` (142,933 runs), `legacy_doc` (7,910),
+  `flow_text` (13,739) and `pdf` (2,458), 60 s each from the fixture seeds, no finding.
