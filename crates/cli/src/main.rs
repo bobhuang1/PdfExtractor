@@ -428,8 +428,10 @@ struct Args {
     #[arg(long)]
     preview: bool,
 
-    /// Resolution for the preview's page backdrop (needs `pdftoppm`)
-    #[arg(long, default_value_t = 110)]
+    /// Resolution for the preview's page backdrop (needs `pdftoppm`), 36–600.
+    /// A page's size is the file's claim, so the resolution that multiplies it
+    /// is bounded
+    #[arg(long, default_value_t = 110, value_parser = clap::value_parser!(u32).range(36..=600))]
     preview_dpi: u32,
 
     /// Stream one machine-readable JSON record per finished document to stdout

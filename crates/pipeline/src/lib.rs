@@ -968,7 +968,13 @@ fn convert_pdf(
                     }
                     .into());
                 };
-                match renderer::render_page(&program, path, page.page_no, renderer::PAGE_DPI) {
+                match renderer::render_page(
+                    &program,
+                    path,
+                    page.page_no,
+                    renderer::PAGE_DPI,
+                    limits,
+                ) {
                     Ok((png, width, height)) => {
                         tracing::debug!(
                             "page {}: text is vector art, rendered at {} dpi ({width}x{height})",
@@ -1336,7 +1342,7 @@ fn convert_pdf(
 
     if let Some(preview) = preview {
         if !overlay.is_empty() {
-            write_preview(&mut overlay, path, preview, preview_dpi);
+            write_preview(&mut overlay, path, preview, preview_dpi, limits);
         }
     }
 
@@ -1347,9 +1353,15 @@ fn convert_pdf(
 ///
 /// `output` is the document's own output, the path the caller handed in; the
 /// overlay lands beside it as `<stem>.preview.html`, as it always has.
-fn write_preview(overlay: &mut preview::Preview, pdf: &Path, output: &Path, dpi: u32) {
+fn write_preview(
+    overlay: &mut preview::Preview,
+    pdf: &Path,
+    output: &Path,
+    dpi: u32,
+    limits: &Limits,
+) {
     let dir = preview_dir_for(output);
-    let backdrops = preview::render_pages(pdf, &dir, &overlay.pages, dpi);
+    let backdrops = preview::render_pages(pdf, &dir, &overlay.pages, dpi, limits);
     for (page, backdrop) in overlay.pages.iter_mut().zip(backdrops) {
         page.backdrop = backdrop;
     }

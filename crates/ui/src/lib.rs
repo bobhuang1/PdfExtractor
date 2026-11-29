@@ -462,6 +462,9 @@ impl Settings {
                 return Some(format!("Page range {message}"));
             }
         }
+        if self.preview && !(36..=600).contains(&self.preview_dpi) {
+            return Some("Preview resolution must be between 36 and 600 DPI.".to_string());
+        }
         if self.psm.is_some_and(|mode| mode > 13) {
             return Some("Page segmentation mode must be between 0 and 13.".to_string());
         }
@@ -1296,6 +1299,29 @@ mod tests {
                 "eng",
                 "--progress",
             ]
+        );
+    }
+
+    /// The preview's resolution is refused in the window outside the range
+    /// the command line accepts (36–600), rather than becoming a failed run.
+    #[test]
+    fn a_preview_resolution_outside_the_clis_range_is_refused() {
+        for (dpi, refused) in [(35, true), (36, false), (600, false), (601, true)] {
+            let form = Settings {
+                preview: true,
+                preview_dpi: dpi,
+                ..settings()
+            };
+            assert_eq!(form.problem().is_some(), refused, "{dpi} dpi");
+        }
+        let off = Settings {
+            preview: false,
+            preview_dpi: 1,
+            ..settings()
+        };
+        assert!(
+            off.problem().is_none(),
+            "the resolution is ignored with no preview"
         );
     }
 

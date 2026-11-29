@@ -350,6 +350,7 @@ pub fn render_pages(
     out_dir: &Path,
     pages: &[PreviewPage],
     dpi: u32,
+    limits: &pdfextractor_limits::Limits,
 ) -> Vec<Option<String>> {
     let mut result: Vec<Option<String>> = vec![None; pages.len()];
     let Some(pdftoppm) = crate::renderer::pdftoppm() else {
@@ -366,13 +367,22 @@ pub fn render_pages(
     // page count, so the files are matched by their trailing page number rather
     // than by a guessed pattern.
     let prefix = out_dir.join("page");
-    let status = Command::new(pdftoppm)
+    let mut command = Command::new(pdftoppm);
+    command
         .arg("-png")
         .arg("-r")
         .arg(dpi.to_string())
-        .arg(pdf)
-        .arg(&prefix)
-        .status();
+        .arg(crate::renderer::input_argument(pdf))
+        .arg(&prefix);
+    // One process draws every page, so its time budget grows with the page
+    // count: two seconds a page, never less than the single-run budget.
+    let budget = pdfextractor_limits::Limits {
+        bridge_timeout: limits
+            .bridge_timeout
+            .max(std::time::Duration::from_secs(2).saturating_mul(pages.len() as u32)),
+        ..limits.clone()
+    };
+    let status = crate::renderer::run_bounded(command, out_dir, &budget);
 
     match status {
         Ok(s) if s.success() => {}

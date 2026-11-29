@@ -16,9 +16,10 @@
 //! privileges. Only the fixed paths the packages write are used, or the program
 //! `PDFE_PDFTOPPM` names — the rule [`crate::preview`] already followed.
 
+use pdfextractor_limits::Limits;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::{Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
 
 /// Resolution a vector-only page is rendered at for recognition.
 ///
@@ -110,18 +111,74 @@ pub(crate) fn render_page(
     pdf: &Path,
     page_no: i32,
     dpi: u32,
+    limits: &Limits,
 ) -> std::io::Result<(Vec<u8>, u32, u32)> {
-    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "pdfextractor-page-{}-{}-{}",
-        std::process::id(),
-        page_no,
-        SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir)?;
-    let outcome = draw(program, pdf, page_no, dpi, &dir);
+    // A directory created fresh (never one that already exists, which in a
+    // shared temporary area could be someone else's), private on Unix.
+    let dir = pdfextractor_formats::private_scratch_dir("page")?;
+    let outcome = draw(program, pdf, page_no, dpi, &dir, limits);
     let _ = std::fs::remove_dir_all(&dir);
     outcome
+}
+
+/// The document as an argument `pdftoppm` cannot mistake for an option: a
+/// relative name beginning with `-` would otherwise be read as one.
+pub(crate) fn input_argument(pdf: &Path) -> PathBuf {
+    std::path::absolute(pdf).unwrap_or_else(|_| Path::new(".").join(pdf))
+}
+
+/// Run a renderer to completion within the document's external-program
+/// budget: killed when it outlives `bridge_timeout` or when the files it has
+/// written into `watched` pass `max_bridge_output_bytes`. A page's size is the
+/// file's claim, so what a render costs is bounded here rather than trusted.
+/// Its standard output is discarded, so it can never interleave with a
+/// `--progress` stream.
+pub(crate) fn run_bounded(
+    mut command: Command,
+    watched: &Path,
+    limits: &Limits,
+) -> std::io::Result<ExitStatus> {
+    let started = Instant::now();
+    let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).spawn()?;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(status);
+        }
+        let written = written_bytes(watched);
+        let stop = if started.elapsed() >= limits.bridge_timeout {
+            Some(format!(
+                "pdftoppm ran longer than {} s",
+                limits.bridge_timeout.as_secs()
+            ))
+        } else if written > limits.max_bridge_output_bytes {
+            Some(format!(
+                "pdftoppm wrote {written} bytes, over the limit of {}",
+                limits.max_bridge_output_bytes
+            ))
+        } else {
+            None
+        };
+        if let Some(why) = stop {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(std::io::Error::other(why));
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+/// The bytes of the files directly in `dir`.
+fn written_bytes(dir: &Path) -> u64 {
+    std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter_map(|entry| entry.metadata().ok())
+                .filter(|meta| meta.is_file())
+                .map(|meta| meta.len())
+                .sum()
+        })
+        .unwrap_or(0)
 }
 
 /// The render itself, with the scratch directory already made.
@@ -131,15 +188,17 @@ fn draw(
     page_no: i32,
     dpi: u32,
     dir: &Path,
+    limits: &Limits,
 ) -> std::io::Result<(Vec<u8>, u32, u32)> {
     let prefix = dir.join("page");
-    let status = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(["-png", "-r", &dpi.to_string()])
         .args(["-f", &page_no.to_string(), "-l", &page_no.to_string()])
         .arg("-singlefile")
-        .arg(pdf)
-        .arg(&prefix)
-        .status()?;
+        .arg(input_argument(pdf))
+        .arg(&prefix);
+    let status = run_bounded(command, dir, limits)?;
     if !status.success() {
         return Err(std::io::Error::other(format!(
             "pdftoppm exited with {status} on page {page_no}"
@@ -160,6 +219,53 @@ fn draw(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A document named with a leading `-` reaches the renderer as a path,
+    /// never as an option.
+    #[test]
+    fn the_document_is_never_passed_as_an_option() {
+        let argument = input_argument(Path::new("-opw.pdf"));
+        assert!(argument.is_absolute(), "{}", argument.display());
+        assert!(!argument.to_string_lossy().starts_with('-'));
+    }
+
+    /// A renderer that outlives its budget is killed and reaped, not waited on.
+    #[cfg(unix)]
+    #[test]
+    fn a_renderer_over_its_time_budget_is_killed() {
+        let dir = pdfextractor_formats::private_scratch_dir("render-test").expect("scratch");
+        let mut command = Command::new("sleep");
+        command.arg("30");
+        let limits = Limits {
+            bridge_timeout: Duration::from_millis(100),
+            ..Limits::default()
+        };
+        let started = Instant::now();
+        let error = run_bounded(command, &dir, &limits).expect_err("the budget is spent");
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(error.to_string().contains("ran longer"), "{error}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A renderer that writes past the output budget is stopped while it runs.
+    #[cfg(unix)]
+    #[test]
+    fn a_renderer_over_its_output_budget_is_stopped() {
+        let dir = pdfextractor_formats::private_scratch_dir("render-test").expect("scratch");
+        let mut command = Command::new("sh");
+        command.arg("-c").arg(format!(
+            "printf 'far too big' > '{}/page.png'; sleep 30",
+            dir.display()
+        ));
+        let limits = Limits {
+            max_bridge_output_bytes: 4,
+            bridge_timeout: Duration::from_secs(20),
+            ..Limits::default()
+        };
+        let error = run_bounded(command, &dir, &limits).expect_err("over the output budget");
+        assert!(error.to_string().contains("over the limit"), "{error}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// The renderer is found at a fixed path or named by `PDFE_PDFTOPPM`, and a
     /// name that is not a program is refused rather than replaced: `PATH` is
