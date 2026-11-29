@@ -247,3 +247,25 @@ fn corpus_rasters_are_readable_pngs() {
         );
     }
 }
+
+/// A metafile of more records than a drawing is allowed is refused rather than
+/// played: a record is a few bytes and a fill can cover the canvas, so the
+/// count is what bounds the work a small file can ask for.
+#[test]
+fn a_metafile_of_too_many_records_is_refused() {
+    let mut data = placeable(0, 0, 1000, 1000, 1000);
+    data.extend_from_slice(&meta_header());
+    let origin = window_record(0x020b, 0, 0);
+    for _ in 0..1_000_001 {
+        data.extend_from_slice(&origin);
+    }
+    data.extend_from_slice(&window_record(0x020c, 10, 100));
+    data.extend_from_slice(&polygon(&[(10, 0), (90, 0), (90, 2), (10, 2)]));
+    data.extend_from_slice(&record(0x0000, &[0, 0]));
+    assert!(
+        metafile::rasterize(&data, Options::default().at_size(100.0, 10.0)).is_err(),
+        "a million and one records were played"
+    );
+    // The same drawing at its real size still plays.
+    assert!(metafile::rasterize(&bar_drawing(), Options::default().at_size(100.0, 10.0)).is_ok());
+}

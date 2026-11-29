@@ -283,7 +283,16 @@ impl<'a> Player<'a> {
             return Err(Error::Malformed("a header size outside the file"));
         }
         let mut offset = header_size;
+        let started = std::time::Instant::now();
+        let mut played = 0usize;
         while offset + 8 <= self.data.len() {
+            played += 1;
+            if played > crate::MAX_RECORDS {
+                return Err(Error::Undrawable("more records than a drawing is allowed"));
+            }
+            if played % 1024 == 0 && started.elapsed() > crate::MAX_PLAY_TIME {
+                return Err(Error::Undrawable("the drawing took too long to play"));
+            }
             let kind = read_u32(self.data, offset).unwrap_or(14);
             let size = read_u32(self.data, offset + 4).unwrap_or(0) as usize;
             if size < 8 || offset + size > self.data.len() {

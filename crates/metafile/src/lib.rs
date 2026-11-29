@@ -65,6 +65,13 @@ pub const DEFAULT_DPI: f64 = 144.0;
 const MAX_SIDE: u32 = 8192;
 /// Largest raster we will allocate, in pixels altogether (64 MiB of RGBA).
 const MAX_AREA: u64 = 16 * 1024 * 1024;
+/// Most records one metafile may play. A record is eight bytes at least and a
+/// fill can cover the whole canvas, so the count bounds the work a small file
+/// can ask for; real drawings hold thousands.
+pub(crate) const MAX_RECORDS: usize = 1_000_000;
+/// Longest one metafile may take to play, checked between records, matching the
+/// parse budget a reader is held to (`pdfextractor_limits::PARSE_TIMEOUT`).
+pub(crate) const MAX_PLAY_TIME: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// How a metafile should be rasterised.
 #[derive(Debug, Clone, Copy)]

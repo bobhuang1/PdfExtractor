@@ -182,6 +182,10 @@ fn walk(data: &[u8], start: usize, padded: bool) -> Option<Vec<Record>> {
             return None;
         }
         out.push((offset, bytes, function));
+        // A chain longer than a drawing is allowed is no layout to choose.
+        if out.len() > crate::MAX_RECORDS {
+            return None;
+        }
         if function == 0 {
             // The end-of-file record has to be the last one, and it has to end
             // exactly where the data does.
@@ -341,7 +345,12 @@ impl<'a> Player<'a> {
     }
 
     fn run(&mut self, records: &[Record]) {
-        for &(offset, bytes, function) in records {
+        let started = std::time::Instant::now();
+        for (played, &(offset, bytes, function)) in records.iter().enumerate() {
+            // Out of time, the drawing is left as far as it got.
+            if played % 1024 == 1023 && started.elapsed() > crate::MAX_PLAY_TIME {
+                return;
+            }
             let record = &self.data[offset..offset + bytes];
             // The parameters start after the size and function — four bytes in,
             // or six when the writer put a pad word after the size.
