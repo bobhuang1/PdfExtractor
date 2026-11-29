@@ -158,6 +158,9 @@ impl ImageExportMode {
 /// supported route, the CLI refusing a password given as an argument.
 pub const PDF_PASSWORD_ENV: &str = "PDFE_PDF_PASSWORD";
 
+/// The OpenMP variable that caps each Tesseract engine's own thread pool.
+pub const OMP_THREAD_LIMIT_ENV: &str = "OMP_THREAD_LIMIT";
+
 /// The whole form: one input, one output, one settings panel.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -318,12 +321,23 @@ impl Settings {
     /// The environment the CLI is started with, beyond the window's own: the
     /// PDF password, when there is one. Kept out of [`Settings::to_args`] so the
     /// command line shown and listed never carries it.
+    ///
+    /// A run of more than one document at a time also gets
+    /// `OMP_THREAD_LIMIT=1` (unless the window's own environment sets it):
+    /// every worker owns a Tesseract engine, and an OpenMP build of Tesseract
+    /// otherwise starts a thread per core in each of them, so N workers ask for
+    /// N times the machine. The OpenMP runtime reads the variable when it loads,
+    /// which is why the CLI cannot set it for itself and the window sets it for
+    /// the CLI.
     pub fn child_env(&self) -> Vec<(String, String)> {
-        if self.pdf_password.is_empty() {
-            Vec::new()
-        } else {
-            vec![(PDF_PASSWORD_ENV.to_string(), self.pdf_password.clone())]
+        let mut env = Vec::new();
+        if !self.pdf_password.is_empty() {
+            env.push((PDF_PASSWORD_ENV.to_string(), self.pdf_password.clone()));
         }
+        if self.parallel > 1 && std::env::var_os(OMP_THREAD_LIMIT_ENV).is_none() {
+            env.push((OMP_THREAD_LIMIT_ENV.to_string(), "1".to_string()));
+        }
+        env
     }
 
     pub fn to_args(&self) -> Vec<String> {
@@ -1332,6 +1346,7 @@ mod tests {
     fn the_pdf_password_travels_in_the_environment_only() {
         let form = Settings {
             pdf_password: "s3cret pass".to_string(),
+            parallel: 1,
             ..settings()
         };
         assert_eq!(
@@ -1342,14 +1357,46 @@ mod tests {
         let args = form.to_args();
         assert!(!args.iter().any(|arg| arg.contains("s3cret")), "{args:?}");
         assert!(!args.iter().any(|arg| arg.contains("password")), "{args:?}");
-        assert_eq!(args, settings().to_args());
+        assert_eq!(
+            args,
+            Settings {
+                parallel: 1,
+                ..settings()
+            }
+            .to_args()
+        );
         let echoed = serde_json::to_string(&form).unwrap();
         assert!(!echoed.contains("s3cret"), "{echoed}");
     }
 
     #[test]
     fn no_password_adds_nothing_to_the_environment() {
-        assert!(settings().child_env().is_empty());
+        let single = Settings {
+            parallel: 1,
+            ..settings()
+        };
+        assert!(single.child_env().is_empty());
+    }
+
+    /// Several workers each own a Tesseract engine; the CLI they run is told to
+    /// keep each engine to one OpenMP thread, unless the caller already chose.
+    #[test]
+    fn a_parallel_run_caps_each_engines_openmp_threads() {
+        let parallel = Settings {
+            parallel: 4,
+            ..settings()
+        };
+        if std::env::var_os(OMP_THREAD_LIMIT_ENV).is_none() {
+            assert_eq!(
+                parallel.child_env(),
+                vec![(OMP_THREAD_LIMIT_ENV.to_string(), "1".to_string())]
+            );
+        } else {
+            assert!(
+                parallel.child_env().is_empty(),
+                "the caller's own value wins"
+            );
+        }
     }
 
     #[test]

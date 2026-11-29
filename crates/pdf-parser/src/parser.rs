@@ -251,8 +251,13 @@ impl PdfDocument {
             // A dictionary immediately followed by `stream` becomes a stream.
             // The lexer already skipped the opaque payload, so the Stream token's
             // span *is* the payload byte range.
-            if let Some(PdfValue::Dictionary(dict)) = value.clone() {
-                if i < tokens.len() && matches!(tokens[i].token, Token::Stream) {
+            // Tested before the value is taken apart, so an object that is not
+            // a stream's dictionary is never copied to find out.
+            let starts_stream = matches!(value, Some(PdfValue::Dictionary(_)))
+                && i < tokens.len()
+                && matches!(tokens[i].token, Token::Stream);
+            if starts_stream {
+                if let Some(PdfValue::Dictionary(dict)) = value {
                     // The payload is copied out of the file into the
                     // document's own buffer — for an encrypted file, its
                     // ciphertext — so it is charged before it exists. The
