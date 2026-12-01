@@ -383,7 +383,12 @@ lines after the turn. `invoice_scan_skewed.pdf` (`make_skewed_scan_pdf.py`) is t
 pixels as one page of a PDF, so the PDF-image path runs the same measurement, turn and
 mapping: its page is the PDF's 297.6 x 168 points, the boxes are mapped back in pixel
 space and scaled into the picture's placement, and the test holds them to the page and to
-reading order — a mapping applied backwards would put the footer above the title.
+reading order — a mapping applied backwards would put the footer above the title — and,
+since a scale a few percent out still lands boxes inside the page, to the boxes the same
+scan gives through the image path, each measured against its own page. Measured, the four
+lines agree exactly in every corner, so the test allows one pixel of the scan (0.48 point)
+rather than a fitted number. The comparison is page-relative: a page whose size is wrong
+outright normalises to the same boxes, so the sheet's size is held by its own assertion.
 
 **3 — the fax fixture measures the pass.** `fax_scan.png` is the scan with two percent of
 its pixels replaced — salt on paper, pepper inside the ink — placed by a fixed generator so

@@ -1045,3 +1045,29 @@ and two repository gates were already red.
   states (1,382 run plus the ignored bench), and `documentation_test` passes
   against the live list.
 
+### 2026-12-01 — the PDF test's boxes, held to the image path's
+
+- **Why.** Staying on the page does not show the placement mapping is right: a
+  turn, an unskew or a scale a few percent out still lands every box inside a
+  297.6 x 168 sheet. The PDF test now also reads `invoice_scan_skewed.png`
+  with `--ocr-deskew` and holds each of the four lines to the box the image
+  path gives for the same line.
+- **The measurement.** Through the CLI, the four deskewed lines come back in
+  both paths and agree **exactly** — 0.000 point in every corner — once each
+  box is measured against its own page (the PNG declares 297.575 x 167.986, the
+  PDF 297.6 x 168, a 0.025 point difference). The tolerance is therefore one
+  pixel of the scan, 0.48 point at 150 dpi, which is the smallest step the two
+  paths share and covers that rounding; it is not fitted to the measurement.
+- **What it catches, measured.** A probe PDF whose picture is drawn 3 percent
+  larger than the sheet (306.5 x 173.0 on a 297.6 x 168 page, every box still
+  inside it) moves the four lines' corners by 3.5 to 4.8 points: about ten
+  times the bound.
+- **What it does not catch, and why it is stated.** The comparison is
+  page-relative, so a page whose *size* is wrong outright cancels: a probe with
+  the 620 x 350 pixel grid as the sheet measured 0.000 too. That failure is
+  held by the page-size assertion beside it, not by this one, and the test's
+  doc comment says so rather than implying the comparison covers it.
+- **Checks.** The PDF and PNG skewed-scan `cli_test` cases pass; `cargo fmt
+  --all --check` and clippy over `pdfextractor-cli`'s tests are clean. Counts
+  are unchanged — the third CLI run adds no test.
+
