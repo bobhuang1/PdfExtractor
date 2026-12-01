@@ -919,3 +919,27 @@ and two repository gates were already red.
   warnings` and `cargo fmt --all --check` clean; `documentation_test` 4 passed
   with the new counts.
 
+### 2026-12-01 — the skewed fixture's all-four-lost read is a narrow island
+
+- **The question.** The fixture demonstrates deskew only while its stored read
+  stays broken for nearby parameters. Swept through the CLI (`--ocr always`,
+  then the same with `--ocr-deskew`), each page composed the way
+  `make_skewed_scan.py` does: shrunk, centred in the 620 x 350 frame, turned
+  about the frame's centre.
+- **The grid.** Scales 0.83, 0.85 and 0.87 at 8, 10 and 12 degrees: at 8 the
+  title and the invoice line read at every scale (0.83 reads the total too),
+  so only 0.85/10 loses all four. Refining, 0.84 and 0.86 at 10 and 12 degrees
+  read `Invoice 12345`, and 0.85 at 9 and 12 does; only 0.85 at 10 and 11
+  loses all four.
+- **Some neighbours lose a deskewed line.** 0.83/10, 0.78 at 11 and 12, and
+  0.60/0.65 at 8 return three lines after the turn, the footer lost.
+- **Other levers do not widen it.** Gaussian blur 0.8 and JPEG q35 at 0.85/8
+  keep the first two lines; binarising loses all four stored but leaves one
+  after deskew. Drawn pages with 22, 26 and 30 px leading at 10 degrees lose
+  all four only at 26. Turns of 13, 14 and 15 degrees lose all four at 13 and
+  15 but read the total at 14, and sit beyond the estimator's 12 anyway.
+- **Result.** The fixture's read is one sampling phase, not a plateau; the
+  fixture is left at 0.85/10 and its test unchanged, with this note recording
+  the envelope so the next change to it is measured, not assumed.
+- **Checks.** `cli_test a_skewed_scan_is_turned_flat_and_read` passed against
+  the unchanged fixture; no repository file other than this note changed.
