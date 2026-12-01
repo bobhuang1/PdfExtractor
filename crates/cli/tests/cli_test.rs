@@ -2176,11 +2176,23 @@ fn a_straight_page_is_left_alone_by_deskew() {
 /// `--ocr-deskew` reads all four lines, in reading order, with every box on the
 /// page the PDF states rather than on the 620 x 350 pixel grid. The same scan
 /// is then recognised through the image path, and each line's box is held to
-/// that reading's, mapped into the picture's placement: a scale a few percent
-/// out still lands boxes inside the page, so staying on the page is not enough
-/// to show the mapping is right. Measured, the four lines agree to float noise
-/// (2.8e-14 point) in every corner; the bound below is one pixel of the scan,
-/// 0.48 point at 150 dpi, the smallest step the two paths share.
+/// that reading's, placed on the picture at the scan's declared 150 dpi: a
+/// pixel is 0.48 point whatever a page states as its size. A scale a few
+/// percent out still lands boxes inside the page, so staying on the page is
+/// not enough to show the mapping is right. Measured, the four lines agree to
+/// float noise (2.8e-14 point) in every corner; the bound below is one pixel
+/// of the scan, 0.48 point at 150 dpi, the smallest step the two paths share.
+///
+/// Scaling each box by the two pages' sizes instead would agree on that too,
+/// and would also agree on failures: a sheet whose page and picture are the
+/// 620 x 350 pixel grid comes out 0.000 point page-relative and misses by 99.3
+/// to 152.9 points at the declared dpi, and a picture drawn 3 percent large
+/// (306.5 x 173.0 on this sheet) 0.000 page-relative and 4.2 points this way.
+/// A turn or an unskew a few percent out shows either way. The absolute
+/// reading assumes this fixture's picture is its pixels at its declared dpi,
+/// which is what the maker writes; a picture placed at another size is a
+/// mapping the PNG alone cannot judge, and the placement's own edges are
+/// asserted above rather than here.
 ///
 /// The picture covers 0.797 of the sheet, over the half the pipeline asks
 /// before it treats a picture as the page, so this page also takes Tesseract's
@@ -2322,17 +2334,23 @@ fn a_skewed_scan_pdf_is_turned_flat_and_read() {
         assert!(l < r && t < b, "box of {text:?} has no area");
     }
 
-    // The two paths turn the same pixels with the same estimator, then scale
-    // them differently: the image path onto the PNG's declared 297.575 x
-    // 167.986 points, the PDF into the picture's placement on its sheet. The
-    // comparison is made in that placement, so a scale or an origin taken from
-    // the page rather than the picture shows here, as a turn or an unskew a few
-    // percent out does.
+    // The two paths turn the same pixels with the same estimator, then place
+    // them differently: the image path on the PNG's declared 297.575 x 167.986
+    // points, the PDF into the picture's placement on its sheet. The image
+    // path's boxes are carried across by the scan's declared resolution, not
+    // by the ratio of the two pages' sizes: 620 x 350 pixels at 150 dpi is
+    // 297.6 x 168 points, so a pixel is 0.48 point in the picture wherever the
+    // picture's edges fall. That is what makes a picture drawn at the wrong
+    // size show here — scaled by each page's size, such a sheet cancels.
+    const SCAN_PIXELS: (f64, f64) = (620.0, 350.0);
+    const SCAN_DPI: f64 = 150.0;
+    let scan = (
+        SCAN_PIXELS.0 * 72.0 / SCAN_DPI,
+        SCAN_PIXELS.1 * 72.0 / SCAN_DPI,
+    );
     let png_size = &png_doc["pages"]["1"]["size"];
     let png_width = png_size["width"].as_f64().expect("a width");
     let png_height = png_size["height"].as_f64().expect("a height");
-    let (placement_width, placement_height) =
-        (placement[2] - placement[0], placement[3] - placement[1]);
     let box_of = |texts: &[(String, [f64; 4])], phrase: &str| -> [f64; 4] {
         texts
             .iter()
@@ -2343,11 +2361,13 @@ fn a_skewed_scan_pdf_is_turned_flat_and_read() {
     for phrase in phrases {
         let from_png = box_of(&png_straightened, phrase);
         let from_pdf = box_of(&straightened, phrase);
+        // The corner's place in the scan, times the scan's size in points at
+        // its dpi, plus where the picture starts on the sheet.
         let scaled = [
-            placement[0] + from_png[0] * placement_width / png_width,
-            placement[1] + from_png[1] * placement_height / png_height,
-            placement[0] + from_png[2] * placement_width / png_width,
-            placement[1] + from_png[3] * placement_height / png_height,
+            placement[0] + from_png[0] / png_width * scan.0,
+            placement[1] + from_png[1] / png_height * scan.1,
+            placement[0] + from_png[2] / png_width * scan.0,
+            placement[1] + from_png[3] / png_height * scan.1,
         ];
         for (corner, (want, have)) in ["left", "top", "right", "bottom"]
             .into_iter()
@@ -2356,9 +2376,9 @@ fn a_skewed_scan_pdf_is_turned_flat_and_read() {
             assert!(
                 (want - have).abs() <= 0.5,
                 "the PDF puts {phrase:?}'s {corner} corner at {have}, where the \
-                 image path puts it at {want} (mapped into the picture's \
-                 placement): the placement mapping scales the turned boxes \
-                 wrongly"
+                 image path puts it at {want} (at the scan's declared 150 dpi, \
+                 in the picture's placement): the placement mapping scales the \
+                 turned boxes wrongly"
             );
         }
     }

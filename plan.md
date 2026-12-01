@@ -387,9 +387,12 @@ percent and by 12 and 5 points, where a picture covering the whole sheet would m
 swap a numeric no-op. The test holds the boxes to the page, to the picture's placement,
 and to reading order — a mapping applied backwards would put the footer above the title —
 and, since a scale a few percent out still lands boxes inside the page, to the boxes the
-same scan gives through the image path, mapped into that placement. Measured, the four
-lines agree to float noise (2.8e-14 point) in every corner, so the test allows one pixel
-of the scan (0.48 point) rather than a fitted number.
+same scan gives through the image path, placed on the picture at the scan's declared 150
+dpi rather than by the ratio of the two pages' sizes: scaling by each page's size also
+agrees on failures, a sheet that states the pixel grid as its own size at 0.000 against
+99.3 to 152.9 points this way, a picture drawn 3 percent large at 0.000 against 4.2.
+Measured, the four lines agree to float noise (2.8e-14 point) in every corner, so the
+test allows one pixel of the scan (0.48 point) rather than a fitted number.
 
 **3 — the fax fixture measures the pass.** `fax_scan.png` is the scan with two percent of
 its pixels replaced — salt on paper, pepper inside the ink — placed by a fixed generator so

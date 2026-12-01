@@ -1098,7 +1098,60 @@ and two repository gates were already red.
   still takes Tesseract's orientation reading (it answers `AsStored`) before
   OCR. A failure that is not a turn or a mapping can be that reading, and
   there is no flag to pin it; the test's comment says so.
-- **Suite record.** The full gate in the note above predates this commit's test
-  body. The changed target was re-run whole: `cli_test` **148 passed, 0
-  failed**; the gate itself was not re-run.
+- **Suite record, re-run on this commit.** `./scripts/test.sh --full
+  --no-fail-fast` at `6200c41`: **98 targets, 1,382 passed, 0 failed, 1
+  ignored** (`preview::tests::preview_cost`, a bench run by hand), exit 0, 47
+  minutes. `cli_test` ran all 148 in 199 s. These are the same totals as the
+  gate the earlier note records, which is the shape this change should have:
+  the placement assertion and the cross-path bound went into the existing PDF
+  test, not in as new cases. No baseline or golden was touched, so the gate is
+  the same suite reading the changed fixture and test body.
+- **The machine, not the code.** Load average sat between 6 and 18 through the
+  run, so it took 47 minutes rather than the usual 30 to 45; the runner
+  restarted partway and `cargo` carried on, leaving one continuous log and a
+  single `EXIT:0`. Nothing in the output is a retry or a resumed target.
+
+### 2026-12-01 — the box comparison made absolute, so a wrong picture shows
+
+- **The gap.** The PDF-to-PNG comparison scaled the image path's boxes by the
+  ratio of the two pages' sizes, so a mapping that is a scale applied to both
+  sides cancels. Probed with a sheet whose page *and* picture are the 620 x 350
+  pixel grid, one point per pixel (`target/box-agreement/grid_page.pdf`, made
+  by `make_probe.py`): every corner came out **0.000 point** page-relative, and
+  the page-size assertion beside it was the only thing between that file and a
+  pass.
+- **The variant.** The comparison now carries the image path's boxes across by
+  the scan's declared resolution instead: 620 x 350 pixels at 150 dpi is 297.6
+  x 168 points, so a pixel is 72/150 = 0.48 point inside the picture, wherever
+  the picture's edges fall, plus the placement's origin. On the shipped file
+  the picture's placement is exactly that nominal size (309.6 - 12 = 297.6),
+  so the two mappings are the same expression there: agreement is still
+  **2.8e-14 point** and the 0.48 point bound is unchanged.
+- **The grid page is now caught, measured.** At the declared dpi the four
+  lines miss by **99.3 to 152.9 points** (the left corner of `ACME SUPPLIES`
+  at 97 where the scan puts it at 46.56), 200 to 300 times the bound. Run
+  through the test itself: with the fixture swapped for the grid-page probe and
+  only the page-size and picture-edge expectations moved to the probe's own
+  numbers, the test fails in the box assertion —
+  `the PDF puts "ACME SUPPLIES"'s left corner at 97, where the image path puts
+  it at 46.56000000000001` — where the page-relative mapping agreed to 0.000.
+  The fixture and the test file were restored from byte copies afterwards; the
+  PDF's SHA-256 is still `496e6107…`.
+- **A correction to the note above.** The placement-relative comparison could
+  not see a wrongly *sized* picture either: a sheet with the fixture's page and
+  inset but the picture drawn 3 percent large, 306.5 x 173.0
+  (`scale103_new.pdf`), also came out **0.000** page-relative. At the declared
+  dpi it misses by **4.2 points**, about nine times the bound. So "a scale a
+  few percent out shows here", as the test comment said, was true only before
+  the comparison moved into the placement; the comment and `plan.md` now say
+  what each probe actually measures.
+- **What the absolute reading assumes.** That this fixture's picture is its
+  pixels at the dpi it declares, which is what `make_skewed_scan_pdf.py`
+  writes: a scan placed at another size is a mapping the PNG alone cannot
+  judge. The test says so, and the picture's own edges stay asserted beside the
+  comparison rather than being presumed by it.
+- **Checks.** `cargo fmt --all --check` clean; `cli_test`'s PDF case passes
+  (1 passed, 147 filtered); `documentation_test` passes; the grid-page probe
+  fails as above. The full gate predates this change and no test was added, so
+  its counts (98 targets, 1,382 passed) still hold.
 
