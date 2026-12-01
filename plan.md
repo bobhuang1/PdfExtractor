@@ -163,7 +163,7 @@ workstream is four phases and not eight.
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is
 built with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,382 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,383 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -173,7 +173,7 @@ interpreter exists, and otherwise stops before compiling with the same two optio
 never opts out on the caller's behalf, so a gate that stops here reads as setup and not
 as a regression.
 
-There are 147 end-to-end tests in `cli_test` that run the built binary as a child process.
+There are 148 end-to-end tests in `cli_test` that run the built binary as a child process.
 The golden binary `docling_golden_test` has forty-three tests in the binary: the corpus-wide conformance check, nineteen fixture checks, a version check, twenty comparison units and two acceptance tests.
 58 real Docling conversions are committed under `test-data/golden/docling/`.
 
@@ -379,7 +379,11 @@ as stored every line comes back wrong (`ACME SUPPLigg`, `IMvoice 12345`, `Total 
 sampling phase, not a plateau: at 8 degrees the title and the invoice line read as stored,
 and `Invoice 12345` returns at 0.84, 0.86, 9 and 12 degrees. The test therefore holds the
 stored read to the footer — the one line wrong at every measured point — and to all four
-lines after the turn.
+lines after the turn. `invoice_scan_skewed.pdf` (`make_skewed_scan_pdf.py`) is the same
+pixels as one page of a PDF, so the PDF-image path runs the same measurement, turn and
+mapping: its page is the PDF's 297.6 x 168 points, the boxes are mapped back in pixel
+space and scaled into the picture's placement, and the test holds them to the page and to
+reading order — a mapping applied backwards would put the footer above the title.
 
 **3 — the fax fixture measures the pass.** `fax_scan.png` is the scan with two percent of
 its pixels replaced — salt on paper, pepper inside the ink — placed by a fixed generator so

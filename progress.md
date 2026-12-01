@@ -985,7 +985,8 @@ and two repository gates were already red.
   went from two passes to one decode and a re-encode.
 - **Not fixed, and why.** The PDF-image deskew branch still has no integration
   test: it needs a fixture PDF whose page is the skewed scan, and the PNG path
-  already covers the estimator, the turn and the box mapping. Photograph noise
+  already covers the estimator, the turn and the box mapping (closed the same
+  day — see the next note). Photograph noise
   is documented rather than guarded: telling a photograph from a page needs a
   confidence measure this pass does not have.
 - **Counts and checks.** Suite 1,379 -> 1,382 (the straight-page test, the
@@ -994,3 +995,34 @@ and two repository gates were already red.
   and straight-page `cli_test` cases passed; the pipeline box test passed;
   `documentation_test` 4 passed with the new counts; `cargo fmt --all --check`
   and clippy over the three crates clean. The full workspace suite was not run.
+
+### 2026-12-01 — the PDF-image deskew branch gets its own test
+
+- **The gap.** `skew_and_deskew` is called from two places: the plain-image
+  path, covered by `a_skewed_scan_is_turned_flat_and_read`, and the PDF page's
+  pictures, covered by nothing. The two do not share their last step: the PDF
+  path maps a recognised line back through the turn in the picture's pixel
+  space and *then* scales it into the picture's placement on the page, so a
+  mapping applied in the wrong space, a missing scale, or a scale against the
+  pixel grid instead of the page all pass the image test and land boxes off the
+  page here.
+- **The fixture.** `test-data/invoice_scan_skewed.pdf`
+  (`make_skewed_scan_pdf.py`) is the skewed PNG's grey bytes as one
+  `/FlateDecode` `/DeviceGray` image over the whole of a 297.6 x 168 point
+  page — the PNG's own 620 x 350 at 150 dpi, lossless, so the recogniser sees
+  the same pixels as through the image path. Written by the script with no
+  timestamp, as `make_scan_codec_pdfs.py` is, so a regenerated file is byte for
+  byte the committed one. The PNG is left alone; the PDF is made from it.
+- **What the test asserts.** `cli_test a_skewed_scan_pdf_is_turned_flat_and_read`
+  reads `--ocr always` with and without `--ocr-deskew`: as stored the footer is
+  the line the tilt costs (`TPMK You for your business,`), the same loss the
+  PNG path has; after the turn all four lines are back, in reading order, which
+  a mapping applied backwards would not give (it would put the footer above the
+  title); the page is the PDF's 297.6 x 168 points rather than the 620 x 350
+  pixel grid; and every box has area and lies on the page. Measured through the
+  CLI before the assertions were written.
+- **Ownership and documentation.** `scripts/fixture-owners.tsv` gains the PDF
+  beside the PNG, both owned by `cli_test`; README's fixture tree names it;
+  `plan.md`'s deskew paragraph says what the PDF page adds, and its counts move
+  to 1,383 tests and 148 in `cli_test`.
+

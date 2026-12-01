@@ -2160,6 +2160,115 @@ fn a_straight_page_is_left_alone_by_deskew() {
     }
 }
 
+/// The same skewed scan handed over as a PDF page: `invoice_scan_skewed.pdf`
+/// holds `invoice_scan_skewed.png`'s pixels as one `/FlateDecode` image over a
+/// 297.6 x 168 point page (`make_skewed_scan_pdf.py`). It reaches deskew on the
+/// PDF call site, where the page's size and the picture's placement come from
+/// the file: a line is mapped back through the turn in pixel space and then
+/// scaled into the placement, a mapping the image path never exercises. Read
+/// as stored the footer is wrong, as it is through the PNG path;
+/// `--ocr-deskew` reads all four lines, in reading order, with every box on the
+/// page the PDF states rather than on the 620 x 350 pixel grid.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_skewed_scan_pdf_is_turned_flat_and_read() {
+    let ws = Workspace::new("skewed-pdf");
+    let fixture = repository_root().join("test-data/invoice_scan_skewed.pdf");
+    let bytes =
+        std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
+    let input = ws.write("invoice_scan_skewed.pdf", &bytes);
+
+    let recognised = |name: &str, deskew: bool| {
+        let output = ws.join(&format!("{name}.json"));
+        let mut args = vec![
+            "-i",
+            input.to_str().unwrap(),
+            "-o",
+            output.to_str().unwrap(),
+            "--ocr",
+            "always",
+        ];
+        if deskew {
+            args.push("--ocr-deskew");
+        }
+        run_ok(&args);
+        let doc = json_of(&output);
+        let texts = doc["texts"]
+            .as_array()
+            .expect("a text list")
+            .iter()
+            .map(|text| {
+                let bbox = &text["prov"][0]["bbox"];
+                (
+                    text["text"].as_str().unwrap_or_default().to_string(),
+                    [
+                        bbox["l"].as_f64().unwrap(),
+                        bbox["t"].as_f64().unwrap(),
+                        bbox["r"].as_f64().unwrap(),
+                        bbox["b"].as_f64().unwrap(),
+                    ],
+                )
+            })
+            .collect::<Vec<_>>();
+        (doc, texts)
+    };
+
+    let (_, stored) = recognised("stored", false);
+    let (flat, straightened) = recognised("straightened", true);
+
+    // As through the PNG path, the footer is the line the tilt costs as stored
+    // (`TPMK You for your business,`).
+    let stored_text = stored
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        !stored_text.contains("Thank you for your business."),
+        "the fixture no longer costs the footer without the turn, so it measures \
+         nothing: {stored_text}"
+    );
+
+    // The page is the PDF's own sheet, measured in points, and not the image's
+    // 620 x 350 pixel grid: the boxes below are scaled into it.
+    let size = &flat["pages"]["1"]["size"];
+    let width = size["width"].as_f64().expect("a width");
+    let height = size["height"].as_f64().expect("a height");
+    assert!((width - 297.6).abs() < 0.1, "width {width}");
+    assert!((height - 168.0).abs() < 0.1, "height {height}");
+
+    // All four lines come back, and in the order they are printed: a box mapped
+    // through the turn backwards would put the footer above the title.
+    let mut previous = None;
+    for phrase in [
+        "ACME SUPPLIES",
+        "Invoice 12345",
+        "Total Due 42.50",
+        "Thank you for your business.",
+    ] {
+        let found = straightened
+            .iter()
+            .position(|(text, _)| text.contains(phrase))
+            .unwrap_or_else(|| panic!("deskew did not recover {phrase:?}: {straightened:?}"));
+        assert!(
+            previous.is_none_or(|previous| found > previous),
+            "{phrase:?} is out of reading order: {straightened:?}"
+        );
+        previous = Some(found);
+    }
+
+    for (text, [l, t, r, b]) in &straightened {
+        assert!(
+            *l >= 0.0 && *t >= 0.0 && *r <= width + 0.5 && *b <= height + 0.5,
+            "box of {text:?} is off the page: [{l}, {t}, {r}, {b}]"
+        );
+        assert!(l < r && t < b, "box of {text:?} has no area");
+    }
+}
+
 /// A page whose only text is vector art: `vector_text.pdf` is the invoice laid
 /// out as text and flattened by Ghostscript, so it holds no font, no
 /// text-showing operator and no image — the words are filled paths. Without the
