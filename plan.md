@@ -380,15 +380,16 @@ sampling phase, not a plateau: at 8 degrees the title and the invoice line read 
 and `Invoice 12345` returns at 0.84, 0.86, 9 and 12 degrees. The test therefore holds the
 stored read to the footer — the one line wrong at every measured point — and to all four
 lines after the turn. `invoice_scan_skewed.pdf` (`make_skewed_scan_pdf.py`) is the same
-pixels as one page of a PDF, so the PDF-image path runs the same measurement, turn and
-mapping: its page is the PDF's 297.6 x 168 points, the boxes are mapped back in pixel
-space and scaled into the picture's placement, and the test holds them to the page and to
-reading order — a mapping applied backwards would put the footer above the title — and,
-since a scale a few percent out still lands boxes inside the page, to the boxes the same
-scan gives through the image path, each measured against its own page. Measured, the four
-lines agree exactly in every corner, so the test allows one pixel of the scan (0.48 point)
-rather than a fitted number. The comparison is page-relative: a page whose size is wrong
-outright normalises to the same boxes, so the sheet's size is held by its own assertion.
+pixels as a picture inset on a larger 330 x 190 point sheet, so the PDF-image path runs
+the same measurement, turn and mapping, and the placement its boxes are scaled into is not
+the page rect: a scale or an origin taken from the page instead moves every box by 10.9
+percent and by 12 and 5 points, where a picture covering the whole sheet would make that
+swap a numeric no-op. The test holds the boxes to the page, to the picture's placement,
+and to reading order — a mapping applied backwards would put the footer above the title —
+and, since a scale a few percent out still lands boxes inside the page, to the boxes the
+same scan gives through the image path, mapped into that placement. Measured, the four
+lines agree to float noise (2.8e-14 point) in every corner, so the test allows one pixel
+of the scan (0.48 point) rather than a fitted number.
 
 **3 — the fax fixture measures the pass.** `fax_scan.png` is the scan with two percent of
 its pixels replaced — salt on paper, pepper inside the ink — placed by a fixed generator so

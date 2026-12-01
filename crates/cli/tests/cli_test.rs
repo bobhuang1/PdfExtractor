@@ -2161,28 +2161,31 @@ fn a_straight_page_is_left_alone_by_deskew() {
 }
 
 /// The same skewed scan handed over as a PDF page: `invoice_scan_skewed.pdf`
-/// holds `invoice_scan_skewed.png`'s pixels as one `/FlateDecode` image over a
-/// 297.6 x 168 point page (`make_skewed_scan_pdf.py`). It reaches deskew on the
-/// PDF call site, where the page's size and the picture's placement come from
-/// the file: a line is mapped back through the turn in pixel space and then
-/// scaled into the placement, a mapping the image path never exercises. Read
-/// as stored the footer is wrong, as it is through the PNG path;
+/// holds `invoice_scan_skewed.png`'s pixels as one `/FlateDecode` image on a
+/// 330 x 190 point sheet (`make_skewed_scan_pdf.py`) — a 297.6 x 168 point
+/// picture inset 12 points from the left edge and 5 from the bottom, leaving
+/// 20.4 at the right and 17 at the top. It reaches deskew on the PDF call
+/// site: a recognised line is mapped back through the turn in the picture's
+/// pixel space and then scaled into the picture's placement, which the image
+/// path never does. The inset is why that placement is not the page rect — a
+/// scale or an origin taken from the page instead of the picture would move
+/// every box by 10.9 percent and by 12 and 5 points, where a picture covering
+/// the whole sheet would make the swap a numeric no-op.
+///
+/// Read as stored the footer is wrong, as it is through the PNG path;
 /// `--ocr-deskew` reads all four lines, in reading order, with every box on the
 /// page the PDF states rather than on the 620 x 350 pixel grid. The same scan
 /// is then recognised through the image path, and each line's box is held to
-/// that reading's: a scale a few percent out still lands boxes inside the
-/// page, so staying on the page is not enough to show the mapping is right.
-/// Measured on this fixture the four lines agree exactly in every corner; the
-/// bound below is one pixel of the scan (0.48 point at 150 dpi), which leaves
-/// room for the 0.025 point by which the two pages' rounded sizes differ while
-/// a turning or scaling error of a few percent moves a corner by more.
+/// that reading's, mapped into the picture's placement: a scale a few percent
+/// out still lands boxes inside the page, so staying on the page is not enough
+/// to show the mapping is right. Measured, the four lines agree to float noise
+/// (2.8e-14 point) in every corner; the bound below is one pixel of the scan,
+/// 0.48 point at 150 dpi, the smallest step the two paths share.
 ///
-/// The comparison is page-relative — each box against its own page — because
-/// the two pages declare slightly different sizes. That is the check's limit as
-/// well as its shape: a page whose size is wrong outright (the 620 x 350 pixel
-/// grid taken for the sheet) normalises to the same relative boxes and reads as
-/// zero, so it is the size assertion above, not this one, that holds the sheet
-/// to 297.6 x 168 points.
+/// The picture covers 0.797 of the sheet, over the half the pipeline asks
+/// before it treats a picture as the page, so this page also takes Tesseract's
+/// orientation reading (it answers `AsStored`). A failure here that is not a
+/// turn or a mapping is that reading, and there is no flag to pin it.
 #[test]
 #[cfg_attr(
     not(feature = "ocr"),
@@ -2190,10 +2193,10 @@ fn a_straight_page_is_left_alone_by_deskew() {
 )]
 fn a_skewed_scan_pdf_is_turned_flat_and_read() {
     let ws = Workspace::new("skewed-pdf");
-    let fixture = repository_root().join("test-data/invoice_scan_skewed.pdf");
-    let bytes =
-        std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
-    let input = ws.write("invoice_scan_skewed.pdf", &bytes);
+    let input = ws.write(
+        "invoice_scan_skewed.pdf",
+        &fixture("invoice_scan_skewed.pdf"),
+    );
 
     let recognised = |input: &Path, name: &str, deskew: bool| {
         let output = ws.join(&format!("{name}.json"));
@@ -2236,10 +2239,10 @@ fn a_skewed_scan_pdf_is_turned_flat_and_read() {
     // The same scan through the image path, turned flat the same way, so the
     // PDF's placement mapping can be held to something other than "on the
     // page".
-    let png_fixture = repository_root().join("test-data/invoice_scan_skewed.png");
-    let png_bytes = std::fs::read(&png_fixture)
-        .unwrap_or_else(|e| panic!("missing {}: {e}", png_fixture.display()));
-    let png_input = ws.write("invoice_scan_skewed.png", &png_bytes);
+    let png_input = ws.write(
+        "invoice_scan_skewed.png",
+        &fixture("invoice_scan_skewed.png"),
+    );
     let (png_doc, png_straightened) = recognised(&png_input, "png-straightened", true);
 
     // As through the PNG path, the footer is the line the tilt costs as stored
@@ -2256,22 +2259,50 @@ fn a_skewed_scan_pdf_is_turned_flat_and_read() {
     );
 
     // The page is the PDF's own sheet, measured in points, and not the image's
-    // 620 x 350 pixel grid: the boxes below are scaled into it.
+    // 620 x 350 pixel grid; the picture sits inset on it, so the placement the
+    // boxes are scaled into is a different rect from the page.
     let size = &flat["pages"]["1"]["size"];
     let width = size["width"].as_f64().expect("a width");
     let height = size["height"].as_f64().expect("a height");
-    assert!((width - 297.6).abs() < 0.1, "width {width}");
-    assert!((height - 168.0).abs() < 0.1, "height {height}");
+    assert!((width - 330.0).abs() < 0.1, "width {width}");
+    assert!((height - 190.0).abs() < 0.1, "height {height}");
+
+    let pictures = flat["pictures"].as_array().expect("a picture list");
+    assert_eq!(
+        pictures.len(),
+        1,
+        "expected the scan's one picture: {pictures:?}"
+    );
+    let picture = &pictures[0]["prov"][0]["bbox"];
+    let placement = [
+        picture["l"].as_f64().expect("a left"),
+        picture["t"].as_f64().expect("a top"),
+        picture["r"].as_f64().expect("a right"),
+        picture["b"].as_f64().expect("a bottom"),
+    ];
+    for (corner, found, want) in [
+        ("left", placement[0], 12.0),
+        ("top", placement[1], 17.0),
+        ("right", placement[2], 309.6),
+        ("bottom", placement[3], 185.0),
+    ] {
+        assert!(
+            (found - want).abs() < 0.1,
+            "the picture's {corner} edge is at {found}, not {want}: the boxes \
+             would be scaled into a placement the file does not state"
+        );
+    }
 
     // All four lines come back, and in the order they are printed: a box mapped
     // through the turn backwards would put the footer above the title.
-    let mut previous = None;
-    for phrase in [
+    let phrases = [
         "ACME SUPPLIES",
         "Invoice 12345",
         "Total Due 42.50",
         "Thank you for your business.",
-    ] {
+    ];
+    let mut previous = None;
+    for phrase in phrases {
         let found = straightened
             .iter()
             .position(|(text, _)| text.contains(phrase))
@@ -2292,13 +2323,16 @@ fn a_skewed_scan_pdf_is_turned_flat_and_read() {
     }
 
     // The two paths turn the same pixels with the same estimator, then scale
-    // them onto different pages: the image path into the PNG's declared
-    // 297.575 x 167.986 points, the PDF into the page it draws the picture on.
-    // Measured against their own page, the boxes have to agree corner for
-    // corner: a turn, an unskew or a scale a few percent out moves them.
+    // them differently: the image path onto the PNG's declared 297.575 x
+    // 167.986 points, the PDF into the picture's placement on its sheet. The
+    // comparison is made in that placement, so a scale or an origin taken from
+    // the page rather than the picture shows here, as a turn or an unskew a few
+    // percent out does.
     let png_size = &png_doc["pages"]["1"]["size"];
     let png_width = png_size["width"].as_f64().expect("a width");
     let png_height = png_size["height"].as_f64().expect("a height");
+    let (placement_width, placement_height) =
+        (placement[2] - placement[0], placement[3] - placement[1]);
     let box_of = |texts: &[(String, [f64; 4])], phrase: &str| -> [f64; 4] {
         texts
             .iter()
@@ -2306,19 +2340,14 @@ fn a_skewed_scan_pdf_is_turned_flat_and_read() {
             .map(|(_, bbox)| *bbox)
             .unwrap_or_else(|| panic!("no box for {phrase:?} in {texts:?}"))
     };
-    for phrase in [
-        "ACME SUPPLIES",
-        "Invoice 12345",
-        "Total Due 42.50",
-        "Thank you for your business.",
-    ] {
+    for phrase in phrases {
         let from_png = box_of(&png_straightened, phrase);
         let from_pdf = box_of(&straightened, phrase);
         let scaled = [
-            from_png[0] * width / png_width,
-            from_png[1] * height / png_height,
-            from_png[2] * width / png_width,
-            from_png[3] * height / png_height,
+            placement[0] + from_png[0] * placement_width / png_width,
+            placement[1] + from_png[1] * placement_height / png_height,
+            placement[0] + from_png[2] * placement_width / png_width,
+            placement[1] + from_png[3] * placement_height / png_height,
         ];
         for (corner, (want, have)) in ["left", "top", "right", "bottom"]
             .into_iter()
@@ -2326,9 +2355,10 @@ fn a_skewed_scan_pdf_is_turned_flat_and_read() {
         {
             assert!(
                 (want - have).abs() <= 0.5,
-                "the PDF page puts {phrase:?}'s {corner} corner at {have}, where \
-                 the image path puts it at {want} (page-scaled): the placement \
-                 mapping scales the turned boxes wrongly"
+                "the PDF puts {phrase:?}'s {corner} corner at {have}, where the \
+                 image path puts it at {want} (mapped into the picture's \
+                 placement): the placement mapping scales the turned boxes \
+                 wrongly"
             );
         }
     }

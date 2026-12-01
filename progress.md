@@ -1071,3 +1071,34 @@ and two repository gates were already red.
   --all --check` and clippy over `pdfextractor-cli`'s tests are clean. Counts
   are unchanged — the third CLI run adds no test.
 
+### 2026-12-01 — review of the PDF-page test: the placement had to differ
+
+- **The finding.** The fixture drew the scan over the whole page, so the
+  picture's placement *was* the page rect: passing the page where the placement
+  belongs was a numeric no-op, and the test's "scaled into the picture's
+  placement" claim was unearned. The cross-path comparison was also flattered
+  by it, the two paths' scaled boxes reducing to the same expression.
+- **The fix.** `invoice_scan_skewed.pdf` is now a 330 x 190 point sheet with
+  the 297.6 x 168 picture inset 12 points from the left and 5 from the bottom,
+  leaving 20.4 at the right and 17 at the top, so all four margins differ.
+  Measured through the CLI: page 330 x 190, the picture's box
+  `[12, 17, 309.6, 185]`, every line read after the turn, and the image path's
+  boxes mapped into that placement still agree to 2.8e-14 point.
+- **A page-rect swap is caught, measured.** Scaling into the page instead of
+  the picture moves the four lines by 0.9 to 16.0 points; the test's bound is
+  0.5. Probed by patching the pipeline's placement argument to the page rect:
+  the test failed with `left corner at 51.63, where the image path puts it at
+  58.56`, and passed again once the line was restored.
+- **The test is pinned to the placement it assumes.** It asserts the picture's
+  four edges, so the rect the boxes are scaled into is checked rather than
+  presumed, and it reads both fixtures through the file's `fixture()` helper
+  and keeps one phrase list.
+- **Documented, not hidden.** The picture covers 0.797 of the sheet, over the
+  half the pipeline asks before treating a picture as the page, so the page
+  still takes Tesseract's orientation reading (it answers `AsStored`) before
+  OCR. A failure that is not a turn or a mapping can be that reading, and
+  there is no flag to pin it; the test's comment says so.
+- **Suite record.** The full gate in the note above predates this commit's test
+  body. The changed target was re-run whole: `cli_test` **148 passed, 0
+  failed**; the gate itself was not re-run.
+
