@@ -1999,10 +1999,14 @@ fn a_rotated_scan_is_read_upright() {
 /// A page swept onto the platen at an angle: `invoice_scan_skewed.png` is the
 /// scan shrunk into a margin and turned ten degrees clockwise
 /// (`make_skewed_scan.py`), the angle at which Tesseract's lines stop lining
-/// up. Read as stored, all four lines come back wrong; `--ocr-deskew` measures
-/// the tilt, turns the page flat and reads every one of them. The turn is about
-/// the centre and keeps the grid, so the boxes are mapped back through it and
-/// still land inside the page.
+/// up. Read as stored, the footer line comes back wrong; `--ocr-deskew`
+/// measures the tilt, turns the page flat and reads all four lines exactly.
+/// The turn is about the centre and keeps the grid, so the boxes are mapped
+/// back through it and still land inside the page. Only the footer is asserted
+/// lost as stored: swept over 0.83 to 0.87 of the scan at 8, 10 and 12
+/// degrees, the title, the invoice line and the total read correctly at 8
+/// degrees, so this fixture's all-four-lost read holds at its own sampling
+/// phase and not at every nearby one (`progress.md`, 2026-12-01).
 #[test]
 #[cfg_attr(
     not(feature = "ocr"),
@@ -2043,20 +2047,23 @@ fn a_skewed_scan_is_turned_flat_and_read() {
     let (_, skewed) = recognised("skewed", false);
     let (flat, straightened) = recognised("straightened", true);
 
-    // The tilt is what costs every line, and turning the page flat is what
-    // brings them back: as stored they read "ACME SUPPLigg", "IMvoice 12345",
-    // "Total Due 42 50" and "TPMK You for your business,".
+    // As stored this file costs every line -- "ACME SUPPLigg", "IMvoice
+    // 12345", "Total Due 42 50" and "TPMK You for your business," -- but only
+    // the footer is wrong at every nearby scale and angle: the other three
+    // read at 8 degrees, and the invoice line reads again at 0.84, 0.86, 9 and
+    // 12 degrees. Asserting all four would pass here and silently measure
+    // nothing a hair away, so the stored read is held to the loss that holds.
+    assert!(
+        !skewed.contains("Thank you for your business."),
+        "the fixture no longer costs the footer without the turn, so it measures \
+         nothing: {skewed}"
+    );
     for phrase in [
         "ACME SUPPLIES",
         "Invoice 12345",
         "Total Due 42.50",
         "Thank you for your business.",
     ] {
-        assert!(
-            !skewed.contains(phrase),
-            "the fixture no longer costs {phrase:?} without the turn, so it measures \
-             nothing: {skewed}"
-        );
         assert!(
             straightened.contains(phrase),
             "deskew did not recover {phrase:?}: {straightened}"

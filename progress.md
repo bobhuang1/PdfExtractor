@@ -935,11 +935,18 @@ and two repository gates were already red.
   0.60/0.65 at 8 return three lines after the turn, the footer lost.
 - **Other levers do not widen it.** Gaussian blur 0.8 and JPEG q35 at 0.85/8
   keep the first two lines; binarising loses all four stored but leaves one
-  after deskew. Drawn pages with 22, 26 and 30 px leading at 10 degrees lose
-  all four only at 26. Turns of 13, 14 and 15 degrees lose all four at 13 and
-  15 but read the total at 14, and sit beyond the estimator's 12 anyway.
-- **Result.** The fixture's read is one sampling phase, not a plateau; the
-  fixture is left at 0.85/10 and its test unchanged, with this note recording
-  the envelope so the next change to it is measured, not assumed.
-- **Checks.** `cli_test a_skewed_scan_is_turned_flat_and_read` passed against
-  the unchanged fixture; no repository file other than this note changed.
+  after deskew. Drawn pages with 16 and 18 px leading at 10 degrees lose all
+  four stored and read all four after the turn, but 20 px restores the invoice
+  line and loses the footer after it, and 22, 26 and 30 px lose all four only
+  at 26 — another island, on drawn text rather than this scan. Turns of 13, 14
+  and 15 degrees lose all four at 13 and 15 but read the total at 14, and sit
+  beyond the estimator's 12 anyway.
+- **Only the footer is robustly lost.** Across the 38 stored reads, including
+  the blur and the turns past the estimator's range, `Thank you for your
+  business.` is absent every time; the title is absent in 25, the total in 34
+  and `Invoice 12345` in 10. So the test now asserts the footer absent as
+  stored and all four present after the turn, the fixture stays at 0.85/10,
+  and `make_skewed_scan.py`'s docstring points here for the envelope.
+- **Checks.** `cli_test a_skewed_scan_is_turned_flat_and_read` passed with the
+  narrowed claims; `cargo fmt --all --check` and `cargo clippy -p
+  pdfextractor-cli --tests -- -D warnings` clean.
