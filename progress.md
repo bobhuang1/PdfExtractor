@@ -950,3 +950,47 @@ and two repository gates were already red.
 - **Checks.** `cli_test a_skewed_scan_is_turned_flat_and_read` passed with the
   narrowed claims; `cargo fmt --all --check` and `cargo clippy -p
   pdfextractor-cli --tests -- -D warnings` clean.
+
+### 2026-12-01 — review of the deskew path, and the fixes it found
+
+- **The claims first.** The narrowed test's own doc comment said the total read
+  at 8 degrees; it reads only at 0.83, so the sentence now says that. README's
+  `--ocr-deskew` row said the page is turned flat and stopped there: the grid is
+  kept, so content within a few degrees' reach of the corners can be turned out
+  of frame, and the row now says so (the fixture is shrunk inside its frame for
+  that reason). `plan.md`'s deskew paragraph gained the sweep and the test's
+  narrowed stored assertion.
+- **The estimator's own statements.** `SKEW_RANGE` said a page turned further
+  than 12 degrees is "stored on its side"; the 13/14/15-degree sweep measured
+  otherwise (14 still reads the total), so the comment now says the band is not
+  confidently sideways and that the quarter-turn reading decides a page stored
+  on its side. `skew_angle` said a photograph reads zero; it reads noise (the
+  5-photo returned -4.00), and only a page with under 16 ink points reads zero.
+  Both statements corrected; no behaviour changed, so a photograph handed in
+  with the flag can still be turned by its own noise.
+- **Dead code and a half pixel.** The estimator allocated bins outside the page
+  for sheared rows, then skipped every such point, so the margin never held
+  anything; the bins are one per row with a rounded-index guard now. `unskew_bbox`
+  mapped box corners without the pixel-centre offset `rotate_about_centre` uses,
+  shifting a box half a pixel; the offset is in, and a known box at ten degrees
+  is pinned to `[103, 47, 204, 75]` — the old in-page check would have passed a
+  mirrored mapping too.
+- **The straight-page gate had no test.** `a_straight_page_is_left_alone_by_deskew`
+  reads `invoice_scan.png` with and without the flag and holds the texts, boxes
+  and page size identical; a regression that resampled every page would fail it.
+- **Two decodes, twice.** The measure- then-turn pair decoded the page twice at
+  each of the two pipeline call sites. `preprocess::skew_and_deskew` now decodes
+  once, reads the angle and returns the turned PNG (`None` under the caller's
+  half-degree threshold), and both paths call it; the README's cost sentence
+  went from two passes to one decode and a re-encode.
+- **Not fixed, and why.** The PDF-image deskew branch still has no integration
+  test: it needs a fixture PDF whose page is the skewed scan, and the PNG path
+  already covers the estimator, the turn and the box mapping. Photograph noise
+  is documented rather than guarded: telling a photograph from a page needs a
+  confidence measure this pass does not have.
+- **Counts and checks.** Suite 1,379 -> 1,382 (the straight-page test, the
+  pipeline box test and the one-decode engine test); `cli_test` 146 -> 147.
+  `cargo test -p pdfextractor-ocr-engine --lib preprocess::` 8 passed; the skew
+  and straight-page `cli_test` cases passed; the pipeline box test passed;
+  `documentation_test` 4 passed with the new counts; `cargo fmt --all --check`
+  and clippy over the three crates clean. The full workspace suite was not run.

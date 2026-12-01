@@ -2004,9 +2004,9 @@ fn a_rotated_scan_is_read_upright() {
 /// The turn is about the centre and keeps the grid, so the boxes are mapped
 /// back through it and still land inside the page. Only the footer is asserted
 /// lost as stored: swept over 0.83 to 0.87 of the scan at 8, 10 and 12
-/// degrees, the title, the invoice line and the total read correctly at 8
-/// degrees, so this fixture's all-four-lost read holds at its own sampling
-/// phase and not at every nearby one (`progress.md`, 2026-12-01).
+/// degrees, the title and the invoice line read correctly at 8 degrees (the
+/// total only at 0.83), so this fixture's all-four-lost read holds at its own
+/// sampling phase and not at every nearby one (`progress.md`, 2026-12-01).
 #[test]
 #[cfg_attr(
     not(feature = "ocr"),
@@ -2088,6 +2088,74 @@ fn a_skewed_scan_is_turned_flat_and_read() {
         assert!(
             l >= 0.0 && t >= 0.0 && r <= width + 0.5 && b <= height + 0.5,
             "box outside the page: {bbox}"
+        );
+    }
+}
+
+/// A page that is already straight is not resampled. The estimator reads zero
+/// on `invoice_scan.png`, so the half-degree gate leaves the page alone and the
+/// reading is the one `--ocr always` gives without the flag, box for box.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_straight_page_is_left_alone_by_deskew() {
+    let ws = Workspace::new("straight-deskew");
+    let fixture = repository_root().join("test-data/invoice_scan.png");
+    let bytes =
+        std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
+    let input = ws.write("invoice_scan.png", &bytes);
+
+    let recognised = |name: &str, deskew: bool| {
+        let output = ws.join(&format!("{name}.json"));
+        let mut args = vec![
+            "-i",
+            input.to_str().unwrap(),
+            "-o",
+            output.to_str().unwrap(),
+            "--ocr",
+            "always",
+        ];
+        if deskew {
+            args.push("--ocr-deskew");
+        }
+        run_ok(&args);
+        let doc = json_of(&output);
+        let texts = doc["texts"]
+            .as_array()
+            .expect("a text list")
+            .iter()
+            .map(|text| {
+                (
+                    text["text"].as_str().unwrap_or_default().to_string(),
+                    text["prov"][0]["bbox"].clone(),
+                )
+            })
+            .collect::<Vec<_>>();
+        (doc, texts)
+    };
+
+    let (plain, plain_texts) = recognised("plain", false);
+    let (straight, straight_texts) = recognised("straight", true);
+
+    assert_eq!(
+        plain_texts, straight_texts,
+        "deskew changed a straight page's reading or boxes"
+    );
+    assert_eq!(
+        plain["pages"]["1"]["size"], straight["pages"]["1"]["size"],
+        "the page size changed on a straight page"
+    );
+    for phrase in [
+        "ACME SUPPLIES",
+        "Invoice 12345",
+        "Total Due 42.50",
+        "Thank you for your business.",
+    ] {
+        assert!(
+            straight_texts.iter().any(|(text, _)| text.contains(phrase)),
+            "the straight scan lost {phrase:?}"
         );
     }
 }

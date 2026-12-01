@@ -63,14 +63,21 @@ pub fn despeckle_page(image_bytes: &[u8], limits: &Limits) -> Result<Vec<u8>> {
     Ok(png)
 }
 
-/// The largest tilt measured and corrected, in degrees. A page turned further
-/// than this is stored on its side, which the quarter-turn reading decides.
+/// The largest tilt this pass measures, in degrees.
+///
+/// A page turned further is not searched: the sweep at 13, 14 and 15 degrees
+/// found some lines still reading as stored, so that band is not confidently
+/// sideways either, and the quarter-turn reading is what decides a page
+/// actually stored on its side. Widening this range without a measurement of
+/// that band would only let the noise guess pass for a reading.
 const SKEW_RANGE: f64 = 12.0;
 /// The candidate step: a quarter of a degree.
 const SKEW_STEP: f64 = 0.25;
 /// Ink, for the skew estimate. The pages this runs on are text on paper; a dark
-/// photograph has no line structure to sharpen, so its estimate is noise and
-/// its caller's threshold leaves it alone.
+/// photograph has no line structure to sharpen, so its estimate is noise. The
+/// caller's half-degree threshold only keeps a straight page from being
+/// resampled; it cannot tell a photograph from a page, so a picture handed in
+/// with deskew on can be turned by a few degrees it did not have.
 const INK: u8 = 128;
 
 /// The page's skew in degrees: positive when its lines descend to the right.
@@ -78,8 +85,9 @@ const INK: u8 = 128;
 /// The estimator bins the ink into rows along each candidate direction and
 /// keeps the direction whose rows separate the text lines most sharply, so it
 /// reads the direction the text runs rather than the direction the page's
-/// frame is drawn in. A page with too little ink to measure — blank, or a
-/// photograph — comes back as zero rather than a guess.
+/// frame is drawn in. A page with too little ink to measure — a blank page —
+/// comes back as zero rather than a guess; a photograph has ink but no line
+/// structure, so its reading is noise and the caller has no way to tell.
 pub fn skew_angle(image_bytes: &[u8], limits: &Limits) -> Result<f64> {
     let bitmap = pdfextractor_image_parser::decode_checked(image_bytes, limits)
         .context("failed to decode a page for the skew estimate")?;
@@ -105,21 +113,20 @@ fn estimate_skew(image: &GrayImage) -> f64 {
         return 0.0;
     }
 
-    // A row may fall outside the page once sheared; the margin holds those
-    // bins so a line leaving the page is not counted as ink at row zero.
-    let margin = (SKEW_RANGE.to_radians().tan() * width as f64).ceil() as usize + 2;
-    let mut rows = vec![0u32; height as usize + 2 * margin];
+    // One bin per row. Ink sheared outside the page is skipped rather than
+    // wrapped into row zero.
+    let mut rows = vec![0u32; height as usize];
     let mut best = (0.0f64, f64::MIN);
     let mut candidate = -SKEW_RANGE;
     while candidate <= SKEW_RANGE + 1e-9 {
         rows.iter_mut().for_each(|count| *count = 0);
         let tangent = candidate.to_radians().tan();
         for &(x, y) in &points {
-            let row = y - tangent * x;
+            let row = (y - tangent * x).round();
             if row < 0.0 || row >= height as f64 {
                 continue;
             }
-            rows[row.round() as usize + margin] += 1;
+            rows[row as usize] += 1;
         }
         // Sharp rows: a line of text occupies few rows, so its edges are steep.
         let mut score = 0.0f64;
@@ -153,6 +160,32 @@ pub fn deskew_page(image_bytes: &[u8], degrees: f64, limits: &Limits) -> Result<
         .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .context("failed to encode a deskewed page")?;
     Ok(png)
+}
+
+/// The page's tilt and the page turned flat, from one decode.
+///
+/// This is what a caller with both jobs wants: [`skew_angle`] and
+/// [`deskew_page`] each decode the page, so calling them in turn decodes it
+/// twice. A reading under `min_degrees` returns `None` for the page — the
+/// caller recognises the bytes it already holds — so a straight page is not
+/// resampled for a reading that is noise.
+pub fn skew_and_deskew(
+    image_bytes: &[u8],
+    limits: &Limits,
+    min_degrees: f64,
+) -> Result<(f64, Option<Vec<u8>>)> {
+    let bitmap = pdfextractor_image_parser::decode_checked(image_bytes, limits)
+        .context("failed to decode a page for deskewing")?;
+    let gray = bitmap.to_luma8();
+    let angle = estimate_skew(&gray);
+    if angle.abs() < min_degrees {
+        return Ok((angle, None));
+    }
+    let mut png = Vec::new();
+    image::DynamicImage::ImageLuma8(rotate_about_centre(&gray, angle))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .context("failed to encode a deskewed page")?;
+    Ok((angle, Some(png)))
 }
 
 /// Rotate `image` by `degrees` about its centre, sampling bilinearly.
@@ -321,6 +354,28 @@ mod tests {
             measured.abs() <= 0.5,
             "the page is {measured} degrees off flat"
         );
+    }
+
+    /// One decode both measures and turns: the reading comes back with the
+    /// flattened page, and a straight page comes back with no page at all.
+    #[test]
+    fn one_decode_measures_and_turns() {
+        let (angle, png) =
+            skew_and_deskew(&encode(&bars(6.0)), &Limits::default(), 0.5).expect("deskew");
+        assert!(
+            (angle - 6.0).abs() <= 0.5,
+            "read {angle} degrees instead of 6"
+        );
+        let straightened = decode(png.as_deref().expect("a turned page"));
+        assert!(
+            estimate_skew(&straightened).abs() <= 0.5,
+            "the returned page is not flat"
+        );
+
+        let (angle, png) =
+            skew_and_deskew(&encode(&bars(0.0)), &Limits::default(), 0.5).expect("deskew");
+        assert!(angle.abs() < 0.5, "a straight page read {angle}");
+        assert!(png.is_none(), "a straight page was resampled");
     }
 
     #[test]

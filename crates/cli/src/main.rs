@@ -411,9 +411,8 @@ struct Args {
     ocr_despeckle: bool,
 
     /// Turn a page that was scanned at an angle flat before recognising it.
-    /// Off by default: a born-digital page has no skew, and the estimate is
-    /// two passes over the page's ink. A page under half a degree askew is
-    /// left untouched
+    /// Off by default: a born-digital page has no skew, and the pass costs a
+    /// decode per page. A page under half a degree askew is left untouched
     #[arg(long)]
     ocr_deskew: bool,
 

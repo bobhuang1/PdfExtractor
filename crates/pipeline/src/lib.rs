@@ -52,10 +52,10 @@ pub struct ConvertOptions<'a> {
     pub despeckle: bool,
     /// Turn a page its scanning put at an angle flat before recognising it.
     ///
-    /// Off by default: a born-digital page has no skew, and the estimate is
-    /// two passes over the page's ink. A page whose reading is under half a
-    /// degree is left untouched, so a straight page is not resampled for a
-    /// reading that is noise. `--ocr-deskew` is the command line's word for
+    /// Off by default: a born-digital page has no skew, and the pass costs a
+    /// decode per page. A page whose reading is under half a degree is left
+    /// untouched, so a straight page is not resampled for a reading that is
+    /// noise. `--ocr-deskew` is the command line's word for
     /// the same decision.
     pub deskew: bool,
     /// Rasterise a page whose text exists only as vector art.
@@ -1094,29 +1094,21 @@ fn convert_pdf(
                 let mut straightened = None;
                 let mut skew = 0.0f64;
                 if reading.deskew {
-                    match pdfextractor_ocr_engine::preprocess::skew_angle(bytes, limits) {
-                        Ok(angle) if angle.abs() >= MIN_SKEW => {
-                            match pdfextractor_ocr_engine::preprocess::deskew_page(
-                                bytes, angle, limits,
-                            ) {
-                                Ok(png) => {
-                                    tracing::debug!(
-                                        "page {} is {angle:.2} degrees askew; turned flat",
-                                        page.page_no
-                                    );
-                                    skew = angle;
-                                    straightened = Some(png);
-                                }
-                                Err(err) => {
-                                    tracing::debug!("could not deskew page {}: {err}", page.page_no)
-                                }
-                            }
+                    match pdfextractor_ocr_engine::preprocess::skew_and_deskew(
+                        bytes, limits, MIN_SKEW,
+                    ) {
+                        Ok((angle, Some(png))) => {
+                            tracing::debug!(
+                                "page {} is {angle:.2} degrees askew; turned flat",
+                                page.page_no
+                            );
+                            skew = angle;
+                            straightened = Some(png);
                         }
                         Ok(_) => {}
-                        Err(err) => tracing::debug!(
-                            "could not measure the skew of page {}: {err}",
-                            page.page_no
-                        ),
+                        Err(err) => {
+                            tracing::debug!("could not deskew page {}: {err}", page.page_no)
+                        }
                     }
                 }
                 let bytes = straightened.as_deref().unwrap_or(bytes);
@@ -3089,28 +3081,19 @@ fn convert_image(
         let mut straightened = None;
         let mut skew = 0.0f64;
         if deskew {
-            match pdfextractor_ocr_engine::preprocess::skew_angle(pixels, limits) {
-                Ok(angle) if angle.abs() >= MIN_SKEW => {
-                    match pdfextractor_ocr_engine::preprocess::deskew_page(pixels, angle, limits) {
-                        Ok(png) => {
-                            tracing::debug!(
-                                "{} (page {page}) is {angle:.2} degrees askew; turned flat",
-                                path.display()
-                            );
-                            skew = angle;
-                            straightened = Some(png);
-                        }
-                        Err(err) => tracing::debug!(
-                            "could not deskew {} (page {page}): {err}",
-                            path.display()
-                        ),
-                    }
+            match pdfextractor_ocr_engine::preprocess::skew_and_deskew(pixels, limits, MIN_SKEW) {
+                Ok((angle, Some(png))) => {
+                    tracing::debug!(
+                        "{} (page {page}) is {angle:.2} degrees askew; turned flat",
+                        path.display()
+                    );
+                    skew = angle;
+                    straightened = Some(png);
                 }
                 Ok(_) => {}
-                Err(err) => tracing::debug!(
-                    "could not measure the skew of {} (page {page}): {err}",
-                    path.display()
-                ),
+                Err(err) => {
+                    tracing::debug!("could not deskew {} (page {page}): {err}", path.display())
+                }
             }
         }
         let pixels = straightened.as_deref().unwrap_or(pixels);
@@ -4345,8 +4328,9 @@ const MIN_SKEW: f64 = 0.5;
 ///
 /// `degrees` is the turn [`pdfextractor_ocr_engine::preprocess::deskew_page`]
 /// applied; its sampling matrix maps an output row to the input line of slope
-/// `tan(degrees)`, so the box's corners are mapped through the same matrix and
-/// the axis-aligned bounds of the result is the box on the page.
+/// `tan(degrees)`, so the box's corners are mapped through the same matrix,
+/// pixel centres included, and the axis-aligned bounds of the result is the
+/// box on the page.
 fn unskew_bbox(bbox: [i32; 4], width: u32, height: u32, degrees: f64) -> [i32; 4] {
     if degrees == 0.0 {
         return bbox;
@@ -4361,10 +4345,10 @@ fn unskew_bbox(bbox: [i32; 4], width: u32, height: u32, degrees: f64) -> [i32; 4
         (bbox[2], bbox[3]),
         (bbox[0], bbox[3]),
     ] {
-        let dx = x as f64 - cx;
-        let dy = y as f64 - cy;
-        let sx = cx + dx * cos - dy * sin;
-        let sy = cy + dx * sin + dy * cos;
+        let dx = x as f64 + 0.5 - cx;
+        let dy = y as f64 + 0.5 - cy;
+        let sx = cx + dx * cos - dy * sin - 0.5;
+        let sy = cy + dx * sin + dy * cos - 0.5;
         left = left.min(sx);
         top = top.min(sy);
         right = right.max(sx);
@@ -4411,6 +4395,24 @@ fn fnv1a(data: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A box on the deskewed page maps back through the turn's own matrix: a
+    /// known box at ten degrees lands where the inverse puts it, not mirrored
+    /// and not half a pixel off. The fixture only checks that boxes stay on the
+    /// page, which a mirrored mapping would usually pass too.
+    #[test]
+    fn an_ocr_box_maps_back_through_the_turn() {
+        assert_eq!(
+            unskew_bbox([100, 50, 200, 60], 240, 160, 0.0),
+            [100, 50, 200, 60],
+            "a zero turn moved the box"
+        );
+        assert_eq!(
+            unskew_bbox([100, 50, 200, 60], 240, 160, 10.0),
+            [103, 47, 204, 75],
+            "the box did not map back through a ten-degree turn"
+        );
+    }
 
     /// A picture the page names beside itself is opened only inside the
     /// document's own directory, and the handle is held to the path that was
