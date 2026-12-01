@@ -1026,3 +1026,22 @@ and two repository gates were already red.
   `plan.md`'s deskew paragraph says what the PDF page adds, and its counts move
   to 1,383 tests and 148 in `cli_test`.
 
+### 2026-12-01 — the full workspace suite after the shared decode
+
+- **The run.** `./scripts/test.sh --full --no-fail-fast`: **98 targets, 1,382
+  passed, 0 failed, 1 ignored** (`preview::tests::preview_cost`, a bench run by
+  hand). The one-decode `skew_and_deskew`, the half-pixel box inverse, the
+  narrowed skewed-scan test and the new PDF-page test all pass in it, and so do
+  the photograph floors and the Docling schema and comparison suites.
+- **The first attempt was not a code failure.** A bare `cargo test --workspace`
+  stops at `docling_core_accepts_our_documents`, which refuses to report the
+  corpus accepted when nothing can load docling-core: `DOCLING_PY` was unset.
+  The gate runner names the machine's venv itself, so the rerun through it ran
+  the oracle rather than skipping it; no test was weakened and no code changed.
+- **Nothing to fix.** The refactor broke no other target: the deskew path's
+  callers, the box mapping and the image and PDF fixtures agree with what the
+  suite expects, with no baseline or golden updated.
+- **Documented counts unchanged.** The suite total is still 1,383 as `plan.md`
+  states (1,382 run plus the ignored bench), and `documentation_test` passes
+  against the live list.
+
