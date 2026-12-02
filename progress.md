@@ -1705,3 +1705,32 @@ and two repository gates were already red.
   fails by design without an oracle; the macOS `leptonica-sys` bind and the Homebrew
   `Cellar`-path risk are the two that would bite a release.
 - **Checks.** `documentation_test` 4/4 green after the change; no code touched.
+
+## 2026-12-02 — third review: the plan is complete, and one reading-order finding
+
+- **What was reviewed.** The tree at `606da4a`, the plan's gap table, cycles and *Deferred*
+  list, `requirements.md`, the README's format and limitation rows, the window's settings,
+  and a label census of the Docling references against ours.
+- **What is left in scope.** Nothing: A1 and A2 are closed as stated, A3 is housekeeping,
+  A4 (release rehearsal) and A5 (the brief's asks) are the owner's and now both have their
+  commands and their prices written down. No `TODO`, `FIXME`, `todo!()` or `unimplemented!()`
+  in `crates/`; the window's parallelism is 1–1000 with the CLI's 256 clamp shown in its log.
+- **Drift fixed.** The README's release example still said `v0.1.0` for version `0.1.0`
+  (now `v0.2.0` / `0.2.0`); the *Deferred* list still named PDF table cells/spans and
+  heuristic formula regions, both landed as F2/F3; the GPU/service workstream row now points
+  at `docs/a5-decision-notes.md` and A3 lists the three documentation rounds.
+- **The measurement.** Docling's PDF references that carry captions hold **45** of them
+  (`tracemonkey` 12, `math_layernorm` 9, `arxiv_attention` 9, `math_seq2seq` 5,
+  `math_gan` 5, `math_batchnorm` 5). Ours labels **7 of `tracemonkey`'s 12**; the other five
+  are not missing but **spliced into column text** — e.g. “... the VM Figure 1. Sample
+  program: sieve of Eratosthenes. primes is records a t”, one paragraph whose words
+  interleave the left column, a full-width caption and the right column. Cause: `to_rows`
+  merges every span that shares a baseline and `runs_of` cuts a run only at a gap of
+  `RUN_GAP_EM * font_size`, so a caption whose spans sit on a column baseline, with no wide
+  gap on either side of it, joins the column's line. The text ratchet cannot see this —
+  agreement compares a character multiset, not order — which is why it is written down as a
+  Deferred workstream with its numbers rather than attempted here: the fix is reading order,
+  not a caption label.
+- **Checks.** `scripts/test.sh --changed --since 866244a` selected the documentation test:
+  **4 passed**, exit 0. No code changed, so the corpus and the workspace suite were not
+  re-run; the last full gate remains the one recorded in C8.
