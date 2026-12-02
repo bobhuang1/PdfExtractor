@@ -790,12 +790,36 @@ pub fn open_under(base: &Path, path: &Path) -> Option<(PathBuf, std::fs::File)> 
         }
         // The file the canonical path named before it was opened: what comes
         // back has to be this one, not whatever the name points at now.
-        let checked = std::fs::symlink_metadata(&candidate).ok()?;
-        if checked.file_type().is_symlink() {
-            return None;
+        #[cfg(windows)]
+        {
+            // `MetadataExt`'s `volume_serial_number` and `file_index` are the
+            // identity, but both are still unstable (`windows_by_handle`), so a
+            // Windows build cannot name them. `same-file` opens the same two
+            // things through `GetFileInformationByHandle`, whose volume serial
+            // and file index are what it compares.
+            //
+            // The handle is taken before the link test so a swap in either gap
+            // is caught: a link put in place before the test is refused by it,
+            // and one put there after it is a different file from the handle
+            // already named.
+            let named = same_file::Handle::from_path(&candidate).ok()?;
+            if std::fs::symlink_metadata(&candidate)
+                .ok()?
+                .file_type()
+                .is_symlink()
+            {
+                return None;
+            }
+            let file = std::fs::File::open(&candidate).ok()?;
+            let opened = same_file::Handle::from_file(file.try_clone().ok()?).ok()?;
+            (named == opened).then_some((candidate, file))
         }
-        let file = std::fs::File::open(&candidate).ok()?;
-        same_file(&checked, &file.metadata().ok()?).then_some((candidate, file))
+        #[cfg(not(windows))]
+        {
+            // No stable file identity here, so the handle cannot be held to the
+            // path and the picture is not embedded rather than compared weakly.
+            None
+        }
     }
 }
 
@@ -837,19 +861,6 @@ fn open_beneath(base: &Path, path: &Path) -> Option<std::fs::File> {
 fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::MetadataExt;
     a.dev() == b.dev() && a.ino() == b.ino()
-}
-
-#[cfg(windows)]
-fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    a.volume_serial_number() == b.volume_serial_number() && a.file_index() == b.file_index()
-}
-
-#[cfg(not(any(unix, windows)))]
-fn same_file(_: &std::fs::Metadata, _: &std::fs::Metadata) -> bool {
-    // Without a file identity the handle cannot be held to the path, so the
-    // picture is not embedded rather than comparing something weaker.
-    false
 }
 
 /// The GitHub-flavoured pipe table for `table`, shared with the text writer:
@@ -1138,7 +1149,9 @@ mod tests {
     }
 
     /// The handle is held to the path by identity: two names for one file are
-    /// one file, and two files are not.
+    /// one file, and two files are not. Unix only, like the metadata identity it
+    /// tests; on Windows `open_under` compares handles from `same-file` instead.
+    #[cfg(unix)]
     #[test]
     fn a_handle_is_held_to_the_file_the_path_names() {
         let root = std::env::temp_dir().join(format!("pdfe-md-identity-{}", std::process::id()));

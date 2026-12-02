@@ -46,6 +46,22 @@ any failure as a defect.
 
 ## Windows
 
+### W0a — the compile-only pre-flight, before a host is booked
+
+The Windows configuration is compiled here, on any Linux or macOS host, against the
+MSVC target. It links nothing, so no Visual Studio is needed; it compiles every
+target and every `cfg(windows)` block, which is where a Windows-only compile break
+shows up:
+
+```bash
+rustup target add x86_64-pc-windows-msvc
+cargo check --workspace --all-targets --no-default-features \
+  --target x86_64-pc-windows-msvc --locked
+```
+
+Exit 0 means W1 starts from code that compiles. It says nothing about behaviour: a
+test can still fail on Windows, and W1 remains the run that decides.
+
 ### W0 — what the host needs
 
 Windows 10/11 x64, Git for Windows (run **Git Bash** — the suite and the scripts assume bash

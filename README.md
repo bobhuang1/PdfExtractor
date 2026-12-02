@@ -182,6 +182,25 @@ exists, and otherwise stops before compiling with the instruction to set
 caller's behalf.
 Run the runner's own focused tests with `./scripts/test.sh --self-test`.
 
+**A Windows-only break, without a Windows host.** CI runs no Windows job, and the
+Windows suite is the no-window, no-OCR configuration (`--no-default-features`: the
+window needs its webview and OCR needs Tesseract). That configuration compiles on
+Linux against the MSVC target — every target, `cfg(windows)` code and test targets
+included — so a break there is caught before a Windows host or a CI minute is
+spent:
+
+```bash
+rustup target add x86_64-pc-windows-msvc
+cargo check --workspace --all-targets --no-default-features \
+  --target x86_64-pc-windows-msvc --locked
+```
+
+It checks rather than links, which is what catches a compile break; the suite still
+runs on Windows for behaviour. The command found the first one: the Markdown writer's
+picture walk named `MetadataExt::volume_serial_number` and `file_index`, still behind
+the unstable `windows_by_handle` feature, so a Windows build could not compile it; it
+now compares `same-file` handles, which read the same two values through a stable API.
+
 ```bash
 ./scripts/test.sh                         # changed crates only
 ./scripts/test.sh --since origin/main    # changes on this branch, not upstream

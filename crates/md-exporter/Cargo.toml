@@ -34,5 +34,13 @@ sentencepiece-rs = "0.2"
 # loaded into this implementation and counted with the same BPE rules.
 tiktoken-rs = { version = "0.12", default-features = false }
 
+# A Windows file has no stable `MetadataExt` identity: `volume_serial_number`
+# and `file_index` are behind the unstable `windows_by_handle` feature. The
+# picture walk holds its handle to the path with this crate's handle comparison
+# instead, which reads the same volume serial and file index through
+# `GetFileInformationByHandle`. Unused elsewhere: the Unix walk uses `openat`.
+[target.'cfg(windows)'.dependencies]
+same-file = "1"
+
 [lints]
 workspace = true

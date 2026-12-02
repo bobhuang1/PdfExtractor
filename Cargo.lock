@@ -3553,6 +3553,7 @@ dependencies = [
  "pdfextractor-core",
  "pulldown-latex",
  "rustix",
+ "same-file",
  "sentencepiece-rs",
  "serde",
  "serde_json",

@@ -1822,3 +1822,42 @@ and two repository gates were already red.
   **4 passed** after the counts moved; `cargo fmt --all --check` clean;
   `cargo clippy -p pdfextractor-cli --all-targets --locked -- -D warnings` clean. The
   full workspace suite was not re-run: no reader or exporter changed.
+
+## 2026-12-02 — the Windows configuration compiles from Linux
+
+- **What changed.** `crates/md-exporter`'s non-Unix picture walk no longer names
+  `std::os::windows::fs::MetadataExt::volume_serial_number` and `file_index`: both are
+  behind the unstable `windows_by_handle` feature (E0658), so the Windows suite could
+  not have compiled that code. `open_under` now takes a `same_file::Handle` of the
+  canonical path **before** the link test, compares it with a handle on the file it
+  opened, and refuses when they differ. `same-file` 1.0.6 was already in
+  `Cargo.lock` (transitive); it is now a `cfg(windows)` dependency of the crate, so the
+  Linux build is unchanged. The handle is taken before the link test on purpose: a link
+  swapped in before the test is refused by the test, and one swapped in after it is a
+  different file from the handle already named. The Unix `openat` walk and its identity
+  test are untouched; the identity test is now `#[cfg(unix)]`, since the metadata
+  helper it exercises only exists there.
+- **Why.** The Windows suite (no window, no OCR: `--no-default-features`) has never run
+  in CI — `test.yml` has only `ubuntu-24.04` jobs — and its last native run was
+  2026-11-19. A `cfg(windows)` block that does not compile is invisible on Linux and
+  costs a Windows host or CI minutes to find. The MSVC target's std is enough for
+  `cargo check`, which compiles every target without linking:
+  `cargo check --workspace --all-targets --no-default-features --target
+  x86_64-pc-windows-msvc --locked`. It is documented in the README's *Build and test*
+  section and as W0a of the Windows release rehearsal, so the owner runs it before
+  booking a host.
+- **Found.** The first run exited 101 on four `E0658` uses of `windows_by_handle` in
+  `md-exporter` (the unstable `volume_serial_number`/`file_index` pair). After the fix
+  the same command exits 0 in 1m13s (cold dependencies), and `--locked` exits 0 in
+  0.7s warm; the Linux build and unit tests are unchanged.
+- **Checks.** `cargo check --workspace --all-targets --no-default-features --target
+  x86_64-pc-windows-msvc` **exit 0** (the failing run and the passing rerun both
+  inspected); the same command with `--locked` **exit 0**; `cargo test -p
+  pdfextractor-md-exporter --lib --locked` **130 passed**; `cargo check -p
+  pdfextractor-md-exporter --all-targets --locked` clean; `cargo fmt --all --check`
+  clean; `documentation_test` **4 passed** after the README/plan/progress edits. The
+  cross-target clippy is **not** clean, but for a reason this change did not introduce:
+  `pdfextractor-ocr-engine`'s `engine_cost` bench trips `clippy::drop_non_drop` under
+  `--no-default-features` on **both** Linux and the Windows target, so it is recorded
+  rather than fixed here. No Windows host was available: behaviour is untested, and the
+  window is outside this configuration (its bin needs the `desktop` feature).
