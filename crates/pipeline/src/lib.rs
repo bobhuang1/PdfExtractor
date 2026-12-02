@@ -455,6 +455,14 @@ fn build_with_engine(
             }
             convert_pptx(path, image_base, options.page_range, &options.limits)?
         }
+        Format::Epub => {
+            note_flow_format(options.preview, path);
+            convert_epub(path, image_base, &options.limits)?
+        }
+        Format::Eml => {
+            note_flow_format(options.preview, path);
+            convert_eml(path, image_base, &options.limits)?
+        }
         Format::Image { .. } => {
             if options.preview.is_some() {
                 tracing::info!(
@@ -3247,6 +3255,66 @@ fn convert_text(
         _ => pdfextractor_text_parser::text::parse_plain_with_limits(&data, limits)?,
     };
 
+    document_from_blocks(
+        &parsed,
+        path,
+        mimetype_for_ext(ext),
+        &data,
+        image_base,
+        limits,
+    )
+}
+
+/// Read an EPUB book: its package document names the reading order, and each
+/// spine document is XHTML the HTML reader already reads.
+fn convert_epub(
+    path: &Path,
+    image_base: Option<&Path>,
+    limits: &Limits,
+) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
+    let data = read_input(path, limits)?;
+    let parsed = pdfextractor_epub_parser::read(&data, limits)?;
+    document_from_blocks(
+        &parsed,
+        path,
+        pdfextractor_epub_parser::MIMETYPE,
+        &data,
+        image_base,
+        limits,
+    )
+}
+
+/// Read an e-mail message: its headers name the subject and its MIME parts
+/// hold the body and the picture attachments.
+fn convert_eml(
+    path: &Path,
+    image_base: Option<&Path>,
+    limits: &Limits,
+) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
+    let data = read_input(path, limits)?;
+    let parsed = pdfextractor_eml_parser::read(&data, limits)?;
+    document_from_blocks(
+        &parsed,
+        path,
+        pdfextractor_eml_parser::MIMETYPE,
+        &data,
+        image_base,
+        limits,
+    )
+}
+
+/// Turn flow blocks into the document model.
+///
+/// A text file's paragraphs, an HTML page's blocks and an EPUB book's spine all
+/// arrive here: the blocks are the same shape, so the conversion is too.
+fn document_from_blocks(
+    parsed: &pdfextractor_text_parser::TextDocument,
+    path: &Path,
+    mimetype: &str,
+    data: &[u8],
+    image_base: Option<&Path>,
+    limits: &Limits,
+) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -3254,9 +3322,9 @@ fn convert_text(
 
     let mut builder = DocumentBuilder::new(name);
     builder.set_origin(Origin {
-        mimetype: Some(mimetype_for_ext(ext).to_string()),
+        mimetype: Some(mimetype.to_string()),
         // Docling requires a non-negative integer, so the hash stays unsigned.
-        binary_hash: Some(fnv1a(&data)),
+        binary_hash: Some(fnv1a(data)),
         filename: Some(name.to_string()),
         uri: None,
     });

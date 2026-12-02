@@ -136,6 +136,12 @@ pub enum Format {
     Ods,
     /// An OpenDocument presentation, read by `odp-parser`.
     Odp,
+    /// An EPUB book, read by `epub-parser`: its container names the package
+    /// document, whose spine is the reading order.
+    Epub,
+    /// An e-mail message, read by `eml-parser`: RFC 5322 headers around the
+    /// MIME parts that hold the body and the pictures.
+    Eml,
     Xlsx,
     /// PowerPoint's OPC package, read by `pptx-parser`.
     Pptx,
@@ -284,6 +290,9 @@ pub fn detect_bytes(path: &Path, data: &[u8]) -> Format {
                 "xlsx" => Format::Xlsx,
                 "pptx" => Format::Pptx,
                 "doc" => Format::Doc,
+                // A message is text, and its extension is the only thing that
+                // says so: a mail saved under another name is prose here.
+                "eml" => Format::Eml,
                 other => text_family(other),
             },
         },
@@ -300,6 +309,7 @@ pub fn detect_bytes(path: &Path, data: &[u8]) -> Format {
                 // A text extension still means text, and the reader decodes
                 // whatever it is given; anything else is named and refused
                 // rather than poured out as characters.
+                "eml" => Format::Eml,
                 "txt" | "md" | "markdown" | "csv" | "tsv" | "html" | "htm" | "rtf" => {
                     text_family(&ext)
                 }
@@ -322,7 +332,7 @@ fn zip_family(data: &[u8]) -> Format {
         return Format::Pptx;
     }
     if contains(data, b"META-INF/container.xml") {
-        return Format::Unsupported("an EPUB book — not read yet");
+        return Format::Epub;
     }
     // ODF states its type in the stored `mimetype` part. Every family has a
     // reader here, so a presentation is not reported as a broken text document.
@@ -971,7 +981,12 @@ mod tests {
         );
         assert_eq!(
             detect_bytes(&named("book.epub"), &package(&["META-INF/container.xml"])),
-            Format::Unsupported("an EPUB book — not read yet")
+            Format::Epub
+        );
+        assert_eq!(
+            detect_bytes(&named("book.wps"), &package(&["META-INF/container.xml"])),
+            Format::Epub,
+            "a book is a book whatever it is called"
         );
         assert_eq!(
             detect_bytes(&named("deck.wps"), &package(&["ppt/presentation.xml"])),
@@ -1026,6 +1041,23 @@ mod tests {
             Format::Image {
                 mimetype: "image/jp2"
             }
+        );
+    }
+
+    #[test]
+    fn a_message_is_read_by_its_name() {
+        // A message's bytes are prose, so the extension is what names it: the
+        // same text under another name is text, and it reads as it always did.
+        let message = b"Subject: hello\nMIME-Version: 1.0\n\nHi.\n";
+        assert_eq!(detect_bytes(&named("message.eml"), message), Format::Eml);
+        assert_eq!(
+            detect_bytes(&named("message.wps"), message),
+            Format::Flow("txt")
+        );
+        assert_eq!(
+            detect_bytes(&named("MESSAGE.EML"), message),
+            Format::Eml,
+            "an extension is matched without its case"
         );
     }
 

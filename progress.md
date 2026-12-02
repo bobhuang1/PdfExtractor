@@ -1155,3 +1155,102 @@ and two repository gates were already red.
   fails as above. The full gate predates this change and no test was added, so
   its counts (98 targets, 1,382 passed) still hold.
 
+
+### 2026-12-01 — whole-project review, and the EPUB reader
+
+- **Review, run rather than read.** `cargo fmt --all --check` clean; `cargo
+  clippy --workspace --all-targets --locked -- -D warnings` clean; the compare
+  gate over `test-data/real` (`--ocr never --parallel 4 --compare
+  test-data/golden/docling`) **exit 0**, every held document at or above the
+  whole ratchet (`tracemonkey.pdf` 99.1%, every other one 100.0%); smoke
+  conversions of a PDF, a DOCX, a PPTX, an XLSX and a scan through
+  `--to json/md/html/chunks`; `--page-range 99` on a three-page file refused
+  with exit 1, the count, and no file written. No `TODO`, `FIXME`, `todo!()` or
+  `unimplemented!()` in `crates/`.
+- **What the review found.** The lanes left are e-mail (`.eml`), PDF table
+  cells and spans (the layout's `Table` is `Vec<Vec<String>>` — no cell box, no
+  span, no header flag, where the Office grids carry all three), PDF formula
+  regions, `.doc` formatting without LibreOffice, and the platform/release
+  checks (macOS unverified; Windows last run 2026-11-19). Flow formats publishing
+  no pages is Docling parity, not a defect, and the OCR-from-the-ground-up ask in
+  `requirements.md` is an owner decision, not a finishing pass. `plan.md` now
+  carries the ordered finish list beside these findings, and `Blocked` no longer
+  claims `main` is `origin/main` plus one commit.
+- **EPUB, landed.** `crates/epub-parser` reads `META-INF/container.xml` for the
+  package document, the OPF's manifest for every part's name and media type, and
+  its spine for the reading order — not a directory listing and not a name sort.
+  Each spine document is XHTML and goes to the HTML reader, so headings,
+  paragraphs, lists and tables are that reader's blocks. A picture a chapter
+  names is resolved against the chapter's own directory, looked up in the
+  manifest and read from the package under its budget, then written into the
+  chapter as the `data:` URI the flow readers already carry; the pipeline turns
+  those into the same picture item and file any other format produces. A
+  reference that climbs above the package root, a remote URL or an existing
+  `data:` URI is left as written and becomes no picture. The OPF's `dc:title` is
+  the document's title only when no chapter states one.
+- **The new crate reuses the shared gates.** ZIP entry count, declared and
+  actual expansion, ratio and XML depth come from `limits::Package` — the same
+  gate a DOCX or an ODF package passes — and the flow budget is charged on the
+  running total of the book's flow units (`text-parser`'s `flow_units`, now
+  public): a chapter is priced as it is read, and a table costs its cells rather
+  than its one block, so a book of many small tables is bounded by what it
+  holds. The `.xhtml` parts are not XML-walked,
+  because real chapters carry a `<!DOCTYPE html>` the OOXML/ODF gate refuses by
+  design; the HTML reader bounds them instead.
+- **The fixture.** `test-data/book.epub` (1,949 bytes) is written by
+  `test-data/make_book_epub.py`: a container, an OPF with the title, a nav part
+  outside the spine, two chapters (one carrying a DOCTYPE) and a 4 x 4 PNG. It
+  has **no Docling reference** — Docling has no EPUB backend — so the CLI test is
+  the pin, and the 58 references and the corpus ratchet are untouched.
+- **Checks.** `epub-parser` 7 unit tests green, including a three-chapter book
+  whose tables hold twelve cells against a six-unit budget and is refused at
+  eight; `an_epub_book_is_read_in_its_spine_order`
+  green (spine order, title/paragraph labels, exactly one picture whose bytes are
+  the PNG); `pdfextractor-formats` 24 tests green with EPUB detection under a
+  `.wps` name; `tracked_fixtures_test` green; `documentation_test` green with the
+  suite at 1,391 and `cli_test` at 149. The full workspace suite was not re-run;
+  the compare gate was run before this round's code and cannot see an EPUB (no
+  corpus document is one).
+
+### 2026-12-01 — the e-mail reader (`.eml`)
+
+- **The gap and the shape.** R2's evidence was that `.eml` had no reader and no
+  accepted extension, so a message was read as plain text. `crates/eml-parser`
+  now reads one: the RFC 5322 header block (unfolded, its RFC 2047 encoded words
+  decoded, so a subject written `=?UTF-8?B?…?=` is the title the writer meant),
+  and the MIME tree beneath it — `multipart/alternative` read once from the
+  richest alternative it offers (HTML over plain), `multipart/mixed` and its kin
+  walked part by part, base64 and quoted-printable transfer encodings undone,
+  and every picture part — an attachment or an inline picture — carried as the
+  `data:` URI the flow readers already read. The subject is the document's
+  `title`; a non-picture attachment is left unread, because the model has
+  nowhere to put its bytes.
+- **Budget and bounds.** The body reader prices its own blocks; the subject and
+  the pictures are blocks of the same document, so the whole is charged to
+  `max_flow_blocks` through the public `flow_units`. Nesting is bounded at 16
+  levels and 256 parts, so a hostile tree is refused by name rather than walked.
+- **Wiring.** `Format::Eml` (named by its extension: the bytes are prose, so the
+  name is the only thing that says message), the pipeline's `convert_eml`
+  through the shared `document_from_blocks`, the CLI's `.eml` extension, its
+  `E-mail` family under `--help` and `--list-input-formats`, the refusal
+  sentence in `bytes_say_what_it_is` — plus the limits-matrix row and the
+  fixture sweep, which read the new fixture at the defaults.
+- **The fixture.** `test-data/message.eml` (1,166 bytes) is written by
+  `test-data/make_email_eml.py`: a folded subject as an encoded word, a
+  `multipart/alternative` whose HTML part is quoted-printable (`=2C` and a soft
+  line break) and whose plain part must not be read, and two PNG attachments (a
+  red chart and a blue logo) as base64. A message has no Docling reference, so
+  the CLI test is the pin and the 58 references and the corpus ratchet are
+  untouched.
+- **Checks.** `eml-parser` 7 unit tests green (encoded-word subject,
+  alternative read once, attachment bytes carried, quoted-printable, folded
+  headers and boundary, no body refused, flow budget refused with the title
+  charged); `an_email_is_read_from_its_headers_and_parts` green (mimetype
+  `message/rfc822`, no pages, the subject title, both paragraphs, two pictures
+  written under `message_images/` with their own PNG bytes and distinct);
+  `pdfextractor-formats` 25 green (`.eml` named, the same text under another
+  name left text); `limits_matrix_test` 3 green with the new row and
+  `message.eml` in the fixture sweep; `cargo clippy --workspace --all-targets
+  -- -D warnings` clean; `cargo fmt --all --check` clean. The full workspace
+  suite was not re-run then; the note below records the run that closed it.
+

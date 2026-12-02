@@ -8,6 +8,8 @@ members = [
   "crates/odt-parser",
   "crates/ods-parser",
   "crates/odp-parser",
+  "crates/epub-parser",
+  "crates/eml-parser",
   "crates/doc-parser",
   "crates/xlsx-parser",
   "crates/pptx-parser",

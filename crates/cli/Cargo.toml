@@ -72,6 +72,8 @@ pdfextractor-odp-parser = { path = "../odp-parser" }
 pdfextractor-doc-parser = { path = "../doc-parser" }
 pdfextractor-xlsx-parser = { path = "../xlsx-parser" }
 pdfextractor-pptx-parser = { path = "../pptx-parser" }
+pdfextractor-epub-parser = { path = "../epub-parser" }
+pdfextractor-eml-parser = { path = "../eml-parser" }
 pdfextractor-text-parser = { path = "../text-parser" }
 # An embedded picture is checked by decoding its `data:` URI and holding the
 # bytes to the JPEG the Markdown named.

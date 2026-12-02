@@ -1310,8 +1310,8 @@ fn walk_dir(
 /// picture table, so a format it carries as a readable page is one the CLI
 /// accepts without another edit.
 const DOCUMENT_EXTENSIONS: &[&str] = &[
-    "pdf", "docx", "odt", "ods", "odp", "xlsx", "pptx", "ppt", "doc", "wps", "wp", "wks", "wdb",
-    "wpd", "xls", "rtf", "html", "htm", "txt", "md", "markdown", "csv", "tsv",
+    "pdf", "docx", "odt", "ods", "odp", "epub", "eml", "xlsx", "pptx", "ppt", "doc", "wps", "wp",
+    "wks", "wdb", "wpd", "xls", "rtf", "html", "htm", "txt", "md", "markdown", "csv", "tsv",
 ];
 
 /// The picture extensions an input can be read under: every format the shared
@@ -1388,7 +1388,7 @@ struct InputFormat {
 
 /// The document families `--help` groups the accepted extensions into, in the
 /// order it prints them: a reader asking "can it take a deck?" looks under
-/// PowerPoint rather than through a line of twenty-eight names.
+/// PowerPoint rather than through a line of twenty-nine names.
 ///
 /// These are the non-picture names of [`DOCUMENT_EXTENSIONS`], in families a
 /// user recognises; the picture encodings come from the shared table. The
@@ -1400,6 +1400,8 @@ const DOCUMENT_FAMILIES: &[(&str, &[&str])] = &[
     ("Excel", &["xlsx", "xls"]),
     ("PowerPoint", &["pptx", "ppt"]),
     ("OpenDocument", &["odt", "ods", "odp"]),
+    ("EPUB", &["epub"]),
+    ("E-mail", &["eml"]),
     ("Works/WordPerfect", &["wps", "wp", "wks", "wdb", "wpd"]),
     (
         "Text and markup",
@@ -1581,6 +1583,11 @@ fn bytes_say_what_it_is(path: &Path, ext: &str) -> Option<String> {
         Format::Odp => (
             "an OpenDocument presentation (ODP)",
             Some("rename the file to .odp".to_string()),
+        ),
+        Format::Epub => ("an EPUB book", Some("rename the file to .epub".to_string())),
+        Format::Eml => (
+            "an e-mail message",
+            Some("rename the file to .eml".to_string()),
         ),
         Format::Xlsx => (
             "an Excel workbook (XLSX)",

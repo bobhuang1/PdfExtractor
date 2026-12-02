@@ -1483,33 +1483,164 @@ fn a_refused_name_is_explained_by_the_files_bytes() {
             "{name}: {advice} is not offered: {error}"
         );
     }
+}
 
-    // A format the tool knows and cannot read is named as itself, and no
-    // rename is promised, because none would help.
-    let epub = {
-        let mut zip = Vec::new();
-        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut zip));
-        writer
-            .start_file(
-                "META-INF/container.xml",
-                zip::write::SimpleFileOptions::default(),
+/// An EPUB is a book its package document describes: the container names the
+/// package, the spine is the reading order rather than the part names, each
+/// chapter is the HTML the flow reader already reads, and a picture inside the
+/// package is written beside the document like any other. A book has no pages,
+/// the way every flow format has none.
+#[test]
+fn an_epub_book_is_read_in_its_spine_order() {
+    let ws = Workspace::new("epub");
+    let input = ws.write("book.epub", &fixture("book.epub"));
+    let output = ws.join("book.json");
+    run_ok(&[
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--ocr",
+        "never",
+    ]);
+
+    let doc: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&output).expect("the document the run wrote"))
+            .expect("a Docling document");
+    assert_eq!(doc["origin"]["mimetype"], "application/epub+zip");
+    assert_eq!(doc["origin"]["filename"], "book.epub");
+    assert_eq!(
+        doc["pages"].as_object().map_or(0, |pages| pages.len()),
+        0,
+        "an EPUB has no pages"
+    );
+
+    let words: Vec<(&str, &str)> = doc["texts"]
+        .as_array()
+        .expect("texts")
+        .iter()
+        .map(|item| {
+            (
+                item["label"].as_str().expect("a label"),
+                item["text"].as_str().expect("the words"),
             )
-            .expect("add the container part");
-        std::io::Write::write_all(&mut writer, b"<container/>").expect("write the part");
-        writer.finish().expect("finish the package");
-        zip
-    };
-    let input = ws.write("book.xyz", &epub);
-    let out = run(&["-i", input.to_str().unwrap()]);
-    assert!(!out.status.success(), "an EPUB is not read");
-    let error = stderr_of(&out);
-    assert!(
-        error.contains("the bytes are an EPUB book — not read yet"),
-        "the format is not named: {error}"
+        })
+        .collect();
+    assert_eq!(
+        words,
+        [
+            ("title", "The First Chapter"),
+            ("paragraph", "Hello from the first chapter."),
+            ("title", "The Second Chapter"),
+            ("paragraph", "The second chapter's body."),
+        ],
+        "the spine's order or the chapters' words moved"
     );
     assert!(
-        !error.contains("rename"),
-        "a format with no reader was told to rename it: {error}"
+        !words.iter().any(|(_, text)| *text == "Contents"),
+        "the navigation document was read as a chapter"
+    );
+
+    let pictures = doc["pictures"].as_array().expect("pictures");
+    assert_eq!(
+        pictures.len(),
+        1,
+        "the book's one picture is not one picture: {pictures:?}"
+    );
+    let uri = pictures[0]["image"]["uri"]
+        .as_str()
+        .expect("the picture's file");
+    let written = ws.join(uri);
+    let bytes = std::fs::read(&written)
+        .unwrap_or_else(|error| panic!("missing {}: {error}", written.display()));
+    assert!(
+        bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "the picture's own bytes were not written out"
+    );
+}
+
+/// An e-mail is read from its own headers and MIME parts: the subject is the
+/// title, the richer alternative is the body read once, and each picture
+/// attachment is written beside the JSON.
+#[test]
+fn an_email_is_read_from_its_headers_and_parts() {
+    let ws = Workspace::new("email");
+    let input = ws.write("message.eml", &fixture("message.eml"));
+    let output = ws.join("message.json");
+    run_ok(&[
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--ocr",
+        "never",
+    ]);
+
+    let doc: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&output).expect("the document the run wrote"))
+            .expect("a Docling document");
+    assert_eq!(doc["origin"]["mimetype"], "message/rfc822");
+    assert_eq!(doc["origin"]["filename"], "message.eml");
+    assert_eq!(
+        doc["pages"].as_object().map_or(0, |pages| pages.len()),
+        0,
+        "an e-mail has no pages"
+    );
+
+    let words: Vec<(&str, &str)> = doc["texts"]
+        .as_array()
+        .expect("texts")
+        .iter()
+        .map(|item| {
+            (
+                item["label"].as_str().expect("a label"),
+                item["text"].as_str().expect("the words"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        words,
+        [
+            ("title", "Quarterly update — Q4"),
+            ("paragraph", "Hello from the message."),
+            ("paragraph", "The second paragraph, read once."),
+        ],
+        "the subject, the chosen alternative or the quoted-printable body moved"
+    );
+    assert!(
+        !words
+            .iter()
+            .any(|(_, text)| text.contains("plain alternative")),
+        "the poorer alternative was read as well"
+    );
+
+    let pictures = doc["pictures"].as_array().expect("pictures");
+    assert_eq!(
+        pictures.len(),
+        2,
+        "the message's two picture attachments are not two pictures: {pictures:?}"
+    );
+    let mut written: Vec<Vec<u8>> = Vec::new();
+    for picture in pictures {
+        let uri = picture["image"]["uri"]
+            .as_str()
+            .expect("the picture's file");
+        assert!(
+            uri.starts_with("message_images/"),
+            "the attachment was not written beside the JSON: {uri}"
+        );
+        let path = ws.join(uri);
+        let bytes = std::fs::read(&path)
+            .unwrap_or_else(|error| panic!("missing {}: {error}", path.display()));
+        assert!(
+            bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+            "the attachment's own bytes were not written out"
+        );
+        written.push(bytes);
+    }
+    assert_ne!(
+        written[0], written[1],
+        "the two attachments were written as one file twice"
     );
 }
 
@@ -1810,6 +1941,8 @@ fn the_accepted_formats_are_grouped_by_the_family_the_help_names_them_under() {
             "Excel",
             "PowerPoint",
             "OpenDocument",
+            "EPUB",
+            "E-mail",
             "Works/WordPerfect",
             "Text and markup",
             "Pictures",

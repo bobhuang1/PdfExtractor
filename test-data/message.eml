@@ -1,0 +1,45 @@
+Date: Mon, 01 Dec 2025 09:00:00 +0000
+From: Ana Example <ana@example.com>
+To: Desk <desk@example.com>
+Subject: =?UTF-8?B?UXVhcnRlcmx5IHVwZGF0ZSDigJQgUTQ=?=
+Message-ID: <0001@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed;
+ boundary="mixed-1"
+
+--mixed-1
+Content-Type: multipart/alternative;
+ boundary="alt-1"
+
+--alt-1
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+The plain alternative, which must not be read.
+
+--alt-1
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body><p>Hello from the message.</p><p>The second paragraph=2C read =
+once.</p></body></html>
+
+--alt-1--
+
+--mixed-1
+Content-Type: image/png; name="chart.png"
+Content-Disposition: attachment; filename="chart.png"
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR42mM4o6AA
+RwzEcQC+gxDB/4lFwQAAAABJRU5ErkJggg==
+
+--mixed-1
+Content-Type: image/png; name="logo.png"
+Content-Disposition: attachment; filename="logo.png"
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR42mNQcDgD
+RwzEcQDdAxLB8ighEwAAAABJRU5ErkJggg==
+
+--mixed-1--

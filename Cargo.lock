@@ -3391,6 +3391,8 @@ dependencies = [
  "pdfextractor-core",
  "pdfextractor-doc-parser",
  "pdfextractor-docx-parser",
+ "pdfextractor-eml-parser",
+ "pdfextractor-epub-parser",
  "pdfextractor-formats",
  "pdfextractor-image-parser",
  "pdfextractor-json-exporter",
@@ -3463,6 +3465,31 @@ dependencies = [
  "pdfextractor-svg",
  "quick-xml",
  "tracing",
+]
+
+[[package]]
+name = "pdfextractor-eml-parser"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "pdfextractor-limits",
+ "pdfextractor-picture-formats",
+ "pdfextractor-text-parser",
+]
+
+[[package]]
+name = "pdfextractor-epub-parser"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "pdfextractor-limits",
+ "pdfextractor-picture-formats",
+ "pdfextractor-text-parser",
+ "quick-xml",
+ "tracing",
+ "zip",
 ]
 
 [[package]]
@@ -3629,6 +3656,8 @@ dependencies = [
  "pdfextractor-core",
  "pdfextractor-doc-parser",
  "pdfextractor-docx-parser",
+ "pdfextractor-eml-parser",
+ "pdfextractor-epub-parser",
  "pdfextractor-formats",
  "pdfextractor-image-parser",
  "pdfextractor-layout",
