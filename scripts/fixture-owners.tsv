@@ -245,6 +245,22 @@ test-data/tokenizer-mini.tiktoken	crates/ui/tests/ui_process_test.rs
 # Layout reads only PDFs and all other targets are named fixture by fixture below.
 test-data/real/*	crates/cli/tests/docling_golden_test.rs
 test-data/real/*	crates/ui/tests/corpus_report_test.rs
+test-data/real/*	crates/cli/tests/determinism_test.rs
+
+# The CJK and right-to-left fixtures: read directly by their own test, and through
+# their Docling references by the golden and corpus suites.
+test-data/cjk_chinese.pdf	crates/cli/tests/multiscript_test.rs
+test-data/cjk_chinese.pdf	crates/cli/tests/docling_golden_test.rs
+test-data/cjk_chinese.pdf	crates/ui/tests/corpus_report_test.rs
+test-data/cjk_japanese.pdf	crates/cli/tests/multiscript_test.rs
+test-data/cjk_japanese.pdf	crates/cli/tests/docling_golden_test.rs
+test-data/cjk_japanese.pdf	crates/ui/tests/corpus_report_test.rs
+test-data/rtl_hebrew.pdf	crates/cli/tests/multiscript_test.rs
+test-data/rtl_hebrew.pdf	crates/cli/tests/docling_golden_test.rs
+test-data/rtl_hebrew.pdf	crates/ui/tests/corpus_report_test.rs
+test-data/rtl_arabic.pdf	crates/cli/tests/multiscript_test.rs
+test-data/rtl_arabic.pdf	crates/cli/tests/docling_golden_test.rs
+test-data/rtl_arabic.pdf	crates/ui/tests/corpus_report_test.rs
 test-data/real/*.pdf	crates/layout/tests/real_corpus_test.rs
 
 # Corpus fixtures read individually by their owning suites.

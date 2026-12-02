@@ -1861,3 +1861,33 @@ and two repository gates were already red.
   `--no-default-features` on **both** Linux and the Windows target, so it is recorded
   rather than fixed here. No Windows host was available: behaviour is untested, and the
   window is outside this configuration (its bin needs the `desktop` feature).
+
+## 2026-12-02 — the corpus writes the same JSON at any thread count
+
+- **What changed.** `DoclingDocument::pages` is a `BTreeMap<i32, Page>` instead of a
+  `HashMap<String, Page>`, ordered by page number; serialization still writes Docling's
+  string page keys. `crates/cli/tests/determinism_test.rs` converts `test-data/real` as
+  a directory at `--parallel 1` and `--parallel 4` (`--to json --ocr never`, with
+  `PDFE_SOFFICE` naming a nonexistent file so both runs use the built-in reader), then
+  compares every output byte for byte and reports the document and first differing byte.
+  The runner's fixture table gives it ownership of `test-data/real/*`.
+- **Why, and what it found.** The request was to stop hash order or threading from
+  silently reordering output. The first run showed the current tree was already
+  nondeterministic: `tracemonkey.pdf` and `math_layernorm.pdf` differed between
+  `--parallel 1` and 4, and the only difference was the order of the `pages` object's
+  keys. A second one-thread run differed too, with keys like `1, 2, 8, 3, 5, 4, 14, 6`:
+  the map's `RandomState` decided the order, so thread count was not even needed. The
+  reading itself (body, texts, tables, pictures) was identical, which is exactly the
+  failure a byte comparison catches and a value comparison does not. The ordered map
+  makes page order numeric and stable; the rest of the output is unchanged.
+- **Checks.** `cargo test -p pdfextractor-cli --test determinism_test` **1 passed in
+  182.43 s** after the fix (it failed on two PDFs before it); `cargo test -p
+  pdfextractor-core --lib` **5 passed**; `formats_golden_test` **11 passed** (the first
+  map change broke the YAML fixed point on integer keys, which is why the keys now
+  cross the format boundary as strings); corpus report **11 passed**; the Docling
+  acceptance test **1 passed in 120.84 s** (its `docling-core` model still accepts the
+  output, string page keys included); `documentation_test` **4 passed** after the
+  workspace count moved 1,427 → 1,428; `cargo fmt --all --check` clean.
+  `scripts/test.sh --self-test` is green after adding the four CJK/right-to-left
+  fixtures from C11 to the ownership table — they had been unowned since that round.
+  The full workspace suite was not re-run.

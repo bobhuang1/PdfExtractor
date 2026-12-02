@@ -6,7 +6,7 @@ use crate::{
     PictureItem, PictureMeta, Provenance, Ref, Size, TableCell, TableData, TableItem,
     TabularChartMetaField, TextItem,
 };
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// How a text block should be described in the document.
 ///
@@ -173,7 +173,7 @@ impl DocumentBuilder {
                 version: DOCLING_VERSION.to_string(),
                 name: name.to_string(),
                 origin: None,
-                pages: HashMap::new(),
+                pages: BTreeMap::new(),
                 texts: Vec::new(),
                 tables: Vec::new(),
                 pictures: Vec::new(),
@@ -203,7 +203,7 @@ impl DocumentBuilder {
 
     pub fn add_page(&mut self, page_no: i32, width: f64, height: f64) -> &mut Self {
         self.doc.pages.insert(
-            page_no.to_string(),
+            page_no,
             Page {
                 page_no,
                 size: Size { width, height },
@@ -222,7 +222,7 @@ impl DocumentBuilder {
     /// `ImageRef` has no partial form; otherwise the page keeps no image rather
     /// than an invalid one.
     pub fn set_page_image(&mut self, page_no: i32, image: PictureData) -> &mut Self {
-        if let Some(page) = self.doc.pages.get_mut(&page_no.to_string()) {
+        if let Some(page) = self.doc.pages.get_mut(&page_no) {
             page.image = image_ref(image);
         }
         self

@@ -1,5 +1,62 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
+
+/// The `pages` object, with the page number as a JSON/YAML key and the pages in
+/// numeric order.
+///
+/// A page number is a string in Docling's JSON object (`"1"`, `"2"`, …), but the
+/// map is keyed by the number so its order is the document's: iteration over a
+/// `HashMap` followed the hash seed, which made even two one-thread runs write the
+/// keys in a different order (`crates/cli/tests/determinism_test.rs` compares the
+/// bytes). A `BTreeMap<i32, _>` alone is not enough: serde reads a YAML map's keys as
+/// strings and an `i32` map refuses `"1"`, so the format reader behind the YAML
+/// writer could not read our own output back (the fixed-point golden). The keys go
+/// out as strings and come back parsed, in both formats.
+mod page_keys {
+    use super::{BTreeMap, Page};
+    use serde::de::{Error, MapAccess, Visitor};
+    use serde::ser::SerializeMap;
+    use serde::{Deserializer, Serializer};
+    use std::fmt;
+
+    pub fn serialize<S: Serializer>(
+        pages: &BTreeMap<i32, Page>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(pages.len()))?;
+        for (number, page) in pages {
+            map.serialize_entry(&number.to_string(), page)?;
+        }
+        map.end()
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<BTreeMap<i32, Page>, D::Error> {
+        struct Pages;
+
+        impl<'de> Visitor<'de> for Pages {
+            type Value = BTreeMap<i32, Page>;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a map of page numbers to pages")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<Self::Value, A::Error> {
+                let mut pages = BTreeMap::new();
+                while let Some((key, page)) = access.next_entry::<String, Page>()? {
+                    let number = key.parse::<i32>().map_err(|_| {
+                        A::Error::custom(format!("page key {key:?} is not a page number"))
+                    })?;
+                    pages.insert(number, page);
+                }
+                Ok(pages)
+            }
+        }
+
+        deserializer.deserialize_map(Pages)
+    }
+}
 
 /// Top-level DoclingDocument structure
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -10,8 +67,13 @@ pub struct DoclingDocument {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<Origin>,
-    #[serde(default)]
-    pub pages: HashMap<String, Page>,
+    /// Ordered by page number, not insertion or hash order: a document read with
+    /// more than one thread finishes its pages in whatever order the threads do,
+    /// and the JSON output is compared byte for byte across runs
+    /// (`determinism_test.rs`). The keys are the page numbers as the strings
+    /// Docling writes; see `page_keys`.
+    #[serde(default, with = "page_keys")]
+    pub pages: BTreeMap<i32, Page>,
     #[serde(default)]
     pub texts: Vec<TextItem>,
     #[serde(default)]
