@@ -1704,6 +1704,25 @@ const FOOTNOTE_BUDGETS: [(&str, usize, usize); 5] = [
     ("tracemonkey", 2, 0),
 ];
 
+/// The formula items each corpus PDF reads, held exactly.
+///
+/// The label is what F3 added: a display equation — including one that shared its
+/// line with a heading or a paragraph — is a `formula` item, not prose. The four
+/// prose-only documents hold none, which is the false-positive floor; the five
+/// with equations hold what this reading finds, and a later change that moves one
+/// must say so here.
+const FORMULA_COUNTS: [(&str, usize); 9] = [
+    ("arxiv_attention", 3),
+    ("math_batchnorm", 12),
+    ("math_gan", 8),
+    ("math_layernorm", 30),
+    ("math_seq2seq", 23),
+    ("tracemonkey", 0),
+    ("irs_f1040", 0),
+    ("basicapi", 0),
+    ("dummy", 0),
+];
+
 /// Compare against every real Docling conversion that has been generated.
 ///
 /// None are committed yet — see `test-data/golden/README.md` for why and for the
@@ -1922,6 +1941,14 @@ fn our_output_agrees_with_real_docling_conversions() {
                 agreement.formulas_with_text_theirs,
                 agreement.formulas_theirs
             ));
+        }
+        if let Some((_, held)) = FORMULA_COUNTS.iter().find(|(name, _)| *name == stem) {
+            if agreement.formulas_ours != *held {
+                mismatches.push(format!(
+                    "{stem}: {} formula item(s), the count held is {held}",
+                    agreement.formulas_ours
+                ));
+            }
         }
     }
 

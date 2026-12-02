@@ -1,0 +1,42 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 512 >>
+stream
+0 g
+BT /F1 10 Tf 72 692 Td (Display equations) Tj ET
+BT /F1 10 Tf 72 662 Td (The loss below is minimised over the weight vector.) Tj ET
+BT /F1 12 Tf 240 622 Td (L\(w\) = \(y - wx\)^2) Tj ET
+BT /F1 10 Tf 72 587 Td (It has a closed form, which the next line states.) Tj ET
+BT /F1 12 Tf 250 547 Td (w = \(x y\) / \(x^2\)) Tj ET
+BT /F1 10 Tf 72 502 Td (Equation \(3\) is the update rule:) Tj ET
+BT /F1 12 Tf 225 462 Td (w <- w - a * dL/dw) Tj ET
+BT /F1 10 Tf 72 422 Td (and the result is reported in Table 3.) Tj ET
+
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000247 00000 n 
+0000000344 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+907
+%%EOF

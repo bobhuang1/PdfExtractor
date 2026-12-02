@@ -1802,6 +1802,84 @@ fn the_ruled_table_fixture_reads_as_the_grid_its_rules_draw() {
     }
 }
 
+/// `test-data/equation_region.pdf` holds three display equations between prose
+/// lines: one centred 12 pt equation high on the first page, and two more set at
+/// 12 pt between prose lines. When the fixture was measured, the first was read
+/// as the document's **title** (the largest thing in the upper third) and the
+/// other two as **section headers** (the size step from the prose).
+///
+/// Now each is a **formula** item, and none is a title or a heading; the prose
+/// around them keeps its own labels. The formula test is about the line's own
+/// shape — short, no sentence ending, an `=` and no words — not about its size,
+/// which is why the title rule cannot claim it.
+#[test]
+fn the_display_equation_fixture_reads_its_equations_as_formulas() {
+    let ws = Workspace::new("equation-region");
+    let input = ws.write("equation_region.pdf", &fixture("equation_region.pdf"));
+    let output = ws.join("equation_region.json");
+    run_ok(&[
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--ocr",
+        "never",
+    ]);
+
+    let doc = json_of(&output);
+    let words: Vec<(&str, &str)> = doc["texts"]
+        .as_array()
+        .expect("texts")
+        .iter()
+        .map(|item| {
+            (
+                item["label"].as_str().expect("a label"),
+                item["text"].as_str().expect("the words"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        words,
+        [
+            ("paragraph", "Display equations"),
+            (
+                "paragraph",
+                "The loss below is minimised over the weight vector."
+            ),
+            // The display equations, each a formula of its own.
+            ("formula", "L(w) = (y - wx)^2"),
+            (
+                "paragraph",
+                "It has a closed form, which the next line states."
+            ),
+            ("formula", "w = (x y) / (x^2)"),
+            ("paragraph", "Equation (3) is the update rule:"),
+            ("formula", "w <- w - a * dL/dw"),
+            ("paragraph", "and the result is reported in Table 3."),
+        ],
+        "the reading of the pinned equation fixture moved"
+    );
+
+    let formulas = words
+        .iter()
+        .filter(|(label, _)| *label == "formula")
+        .count();
+    assert_eq!(
+        formulas, 3,
+        "the three display equations are three formulas"
+    );
+    assert!(
+        words
+            .iter()
+            .all(|(label, _)| *label != "title" && *label != "section_header"),
+        "an equation was read as the title or a heading: {words:?}"
+    );
+    assert!(
+        doc["tables"].as_array().is_none_or(Vec::is_empty),
+        "the fixture holds no table"
+    );
+}
+
 /// An SVG or a metafile is a format the extractor carries — it writes one out
 /// when a document embeds it — but neither is a page on its own. The refusal has
 /// to say that much: that the format is known, what it is called, and which

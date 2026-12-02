@@ -457,6 +457,212 @@ fn is_marker_cell(text: &str) -> bool {
     !marker.is_empty() && marker.chars().count() <= 2 && !marker.contains(char::is_whitespace)
 }
 
+/// The longest line a display equation may be.
+///
+/// Longer than any display equation the corpus holds and shorter than a line of
+/// prose: a paragraph that happens to contain an equals sign is not a formula.
+const FORMULA_MAX_CHARS: usize = 90;
+
+/// The words an equation may contain whole — function names and the parts of a
+/// model they are applied to.
+///
+/// A word outside this list makes the line prose: `softmax` is what an equation
+/// calls a function, `because` is what a sentence is made of.
+const FORMULA_WORDS: [&str; 16] = [
+    "softmax",
+    "sigmoid",
+    "tanh",
+    "log",
+    "exp",
+    "max",
+    "min",
+    "concat",
+    "attention",
+    "where",
+    "head",
+    "heads",
+    "model",
+    "input",
+    "output",
+    "layer",
+];
+
+/// Words that make a line prose whatever else it holds.
+///
+/// A display equation has no sentence around it; a line that says `for` or
+/// `the` is a sentence (or an algorithm's step), even when it carries an `=`.
+const PROSE_WORDS: [&str; 31] = [
+    "the", "and", "for", "with", "from", "this", "that", "are", "was", "were", "its", "not", "do",
+    "end", "if", "then", "else", "while", "return", "each", "to", "of", "in", "on", "at", "by",
+    "or", "is", "be", "we", "it",
+];
+
+/// The shape every display equation has, whatever its operations.
+///
+/// Short, ending no sentence, made of symbols, numbers and short names rather
+/// than words, and free of the marks a producer's mis-decoded font leaves (`<`,
+/// `>`, `?`, `#`, `$`, `%`, `&`, brackets, backslashes) — an arrow written `<-`
+/// or `->` is the one place those are allowed.
+fn formula_shaped(line: &str) -> bool {
+    if line.is_empty() || line.chars().count() > FORMULA_MAX_CHARS {
+        return false;
+    }
+    if line.ends_with(['.', ':', ';', ',', '!', '?']) {
+        return false;
+    }
+    if !line.contains("<-")
+        && !line.contains("->")
+        && line.chars().any(|c| "<>?$%&{}[]\\".contains(c))
+    {
+        return false;
+    }
+    for word in line.split(|c: char| !c.is_alphabetic()) {
+        if word.is_empty() {
+            continue;
+        }
+        let lower = word.to_ascii_lowercase();
+        if PROSE_WORDS.contains(&lower.as_str()) {
+            return false;
+        }
+        if word.chars().count() >= 4 && !FORMULA_WORDS.contains(&lower.as_str()) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether a line is a display equation: the text a formula item should hold.
+///
+/// A display equation is [`formula_shaped`] and names an operation — an `=` or
+/// one of the TeX operators — or is an assignment written with an arrow
+/// (`w <- w - a * dL/dw`). `L(w) = (y - wx)^2` is one; `The loss is x = y.` and
+/// `2: for k = 1 : : : K do` are not.
+fn is_formula_line(text: &str) -> bool {
+    let line = text.trim();
+    formula_shaped(line)
+        && (line.contains('=')
+            || line.chars().any(|c| NOTATION_MARKS.contains(c))
+            || line.contains("<-")
+            || line.contains("->"))
+}
+
+/// Whether a line is a displayed expression that only names a function call.
+///
+/// `ℓ / F2(F1(u; Θ1); Θ2)` has no `=` and no operator of its own: the call of a
+/// named function is what says it is notation. That is a weaker signal than
+/// [`is_formula_line`], so it is accepted only where the prose before it has
+/// already stopped (see [`split_display_equation`]) and never for a whole line
+/// of body text.
+fn is_expression_line(text: &str) -> bool {
+    let line = text.trim();
+    formula_shaped(line) && names_a_call(line)
+}
+
+/// Words a line of prose ends with before an equation set on the same baseline.
+///
+/// A sentence that reaches its equation through `is` or `of` is still a sentence;
+/// the split is for the case where the prose has already stopped — a heading that
+/// names the equation it introduces (`1 Introduction ℓ / F2(…)`) — not for a clause
+/// with a formula on the end.
+const PROSE_ENDINGS: [&str; 40] = [
+    "the", "a", "an", "of", "to", "in", "on", "at", "for", "with", "by", "as", "is", "are", "was",
+    "were", "be", "been", "being", "and", "or", "but", "from", "than", "that", "this", "these",
+    "those", "its", "their", "we", "it", "not", "which", "where", "when", "if", "then", "so",
+    "such",
+];
+
+/// The TeX operators and arrows that make a suffix notation rather than words.
+const NOTATION_MARKS: &str = "∑∫√∂∇≤≥→∏±×÷";
+
+/// Split a line that carries a display equation after its prose.
+///
+/// A heading can name its equation on the same baseline (`1 Introduction ℓ /
+/// F2(F1(u; Θ1); Θ2)`), and a paragraph's equation can be set beside it in a
+/// second column; in both the equation is a display of its own, not the tail of
+/// a sentence. The split is the **first** point where the rest of the line is a
+/// display equation ([`is_formula_line`]) and the part before it has stopped
+/// being a sentence: it ends in a word a sentence does not end with before a
+/// formula, and the rest does not begin with a word a sentence begins with.
+/// A suffix must also carry notation a sentence would not — a digit, a TeX
+/// operator, a function call or an arrow — so `x = y` at the end of prose is
+/// not enough to make one.
+fn split_display_equation(text: &str) -> Option<(String, String)> {
+    for (at, _) in text.char_indices().filter(|(_, c)| c.is_whitespace()) {
+        let prefix = text[..at].trim_end();
+        let suffix = text[at..].trim_start();
+        if prefix.is_empty() || suffix.is_empty() {
+            continue;
+        }
+        if !(is_formula_line(suffix) || is_expression_line(suffix))
+            || !prose_stops_before_equation(prefix)
+        {
+            continue;
+        }
+        if !notation_starts(suffix) {
+            continue;
+        }
+        return Some((prefix.to_string(), suffix.to_string()));
+    }
+    None
+}
+
+/// Whether a line names a function call — an identifier immediately followed by
+/// `(` — which is how a displayed expression with no equals sign is written.
+fn names_a_call(line: &str) -> bool {
+    line.char_indices().any(|(at, c)| {
+        c == '('
+            && line[..at]
+                .chars()
+                .next_back()
+                .is_some_and(|before| before.is_alphanumeric())
+    })
+}
+
+/// Whether the prose before an equation has stopped: it has words at all, and
+/// its last one is not the connector a sentence uses to lead into a formula.
+fn prose_stops_before_equation(prefix: &str) -> bool {
+    let Some(last) = prefix.split_whitespace().last() else {
+        return false;
+    };
+    let last = last
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_ascii_lowercase();
+    if PROSE_ENDINGS.contains(&last.as_str()) {
+        return false;
+    }
+    // The prose has to end in a word, not a statement's semicolon or an
+    // operator, and hold nothing only code writes: `for (int i = 0; i < 100;`
+    // is a loop, not a heading with an equation after it.
+    if !prefix
+        .chars()
+        .next_back()
+        .is_some_and(|c| c.is_alphabetic())
+    {
+        return false;
+    }
+    if prefix.chars().any(|c| "<>{}[]\\$%&;".contains(c)) {
+        return false;
+    }
+    prefix.chars().filter(|c| c.is_alphabetic()).count() >= 2
+}
+
+/// Whether an equation's first tokens are notation rather than the start of a
+/// sentence: a lowercase word with no function call and no digit after it is
+/// prose, not an equation.
+fn notation_starts(suffix: &str) -> bool {
+    let first = suffix.split_whitespace().next().unwrap_or_default();
+    let lower = first.chars().next().is_some_and(|c| c.is_ascii_lowercase());
+    if lower && !first.contains('(') && !first.chars().any(|c| c.is_ascii_digit()) {
+        return false;
+    }
+    suffix
+        .chars()
+        .any(|c| c.is_ascii_digit() || NOTATION_MARKS.contains(c))
+        || suffix.contains('(')
+        || suffix.contains("<-")
+        || suffix.contains("->")
+}
+
 /// What a run of rows turned out to be, once the page's own marks had their say.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Rows {
@@ -1041,6 +1247,41 @@ fn paragraphs_in(
         return Vec::new();
     }
 
+    // A line can carry an equation after its prose — a heading and the display it
+    // introduces on one baseline, or a paragraph's equation set in a column beside
+    // it. The equation is an item of its own, so the line is cut where the
+    // notation starts; the grouping below then breaks the paragraph there for the
+    // same reason it breaks at a formula line. The cut is placed by character
+    // share, which is what the line's own glyphs can say without re-measuring.
+    let mut split_lines: Vec<LogicalLine> = Vec::with_capacity(lines.len());
+    for line in lines {
+        // A line that is already an equation is one item, not prose and its tail.
+        if is_formula_line(&line.text) {
+            split_lines.push(line);
+            continue;
+        }
+        let Some((prefix, suffix)) = split_display_equation(&line.text) else {
+            split_lines.push(line);
+            continue;
+        };
+        let characters = line.text.chars().count().max(1) as f64;
+        let share = prefix.chars().count() as f64 / characters;
+        let cut = line.bbox[0] + (line.bbox[2] - line.bbox[0]) * share;
+        split_lines.push(LogicalLine {
+            bbox: [line.bbox[0], line.bbox[1], cut, line.bbox[3]],
+            font_size: line.font_size,
+            text: prefix,
+            rotated: line.rotated,
+        });
+        split_lines.push(LogicalLine {
+            bbox: [cut, line.bbox[1], line.bbox[2], line.bbox[3]],
+            font_size: line.font_size,
+            text: suffix,
+            rotated: line.rotated,
+        });
+    }
+    let lines = split_lines;
+
     let leaf_right = lines
         .iter()
         .map(|l| l.bbox[2])
@@ -1066,9 +1307,12 @@ fn paragraphs_in(
         let indent = next.bbox[0] - leaf_left;
         let indented = indent > 0.5 * prev.font_size && indent < 4.0 * prev.font_size;
         let size_changed = (next.font_size - prev.font_size).abs() > 0.5;
-        // Every bullet or number is its own item.
+        // Every bullet or number is its own item, and so is every display
+        // equation: a formula stands on its own, and the prose on either side of
+        // it is two paragraphs rather than one that swallowed it.
         let starts_item = split_marker(&next.text).is_some();
-        if ends_paragraph || indented || size_changed || starts_item {
+        let formula_break = is_formula_line(&next.text) || is_formula_line(&prev.text);
+        if ends_paragraph || indented || size_changed || starts_item || formula_break {
             groups.push(vec![next]);
         } else {
             groups.last_mut().expect("a group").push(next);
@@ -1098,9 +1342,15 @@ fn paragraphs_in(
         // argues for it without a second page to compare with.
         let in_margin = bbox[0] >= page_size[0] * (1.0 - MARGIN_STAMP)
             || bbox[2] <= page_size[0] * MARGIN_STAMP;
+        // An equation is a formula however large it is set — and an equation is
+        // the largest thing on many a first page, so this comes before the title
+        // and heading tests rather than after them.
+        let formula = group.len() == 1 && (is_formula_line(&text) || is_expression_line(&text));
         // Order matters: a numbered heading is a heading, not a list item, so
         // the size test has to come before the marker test.
-        let label = if group.iter().all(|l| l.rotated) && in_margin {
+        let label = if formula {
+            "formula"
+        } else if group.iter().all(|l| l.rotated) && in_margin {
             "page_header"
         } else if font_size > body_size * 1.15 && text.chars().count() < 200 {
             // The document title is the first block set at the page's largest
@@ -2159,6 +2409,193 @@ mod tests {
             matches!(out.first(), Some(Element::Table { .. })),
             "a table in the body was read as notes: {out:?}"
         );
+    }
+
+    #[test]
+    fn a_display_equation_is_a_formula_not_a_title() {
+        // The largest thing in the upper third of page 1 is the title by the
+        // size rule; an equation is a formula first.
+        let spans = [span("L(w) = (y - wx)^2", 240.0, 100.0, 372.0, 112.0, 12.0)];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        match &out[0] {
+            Element::Text { label, level, .. } => {
+                assert_eq!(label, "formula", "{out:?}");
+                assert_eq!(*level, None, "a formula is not a heading");
+            }
+            other => panic!("expected a formula, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_fixture_equations_are_formula_lines() {
+        for line in [
+            "L(w) = (y - wx)^2",
+            "w = (x y) / (x^2)",
+            "w <- w - a * dL/dw",
+        ] {
+            assert!(is_formula_line(line), "{line:?}");
+        }
+    }
+
+    #[test]
+    fn an_equation_after_a_heading_is_split_off_it() {
+        // `math_batchnorm` p.1's opening: the heading and the transform it
+        // introduces set on one baseline.
+        let spans = [span(
+            "1 Introduction ℓ / F2(F1(u; Θ1); Θ2)",
+            72.0,
+            100.0,
+            330.0,
+            112.0,
+            12.0,
+        )];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        assert_eq!(out.len(), 2, "the equation is an item of its own: {out:?}");
+        match (&out[0], &out[1]) {
+            (
+                Element::Text { text, label, .. },
+                Element::Text {
+                    label: equation, ..
+                },
+            ) => {
+                assert_eq!(text, "1 Introduction", "the heading keeps its own words");
+                assert_ne!(label, "formula", "the heading is not the equation");
+                assert_eq!(equation, "formula", "the equation is a formula");
+            }
+            other => panic!("expected a heading and a formula, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_sentence_that_leads_into_a_formula_is_not_split() {
+        // No full stop, and an `=` in the line: the connectors are what say the
+        // sentence has not ended, so this stays one paragraph.
+        for line in [
+            "The value is x = y",
+            "The model is x = y.",
+            "where x = y is the input",
+        ] {
+            let spans = [span(line, 72.0, 100.0, 240.0, 112.0, 10.0)];
+            let out = analyze(&spans, [612.0, 792.0], &[]);
+            assert_eq!(out.len(), 1, "{line:?} was split: {out:?}");
+            assert!(
+                matches!(&out[0], Element::Text { label, .. } if label != "formula"),
+                "{line:?} became a formula: {out:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_sentence_with_an_equals_sign_is_not_a_formula() {
+        let spans = [
+            span("The model is x = y.", 72.0, 100.0, 190.0, 112.0, 10.0),
+            span(
+                "and the rest follows from it.",
+                72.0,
+                120.0,
+                210.0,
+                132.0,
+                10.0,
+            ),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        assert!(
+            out.iter()
+                .all(|e| matches!(e, Element::Text { label, .. } if label != "formula")),
+            "prose was read as an equation: {out:?}"
+        );
+    }
+
+    #[test]
+    fn an_algorithm_step_with_an_equals_sign_is_not_a_formula() {
+        let spans = [span(
+            "2: for k = 1 : : : K do",
+            72.0,
+            100.0,
+            240.0,
+            112.0,
+            10.0,
+        )];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        assert!(
+            matches!(&out[0], Element::Text { label, .. } if label == "paragraph"),
+            "an algorithm's step became an equation: {out:?}"
+        );
+    }
+
+    #[test]
+    fn a_display_equation_is_its_own_item_between_two_paragraphs() {
+        let spans = [
+            span("The gradient is", 72.0, 100.0, 160.0, 112.0, 10.0),
+            span("g = 2 (wx - y) x", 72.0, 118.0, 180.0, 130.0, 10.0),
+            span("and the update follows.", 72.0, 136.0, 210.0, 148.0, 10.0),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        let labels: Vec<&str> = out
+            .iter()
+            .map(|e| match e {
+                Element::Text { label, .. } => label.as_str(),
+                _ => "other",
+            })
+            .collect();
+        assert_eq!(labels, ["paragraph", "formula", "paragraph"], "{out:?}");
+    }
+
+    #[test]
+    fn a_missing_column_boundary_merges_the_cells_it_separates() {
+        // Three columns and four rows: the first is the header under a heavier
+        // rule, and the third draws no boundary between its last two cells — a
+        // cell merged across them.
+        let mut spans = Vec::new();
+        for (y, cells) in [
+            (100.0, vec!["Item", "Qty", "Unit"]),
+            (126.0, vec!["Widgets", "12", "4.50"]),
+            (152.0, vec!["Delivery", "Included"]),
+            (178.0, vec!["Tax", "-", "0.50"]),
+        ] {
+            for (i, text) in cells.iter().enumerate() {
+                let left = [72.0, 252.0, 372.0][i];
+                spans.push(span(text, left + 6.0, y, left + 46.0, y + 12.0, 10.0));
+            }
+        }
+        let rules = [[72.0, 114.0, 492.0, 115.5], [72.0, 120.0, 492.0, 120.5]];
+        let vertical = [
+            [72.0, 96.0, 72.5, 192.0],
+            [252.0, 96.0, 252.5, 192.0],
+            [372.0, 96.0, 372.5, 148.0],
+            [372.0, 176.0, 372.5, 192.0],
+            [492.0, 96.0, 492.5, 192.0],
+        ];
+        let out = analyze_page(&spans, [612.0, 792.0], &[], &rules, &vertical, 1);
+        match &out[0] {
+            Element::Table {
+                grid: Some(grid), ..
+            } => {
+                assert_eq!((grid.num_rows, grid.num_cols), (4, 3), "{grid:?}");
+                let merged = grid
+                    .cells
+                    .iter()
+                    .find(|cell| cell.text == "Included")
+                    .expect("the merged cell");
+                assert_eq!(
+                    (merged.start_row, merged.start_col, merged.col_span),
+                    (2, 1, 2),
+                    "{grid:?}"
+                );
+                let header: Vec<usize> = grid
+                    .cells
+                    .iter()
+                    .filter(|cell| cell.column_header)
+                    .map(|cell| cell.start_row)
+                    .collect();
+                assert_eq!(
+                    header,
+                    [0, 0, 0],
+                    "the heavier rule did not mark the header"
+                );
+            }
+            other => panic!("expected a ruled table, got {other:?}"),
+        }
     }
 
     #[test]

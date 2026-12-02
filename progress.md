@@ -1381,3 +1381,160 @@ and two repository gates were already red.
   a release, and this change has been through the corpus, schema and comparison
   gates that hold it.
 
+## 2026-12-02 — project review, the finish plan, and F3 measured
+
+- **The review.** `plan.md`, `requirements.md`, the README's format table and
+  fixture tree, the crate list and the corpus/golden references were read and
+  measured against each other, and the whole workspace suite was run over the
+  current tree rather than trusted from an earlier one. The findings and the
+  ordered finish plan are in `plan.md`, *Project review — 2026-12-02*.
+- **The health gate.** `./scripts/test.sh --full --no-fail-fast` over the current
+  tree: **102 targets, 1,401 passed, 0 failed, 1 ignored**, exit 0. The ignored
+  test is the `preview_cost` bench, run by hand. The Works bridge test prints
+  `SKIPPED` — `PDFE_WORKS_SAMPLES` is not set — and counts as passed; the
+  docling-core oracle ran (the script found
+  `~/.venvs/pdfextractor-docling/bin/python`), so the compare gate is included.
+  `documentation_test` green at 1,402 before this round's new test, 1,403 after.
+- **What the review found.** The remaining capability work is F3 (PDF equations:
+  Docling's nine PDF references hold **94 formula items**, all with empty text,
+  and ours holds **0**; 8, 21, 18, 42 and 18 of our blocks overlap those boxes
+  but are paragraphs and headings — the equations are merged with the prose
+  beside them) and F4 (the legacy `.doc` fallback reads container, Fib and piece
+  table but no `PAPX`/`CHPX`, so headings, list markers, grids and pictures are
+  lost without LibreOffice). The rest is process or the owner: three rounds are
+  staged on `081b764` uncommitted, Windows was last run on 2026-11-19, macOS
+  never, and `requirements.md`'s OCR-from-scratch, GPU and service-mode asks are
+  still the owner's decisions. The README's fixture tree was missing
+  `book.epub`, `message.eml` and `table_grid.pdf`; it now lists those and the new
+  equation fixture.
+- **F3 phase 1, measured.** `test-data/equation_region.pdf`
+  (`make_equation_region_pdf.py`, 1,090 bytes, deterministic) sets three display
+  equations between four prose lines: one centred 12 pt equation high on the
+  first page, two more at 12 pt between prose lines. Read today, the first is
+  the document's **title** (largest thing in the upper third and first on page
+  1), the other two are **section headers** (the size step from 10 pt prose is
+  the only structure layout has), and `formulas` is absent from the output. That
+  is the reading the pin holds —
+  `the_display_equation_fixture_is_pinned_to_the_flat_reading` — and the
+  assertion F3's region work replaces with three `formula` items and no title or
+  heading among them.
+- **Checks.** The new pin green; `documentation_test` green with the suite at
+  1,403 and `cli_test` at 152; `tracked_fixtures_test` green after the fixture
+  and its owner row were added; `cargo fmt --all --check` and
+  `cargo clippy -p pdfextractor-cli --all-targets -D warnings` clean.
+- **The full suite, after F2 and C2.** `./scripts/test.sh --full --no-fail-fast`
+  over this tree (`081b764` plus the staged rounds): **102 targets, 1,402
+  passed, 0 failed, 1 ignored**, exit 0. The ignored test is the `preview_cost`
+  bench, run by hand; the Works bridge test prints `SKIPPED`
+  (`PDFE_WORKS_SAMPLES` is unset) and counts as passed;
+  `docling_core_accepts_our_documents` ran with the venv's Python, so the
+  compare gate is inside this run; `cli_test` holds its 152 tests. This is the
+  current record — the 1,401-passed run earlier in this file predates the
+  equation fixture and its pin.
+
+## 2026-12-02 — F3 landed: a display equation is a formula
+
+- **The rule is the line's shape, not its size.** `is_formula_line`
+  (`crates/layout/src/lib.rs`) accepts a trimmed line of at most 90 characters
+  that ends in no sentence mark, names an operation (an `=`, one of
+  `∑∫√∂∇≤≥→∏±`, or an arrow for an assignment such as `w <- w - a * dL/dw`), and
+  holds no word of four letters or more outside a short list of function names
+  (`softmax`, `tanh`, `log`, `max`, `attention`, …). Twenty prose words —
+  `the`, `and`, `for`, `do`, `if`, `each`, … — reject a line outright, which is
+  what keeps an algorithm's `2: for k = 1 : : : K do` from being an equation.
+  A producer's mis-decoded glyphs (`<`, `>`, `?`, `$`, `%`, `&`, brackets,
+  backslashes) also reject it, so a garbled run is never promoted on the `=` it
+  happens to carry; arrows are the one exception.
+- **Layout labels it before it can be a title.** The formula test runs before
+  the page-header, title and heading tests, so the largest thing in a page's
+  upper third can no longer become the document's title by being an equation,
+  and `title_taken` is never set by one. A formula line also always starts a
+  group of its own, so the prose on either side stays two paragraphs.
+- **The fixture.** `test-data/equation_region.pdf` now reads **three `formula`
+  items** — `L(w) = (y - wx)^2`, `w = (x y) / (x^2)`, `w <- w - a * dL/dw` —
+  between its four paragraphs, with no title and no section header. The pin
+  that held the flat reading is replaced by
+  `the_display_equation_fixture_reads_its_equations_as_formulas`; four layout
+  unit tests hold the rule (`a_display_equation_is_a_formula_not_a_title`,
+  `a_sentence_with_an_equals_sign_is_not_a_formula`,
+  `an_algorithm_step_with_an_equals_sign_is_not_a_formula`,
+  `a_display_equation_is_its_own_item_between_two_paragraphs`) and a fifth the
+  fixture's three lines through `is_formula_line` itself.
+- **The corpus.** Nine PDFs, `--ocr never`: **15 formulas** — arxiv 2, gan 2,
+  layernorm 7, seq2seq 4 — every one inside a Docling formula box (15/15), and
+  none on `tracemonkey`, `irs_f1040`, `basicapi` or `dummy`. The references
+  mark 94 formula regions and write no text in any of them.
+- **The baseline delta, accepted deliberately.** The panel does not pair an
+  equation with a paragraph, so a formula pairs with the reference's formula
+  item in the same place as a **notation** row or stands alone. Notation rows
+  rose from 0 to 2 (arxiv), 1 (batchnorm), 4 (gan), 25 (layernorm) and 11
+  (seq2seq); `theirsOnly` fell on all five (28→26, 69→68, 13→9, 54→30, 36→23),
+  and `oursOnly` rose where the reference marked a region and wrote no item
+  (arxiv −1, gan +1, layernorm +6, seq2seq +7). Agreement fell only by the
+  characters that left the compared pool with the label — 0.9937→0.9929 on
+  arxiv, 0.99935→0.99929 on batchnorm, 0.99933→0.99923 on seq2seq, unchanged on
+  gan and layernorm. The argument is in `compare-baseline.json`'s `note`; a
+  place-aware pairing of two equations was tried and reverted, because it made
+  layernorm and seq2seq slightly worse than this.
+- **What is still open.** An equation that shares its visual line with prose is
+  still prose (`math_batchnorm` p.1's `1 Introduction ℓ / F2(F1(u; Θ1); Θ2)` is
+  one heading). The corpus formula item is a standalone display line; the
+  within-line split is recorded as the residual in `plan.md`'s A1 row.
+- **Checks.** `layout` 55/55 (five new); the pinned fixture test green;
+  `corpus_report_test` 11/11 over the corpus; `docling_golden_test` 43/43 with
+  `DOCLING_PY` set; `documentation_test` 4/4 with the suite at 1,408 and
+  `cli_test` at 152; `cargo clippy --workspace --all-targets -- -D warnings`
+  and `cargo fmt --all --check` clean. The full workspace suite was not re-run
+  this round (≈1 h); it is the gate before the release cycle.
+
+## 2026-12-02 — F3 phase 2 landed: the equation is split off its line
+
+- **The split rule.** `split_display_equation` walks a logical line's whitespace
+  boundaries and cuts at the first point where the rest of the line is a display
+  equation and the prose before it has stopped: the prefix ends in a letter (not
+  a semicolon or an operator), holds nothing only code writes (`< > { } [ ] \\
+  $ % & ;`), and its last word is not one a sentence uses to lead into a formula
+  (`is`, `of`, `the`, `with`, …). The suffix must be `is_formula_line`, or a
+  displayed expression that names a function call (`ℓ / F2(F1(u; Θ1); Θ2)`),
+  and must carry notation a sentence would not — a digit, a TeX operator, a
+  function call or an arrow — so `x = y` at the end of prose is not enough. A
+  line that is already one formula is never split, which is what keeps
+  `L(w) = (y - wx)^2` one item; `for (int i = 0; i < 100; k += i)` is rejected
+  by the prefix rule and stays code.
+- **The line becomes two.** The halves are pushed as two logical lines with the
+  cut placed by character share, so the existing grouping breaks the paragraph
+  at the equation exactly as it breaks at a formula line: the heading keeps its
+  words and its label and the equation is one `formula` item. The shape checks
+  that `is_formula_line` used are now `formula_shaped` (length, sentence end,
+  mis-decoded glyphs, word rules), and the short function words (`to`, `of`,
+  `in`, `on`, `at`, `by`, `or`, `is`, `be`, `we`, `it`) reject a line that is
+  prose — `≥to10000 ˙ 2≥. We` and `p( y j x ) . In` no longer qualify.
+- **What the corpus reads now.** `math_batchnorm` p.1: section header
+  `1 Introduction`, formula `ℓ / F2(F1(u; Θ1); Θ2)`; p.3: section header
+  `3 Normalization via Mini-Batch`, formula `BN γ,β : x1:::m → y1:::m`. The nine
+  PDFs read **76 formulas** — arxiv 3, batchnorm 12, gan 8, layernorm 30,
+  seq2seq 23 — up from 15, and the four prose-only PDFs still read none.
+  `docling_golden_test` holds those numbers per document in `FORMULA_COUNTS`, so
+  a later change that moves one has to say so; the fixture's three formulas and
+  its pin are unchanged.
+- **The ratchet delta, accepted deliberately.** Notation rows rose (batchnorm
+  1→8, gan 4→6, seq2seq 11→14) and `theirsOnly` fell on four documents
+  (68→59, 9→7, 30→32, 23→19); `oursOnly` rose where the reference marked a
+  region and wrote no item for the equation piece. Agreement fell only by
+  characters that became notation — arxiv 0.9929→0.9927, batchnorm
+  0.9993→0.9983 — and layernorm's notation count fell 25→22 because one
+  equation painted in several vertical pieces now pairs as several rows rather
+  than one. The argument is in `compare-baseline.json`'s `note`.
+- **Limits, stated.** The split does not rejoin one equation's vertical pieces
+  (`√`, `i=1`, an arrow alone are items of their own), and inline math inside a
+  sentence stays in its sentence; both are consequences of reading the page's
+  lines, not of the label.
+- **Checks.** `layout` 57/57 (two new: the heading split and the sentence that
+  leads into a formula); the pinned equation fixture unchanged and green;
+  `corpus_report_test` 11/11 over the corpus; `docling_golden_test` 43/43 with
+  `DOCLING_PY` set, including the new per-document formula count;
+  `documentation_test` 4/4 with the suite at 1,410 and `cli_test` at 152;
+  `cargo clippy --workspace --all-targets -- -D warnings` and
+  `cargo fmt --all --check` clean. The full workspace suite was not re-run this
+  round (≈1 h); it is the gate before the release cycle.
+
