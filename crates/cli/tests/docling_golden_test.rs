@@ -1706,17 +1706,21 @@ const FOOTNOTE_BUDGETS: [(&str, usize, usize); 5] = [
 
 /// The formula items each corpus PDF reads, held exactly.
 ///
-/// The label is what F3 added: a display equation — including one that shared its
-/// line with a heading or a paragraph — is a `formula` item, not prose. The four
-/// prose-only documents hold none, which is the false-positive floor; the five
-/// with equations hold what this reading finds, and a later change that moves one
-/// must say so here.
+/// The label is what F3 added: a display equation — including one a heading
+/// names on its own line — is a `formula` item, not prose. A piece the page set
+/// on its own line beside an equation (`√`, `i=1`, `−→`) is not a formula: it is
+/// folded back into the equation it touches, so a document's count is of
+/// equations, not of the lines they were painted on. The split is narrow: only
+/// a numbered heading that carries its display is cut apart; a sentence that
+/// reaches an equation stays one paragraph. The four prose-only documents hold
+/// none, which is the false-positive floor; the five with equations hold what
+/// this reading finds, and a later change that moves one must say so here.
 const FORMULA_COUNTS: [(&str, usize); 9] = [
-    ("arxiv_attention", 3),
-    ("math_batchnorm", 12),
-    ("math_gan", 8),
-    ("math_layernorm", 30),
-    ("math_seq2seq", 23),
+    ("arxiv_attention", 2),
+    ("math_batchnorm", 3),
+    ("math_gan", 2),
+    ("math_layernorm", 23),
+    ("math_seq2seq", 10),
     ("tracemonkey", 0),
     ("irs_f1040", 0),
     ("basicapi", 0),

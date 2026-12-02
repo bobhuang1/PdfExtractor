@@ -1581,3 +1581,56 @@ and two repository gates were already red.
   `cargo clippy --workspace --all-targets -- -D warnings` and
   `cargo fmt --all --check` clean. The full workspace suite was not re-run this
   round (≈1 h); it is the gate before the release cycle.
+
+### 2026-12-02 — F3 scoped: the split is for headings, the pieces rejoin
+
+- **What the split got wrong.** It shipped 76 formulas, 23 of them pieces the
+  page painted on its own line beside an equation: `√`, `i=1`, `= 0`, `−→`,
+  `∫ ∫`, `∏T`. A piece is not an equation, and labelling it as one inflated the
+  count and the ratchet.
+- **The piece rule, kept.** `carries_equation` now gates the label — a named
+  call or a relation (`=`, `≤`, `≥`, `→`, `←`) with at least three
+  alphanumerics — and `rejoin_equation_pieces` folds a radical above or a sum's
+  limits below into the equation it touches, only when the gap and the
+  horizontal overlap say so. That took the corpus from 76 formulas to **53**,
+  and the pieces stopped being items.
+- **Then the split itself was questioned.** Three policies were measured over
+  the same corpus: the full split read **53** formulas (41 notation rows, 473
+  `oursOnly`, 155 `theirsOnly`), headings only **40** (35, 463, 164), and no
+  split at all **38** (33, 463, 165). The full split mostly moved rows from the
+  reference's side to ours (+10 `oursOnly`, −9 `theirsOnly`) and cost 0.1% of
+  agreement on `math_batchnorm`, so it was buying relabelling, not reading. It
+  still produced fragments (`γ,β(xi)g`, `Tx × Ty`, `3 3= 1 56 56 192 1 64 192`),
+  because a column-set equation and a table row look the same to a prose-suffix
+  test.
+- **Narrowed.** `heading_prefix` now limits the split to a numbered heading that
+  carries its display (`1 Introduction ℓ / F2(F1(u; Θ1); Θ2)`,
+  `BN γ,β : x1:::m → y1:::m`). A sentence that reaches an equation stays one
+  paragraph, pinned by
+  `a_paragraph_that_ends_in_an_equation_is_not_split`. The nine PDFs read **40**
+  formulas: `arxiv_attention` 2, `math_batchnorm` 3, `math_gan` 2,
+  `math_layernorm` 23, `math_seq2seq` 10, none on the four prose-only documents.
+  `math_layernorm` pairs 21 notation rows for its 23 items.
+- **Ratchet, against the split acceptance.** `arxiv_attention` agreement 0.9927
+  → 0.9929 and `oursOnly` 119 → 117; `math_batchnorm` notation 8 → 3,
+  `oursOnly` 94 → 86, agreement 0.9983 → 0.9992; `math_gan` notation 6 → 2,
+  `oursOnly` 93 → 89; `math_layernorm` `oursOnly` 88 → 70; `math_seq2seq`
+  notation 14 → 7, `oursOnly` 109 → 101. `theirsOnly` rises on four documents
+  (61 → 67 on batchnorm, 27 → 28 on seq2seq, 10 → 11 on gan, 31 → 32 on
+  layernorm): a piece that stops being a formula returns its characters to
+  prose, and the reference marked those places as boxes with no text, so neither
+  side can pair them. No document lost a word; the argument is in
+  `compare-baseline.json`'s `note`.
+- **A zero-area box, found on the way.** `math_seq2seq.pdf` page 12 sets
+  `Tx × Ty` past the right margin; clamping it inside the page put both edges on
+  the edge, so the item had no area. A text box is now clamped and then widened a
+  hair inward when either dimension collapsed, and
+  `a_text_run_with_no_advance_still_has_a_box` pins it.
+- **Checks.** `layout` lib 62/62 (the new paragraph pin included);
+  `real_corpus_test` 6/6; `cli_test` 153/153; `docling_golden_test` 43/43 with
+  `DOCLING_PY` set, including the per-document counts; `corpus_report_test` 11/11
+  with the baseline regenerated and again unchanged; `documentation_test` 4/4
+  with the suite at 1,420 and `cli_test` at 153;
+  `cargo clippy --workspace --all-targets -- -D warnings` and
+  `cargo fmt --all --check` clean. The full workspace suite was not re-run this
+  round (≈1 h).

@@ -531,19 +531,63 @@ fn formula_shaped(line: &str) -> bool {
     true
 }
 
+/// Whether a line carries an equation rather than a piece of one.
+///
+/// A display equation says something about something: it has a relation with an
+/// operand on each side (`=`, `≤`, `→`, `<-`) or it names a function call. The
+/// pieces a page sets on lines of their own beside an equation — a radical
+/// (`√`), an index under a sum (`i=1`), a lone arrow (`−→`) or a continuation
+/// that opens with its operator (`= 0`) — carry none of that, and labelling them
+/// as formulas turns one equation into several empty ones.
+fn carries_equation(text: &str) -> bool {
+    let line = text.trim();
+    let Some(first) = line.chars().next() else {
+        return false;
+    };
+    // A line that opens with an operator has no left-hand side: it is the rest
+    // of the equation above it, not an equation.
+    if "=+−-×÷*/),]}".contains(first) {
+        return false;
+    }
+    // An index under a sum or a product is a piece: `i=1`, `j =1`, `t=1`.
+    let tokens: Vec<&str> = line.split_whitespace().collect();
+    if !tokens.is_empty() && tokens.iter().all(|token| is_index_piece(token)) {
+        return false;
+    }
+    // A single symbol, or a mark with one letter under it, is a piece too.
+    if line.chars().filter(|c| c.is_alphanumeric()).count() < 3 {
+        return false;
+    }
+    if names_a_call(line) {
+        return true;
+    }
+    line.contains('=')
+        || line.chars().any(|c| NOTATION_MARKS.contains(c))
+        || line.contains("<-")
+        || line.contains("->")
+}
+
+/// Whether a token is an index assignment — one letter naming a running
+/// position (`i=1`) — rather than an equation's operand assignment.
+fn is_index_piece(token: &str) -> bool {
+    let token = token.trim_matches(|c: char| !c.is_alphanumeric() && c != '=');
+    let Some((name, value)) = token.split_once('=') else {
+        return false;
+    };
+    name.chars().count() == 1
+        && name.chars().all(|c| c.is_alphabetic())
+        && !value.is_empty()
+        && value.chars().all(|c| c.is_ascii_digit())
+}
+
 /// Whether a line is a display equation: the text a formula item should hold.
 ///
-/// A display equation is [`formula_shaped`] and names an operation — an `=` or
-/// one of the TeX operators — or is an assignment written with an arrow
-/// (`w <- w - a * dL/dw`). `L(w) = (y - wx)^2` is one; `The loss is x = y.` and
-/// `2: for k = 1 : : : K do` are not.
+/// A display equation is [`formula_shaped`] and [`carries_equation`] —
+/// `L(w) = (y - wx)^2` and `w <- w - a * dL/dw` are, `The loss is x = y.` and
+/// `2: for k = 1 : : : K do` are not, and neither is a lone `√` or `i=1`.
 fn is_formula_line(text: &str) -> bool {
     let line = text.trim();
-    formula_shaped(line)
-        && (line.contains('=')
-            || line.chars().any(|c| NOTATION_MARKS.contains(c))
-            || line.contains("<-")
-            || line.contains("->"))
+    formula_shaped(line) && carries_equation(line)
 }
 
 /// Whether a line is a displayed expression that only names a function call.
@@ -555,7 +599,7 @@ fn is_formula_line(text: &str) -> bool {
 /// of body text.
 fn is_expression_line(text: &str) -> bool {
     let line = text.trim();
-    formula_shaped(line) && names_a_call(line)
+    formula_shaped(line) && carries_equation(line) && names_a_call(line)
 }
 
 /// Words a line of prose ends with before an equation set on the same baseline.
@@ -595,6 +639,7 @@ fn split_display_equation(text: &str) -> Option<(String, String)> {
         }
         if !(is_formula_line(suffix) || is_expression_line(suffix))
             || !prose_stops_before_equation(prefix)
+            || !heading_prefix(prefix)
         {
             continue;
         }
@@ -604,6 +649,25 @@ fn split_display_equation(text: &str) -> Option<(String, String)> {
         return Some((prefix.to_string(), suffix.to_string()));
     }
     None
+}
+
+/// Whether the prose before a display is a heading rather than a sentence.
+///
+/// The split is narrow on purpose: only a section heading introducing its
+/// equation — a number and a few words (`1 Introduction`, `3 Normalization via
+/// Mini-Batch`) — is cut from the display. A paragraph that ends in notation
+/// stays whole: measured over the corpus, cutting those apart moved rows from
+/// the reference's side to ours without reading more text.
+fn heading_prefix(prefix: &str) -> bool {
+    let words: Vec<&str> = prefix.split_whitespace().collect();
+    let Some(first) = words.first() else {
+        return false;
+    };
+    let number = first.trim_end_matches('.');
+    let numbered = !number.is_empty()
+        && number.chars().next().is_some_and(|c| c.is_ascii_digit())
+        && number.chars().all(|c| c.is_ascii_digit() || c == '.');
+    numbered && words.len() <= 8 && prefix.chars().filter(|c| c.is_alphabetic()).count() >= 2
 }
 
 /// Whether a line names a function call — an identifier immediately followed by
@@ -1280,7 +1344,7 @@ fn paragraphs_in(
             rotated: line.rotated,
         });
     }
-    let lines = split_lines;
+    let lines = rejoin_equation_pieces(split_lines);
 
     let leaf_right = lines
         .iter()
@@ -1407,10 +1471,84 @@ fn paragraphs_in(
             label: label.to_string(),
             level,
             marker,
-            bbox,
+            // Clamped first: a run set a hair past the margin collapses to no
+            // width when it is brought back inside it.
+            bbox: visible_bbox(clamp(bbox, page_size), page_size, font_size),
         });
     }
     out
+}
+
+/// Whether a line is notation that is not an equation: a piece of the display
+/// beside it (`√`, `i=1`, `−→`), not something the document asserts.
+fn is_formula_piece(text: &str) -> bool {
+    let line = text.trim();
+    formula_shaped(line) && !carries_equation(line)
+}
+
+/// A box the document can place.
+///
+/// A run whose glyphs report no advance — `math_seq2seq.pdf` sets `Tx × Ty`
+/// against the right margin that way — still holds characters, so its box is
+/// widened a hair inward rather than left with no area at all.
+fn visible_bbox(bbox: [f64; 4], page: [f64; 2], font_size: f64) -> [f64; 4] {
+    let hair = (font_size * 0.01).max(0.1);
+    let mut bbox = bbox;
+    if bbox[2] <= bbox[0] {
+        if bbox[0] >= page[0] - hair {
+            bbox[0] = (page[0] - hair).max(0.0);
+        } else {
+            bbox[2] = (bbox[0] + hair).min(page[0]);
+        }
+    }
+    if bbox[3] <= bbox[1] {
+        if bbox[1] >= page[1] - hair {
+            bbox[1] = (page[1] - hair).max(0.0);
+        } else {
+            bbox[3] = (bbox[1] + hair).min(page[1]);
+        }
+    }
+    bbox
+}
+
+/// Join the pieces a page set on their own lines beside an equation.
+///
+/// A radical is painted above the line it covers, and a sum's limits below the
+/// `∑` they bound: each is a line of its own, and none is an equation. A piece
+/// touching an equation — within its height and overlapping it horizontally,
+/// above or below — is folded back into it before the paragraphing decides what
+/// stands alone. Two complete equations set on consecutive lines are left as
+/// two.
+fn rejoin_equation_pieces(lines: Vec<LogicalLine>) -> Vec<LogicalLine> {
+    let mut joined: Vec<LogicalLine> = Vec::with_capacity(lines.len());
+    for line in lines {
+        if let Some(prev) = joined.last_mut() {
+            let piece = is_formula_piece(&line.text);
+            let previous_piece = is_formula_piece(&prev.text);
+            let font = prev.font_size.max(line.font_size).max(4.0);
+            let gap = line.bbox[1] - prev.bbox[3];
+            let overlaps = line.bbox[0] < prev.bbox[2] + font && prev.bbox[0] < line.bbox[2] + font;
+            if (piece || previous_piece)
+                && formula_shaped(&prev.text)
+                && formula_shaped(&line.text)
+                && gap >= -font
+                && gap <= 0.6 * font
+                && overlaps
+            {
+                prev.text = format!("{} {}", prev.text.trim_end(), line.text.trim_start());
+                prev.bbox = [
+                    prev.bbox[0].min(line.bbox[0]),
+                    prev.bbox[1].min(line.bbox[1]),
+                    prev.bbox[2].max(line.bbox[2]),
+                    prev.bbox[3].max(line.bbox[3]),
+                ];
+                prev.font_size = font;
+                continue;
+            }
+        }
+        joined.push(line);
+    }
+    joined
 }
 
 /// Keep a box inside the page rectangle.
@@ -2427,6 +2565,72 @@ mod tests {
     }
 
     #[test]
+    fn a_text_run_with_no_advance_still_has_a_box() {
+        // `math_seq2seq.pdf` sets `Tx × Ty` past the right margin: clamped, its
+        // two edges land on the page's own edge, and the box must not vanish.
+        for (left, right) in [(612.0, 612.0), (612.2, 612.4)] {
+            let spans = [span("Tx × Ty", left, 100.0, right, 112.0, 10.0)];
+            let out = analyze(&spans, [612.0, 792.0], &[]);
+            let bbox = match &out[0] {
+                Element::Text { bbox, .. } => *bbox,
+                other => panic!("expected text, got {other:?}"),
+            };
+            assert!(bbox[2] > bbox[0], "the box has no width: {bbox:?}");
+            assert!(bbox[2] <= 612.0, "the box left the page: {bbox:?}");
+        }
+    }
+
+    #[test]
+    fn a_lone_piece_of_an_equation_is_not_a_formula() {
+        for line in [
+            "√", "i=1", "j =1", "i=1 i=1", "= 0", "−→", "∫ ∫", "∏T", "∑Tx",
+        ] {
+            assert!(!is_formula_line(line), "{line:?} was read as an equation");
+        }
+    }
+
+    #[test]
+    fn an_index_under_a_sum_is_rejoined_with_its_equation() {
+        let spans = [
+            span(
+                "μ = 1 ∑D zi, σ = √ 1 ∑D (zi − )2 (16)",
+                72.0,
+                100.0,
+                300.0,
+                112.0,
+                10.0,
+            ),
+            span("i=1 i=1", 160.0, 112.0, 200.0, 122.0, 8.0),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        assert_eq!(out.len(), 1, "the index became an item: {out:?}");
+        match &out[0] {
+            Element::Text { text, label, .. } => {
+                assert_eq!(label, "formula", "{out:?}");
+                assert!(text.ends_with("i=1 i=1"), "the index was lost: {text:?}");
+            }
+            other => panic!("expected a formula, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn two_equations_on_consecutive_lines_are_not_joined() {
+        let spans = [
+            span("a = b + c", 72.0, 100.0, 160.0, 112.0, 10.0),
+            span("d = e + f", 72.0, 114.0, 160.0, 126.0, 10.0),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        let formulas: Vec<&str> = out
+            .iter()
+            .filter_map(|e| match e {
+                Element::Text { text, label, .. } if label == "formula" => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(formulas, ["a = b + c", "d = e + f"], "{out:?}");
+    }
+
+    #[test]
     fn the_fixture_equations_are_formula_lines() {
         for line in [
             "L(w) = (y - wx)^2",
@@ -2435,6 +2639,27 @@ mod tests {
         ] {
             assert!(is_formula_line(line), "{line:?}");
         }
+    }
+
+    #[test]
+    fn a_paragraph_that_ends_in_an_equation_is_not_split() {
+        // The split is for a heading that names its display; a sentence that
+        // reaches its equation through its own words stays one paragraph, even
+        // when the notation after it would stand alone.
+        let spans = [span(
+            "We optimise the weights g2 = 2 (wx - y) x",
+            72.0,
+            100.0,
+            330.0,
+            112.0,
+            10.0,
+        )];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        assert_eq!(out.len(), 1, "a paragraph was split: {out:?}");
+        assert!(
+            matches!(&out[0], Element::Text { label, .. } if label != "formula"),
+            "a paragraph's equation became a formula: {out:?}"
+        );
     }
 
     #[test]

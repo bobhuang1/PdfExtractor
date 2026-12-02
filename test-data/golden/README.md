@@ -1061,20 +1061,25 @@ The comparison is about what the reference saw, so it does not force us to
   of them too, so the comparison sees them on both sides — but where it drops one, we
   are the more complete document, and the agreement cannot rise above 1.000 to say so.
 * **PDF equations are labelled as formulas, and the reference wrote none of their text.**
-  A standalone display line now becomes a `formula` item (see `plan.md`, F3), so the
-  comparison pairs it with Docling's formula item where the reference has one — a
-  **notation** row — and leaves it one-sided where the reference marked a box and wrote
-  no item for it. Docling marks 6 equation regions in `arxiv_attention.pdf` and 19 in
-  `math_batchnorm.pdf`, and 94 across the nine PDF references, all with empty text; the
-  equation's characters are therefore counted on neither side (`characters()` skips a
-  `formula` item), which is why agreement on `arxiv_attention.pdf` moved from 0.9937 to
-  0.9927 when its equations stopped being prose, and `math_batchnorm.pdf` from 0.9993 to
-  0.9983 when its headings and paragraphs were cut at the notation they carry. An
-  equation painted in several vertical pieces is several `formula` items, as the page set
-  them, so `math_layernorm.pdf` pairs 22 notation rows for its 30 items. The nine PDFs
-  read **76** formulas; `docling_golden_test`'s `FORMULA_COUNTS` holds the per-document
-  numbers, and the round's deltas are accepted in `compare-baseline.json`'s `note`, not
-  hidden here.
+  A display equation now becomes a `formula` item (see `plan.md`, F3), so the comparison
+  pairs it with Docling's formula item where the reference has one — a **notation** row —
+  and leaves it one-sided where the reference marked a box and wrote no item for it.
+  Docling marks 6 equation regions in `arxiv_attention.pdf` and 19 in `math_batchnorm.pdf`,
+  and 94 across the nine PDF references, all with empty text; the equation's characters
+  are therefore counted on neither side (`characters()` skips a `formula` item), which is
+  why agreement on `arxiv_attention.pdf` moved from 0.9937 to 0.9926 when its equations
+  stopped being prose, and `math_batchnorm.pdf` from 0.9993 to 0.9983 when its headings
+  and paragraphs were cut at the notation they carry. A line that is only a piece of an
+  equation — a radical, an index (`i=1`), a lone arrow, a continuation opening with `=` —
+  is not a formula; a piece the page set on its own line beside an equation is folded back
+  into it (a radical above, a sum's limits below), so an equation painted in several
+  vertical pieces is one item, not several. Only a numbered heading that carries its display
+  is split from it; a sentence that reaches an equation stays one paragraph, because
+  measured over the corpus the wider split moved rows from the reference's side to ours
+  without reading more text. `math_layernorm.pdf` pairs 21 notation rows for its 23 items
+  (it had 30 when each piece was an item). The nine PDFs read **40**
+  formulas; `docling_golden_test`'s `FORMULA_COUNTS` holds the per-document numbers, and
+  the round's deltas are accepted in `compare-baseline.json`'s `note`, not hidden here.
 
 ## Not here: Microsoft Works
 
