@@ -14195,6 +14195,74 @@ fn a_legacy_xls_is_read_through_libreoffice_as_a_workbook() {
     assert_eq!(cell("2024-03-05 00:00:00")["start_col_offset_idx"], 1);
 }
 
+/// With no LibreOffice on `PATH` the built-in reader is what reads a `.doc`,
+/// and it now reads the document's structure as well as its words: the Title
+/// and Heading styles come out as headings, and the table's cell marks and row
+/// properties rebuild its grid — the column and row merges the DOCX markup
+/// states included. The list markers, the hyperlink and the picture's pixels
+/// are still the bridge's work, not this reader's.
+#[test]
+fn a_legacy_doc_reads_its_headings_and_table_without_libreoffice() {
+    let ws = Workspace::new("doc-fallback");
+    let source = repository_root().join("test-data/legacy_brief.doc");
+    let bytes = std::fs::read(&source).expect("the legacy document fixture");
+    let input = ws.write("legacy_brief.doc", &bytes);
+    let output = ws.join("legacy_brief.json");
+
+    // A `PATH` with nothing on it is how the fallback is asked for: the bridge
+    // looks `soffice` up there and finds none.
+    let out = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
+        .args([
+            "-i",
+            input.to_str().unwrap(),
+            "-o",
+            output.to_str().unwrap(),
+            "--ocr",
+            "never",
+        ])
+        .env("PATH", "/nonexistent")
+        .output()
+        .expect("run the CLI");
+    assert!(out.status.success(), "CLI failed: {}", stderr_of(&out));
+
+    let doc = json_of(&output);
+    let texts = doc["texts"].as_array().expect("a text list");
+    let labelled = |words: &str, label: &str| {
+        assert!(
+            texts
+                .iter()
+                .any(|item| item["text"] == words && item["label"] == label),
+            "no {label} saying {words:?}: {texts:#?}"
+        );
+    };
+    labelled("Quarterly Brief", "section_header");
+    labelled("Summary", "section_header");
+    labelled("Supply is tight.", "paragraph");
+
+    let tables = doc["tables"].as_array().expect("a table list");
+    assert_eq!(tables.len(), 1, "{doc:#?}");
+    let data = &tables[0]["data"];
+    assert_eq!(data["num_rows"], 3);
+    assert_eq!(data["num_cols"], 3, "the table lost a column");
+    let cells = data["table_cells"].as_array().expect("cells");
+    let cell = |words: &str| -> &serde_json::Value {
+        cells
+            .iter()
+            .find(|cell| cell["text"] == words)
+            .unwrap_or_else(|| panic!("no cell saying {words:?}: {doc:#?}"))
+    };
+    assert_eq!(cell("Revenue")["col_span"], 2, "the column merge");
+    assert_eq!(cell("Revenue")["start_col_offset_idx"], 1);
+    assert_eq!(cell("North South")["row_span"], 2, "the row merge");
+    assert_eq!(cell("North South")["start_row_offset_idx"], 1);
+    assert!(
+        !cells
+            .iter()
+            .any(|cell| cell["start_row_offset_idx"] == 2 && cell["start_col_offset_idx"] == 0),
+        "the slot the row merge covers was written as a cell: {cells:#?}"
+    );
+}
+
 /// A legacy `.doc` is a compound file whose binary stream the built-in reader
 /// reads as words alone: it has no paragraph properties, so a heading is a
 /// paragraph, a list keeps no marker, and a table is tabs. LibreOffice's Writer

@@ -27,11 +27,34 @@ pub enum DocItem {
     Text {
         text: String,
         label: String,
+        /// Heading depth, when the paragraph's style says it is a heading.
+        level: Option<i32>,
     },
+    /// A table rebuilt from its cell marks and its row properties: a cell a
+    /// merge covers is left out, its slots held by the spanning cell.
+    Table { table: DocTable },
     /// An inline picture. Its Art bytes live in OfficeArt records whose
     /// placement requires character formatting, so the placeholder is reported
     /// without pixels rather than guessed.
     Picture,
+}
+
+/// A table read from a Word table: its grid and the cells that are the table.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocTable {
+    pub rows: usize,
+    pub cols: usize,
+    pub cells: Vec<DocCell>,
+}
+
+/// One cell of a [`DocTable`], at the top-left slot it starts in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocCell {
+    pub text: String,
+    pub row: usize,
+    pub col: usize,
+    pub row_span: usize,
+    pub col_span: usize,
 }
 
 /// A parsed legacy Word document.
@@ -100,6 +123,14 @@ impl DocDocument {
         guard.check("reading a legacy Word piece table")?;
         let chars = text_in_range(&word, &pieces, 0, fib.ccp_text, &guard)?;
 
+        // Paragraph properties say what a paragraph *is*: its style (a heading,
+        // a title) and, for a table row's last mark, that the row ends here and
+        // how wide its cells are. The stylesheet turns a style index into that
+        // name, and the PAPX FKPs give every character position its properties.
+        let styles = stylesheet(&table, &fib);
+        let papx = papx_runs(&word, &table, &fib, &guard)?;
+        let facts = facts_by_character(&papx, &pieces, fib.ccp_text);
+
         // The subdocuments that follow the body share its character stream:
         // footnotes (`ccpFtn`), then headers and footers (`ccpHdd`), then the
         // story that holds comments. Their lengths are in the Fib.
@@ -111,7 +142,7 @@ impl DocDocument {
             &guard,
         )?;
 
-        let mut items = structure_checked(&chars, &guard)?;
+        let mut items = structure_with(&chars, &papx, &facts, &styles, &guard)?;
         if fib.comments > 0 {
             let stories = text_in_range(
                 &word,
@@ -127,6 +158,7 @@ impl DocDocument {
                 items.push(DocItem::Text {
                     text: comment,
                     label: "footnote".to_string(),
+                    level: None,
                 });
             }
         }
@@ -172,32 +204,45 @@ fn structure_checked(
     chars: &[char],
     guard: &Guard<'_>,
 ) -> pdfextractor_limits::Result<Vec<DocItem>> {
+    structure_with(chars, &[], &[], &[], guard)
+}
+
+/// Resolve the character stream into blocks, using the paragraph properties the
+/// PAPX FKPs give each position.
+///
+/// A paragraph's style names it (a title, a heading), and a table's cell marks
+/// are only cell marks because the properties say the paragraph is in a table:
+/// the last mark of a row is the row's end and carries the row's cell widths.
+/// A document whose properties could not be read (older writers store none) is
+/// structured exactly as before: cell marks become tabs and every paragraph is
+/// body text.
+fn structure_with(
+    chars: &[char],
+    papx: &[PapxRun],
+    facts: &[u32],
+    styles: &[Option<String>],
+    guard: &Guard<'_>,
+) -> pdfextractor_limits::Result<Vec<DocItem>> {
     let mut items = Vec::new();
     let mut text = String::new();
     let mut picture = false;
     // One flag per open field: whether its *instruction* is being read. Text in
     // an instruction ("PAGE", "MERGEFORMAT", ...) is not part of the document.
     let mut fields: Vec<bool> = Vec::new();
-
-    let mut commit = |text: &mut String, picture: &mut bool| {
-        let trimmed = text.trim();
-        if !trimmed.is_empty() {
-            items.push(DocItem::Text {
-                text: trimmed.to_string(),
-                label: "paragraph".to_string(),
-            });
-        }
-        text.clear();
-        if *picture {
-            items.push(DocItem::Picture);
-        }
-        *picture = false;
-    };
+    let styled = !papx.is_empty();
+    let mut row: Vec<String> = Vec::new();
+    let mut rows: Vec<(Vec<String>, Option<RowGrid>)> = Vec::new();
+    let mut table_open = false;
 
     for (index, &c) in chars.iter().enumerate() {
         if index.is_multiple_of(4096) {
             guard.check("reading a legacy Word character")?;
         }
+        let property = if styled {
+            facts.get(index).and_then(|&run| papx.get(run as usize))
+        } else {
+            None
+        };
         match c {
             FIELD_BEGIN => fields.push(true),
             FIELD_SEPARATOR => {
@@ -211,10 +256,37 @@ fn structure_checked(
             _ if fields.iter().any(|&in_instruction| in_instruction) => {
                 // Inside a field's instruction: drop it.
             }
-            PARAGRAPH | PAGE_BREAK => commit(&mut text, &mut picture),
-            // A cell mark also ends a cell/row in a table; flattened to a tab,
-            // the table's text survives even though its grid does not.
-            CELL_MARK => text.push('\t'),
+            PARAGRAPH | PAGE_BREAK => {
+                if property.is_some_and(|p| p.facts.in_table) {
+                    // A paragraph inside a cell: its words are the cell's, on
+                    // one line with the paragraph before it.
+                    if !text.trim().is_empty() {
+                        text.push(' ');
+                    }
+                } else {
+                    if table_open {
+                        push_table(&mut items, &mut rows);
+                        table_open = false;
+                    }
+                    let style = property
+                        .and_then(|p| styles.get(p.facts.istd as usize))
+                        .and_then(|name| name.as_deref());
+                    let (label, level) = style_label(style);
+                    commit(&mut items, &mut text, &label, level, &mut picture);
+                }
+            }
+            CELL_MARK => match property {
+                // The row's last mark: the cells collected so far are the row.
+                Some(p) if p.facts.row_end => {
+                    rows.push((std::mem::take(&mut row), p.row.clone()));
+                    table_open = true;
+                    text.clear();
+                }
+                Some(p) if p.facts.in_table => {
+                    row.push(collapse(&std::mem::take(&mut text)));
+                }
+                _ => text.push('\t'),
+            },
             LINE_BREAK => text.push('\n'),
             COLUMN_BREAK => text.push(' '),
             PICTURE | DRAWN_OBJECT => picture = true,
@@ -227,8 +299,75 @@ fn structure_checked(
             c => text.push(c),
         }
     }
-    commit(&mut text, &mut picture);
+    if table_open {
+        push_table(&mut items, &mut rows);
+    }
+    commit(&mut items, &mut text, "paragraph", None, &mut picture);
     Ok(items)
+}
+
+/// Commit the words collected so far as a block, with its label and heading
+/// depth, and the picture that stood among them after it.
+fn commit(
+    items: &mut Vec<DocItem>,
+    text: &mut String,
+    label: &str,
+    level: Option<i32>,
+    picture: &mut bool,
+) {
+    let trimmed = text.trim();
+    if !trimmed.is_empty() {
+        items.push(DocItem::Text {
+            text: trimmed.to_string(),
+            label: label.to_string(),
+            level,
+        });
+    }
+    text.clear();
+    if *picture {
+        items.push(DocItem::Picture);
+    }
+    *picture = false;
+}
+
+/// The label and depth a paragraph style carries, by the name the stylesheet
+/// gives it: Word's own `Title` and `Heading N` are the structure, everything
+/// else is body text.
+fn style_label(style: Option<&str>) -> (String, Option<i32>) {
+    let Some(style) = style else {
+        return ("paragraph".to_string(), None);
+    };
+    let name: String = style
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if name.starts_with("heading") {
+        let level = name
+            .strip_prefix("heading")
+            .and_then(|rest| rest.parse::<i32>().ok());
+        ("section_header".to_string(), level)
+    } else if name == "title" || name == "subtitle" {
+        ("section_header".to_string(), None)
+    } else {
+        ("paragraph".to_string(), None)
+    }
+}
+
+/// Collapse a cell's paragraphs onto one line, the way a cell's words are one
+/// text: `North` and `South` in one cell read `North South`.
+fn collapse(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Emit the rows collected so far as one table.
+fn push_table(items: &mut Vec<DocItem>, rows: &mut Vec<(Vec<String>, Option<RowGrid>)>) {
+    if rows.is_empty() {
+        return;
+    }
+    items.push(DocItem::Table {
+        table: build_table(std::mem::take(rows)),
+    });
 }
 
 // --- Fib and the piece table ----------------------------------------------
@@ -253,6 +392,12 @@ struct Fib {
     which_table: bool,
     fc_clx: u32,
     lcb_clx: u32,
+    /// Where the stylesheet lives in the table stream.
+    fc_stshf: u32,
+    lcb_stshf: u32,
+    /// Where the paragraph-property FKPs live (`PlcfBtePapx`).
+    fc_papx: u32,
+    lcb_papx: u32,
 }
 
 impl Fib {
@@ -292,8 +437,11 @@ impl Fib {
         };
         let ccp_text = ccp(3);
 
-        // `fcPlcfandRef` is pair 4 of FibRgFcLcb97, `fcClx` pair 33.
+        // FibRgFcLcb97 pairs: `fcPlcfandRef` 4, `fcStshf` 1, `fcPlcfbtePapx`
+        // 13, `fcClx` 33.
         const FC_PLCFANDREF_INDEX: usize = 4;
+        const FC_STSHF_INDEX: usize = 1;
+        const FC_PLCFBTEPAPX_INDEX: usize = 13;
         const FC_CLX_INDEX: usize = 33;
         if cb_rg_fc_lcb <= FC_CLX_INDEX {
             bail!("document has no piece table (Clx)");
@@ -316,6 +464,10 @@ impl Fib {
             which_table,
             fc_clx: le32(word, at).unwrap_or(0),
             lcb_clx: le32(word, at + 4).unwrap_or(0),
+            fc_stshf: le32(word, offset + FC_STSHF_INDEX * 8).unwrap_or(0),
+            lcb_stshf: le32(word, offset + FC_STSHF_INDEX * 8 + 4).unwrap_or(0),
+            fc_papx: le32(word, offset + FC_PLCFBTEPAPX_INDEX * 8).unwrap_or(0),
+            lcb_papx: le32(word, offset + FC_PLCFBTEPAPX_INDEX * 8 + 4).unwrap_or(0),
         })
     }
 
@@ -325,6 +477,307 @@ impl Fib {
         } else {
             "0Table"
         }
+    }
+}
+
+// --- paragraph properties and the stylesheet ------------------------------
+
+/// What a paragraph's PAPX says about it.
+#[derive(Debug, Clone, Copy, Default)]
+struct ParagraphFacts {
+    /// Index into the stylesheet: which style the paragraph is set in.
+    istd: u16,
+    /// `sprmPFInTable`: the paragraph is a table cell's (or the row's end).
+    in_table: bool,
+    /// `sprmPFTtp`: this is the mark that ends a table row.
+    row_end: bool,
+}
+
+/// The cell layout a row-end paragraph carries (`sprmTDefTable`).
+#[derive(Debug, Clone, Default)]
+struct RowGrid {
+    /// `itcMac + 1` boundaries, in twips, from the left edge of the text.
+    boundaries: Vec<i32>,
+    /// One `TC` flag word per cell: bit 5 is a vertical merge's continuation,
+    /// bit 6 a vertical merge that starts here.
+    flags: Vec<u16>,
+}
+
+/// One PAPX run: the `WordDocument` byte range it covers, its facts and, for a
+/// row-end paragraph, its row's layout.
+struct PapxRun {
+    fc_start: usize,
+    fc_end: usize,
+    facts: ParagraphFacts,
+    row: Option<RowGrid>,
+}
+
+/// The names a stylesheet gives its paragraph styles, by style index.
+///
+/// `STSH` is a `STSHI` header followed by `STD` records; a record with a zero
+/// length is an empty slot, one that is not is a length, the base record, a
+/// name and its properties. Only the name is needed: it is what says the
+/// paragraph is a title or a heading.
+fn stylesheet(table: &[u8], fib: &Fib) -> Vec<Option<String>> {
+    let Some(bytes) =
+        table.get(fib.fc_stshf as usize..fib.fc_stshf as usize + fib.lcb_stshf as usize)
+    else {
+        return Vec::new();
+    };
+    let cb_stshi = le16(bytes, 0).unwrap_or(0) as usize;
+    let cstd = le16(bytes, 2).unwrap_or(0) as usize;
+    let cb_base = le16(bytes, 4).unwrap_or(0) as usize;
+    let mut styles = Vec::with_capacity(cstd.min(4096));
+    let mut at = 2 + cb_stshi;
+    while styles.len() < cstd && styles.len() < 4096 {
+        let Some(cb_std) = le16(bytes, at) else {
+            break;
+        };
+        if cb_std == 0 {
+            styles.push(None);
+            at += 2;
+            continue;
+        }
+        let name_at = at + 2 + cb_base;
+        let name = le16(bytes, name_at).and_then(|cch| {
+            let cch = cch as usize;
+            if cch == 0 || name_at + 2 + cch * 2 > bytes.len() {
+                return None;
+            }
+            let units: Vec<u16> = (0..cch)
+                .filter_map(|k| le16(bytes, name_at + 2 + k * 2))
+                .collect();
+            Some(String::from_utf16_lossy(&units))
+        });
+        styles.push(name);
+        at = at.saturating_add(2 + cb_std as usize);
+    }
+    styles
+}
+
+/// Every PAPX run the document's FKPs describe.
+fn papx_runs(word: &[u8], table: &[u8], fib: &Fib, guard: &Guard<'_>) -> Result<Vec<PapxRun>> {
+    if fib.lcb_papx == 0 {
+        return Ok(Vec::new());
+    }
+    let Some(plc) = table.get(fib.fc_papx as usize..fib.fc_papx as usize + fib.lcb_papx as usize)
+    else {
+        return Ok(Vec::new());
+    };
+    if plc.len() < 4 {
+        return Ok(Vec::new());
+    }
+    // `PlcBtePapx`: n+1 file offsets, then n page numbers (the low 22 bits name
+    // the 512-byte FKP page).
+    let n = (plc.len() - 4) / 8;
+    let mut runs = Vec::new();
+    for index in 0..n {
+        if index.is_multiple_of(64) {
+            guard.check("reading a legacy Word paragraph property")?;
+        }
+        let page = (le32(plc, 4 * (n + 1) + 4 * index).unwrap_or(0) & 0x003F_FFFF) as usize;
+        let Some(fkp) = word.get(page * 512..page * 512 + 512) else {
+            continue;
+        };
+        let crun = fkp[511] as usize;
+        if crun == 0 || crun > 39 {
+            continue;
+        }
+        for k in 0..crun {
+            let (Some(fc_start), Some(fc_end)) = (le32(fkp, 4 * k), le32(fkp, 4 * (k + 1))) else {
+                continue;
+            };
+            let Some(&bx) = fkp.get(4 * (crun + 1) + k * 13) else {
+                continue;
+            };
+            let at = bx as usize * 2;
+            let Some(&first) = fkp.get(at) else {
+                continue;
+            };
+            // A zero length byte means the real length is the next byte, doubled.
+            let (length, start) = if first == 0 {
+                (fkp.get(at + 1).copied().unwrap_or(0) as usize * 2, at + 2)
+            } else {
+                (first as usize, at + 1)
+            };
+            let Some(grpprl) = fkp.get(start..start + length) else {
+                continue;
+            };
+            if grpprl.len() < 2 || fc_end as usize <= fc_start as usize {
+                continue;
+            }
+            let (facts, row) = paragraph_properties(grpprl);
+            runs.push(PapxRun {
+                fc_start: fc_start as usize,
+                fc_end: fc_end as usize,
+                facts,
+                row,
+            });
+        }
+    }
+    Ok(runs)
+}
+
+/// Read the paragraph properties out of a PAPX grpprl: its style index, the two
+/// table flags, and the row's cell layout when the mark ends a row.
+fn paragraph_properties(grpprl: &[u8]) -> (ParagraphFacts, Option<RowGrid>) {
+    let mut facts = ParagraphFacts {
+        istd: le16(grpprl, 0).unwrap_or(0),
+        ..Default::default()
+    };
+    let mut row = None;
+    let mut at = 2;
+    while at + 2 <= grpprl.len() {
+        let sprm = le16(grpprl, at).unwrap_or(0);
+        let spra = (sprm >> 13) & 7;
+        // Most variable-length sprms carry a one-byte length; `TDefTable` and
+        // the tab sprms carry two.
+        let (length, header) = match spra {
+            6 if matches!(sprm, 0xD608 | 0xC615 | 0xC60D) => {
+                (le16(grpprl, at + 2).unwrap_or(0) as usize, 4)
+            }
+            6 => (grpprl.get(at + 2).copied().unwrap_or(0) as usize, 3),
+            0 | 1 => (1, 2),
+            2 | 4 | 5 => (2, 2),
+            3 => (4, 2),
+            _ => (3, 2),
+        };
+        let Some(operand) = grpprl.get(at + header..at + header + length) else {
+            break;
+        };
+        match sprm {
+            0x2416 => facts.in_table = operand.first().is_some_and(|b| b & 1 != 0),
+            0x2417 => facts.row_end = operand.first().is_some_and(|b| b & 1 != 0),
+            0xD608 => row = row_grid(operand),
+            _ => {}
+        }
+        at += header + length;
+    }
+    (facts, row)
+}
+
+/// A `TDefTableOperand`: the cell count, the boundaries between cells and one
+/// 20-byte cell block each. The boundaries are what give a cell its width, so a
+/// cell covering two columns is simply twice as wide as its narrowest sibling.
+fn row_grid(operand: &[u8]) -> Option<RowGrid> {
+    let cells = *operand.first()? as usize;
+    if cells == 0 || cells > 32 {
+        return None;
+    }
+    let flags_at = 1 + 2 * (cells + 1);
+    if operand.len() < flags_at + 20 * cells {
+        return None;
+    }
+    let boundaries: Vec<i32> = (0..=cells)
+        .map(|k| le16(operand, 1 + 2 * k).unwrap_or(0) as i16 as i32)
+        .collect();
+    let flags: Vec<u16> = (0..cells)
+        .map(|k| le16(operand, flags_at + 20 * k).unwrap_or(0))
+        .collect();
+    Some(RowGrid { boundaries, flags })
+}
+
+/// Which PAPX run covers each character position. Positions no run describes
+/// keep `u32::MAX`.
+fn facts_by_character(runs: &[PapxRun], pieces: &[Piece], ccp: u32) -> Vec<u32> {
+    let mut by_character = vec![u32::MAX; ccp as usize];
+    if runs.is_empty() {
+        return by_character;
+    }
+    for (index, run) in runs.iter().enumerate() {
+        for piece in pieces {
+            let width = if piece.compressed { 1 } else { 2 };
+            let piece_end = piece.fc + piece.ccp as usize * width;
+            let start = run.fc_start.max(piece.fc);
+            let end = run.fc_end.min(piece_end);
+            if end <= start {
+                continue;
+            }
+            let cp_start = piece.cp as usize + (start - piece.fc) / width;
+            let cp_end = piece.cp as usize + (end - piece.fc) / width;
+            let length = by_character.len();
+            for slot in by_character
+                .iter_mut()
+                .take(cp_end.min(length))
+                .skip(cp_start.min(length))
+            {
+                *slot = index as u32;
+            }
+        }
+    }
+    by_character
+}
+
+/// Assemble the rows' cells into one grid: a row's cell widths come from its
+/// boundaries, and a vertical merge's continuation is covered by the cell that
+/// started it, which grows its row span.
+fn build_table(rows: Vec<(Vec<String>, Option<RowGrid>)>) -> DocTable {
+    let spans: Vec<Vec<usize>> = rows
+        .iter()
+        .map(|(cells, grid)| {
+            let mut spans = vec![1usize; cells.len()];
+            if let Some(grid) = grid {
+                if grid.boundaries.len() == cells.len() + 1 && !cells.is_empty() {
+                    let widths: Vec<i32> = grid
+                        .boundaries
+                        .windows(2)
+                        .map(|pair| pair[1] - pair[0])
+                        .collect();
+                    let narrowest = widths
+                        .iter()
+                        .copied()
+                        .filter(|width| *width > 0)
+                        .min()
+                        .unwrap_or(1)
+                        .max(1);
+                    for (slot, width) in spans.iter_mut().zip(widths.iter()) {
+                        *slot = ((*width as f64 / narrowest as f64).round() as usize).max(1);
+                    }
+                }
+            }
+            spans
+        })
+        .collect();
+    let cols = spans
+        .iter()
+        .map(|row| row.iter().sum::<usize>())
+        .max()
+        .unwrap_or(0);
+    let mut cells: Vec<DocCell> = Vec::new();
+    let mut open: Vec<Option<usize>> = vec![None; cols];
+    for (row_index, ((texts, grid), row_spans)) in rows.iter().zip(spans.iter()).enumerate() {
+        let flags = grid.as_ref().map(|g| g.flags.as_slice()).unwrap_or(&[]);
+        let mut column = 0usize;
+        for (slot, text) in texts.iter().enumerate() {
+            let span = row_spans.get(slot).copied().unwrap_or(1).max(1);
+            let flag = flags.get(slot).copied().unwrap_or(0);
+            let continues = flag & 0x0020 != 0;
+            let starts = flag & 0x0040 != 0;
+            if continues && !starts {
+                if let Some(Some(above)) = open.get(column) {
+                    cells[*above].row_span += 1;
+                }
+            } else {
+                cells.push(DocCell {
+                    text: text.clone(),
+                    row: row_index,
+                    col: column,
+                    row_span: 1,
+                    col_span: span,
+                });
+                if starts {
+                    if let Some(slot) = open.get_mut(column) {
+                        *slot = Some(cells.len() - 1);
+                    }
+                }
+            }
+            column += span;
+        }
+    }
+    DocTable {
+        rows: rows.len(),
+        cols,
+        cells,
     }
 }
 
@@ -490,7 +943,7 @@ fn comment_stories(chars: &[char], count: usize) -> Vec<String> {
                 .iter()
                 .filter_map(|item| match item {
                     DocItem::Text { text, .. } => Some(text.clone()),
-                    DocItem::Picture => None,
+                    DocItem::Picture | DocItem::Table { .. } => None,
                 })
                 .collect::<Vec<_>>()
                 .join(" ");
@@ -569,7 +1022,7 @@ mod tests {
             .iter()
             .filter_map(|i| match i {
                 DocItem::Text { text, .. } => Some(text.as_str()),
-                DocItem::Picture => None,
+                DocItem::Picture | DocItem::Table { .. } => None,
             })
             .collect::<Vec<_>>()
             .join("\n")
@@ -584,15 +1037,18 @@ mod tests {
             vec![
                 DocItem::Text {
                     text: "one".into(),
-                    label: "paragraph".into()
+                    label: "paragraph".into(),
+                    level: None
                 },
                 DocItem::Text {
                     text: "two".into(),
-                    label: "paragraph".into()
+                    label: "paragraph".into(),
+                    level: None
                 },
                 DocItem::Text {
                     text: "three".into(),
-                    label: "paragraph".into()
+                    label: "paragraph".into(),
+                    level: None
                 },
             ]
         );
@@ -644,7 +1100,8 @@ mod tests {
             items[0],
             DocItem::Text {
                 text: "text".into(),
-                label: "paragraph".into()
+                label: "paragraph".into(),
+                level: None
             }
         );
         assert_eq!(items[1], DocItem::Picture);
@@ -663,6 +1120,130 @@ mod tests {
         );
         // A document with no comments reports none, whatever the stream holds.
         assert!(comment_stories(&chars, 0).is_empty());
+    }
+
+    #[test]
+    fn a_style_name_says_which_headings_a_paragraph_has() {
+        assert_eq!(
+            style_label(Some("Title")),
+            ("section_header".to_string(), None)
+        );
+        assert_eq!(
+            style_label(Some("Heading 2")),
+            ("section_header".to_string(), Some(2))
+        );
+        assert_eq!(
+            style_label(Some("List Bullet")),
+            ("paragraph".to_string(), None)
+        );
+        assert_eq!(style_label(None), ("paragraph".to_string(), None));
+    }
+
+    #[test]
+    fn a_row_grid_gives_a_wide_cell_its_columns() {
+        // The fixture's rows: boundaries in twips, and the vertical-merge bits
+        // on the row that starts the merge (0x60) and the rows that continue it
+        // (0x20).
+        let rows = vec![
+            (
+                vec!["Region".to_string(), "Revenue".to_string()],
+                Some(RowGrid {
+                    boundaries: vec![-108, 2772, 8532],
+                    flags: vec![0, 0],
+                }),
+            ),
+            (
+                vec!["North South".to_string(), "42".to_string(), "7".to_string()],
+                Some(RowGrid {
+                    boundaries: vec![-108, 2772, 5652, 8532],
+                    flags: vec![0x0060, 0, 0],
+                }),
+            ),
+            (
+                vec![String::new(), "18".to_string(), "3".to_string()],
+                Some(RowGrid {
+                    boundaries: vec![-108, 2772, 5652, 8532],
+                    flags: vec![0x0020, 0, 0],
+                }),
+            ),
+        ];
+        let table = build_table(rows);
+        assert_eq!((table.rows, table.cols), (3, 3));
+        let cell = |text: &str| table.cells.iter().find(|c| c.text == text).unwrap();
+        assert_eq!((cell("Region").row, cell("Region").col), (0, 0));
+        assert_eq!((cell("Revenue").col, cell("Revenue").col_span), (1, 2));
+        assert_eq!(
+            (cell("North South").row, cell("North South").row_span),
+            (1, 2)
+        );
+        assert_eq!((cell("18").row, cell("18").col), (2, 1));
+        assert_eq!(table.cells.len(), 7, "the covered slot is not a cell");
+    }
+
+    #[test]
+    fn a_row_ends_properties_carry_its_cell_widths() {
+        // istd, fInTable, fTtp, then a TDefTable with one cell from 0 to 10.
+        let mut grpprl = vec![0u8, 0, 0x16, 0x24, 0x01, 0x17, 0x24, 0x01];
+        let mut operand = vec![1u8, 0, 0, 10, 0];
+        operand.extend([0x60, 0]);
+        operand.extend([0u8; 18]);
+        grpprl.extend([0x08, 0xD6]);
+        grpprl.extend((operand.len() as u16).to_le_bytes());
+        grpprl.extend(operand);
+
+        let (facts, row) = paragraph_properties(&grpprl);
+        assert_eq!(facts.istd, 0);
+        assert!(facts.in_table);
+        assert!(facts.row_end);
+        let row = row.expect("the row's layout");
+        assert_eq!(row.boundaries, vec![0, 10]);
+        assert_eq!(row.flags, vec![0x0060]);
+    }
+
+    #[test]
+    fn a_row_end_mark_builds_the_row_it_ends() {
+        // `A`, its cell mark, `B`, its cell mark, the row's end, then a
+        // paragraph outside the table. The row's end carries a two-cell layout
+        // whose second cell is twice as wide.
+        let chars: Vec<char> = "A\u{7}B\u{7}\u{7}x\r".chars().collect();
+        let cell = PapxRun {
+            fc_start: 0,
+            fc_end: 2,
+            facts: ParagraphFacts {
+                istd: 0,
+                in_table: true,
+                row_end: false,
+            },
+            row: None,
+        };
+        let end = PapxRun {
+            fc_start: 2,
+            fc_end: 3,
+            facts: ParagraphFacts {
+                istd: 0,
+                in_table: true,
+                row_end: true,
+            },
+            row: Some(RowGrid {
+                boundaries: vec![0, 10, 30],
+                flags: vec![0, 0],
+            }),
+        };
+        let runs = vec![cell, end];
+        // One entry per position: both cell marks and the words are in the
+        // cell's run; the row's end is the run that ends the row.
+        let facts = vec![0, 0, 0, 0, 1, u32::MAX, u32::MAX];
+        let items = structure_with(&chars, &runs, &facts, &[], &Guard::unbudgeted())
+            .expect("no budget refuses nothing");
+        let [DocItem::Table { table }, DocItem::Text { text, label, .. }] = items.as_slice() else {
+            panic!("expected a table and a paragraph, got {items:#?}");
+        };
+        assert_eq!((table.rows, table.cols), (1, 3));
+        assert_eq!(table.cells[0].text, "A");
+        assert_eq!(table.cells[1].col, 1);
+        assert_eq!(table.cells[1].col_span, 2);
+        assert_eq!(text, "x");
+        assert_eq!(label, "paragraph");
     }
 
     #[test]

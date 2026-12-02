@@ -1538,3 +1538,46 @@ and two repository gates were already red.
   `cargo fmt --all --check` clean. The full workspace suite was not re-run this
   round (≈1 h); it is the gate before the release cycle.
 
+### 2026-12-02 — F4: the legacy `.doc` fallback reads structure, not only words
+
+- **Measured first.** With `PATH=/nonexistent` (the bridge cannot find
+  `soffice`), `legacy_brief.doc` read 11 paragraphs and no table: `Quarterly
+  Brief` and `Summary` were body text, the list items kept no marker, and the
+  table was flattened to `Region\tRevenue\t\tNorth / South\t42\t7\t…`.
+- **What the binary holds.** The Fib's `fcPlcfbtePapx` (pair 13) names the FKP
+  pages: each holds `crun`, the run's file-offset boundaries, and a byte offset
+  to the run's PAPX (`bOffset*2`, a first byte of zero meaning the real length
+  is the next byte, doubled). A PAPX is a style index (`istd`) and a grpprl;
+  the grpprl's sprms carry `fInTable` (`0x2416`), `fTtp` (`0x2417`) and, on the
+  mark that ends a row, `TDefTable` (`0xD608`): `itcMac`, `itcMac+1` boundary
+  twips and one 20-byte cell block each (flags at +0 — bit 5 continues a
+  vertical merge, bit 6 starts one — width at +2).
+- **The stylesheet.** `fcStshf` (pair 1) holds `STSHI` and `cstd` `STD`
+  records; a zero length is an empty slot, otherwise the base record, then the
+  style's name in UTF-16. `Normal`, `Heading 1`–`9`, `Title` are the names that
+  matter: `Title` and `Heading N` become `section_header` (the depth kept as
+  `level`), everything else stays `paragraph`.
+- **The grid.** Cell widths are the ratio of a cell's boundaries to the row's
+  narrowest cell, so row 1's `Revenue` (5760 twips against `Region`'s 2880)
+  spans two columns and row 2's three cells line up under them. A cell mark
+  whose paragraph is in the table pushes the cell's text (paragraphs inside one
+  cell joined with a space), the row-end mark flushes the row with its grid, and
+  a vertical-merge continuation grows the cell above instead of writing a new
+  one. The pipeline emits `GridTable` with row 0 as the header row, exactly as
+  the DOCX reader maps the same markup.
+- **The fallback reading now.** With `PATH=/nonexistent`: 10 texts, 1 table,
+  1 picture placeholder — `Quarterly Brief` and `Summary` as `section_header`,
+  the table 3 x 3 with `Revenue` `col_span` 2 and `North South` `row_span` 2 at
+  (1,0), and no cell at (2,0). List items remain paragraphs and the hyperlink's
+  text is flat, because `CHPX` is not read; the picture stays a placeholder.
+- **Limits, stated.** Run (character) properties are not decoded, so a list
+  style's marker and hyperlink styling still need the bridge; OfficeArt pixels
+  are still not extracted. The bridge test is unchanged.
+- **Checks.** `doc-parser` 14 unit tests (three new: style names, row layout
+  and merge assembly, and sprm framing of `fInTable`/`fTtp`/`TDefTable`) and
+  its integration tests green; `cli_test` 153/153 including the new fallback
+  test (3/3 filtered `a_legacy_doc`) and the unchanged LibreOffice bridge;
+  `documentation_test` 4/4 with the suite at 1,415 and `cli_test` at 153;
+  `cargo clippy --workspace --all-targets -- -D warnings` and
+  `cargo fmt --all --check` clean. The full workspace suite was not re-run this
+  round (≈1 h); it is the gate before the release cycle.

@@ -23,7 +23,7 @@ fn body_text(doc: &DocDocument) -> String {
         .iter()
         .filter_map(|i| match i {
             DocItem::Text { text, .. } => Some(text.as_str()),
-            DocItem::Picture => None,
+            DocItem::Picture | DocItem::Table { .. } => None,
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -164,7 +164,7 @@ fn furniture_text(doc: &DocDocument) -> String {
         .iter()
         .filter_map(|i| match i {
             DocItem::Text { text, .. } => Some(text.as_str()),
-            DocItem::Picture => None,
+            DocItem::Picture | DocItem::Table { .. } => None,
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -174,7 +174,11 @@ fn footnote_text(doc: &DocDocument) -> String {
     doc.items
         .iter()
         .filter_map(|i| match i {
-            DocItem::Text { text, label } if label == "footnote" => Some(text.as_str()),
+            DocItem::Text {
+                text,
+                label,
+                level: _,
+            } if label == "footnote" => Some(text.as_str()),
             _ => None,
         })
         .collect::<Vec<_>>()

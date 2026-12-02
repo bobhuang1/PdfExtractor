@@ -8,8 +8,9 @@ The monitor for this plan is [progress.md](progress.md).*
 
 ## Where the project stands
 
-A Rust workspace (25 crates) that converts PDF, DOCX, legacy `.doc`, ODT/ODS/ODP,
-XLSX, PPTX, RTF, HTML, Markdown, text, CSV and images into Docling-compatible JSON,
+A Rust workspace (27 crates) that converts PDF, DOCX, legacy `.doc`, ODT/ODS/ODP,
+EPUB, e-mail (`.eml`), XLSX, PPTX, RTF, HTML, Markdown, text, CSV and images into
+Docling-compatible JSON,
 and writes Markdown, HTML, text, YAML and RAG chunks beside it; a Tauri window wraps
 the command line. OCR is Tesseract through `leptess`, on by default.
 
@@ -163,7 +164,7 @@ workstream is four phases and not eight.
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is
 built with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,383 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,415 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -173,7 +174,7 @@ interpreter exists, and otherwise stops before compiling with the same two optio
 never opts out on the caller's behalf, so a gate that stops here reads as setup and not
 as a regression.
 
-There are 148 end-to-end tests in `cli_test` that run the built binary as a child process.
+There are 153 end-to-end tests in `cli_test` that run the built binary as a child process.
 The golden binary `docling_golden_test` has forty-three tests in the binary: the corpus-wide conformance check, nineteen fixture checks, a version check, twenty comparison units and two acceptance tests.
 58 real Docling conversions are committed under `test-data/golden/docling/`.
 
@@ -331,9 +332,9 @@ pipeline unit suites green, and workspace clippy `-D warnings` with `cargo fmt
 
 ## Blocked — needs a decision only the owner can make
 
-- **Pushing the branch.** The rounds recorded above are on `origin/main`
-  (`ad82c90`), pushed on the owner's ask; `main` is that plus one local commit
-  (the docling gate), and nothing here pushes without the owner asking.
+- **Pushing the branch.** The rounds recorded above and in `progress.md` are on
+  `main` on top of `origin/main` (`ad82c90`), unpushed; nothing here pushes
+  without the owner asking.
 - **Code signing** of the installers: needs signing identities that are not in this
   repository.
 - **macOS testing**: no Mac here; the release workflow's macOS job is the only check.
@@ -352,7 +353,7 @@ from a measurement rather than from scratch.
 | 3 | Non-English and fax fixtures | **landed**: the fax fixture (`fax_scan.png`) and the German scan (`german_scan.png`, from `make_german_scan.py`) | `despeckle_recovers_words_a_faxed_scan_loses`; the German words read when `deu` is installed, and the test skips by name without it |
 | 4 | PDF tables and spans | detect ruled tables in layout and emit `Table` items with spans | a pinned fixture's grid matches and no corpus document's agreement falls |
 | 5 | Formula regions | heuristic boxes over maths-like lines | the corpus equation counts do not move without an accepted delta |
-| 6 | EPUB and e-mail | an `epub-parser` crate (container → OPF → spine → the existing HTML reader), then `.eml` | a generated fixture converts with its headings and pictures |
+| 6 | EPUB and e-mail | **landed 2026-12-01**: `epub-parser` (container → OPF → spine → the HTML reader) and `eml-parser` (RFC 5322 headers → the MIME tree → the body readers), with a fixture for each | `an_epub_book_is_read_in_its_spine_order`; `an_email_is_read_from_its_headers_and_parts` |
 | 7 | Benchmarks with varied sizes | **landed**: `document_cost` over a short brief, a three-page PDF and a fourteen-page paper, serial against a four-thread pool, with the numbers below | `cargo bench -p pdfextractor-cli --bench document_cost` |
 | — | GPU, service mode | **not started**: no GPU on this machine or in CI, and a service mode needs a design decision (protocol, lifetime, authentication) before any code | — |
 
@@ -472,6 +473,145 @@ fixed per-document cost and the pool's dispatch showing. The 3-page PDF costs mo
 the 14-page paper because its pages are font- and vector-heavy (TCPDF output), so the
 ladder is by document size, not by page count, and the numbers should be read that way.
 
+## Review round — 2026-12-01: the whole project, and what is left
+
+**Run, not read.** `cargo fmt --all --check` clean; `cargo clippy --workspace
+--all-targets --locked -- -D warnings` clean; the compare gate over the corpus
+(`--input test-data/real --output … --ocr never --parallel 4 --compare
+test-data/golden/docling`) exit 0, every held document at or above the whole
+ratchet (`tracemonkey.pdf` 99.1%, every other one 100.0%); conversions of a PDF,
+a DOCX, a PPTX, an XLSX and a scan through `--to json/md/html/chunks`; and
+`--page-range 99` on a three-page file refused with exit 1, the page count and
+no output file. Nothing in `crates/` carries a `TODO`, `FIXME`, `todo!()` or
+`unimplemented!()`.
+
+**What is actually missing.**
+
+| # | Gap | Evidence | Kind |
+|---|---|---|---|
+| R1 | EPUB was detected and refused | `formats::zip_family`; the refusal test | capability — **landed this round** |
+| R2 | E-mail (`.eml`) was read as plain text | no reader and no accepted extension | capability — **landed this round** |
+| R3 | PDF tables are flat rows | `layout::Element::Table { rows: Vec<Vec<String>> }`: no per-cell box, span or header flag; the DOCX/ODT/XLSX grids carry all three | capability |
+| R4 | PDF formulas are text | no region heuristic; DOCX OMML already becomes LaTeX | capability, needs a measurement |
+| R5 | `.doc` without LibreOffice has no formatting | README's ⚠️ row | capability, low value |
+| R6 | Flow formats publish no pages | DOCX/RTF/HTML/EPUB/e-mail; Docling publishes none either | parity — stated, not fixed |
+| R7 | `requirements.md` asks for OCR written from the ground up | the OCR is Tesseract through `leptess` | owner decision, deferred |
+| R8 | macOS is unverified; Windows was last run on 2026-11-19 | the release workflow is the only macOS check | verification |
+| R9 | `Blocked` said `main` was `origin/main` plus one commit | it is the rounds in this plan, unpushed | documentation — fixed here |
+
+**The order left.** R3 and R4 are the work; each is one cycle of the shape
+this round used for EPUB and e-mail — a measurement or a pinned fixture first,
+the reader or the layout change second, the corpus ratchet as the regression
+net.
+
+| Step | Exit check |
+|---|---|
+| F1 — e-mail: `.eml` headers, `multipart/alternative`, attachments | **landed**: `an_email_is_read_from_its_headers_and_parts` — the generated `message.eml` converts with its subject as the title, its HTML alternative read once, and both picture attachments written beside the JSON |
+| F2 — PDF tables on a real grid: cell boxes, spans from ruling lines, header row | **landed 2026-12-02**: the reader keeps vertical rules, layout places each ruled row's cells between the boundaries its own band draws (a missing one is a cell's `col_span`) and marks the row above the heavier rule a header, and the pipeline emits a `GridTable` — `test-data/table_grid.pdf` reads as one 4 x 3 grid with `Included` spanning the last two columns | a pinned fixture's grid matches cell for cell, and no corpus document's agreement falls without an accepted `compare-baseline.json` delta — **met**: the pin asserts the grid cell for cell, the corpus stays 45 tables / 400 cells / none spanning, and `our_output_agrees_with_real_docling_conversions` is green |
+| F3 — PDF formula regions | **landed 2026-12-02**: a display equation is a `formula` item through layout and the pipeline whether it stands alone or was set on the same baseline as a heading or a paragraph — the nine corpus PDFs read **76** formulas (3/12/8/30/23 on the five equation-bearing documents, none on the four prose-only ones), every one inside a Docling formula box — and `test-data/equation_region.pdf` reads its three equations as three formulas with no title or heading among them. The corpus delta is accepted in `compare-baseline.json`, with the argument in its `note` | a pinned display equation becomes one `formula` item, the corpus formula count is held per document by `FORMULA_COUNTS`, and the ratchet does not move without an accepted delta — **met**; inline math inside a sentence stays in its sentence |
+| F4 — `.doc` formatting without the bridge | **landed 2026-12-02**: the fallback reader now reads the paragraph properties — `PAPX` runs from their FKPs and the style index into the `STSH` names — so a `Title`/`Heading` style is a `section_header` with its depth, and a paragraph in a table is a cell: its cell marks build the row, and the row-end mark's `TDefTable` gives each cell its width and vertical-merge bits. With `PATH=/nonexistent`, `legacy_brief.doc` reads `Quarterly Brief` and `Summary` as headings and its table as one 3 x 3 grid with `Revenue` spanning two columns and `North South` spanning two rows. List markers, run (character) formatting and picture pixels are still the bridge's work, not the fallback's. |
+| F5 — platform and release | the Windows suite re-run on a Windows host, macOS through the release workflow, signing from the owner; no matrix on a push |
+
+**F2 — landed.** A ruled table's columns are the page's own drawing, so the
+reader now keeps the vertical rules it used to drop: `PageContent.vertical_rules`
+is the thin-tall counterpart of `rules`, and `ExtractedPage` carries it. Layout
+asks them about one row's band at a time — a merge is the boundary that band
+does not draw — and groups a table's rows by the columns they share instead of
+by equal cell counts, which is what a merged row used to end. Each cell's
+`col_span` counts the boundaries it crosses, a rule heavier than the grid's
+hairlines marks the row above it a header, and `Element::Table` carries an
+optional `TableGrid` beside its flat rows. The pipeline emits that grid as a
+`GridTable` with page geometry; a table the page did not place on a grid keeps
+the flat reading, unchanged. On `test-data/table_grid.pdf` Table 1 is one **4 x 3**
+grid (`Included` spanning the last two columns, the header row marked) and Table 2
+is still 3 x 3; the pin that held the flat reading is replaced, not loosened, by
+`the_ruled_table_fixture_reads_as_the_grid_its_rules_draw`. The corpus holds:
+the nine PDFs read **45 tables and 400 cells, none spanning**, the baseline
+unchanged, and the comparison gate passed without a `compare-baseline.json`
+delta.
+
+**F3 — landed, as the label.** A display equation is now recognised by its own shape
+rather than by its size: `is_formula_line` (`crates/layout`) accepts a line of at most
+90 characters that ends no sentence, names an operation (`=` or one of the TeX operators,
+or an arrow for an assignment) and holds no word longer than three letters outside a
+short list of function names — `L(w) = (y - wx)^2` and `w <- w - a * dL/dw` are formulas,
+`The model is x = y.` and `2: for k = 1 : : : K do` are not. The label is applied before
+the title and heading tests, so an equation can no longer become a document's title or a
+section header by being large, and a formula line always starts an item of its own.
+`test-data/equation_region.pdf` now reads three `formula` items between its paragraphs;
+the pin that held the flat reading is replaced by
+`the_display_equation_fixture_reads_its_equations_as_formulas`. On the corpus the rule
+finds **15 formulas** (arxiv 2, gan 2, layernorm 7, seq2seq 4) — all 15 inside Docling's
+formula boxes, and none on `tracemonkey`, `irs_f1040`, `basicapi` or `dummy` — against
+the **94** empty formula boxes the references mark. The panel pairs what it can as
+notation rows; the rest stand one-sided because the reference wrote no text there, and
+the characters of a formula are not in the agreement count on either side. The ratchet's
+delta is accepted with that argument in `compare-baseline.json`'s `note`.
+
+**F3 phase 2 — the split.** A line that carries an equation after its prose is cut where
+the notation starts: `split_display_equation` takes the first point at which the rest of
+the line is a display equation and the part before it has stopped being a sentence (it
+ends in a word, not in a connector such as `is`/`of`/`the`, and holds nothing only code
+writes), and the suffix must carry notation a sentence would not — a digit, a TeX
+operator, a function call or an arrow. The cut line's two halves are logical lines of
+layout: the heading keeps its words and label, and the equation becomes one `formula`
+item, with the grouping breaking the paragraph at it exactly as it does at a formula
+line. `math_batchnorm`'s `1 Introduction ℓ / F2(F1(u; Θ1); Θ2)` now reads as the heading
+`1 Introduction` and the formula `ℓ / F2(F1(u; Θ1); Θ2)`, and
+`3 Normalization via Mini-Batch BN γ,β : x1:::m → y1:::m` as its heading and formula.
+A line that only *names* a function (`ℓ / F2(…)`) is accepted as an equation suffix only
+when the prose before it has stopped, so body text that happens to hold a parenthesised
+phrase is not cut. Across the corpus the split takes the count from **15 to 76** (arxiv
+3, batchnorm 12, gan 8, layernorm 30, seq2seq 23), still none on the four prose-only
+PDFs; `docling_golden_test`'s `FORMULA_COUNTS` holds the per-document numbers, and the
+ratchet delta is accepted with its argument in `compare-baseline.json`'s `note`.
+What the split does **not** do: rejoin an equation that the page paints in several
+vertical pieces (`√`, `i=1`, an arrow alone are items of their own, as the page set
+them), and read inline math inside a sentence, which stays in its sentence.
+
+Not in this order: R6 (parity, stated), R7 (an owner decision — a model-scale
+project, not a finishing pass), and the *Deferred* list below, which stays
+deferred for the reasons it gives.
+
+## Project review — 2026-12-02: what is left, and the order that finishes it
+
+A read of this plan, `requirements.md`, the README's format table and the tree, with the
+corpus and the Docling references measured rather than remembered. The health gate — the
+full workspace suite over the current tree — is recorded in `progress.md`.
+
+**What the project is.** A 27-crate Rust workspace, 1,409 tests on Linux, every reader the
+plan lists (PDF, DOCX/DOC, ODT/ODS/ODP, EPUB, e-mail, XLSX, PPTX, RTF, HTML, Markdown,
+text, CSV, images), five writers, the RAG chunker, page ranges, OCR with preprocessing, the
+Tauri window, and a ratchet that compares nine corpus PDFs, the DOCX/XLSX/ODT/ODS/ODP
+fixtures and the golden documents with real Docling conversions. Clone, push, sign and
+tag are the owner's; nothing here spends CI minutes.
+
+**The gaps, measured now.**
+
+| # | Gap | Evidence | Kind |
+|---|---|---|---|
+| A1 | F3 — a PDF equation is read as a paragraph | Docling's nine PDF references hold **94 formula items** (`arxiv_attention` 6, `math_batchnorm` 19, `math_gan` 10, `math_layernorm` 35, `math_seq2seq` 24; `tracemonkey`, `irs_f1040`, `basicapi`, `dummy` none), **every one with empty text** — they are boxes, not notation. Ours held **0** before C3, **15** after it, and **76** once the split landed, every one inside a Docling formula box. The split takes a heading and the display it introduces (`1 Introduction ℓ / F2(F1(u; Θ1); Θ2)`) apart into two items. What the label cannot do is rejoin one equation painted in several vertical pieces, and inline math inside a sentence stays in its sentence. | capability — **closed** for display equations |
+| A2 | F4 — legacy `.doc` without LibreOffice | `crates/doc-parser` reads the container, Fib, piece table, subdocuments and now the paragraph properties: `PAPX` runs from the FKP pages, their style index into the `STSH` style names, the `fInTable`/`fTtp` flags and the row-end `TDefTable`. So a `Title`/`Heading N` style is a `section_header` at its depth and a table is a real grid with column and row spans (`C4`). `CHPX` (run formatting) is still not read, so list bullets keep no marker, hyperlink text is flat and a picture is a placeholder with no pixels; those are the bridge's work. The fallback path now has its own end-to-end check, `a_legacy_doc_reads_its_headings_and_table_without_libreoffice`, which runs the built CLI with `PATH=/nonexistent`; the bridge test still holds `legacy_brief.doc` to `brief.docx` item for item where LibreOffice is installed. | capability — **closed** for headings and table grids; lists, run formatting and picture pixels remain |
+| A3 | Housekeeping | The EPUB/e-mail round, the F2 measurement and the F2 grid round are **staged on top of `081b764`, uncommitted**; nothing is pushed. A review that leaves three rounds in one working tree is one `git checkout` from losing them. | process |
+| A4 | Release verification | The Windows suite was last run on 2026-11-19; macOS has never been run; signing identities are not here. The release workflow is the only macOS check, and it is tag-triggered on purpose. | owner |
+| A5 | Requirements that conflict with the plan | `requirements.md` asks for OCR written from the ground up, a GPU path if one is detected, and a service mode. The OCR is Tesseract through `leptess`; GPU and service mode have no design. | owner decision |
+| A6 | Documentation drift | The README fixture tree did not list `book.epub`, `message.eml` or `table_grid.pdf` (fixed with this review). | documentation |
+
+**The order.** Each cycle ends on a command or a file, and the corpus ratchet is the
+regression net for every reading change.
+
+| Cycle | Work | Exit check |
+|---|---|---|
+| C0 | The health gate over the current tree: the full workspace suite, the compare gate and the documented counts. | **landed 2026-12-02**: `scripts/test.sh --full` exit 0 — 102 targets, 1,401 passed, 0 failed, 1 ignored (the `preview_cost` bench), the Works bridge test skipping by name without `PDFE_WORKS_SAMPLES`; the compare gate ran inside `docling_golden_test` with `DOCLING_PY` set; `documentation_test` green at the counts below. |
+| C1 | Housekeeping: the README's fixture tree (done above) and the three landed rounds committed locally, one per round. Nothing is pushed. | `git status` clean; `git log` names the EPUB/e-mail round, the F2 measurement and the F2 grid. |
+| C2 | F3 phase 1 — measure first: a hand-drawn display-equation fixture and a pinned test of today's flat reading, beside the corpus measurement above. | **landed 2026-12-02**: `test-data/equation_region.pdf` (`make_equation_region_pdf.py`) pins the reading — the first equation becomes the document's **title** and the other two become **section headers**, and no item is a formula; the corpus measurement is the A1 row. No layout change. |
+| C3 | F3 phase 2 — split a display equation off the line it shared with prose, label it `formula`, and keep the corpus honest. | **landed 2026-12-02**: the equation fixture reads three `formula` items with no title or heading among them; `is_formula_line` labels a display line and `split_display_equation` cuts a heading or paragraph at the point its notation starts; the nine PDFs read 76 formulas (none on the four prose-only documents), `FORMULA_COUNTS` holds those per document, and the delta is accepted in `compare-baseline.json` with its argument in the `note`. Inline math stays in its sentence; re-joining one equation's vertical pieces is not done. |
+| C4 | F4 — the paragraph properties (`PAPX`) over the existing piece-table reader: the style index into the `STSH` names for headings, and `fInTable`/`fTtp`/`TDefTable` for a real grid with its spans. | **landed 2026-12-02**: with `PATH=/nonexistent` (no LibreOffice), `legacy_brief.doc` reads `Quarterly Brief` and `Summary` as `section_header` items (level 1 for `Summary`) and its table as one 3 x 3 grid — `Revenue` spanning columns 1–2 and `North South` spanning rows 1–2, the covered slot not written — pinned by `a_legacy_doc_reads_its_headings_and_table_without_libreoffice`; the bridge test is unchanged and green where LibreOffice is present. `CHPX` (list markers, hyperlink formatting) is not read: a list entry stays a paragraph, as stated in A2. |
+| C5 | F5 — the release rehearsal: the Windows suite on a Windows host and the macOS leg from a `v*` tag are the owner's; here, the workflow is read against the suite the release builds. | the owner's run; no push and no dispatch from here. |
+
+R6 (flow formats publish no pages) stays as stated parity, R7 (OCR from the ground up) as
+the owner's decision, and the *Deferred* list below for the reasons it gives.
+
 ## Deferred — recorded, not in this plan
 
 Each is real work that is larger than a finishing pass, or needs measurement on the
@@ -482,6 +622,6 @@ Linux OCR floors, or ML; the old plan's text for each is in
   landed, and what is left is sequenced in *Next workstreams* above.
 - PDF: table cells and spans; heuristic formula regions; a rotation angle on
   boxes; captions as furniture.
-- Formats: EPUB and e-mail; `.doc` character formatting without LibreOffice; DOCX
-  page geometry; slide transitions.
+- Formats: `.doc` character formatting without LibreOffice; DOCX page geometry;
+  slide transitions.
 - GPU (Phase 9), a custom OCR engine, a service mode, model-based layout.

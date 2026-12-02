@@ -8,7 +8,7 @@ pub mod cfb;
 pub mod word;
 
 pub use cfb::CompoundFile;
-pub use word::{DocDocument, DocItem};
+pub use word::{DocCell, DocDocument, DocItem, DocTable};
 
 #[derive(Debug, Default)]
 pub struct DocParser {}

@@ -3242,8 +3242,31 @@ fn convert_doc(
 
     for item in &parsed.items {
         match item {
-            pdfextractor_doc_parser::DocItem::Text { text, label } => {
-                builder.add_labeled_text(text, label);
+            pdfextractor_doc_parser::DocItem::Text { text, label, level } => {
+                builder.add_labeled_item(text, label, *level, None, None);
+            }
+            pdfextractor_doc_parser::DocItem::Table { table } => {
+                builder.add_table_grid(&GridTable {
+                    num_rows: table.rows,
+                    num_cols: table.cols,
+                    cells: table
+                        .cells
+                        .iter()
+                        .map(|cell| GridCell {
+                            text: cell.text.clone(),
+                            start_row: cell.row,
+                            start_col: cell.col,
+                            row_span: cell.row_span,
+                            col_span: cell.col_span,
+                            // A Word table's first row is its header row, as
+                            // the DOCX reader reads the same markup.
+                            column_header: cell.row == 0,
+                            row_header: false,
+                            pictures: Vec::new(),
+                            tables: Vec::new(),
+                        })
+                        .collect(),
+                });
             }
             pdfextractor_doc_parser::DocItem::Picture => {
                 // OfficeArt raster extraction is not implemented; the picture is
@@ -3258,9 +3281,12 @@ fn convert_doc(
     let mut furniture = Vec::new();
     for item in &parsed.furniture {
         match item {
-            pdfextractor_doc_parser::DocItem::Text { text, label } => {
+            pdfextractor_doc_parser::DocItem::Text { text, label, level } => {
                 furniture.push(builder.add_furniture_text(text, label));
+                let _ = level;
             }
+            pdfextractor_doc_parser::DocItem::Table { .. } => {}
+
             pdfextractor_doc_parser::DocItem::Picture => {
                 furniture.push(builder.add_furniture_picture("picture", None));
             }

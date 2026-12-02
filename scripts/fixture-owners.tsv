@@ -420,3 +420,7 @@ test-data/golden/README.md	crates/cli/tests/documentation_test.rs
 test-data/golden/README.md	crates/cli/tests/tracked_fixtures_test.rs
 test-data/outline_headings.pdf	crates/cli/tests/md_golden_test.rs
 test-data/outline_headings.pdf	crates/cli/tests/tracked_fixtures_test.rs
+test-data/book.epub	crates/cli/tests/cli_test.rs
+test-data/message.eml	crates/cli/tests/cli_test.rs
+test-data/table_grid.pdf	crates/cli/tests/cli_test.rs
+test-data/equation_region.pdf	crates/cli/tests/cli_test.rs
