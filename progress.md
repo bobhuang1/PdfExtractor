@@ -1683,3 +1683,25 @@ and two repository gates were already red.
   stated (no path on the current engine, no hardware here to measure one); defer service mode
   (or the loopback `serve` after A4, without an async runtime). Nothing here changes the
   finishing plan. The doc test is the only gate the change touches.
+
+## 2026-12-02 — A4 release-rehearsal checklist
+
+- **What was written.** `docs/a4-release-rehearsal.md`, pointed at from A4: the Windows suite
+  command, the Docling-oracle choice, the corpus ratchet and the two lint gates; the vcpkg
+  build the suite cannot cover (the suite is `--no-default-features`, the shipped zip links
+  Tesseract); the macOS route in three forms — a local suite (the only macOS test that would
+  ever run, since both `test.yml` jobs are Linux), a `workflow_dispatch` build that publishes
+  nothing, and the `v*` tag — with the pre-flight version check, what green means per job,
+  artifact verification (`otool -L`, checksums, a tessdata-backed OCR smoke) and a failure
+  table per platform.
+- **What it is grounded in.** `scripts/test.sh` has no `--no-default-features` path, so the
+  Windows run is cargo directly (the command WS2 used); `release.yml` runs no tests at all, so
+  a green tag is a packaging result; Tesseract on Windows comes from
+  `vcpkg install tesseract:x64-windows` with `VCPKGRS_DYNAMIC=1` and the DLLs beside the exe;
+  `eng.traineddata` is the workflow's pinned commit and hash; the tag must equal `Cargo.toml`
+  and `tauri.conf.json` (0.2.0 today) and `finalize` refuses otherwise.
+- **The failure reading it records.** The one historical Windows-only class was CRLF in the
+  byte-exact goldens (`core.autocrlf`, fixed by `.gitattributes`); `docling_core_accepts_our_documents`
+  fails by design without an oracle; the macOS `leptonica-sys` bind and the Homebrew
+  `Cellar`-path risk are the two that would bite a release.
+- **Checks.** `documentation_test` 4/4 green after the change; no code touched.
