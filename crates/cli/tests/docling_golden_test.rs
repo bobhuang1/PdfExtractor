@@ -1628,7 +1628,7 @@ fn time_of_day(characters: &[char], start: usize) -> Option<usize> {
 /// know about, not targets: the comparison prints them on every run and
 /// `test-data/golden/README.md` records why each one is there. They may only
 /// shrink.
-const LABEL_BUDGETS: [(&str, usize, usize); 9] = [
+const LABEL_BUDGETS: [(&str, usize, usize); 10] = [
     ("drawing", 15, 0),
     ("math_seq2seq", 10, 0),
     ("math_layernorm", 4, 0),
@@ -1638,6 +1638,11 @@ const LABEL_BUDGETS: [(&str, usize, usize); 9] = [
     ("arxiv_attention", 0, 1),
     ("dummy", 1, 0),
     ("tracemonkey", 1, 0),
+    // The Japanese fixture's heading is read as body text: the line is set larger
+    // than its paragraphs, but the heading rule has not been taught a CJK line, so
+    // the one heading is demoted. The text is held in full, and the fixture's own
+    // test (`multiscript_test.rs`) pins which line it is.
+    ("cjk_japanese", 1, 0),
 ];
 
 /// The floor on character agreement, per stem, where the global 0.85 cannot be
@@ -1660,7 +1665,24 @@ const LABEL_BUDGETS: [(&str, usize, usize); 9] = [
 /// six on `Pictures` and one on `Summary` — and a file name is not document text;
 /// those seven cells are the whole shortfall behind 0.634, so the floor sits just
 /// under what this reading can reach.
-const TEXT_FLOORS: [(&str, f64); 2] = [("late_header", 0.83), ("worksheet_pictures_calc", 0.63)];
+///
+/// The two right-to-left fixtures are here for a different reason from the entries
+/// above: their references are read perfectly and **ours is not**. LibreOffice sets a
+/// right-to-left line in more than one font — digits and punctuation in a Latin face,
+/// the letters in the Hebrew or Arabic one, inside the same text object — and the
+/// content reader fixes the line's decoder when the line starts, so the letters are
+/// decoded through the Latin font's `/ToUnicode`, which does not map them, and are
+/// dropped. This is the reading the fixtures were added to measure, before any change:
+/// 0.060 and 0.074 are what the two pages read today, and the floor records them so a
+/// change that fixes the switch reads as an improvement while a further loss fails.
+/// The fixtures' own test (`multiscript_test.rs`) pins the letters' absence, and the
+/// references hold them, so the defect cannot be mistaken for a property of the PDF.
+const TEXT_FLOORS: [(&str, f64); 4] = [
+    ("late_header", 0.83),
+    ("worksheet_pictures_calc", 0.63),
+    ("rtl_hebrew", 0.06),
+    ("rtl_arabic", 0.07),
+];
 
 /// Documents whose reference publishes no pages although ours does, with the
 /// reason the page count is not compared.

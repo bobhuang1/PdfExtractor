@@ -164,7 +164,7 @@ workstream is four phases and not eight.
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is
 built with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,423 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,427 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -176,7 +176,7 @@ as a regression.
 
 There are 153 end-to-end tests in `cli_test` that run the built binary as a child process.
 The golden binary `docling_golden_test` has forty-three tests in the binary: the corpus-wide conformance check, nineteen fixture checks, a version check, twenty comparison units and two acceptance tests.
-58 real Docling conversions are committed under `test-data/golden/docling/`.
+62 real Docling conversions are committed under `test-data/golden/docling/`.
 
 ## Review round — 2026-11-22
 
@@ -581,7 +581,7 @@ A read of this plan, `requirements.md`, the README's format table and the tree, 
 corpus and the Docling references measured rather than remembered. The health gate — the
 full workspace suite over the current tree — is recorded in `progress.md`.
 
-**What the project is.** A 27-crate Rust workspace, 1,423 tests on Linux, every reader the
+**What the project is.** A 27-crate Rust workspace, 1,427 tests on Linux, every reader the
 plan lists (PDF, DOCX/DOC, ODT/ODS/ODP, EPUB, e-mail, XLSX, PPTX, RTF, HTML, Markdown,
 text, CSV, images), five writers, the RAG chunker, page ranges, OCR with preprocessing, the
 Tauri window, and a ratchet that compares nine corpus PDFs, the DOCX/XLSX/ODT/ODS/ODP
@@ -615,6 +615,7 @@ regression net for every reading change.
 | C8 | Second review — check the tree, `requirements.md` and the README against what the suites now prove, then run the full local gate. | **landed 2026-12-02**: the README still said the built-in `.doc` reader read no headings and flattened tables to tabs, which C4 landed; the `.doc` row and its limitations entry now state the PAPX reading (headings, table grids with spans) and keep list markers and run formatting as the bridge's. `scripts/test.sh --full` then ran over the committed tree: **102 targets, 1,419 passed, 0 failed, 1 ignored** (the `preview_cost` bench), exit 0, with the Docling oracle on `~/.venvs/pdfextractor-docling` and the corpus compare gate inside it. No code changed. |
 | C9 | Third review — audit the tree, the *Deferred* list and the README against the landed rounds, and measure one reading-order question the ratchet cannot see. | **landed 2026-12-02**: no in-scope code gap. Drift fixed: the README's release example still said `v0.1.0` (`v0.2.0` now), the *Deferred* list still named table cells/spans and heuristic formula regions, both landed as F2/F3, and the GPU/service row now points at the A5 notes. The measurement: the six PDF references that carry captions hold **45**; ours labels **7 of `tracemonkey`'s 12**, and the other five are spliced into column text (the *Deferred* entry above states it). `scripts/test.sh --changed --since 866244a` selected the documentation test, **4 passed**; no code changed. |
 | C10 | First follow-up after the finishing pass: make the comparison report *measure* what row counts could not — per-label precision and recall, a block-order score, and the reference's items we emit nothing for. | **landed 2026-12-02**: `diff::Summary` carries `labels` (per label: ours, its answered/agreed counts, the reference's the same way; precision is agreed over answered, recall is agreed over all of the reference's items), `order` (the share of matched block pairs in the same relative order — the alignment's own pairs cannot cross, so the blocks it left one-sided are matched by their words for the score) and `missing` (the reference's items on a row with no block of ours, grouped by label with clipped samples). The panel draws them, the CLI prints them under each document's line, and the corpus report adds an `order` column, a whole-corpus label table and a missing-items section. Measured: `checkbox_unselected` **0/51** recall (47 of the 51 answered with another label), `caption` **27/56**, `text` 2181/2956; order over **1,616** matched blocks (`tracemonkey` 84.1% of 165, `irs_f1040` 97.9% of 49); **559** reference items stand on no row of ours (`text` 367, `formula` 59, `caption` 20, `checkbox_unselected` 4). None of the three is in `Numbers`: they measure a reading rather than hold it, so the baseline is unchanged and the ratchet still passes. |
+| C11 | Second follow-up after the finishing pass, measured before any reading change: four one-page CJK and right-to-left PDF fixtures with real Docling references, and a pinned record of what the reader holds today. | **landed 2026-12-02**: `test-data/make_multiscript_pdfs.py` writes `cjk_chinese.pdf`, `cjk_japanese.pdf`, `rtl_hebrew.pdf` and `rtl_arabic.pdf` (a heading and two paragraphs each, Noto fonts), and `test-data/golden/docling/` carries Docling's reading of each. Measured (`--ocr never`, against the references): Chinese **100%** agreement and Japanese **100%**, all three paragraphs of each verbatim; the Japanese heading reads as body text (one demotion in `LABEL_BUDGETS`). Hebrew **6.0%** and Arabic **7.4%**: the letters are gone and only digits, punctuation and `PDF` survive. Cause, proven with a two-font probe: LibreOffice draws a right-to-left line in more than one font — digits and punctuation in a Latin face, letters in the Hebrew/Arabic one, inside the same text object — and the content reader fixes the line's decoder at line start (`line_font_name` in `crates/pdf-parser/src/content.rs`), so the letters are decoded through the Latin font's `/ToUnicode` and dropped as unmapped codes. `multiscript_test.rs` pins today's letters-absent reading, `TEXT_FLOORS` records 0.06/0.07, and the four documents were added to `compare-baseline.json` with no existing entry changed. The fix — switching the decoder on `Tf` within a line — is the next follow-up; no reading code changed here. |
 
 R6 (flow formats publish no pages) stays as stated parity, R7 (OCR from the ground up) as
 the owner's decision, and the *Deferred* list below for the reasons it gives.

@@ -232,6 +232,36 @@
       "joined": 0,
       "agreement": 1.0
     },
+    "cjk_chinese": {
+      "rows": 3,
+      "same": 1,
+      "notation": 0,
+      "differs": 1,
+      "contained": 0,
+      "oursOnly": 1,
+      "theirsOnly": 0,
+      "placed": 0,
+      "placedItems": 0,
+      "placedBoxes": 0,
+      "placedPagePictures": 0,
+      "joined": 0,
+      "agreement": 1.0
+    },
+    "cjk_japanese": {
+      "rows": 3,
+      "same": 1,
+      "notation": 0,
+      "differs": 2,
+      "contained": 0,
+      "oursOnly": 0,
+      "theirsOnly": 0,
+      "placed": 0,
+      "placedItems": 0,
+      "placedBoxes": 0,
+      "placedPagePictures": 0,
+      "joined": 0,
+      "agreement": 1.0
+    },
     "drawing": {
       "rows": 251,
       "same": 124,
@@ -786,6 +816,36 @@
       "placedPagePictures": 0,
       "joined": 0,
       "agreement": 1.0
+    },
+    "rtl_arabic": {
+      "rows": 3,
+      "same": 0,
+      "notation": 0,
+      "differs": 1,
+      "contained": 0,
+      "oursOnly": 2,
+      "theirsOnly": 0,
+      "placed": 0,
+      "placedItems": 0,
+      "placedBoxes": 0,
+      "placedPagePictures": 0,
+      "joined": 1,
+      "agreement": 0.07377049180327869
+    },
+    "rtl_hebrew": {
+      "rows": 2,
+      "same": 0,
+      "notation": 0,
+      "differs": 1,
+      "contained": 0,
+      "oursOnly": 1,
+      "theirsOnly": 0,
+      "placed": 0,
+      "placedItems": 0,
+      "placedBoxes": 0,
+      "placedPagePictures": 0,
+      "joined": 1,
+      "agreement": 0.0603448275862069
     },
     "shapes-with-text": {
       "rows": 12,

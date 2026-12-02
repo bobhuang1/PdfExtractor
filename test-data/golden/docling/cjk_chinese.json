@@ -1,0 +1,101 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "cjk_chinese",
+  "origin": {
+    "mimetype": "application/pdf",
+    "binary_hash": 15122080056588679930,
+    "filename": "cjk_chinese.pdf"
+  },
+  "furniture": {
+    "self_ref": "#/furniture",
+    "children": [],
+    "content_layer": "furniture",
+    "name": "_root_",
+    "label": "unspecified"
+  },
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  },
+  "groups": [],
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 56.8,
+            "t": 735.2855000000001,
+            "r": 477.2,
+            "b": 704.282,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            55
+          ]
+        }
+      ],
+      "orig": "\u4e2d\u6587\u6392\u7248\u4e0e\u6587\u672c\u62bd\u53d6 \u8fd9\u662f\u4e00\u4e2a\u7528\u4e8e\u6d4b\u8bd5\u4e2d\u6587\u6587\u672c\u62bd\u53d6\u7684\u793a\u4f8b\u6587\u6863\uff0c\u5305\u542b\u6807\u70b9\u7b26\u53f7\u3001\u6570\u5b57 2026 \u548c\u82f1\u6587\u7f29\u5199 PDF\u3002",
+      "text": "\u4e2d\u6587\u6392\u7248\u4e0e\u6587\u672c\u62bd\u53d6 \u8fd9\u662f\u4e00\u4e2a\u7528\u4e8e\u6d4b\u8bd5\u4e2d\u6587\u6587\u672c\u62bd\u53d6\u7684\u793a\u4f8b\u6587\u6863\uff0c\u5305\u542b\u6807\u70b9\u7b26\u53f7\u3001\u6570\u5b57 2026 \u548c\u82f1\u6587\u7f29\u5199 PDF\u3002"
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 56.8,
+            "t": 691.2855000000001,
+            "r": 560.8,
+            "b": 676.197,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            48
+          ]
+        }
+      ],
+      "orig": "\u4e2d\u6587\u901a\u5e38\u4e0d\u5728\u5b57\u4e0e\u5b57\u4e4b\u95f4\u52a0\u7a7a\u683c\uff0c\u8fd9\u662f\u5b83\u4e0e\u62c9\u4e01\u6587\u672c\u6700\u660e\u663e\u7684\u533a\u522b\u3002\u300a\u6d4b\u8bd5\u62a5\u544a\u300b\uff08\u7b2c\u4e8c\u7248\uff09\u8bf4\u660e\u4e86\u8fd9\u4e00\u70b9\u3002",
+      "text": "\u4e2d\u6587\u901a\u5e38\u4e0d\u5728\u5b57\u4e0e\u5b57\u4e4b\u95f4\u52a0\u7a7a\u683c\uff0c\u8fd9\u662f\u5b83\u4e0e\u62c9\u4e01\u6587\u672c\u6700\u660e\u663e\u7684\u533a\u522b\u3002\u300a\u6d4b\u8bd5\u62a5\u544a\u300b\uff08\u7b2c\u4e8c\u7248\uff09\u8bf4\u660e\u4e86\u8fd9\u4e00\u70b9\u3002"
+    }
+  ],
+  "pictures": [],
+  "tables": [],
+  "key_value_items": [],
+  "form_items": [],
+  "pages": {
+    "1": {
+      "size": {
+        "width": 612.0,
+        "height": 792.0
+      },
+      "page_no": 1
+    }
+  }
+}

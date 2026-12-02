@@ -1778,3 +1778,47 @@ and two repository gates were already red.
   `documentation_test` **4 passed** after the workspace count moved 1,420 → 1,423 (the
   three new tests). The full workspace suite was not re-run: no reader or exporter
   changed, and the targeted suites exercise every touched path.
+
+## 2026-12-02 — the CJK and right-to-left fixtures, and what the reader holds today
+
+- **What changed.** Four one-page fixtures and their real Docling references:
+  `test-data/cjk_chinese.pdf`, `cjk_japanese.pdf`, `rtl_hebrew.pdf` and
+  `rtl_arabic.pdf`, written by `test-data/make_multiscript_pdfs.py` (a heading and two
+  paragraphs each, Noto fonts, flat ODT → PDF through LibreOffice, dates pinned), and
+  `test-data/golden/docling/{cjk_chinese,cjk_japanese,rtl_hebrew,rtl_arabic}.json` from
+  `regenerate.py` (Docling 2.138.0). No reading code changed: this round is the
+  measurement the fixtures exist for.
+- **Measured (`--ocr never`, against the references).** Chinese **100%** agreement, order
+  100% of 2 pairs, all three paragraphs verbatim; Japanese **100%**, order 100% of 3
+  pairs, all three paragraphs verbatim, but its heading reads as body text (Docling:
+  `section_header`) — one demotion, added to `LABEL_BUDGETS`. Hebrew **6.0%** agreement,
+  Arabic **7.4%**: every letter is gone; what survives is what the Latin face also maps,
+  the digits, the punctuation and `PDF` — `'.2 06, 2 .PDF6 62026.'` for a Hebrew
+  sentence whose reference holds the letters.
+- **Cause.** LibreOffice sets a right-to-left line in more than one font — digits and
+  punctuation in `NotoSans`/DejaVu, letters in a simple TrueType subset with its own
+  `/ToUnicode` — and switches with `Tf` **inside one text object**, after a
+  text-matrix move that stays on the same baseline. The content reader fixes the
+  line's decoder at line start (`line_font_name`, `crates/pdf-parser/src/content.rs`),
+  so the letters are decoded through the Latin font's map, which does not cover them,
+  and are dropped as unmapped codes. A two-font probe (one text object, `/F1` then
+  `/F2`, each with a `/ToUnicode` that maps only its own code) lost the second run the
+  same way, which is why the cause is stated as font switching rather than as a
+  missing CMap. `pdftotext` reads the letters, and Docling's references hold them, so
+  the loss is ours.
+- **Where it is held.** `crates/cli/tests/multiscript_test.rs` pins today's reading:
+  the two CJK texts exactly, the Japanese labels, and for Hebrew and Arabic that the
+  reference holds the letters while ours holds at most two of them and still has
+  `2026`/`PDF`. `TEXT_FLOORS` records 0.06 and 0.07 so the golden acceptance test
+  stays green and a fix reads as an improvement; `compare-baseline.json` gained the
+  four documents with no existing entry changed (57 → 61). README and golden README
+  counts moved to 62 references / 25 fixtures / 61 documents, and the plan's C11 row
+  records the round; the fix (a `Tf` change switching the decoder mid-line) is the next
+  follow-up and is not started here.
+- **Checks.** `multiscript_test` **4 passed**; `docling_golden_test
+  our_output_agrees_with_real_docling_conversions` **1 passed in 144 s** (it failed
+  before the floors, on exactly the Japanese demotion and the two RTL agreements);
+  corpus report **11 passed in 102 s** against the restored baseline; `documentation_test`
+  **4 passed** after the counts moved; `cargo fmt --all --check` clean;
+  `cargo clippy -p pdfextractor-cli --all-targets --locked -- -D warnings` clean. The
+  full workspace suite was not re-run: no reader or exporter changed.
