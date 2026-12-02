@@ -1659,3 +1659,27 @@ and two repository gates were already red.
   full run since C0's 1,401: the 19 further tests are C3–C7's.
 - **No code changed.** The two README rows, `plan.md` and this entry are the
   review's diff; nothing is pushed.
+
+## 2026-12-02 — A5 decision notes: the three asks priced
+
+- **What was written.** `docs/a5-decision-notes.md`, pointed at from A5 — the cost and the
+  change for a ground-up OCR, a GPU path when one is detected, and a service mode, against
+  the Tesseract-through-`leptess` design, with what each would remove as well as cost, and
+  what would falsify each recommendation.
+- **What it measured.** The borrowed part is `recognize()` — set the image, supply a dpi,
+  get text and TSV — about thirty lines of a 740-line crate; the orientation detector,
+  datapath, preprocessing (469 lines) and every mapping into page space are ours. Tesseract's
+  own pages give the GPU answer: 4.0's OpenCL worked only for the legacy engine and "does not
+  improve the performance", 5.4.0 (June 2024) deleted it (+60/−3,900, PR #4220), and the CUDA
+  request was closed unplanned because GPU helps training rather than recognition (issue
+  #4129). From the tree: one page recognises in 458–476 ms at 150 dpi, four threads give
+  1.76–2.18×, `--parallel` already spans to 256 workers, and a service mode would add the
+  workspace's first async runtime (no tokio/axum/hyper in any manifest).
+- **What it corrected.** Service mode is not a line in `requirements.md`; it is the old
+  plan's parity row against `docling-serve`, recorded there as deliberately out of scope. The
+  brief asks two things — the recogniser and the GPU — and A5's row now says so.
+- **Recommendations.** Keep Tesseract (the reuse boundary already names `leptess`; a
+  replacement would land behind the existing four-method seam, not in this plan); drop GPU as
+  stated (no path on the current engine, no hardware here to measure one); defer service mode
+  (or the loopback `serve` after A4, without an async runtime). Nothing here changes the
+  finishing plan. The doc test is the only gate the change touches.
