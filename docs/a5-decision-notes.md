@@ -96,7 +96,7 @@ predictable failure mode of this substitution.
   ground-up engine can land as `--ocr-engine own|tesseract` without the pipeline, the layout
   pass or the Docling export changing at all, and with its own floors until it earns the
   shared ones. This is the cheap path if the dependency has to go.
-- **C. Replace now.** Not in this plan: months before the first parity run, and the 1,420-test
+- **C. Replace now.** Not in this plan: months before the first parity run, and the 1,423-test
   gate would be measuring a moving engine while the release is pending.
 
 **What would change the answer:** needing OCR on a class of machine where Tesseract cannot be
@@ -203,7 +203,7 @@ runs — one-shot lifetime is the only thing blocking either.
 ## What these notes do not decide
 
 - Nothing here changes the finishing plan: A1 and A2 are closed, A4 is the owner's release
-  rehearsal, and none of the three would move the 1,420-test gate before a release.
+  rehearsal, and none of the three would move the 1,423-test gate before a release.
 - The effort figures are estimates, not measurements. The measurements quoted are this
   machine's, from `engine_cost` and `document_cost`.
 - The one factual correction: service mode is not in `requirements.md`, so it does not need a

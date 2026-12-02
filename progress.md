@@ -1734,3 +1734,47 @@ and two repository gates were already red.
 - **Checks.** `scripts/test.sh --changed --since 866244a` selected the documentation test:
   **4 passed**, exit 0. No code changed, so the corpus and the workspace suite were not
   re-run; the last full gate remains the one recorded in C8.
+
+## 2026-12-02 — the comparison measures labels, order, and what it emits nothing for
+
+- **What changed.** `diff::Summary` now carries three measurements beside the verdict
+  counts. `labels`: one entry per label with how many blocks of ours carried it, how many
+  the reference answered at all and how many with the same label, and the reference's
+  items the same way — precision is agreed/answered, recall is agreed/all of the
+  reference's items, and a label's `answered` share separates "read as something else"
+  from "not read at all". `order`: over the blocks both readings matched (the alignment's
+  in-order pairs plus the leftovers it left one-sided, matched by identical words for the
+  score alone), the share standing in the same relative order on both sides, with the
+  count it is a share of. `missing`: the reference's items standing on a row with no block
+  of ours, grouped by the label the reference gave them, worst group first, with up to
+  three clipped samples. They are reporting, not ratchet: `Numbers` is untouched, so no
+  baseline was regenerated and no document's hold changed.
+- **Why.** The caption splice and the absent IRS checkboxes were findings typed from the
+  output text — "7 of 12 captions", "0 of 51 checkboxes" — because no number in the panel
+  named a label the reference uses and we do not, or two blocks both readings have in
+  opposite orders. Now they are measurements any run prints, including the command line's
+  `--compare`, which shows them under each document's line and still exits only on the
+  memory's floor.
+- **Measured (corpus report, `--ocr never`, 57 documents).** `checkbox_unselected` recall
+  **0/51** — 47 of the 51 answered by a block of ours, none agreed, so they are label
+  misses and not text misses; `caption` **27/56** (`tracemonkey` **1/12**), `list_item`
+  70/301 (23.3%), `formula` 73/132, `table` 49/77, `section_header` 158/219, `text`
+  2181/2956 (73.8%). The order score is measured over **1,616** matched blocks;
+  `tracemonkey` reads **84.1% of 165** and `irs_f1040` **97.9% of 49**. **559** reference
+  items stand on no row of ours (`text` 367, `formula` 59, `caption` 20,
+  `checkbox_unselected` 4, `picture` 25); on `tracemonkey` 93 items, 8 of them captions.
+  The caption splice C9 recorded is therefore a `caption 1/12` recall and an 84% order
+  score rather than a reading of the panel.
+- **Where it shows.** The panel prints `order: …`, `label recall: …`, `label precision: …`
+  and `nothing emitted for …` above its rows; the CLI prints the same four under each
+  document's line, lists cut to six entries; the corpus report gained an `order` column, a
+  whole-corpus label table with precision and recall, and a missing-items section with
+  samples. Three unit tests pin the semantics (a caption read as body text, the missing
+  groups and their samples, the swapped-block order score) and the JSON keys the page reads
+  are pinned in `ui`'s contract test.
+- **Checks.** `cargo test -p pdfextractor-ui --lib` **124 passed** (76 in `diff`);
+  `compare_test` **5 passed**; `compare_mode_test` **17 passed**; corpus report **11
+  passed in 102 s**, every document at or better than the untouched baseline;
+  `documentation_test` **4 passed** after the workspace count moved 1,420 → 1,423 (the
+  three new tests). The full workspace suite was not re-run: no reader or exporter
+  changed, and the targeted suites exercise every touched path.

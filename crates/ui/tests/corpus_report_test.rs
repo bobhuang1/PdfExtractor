@@ -148,6 +148,16 @@ struct Line {
     /// Share of the reference's alphanumeric characters our reading also holds —
     /// the golden suite's own figure, so the two cannot drift apart.
     agreement: f64,
+    /// The share of the blocks both readings have that they put in the same relative
+    /// order, and how many blocks that was a share of — the count is what tells an
+    /// agreeing order from a document with no order to disagree about.
+    order: f64,
+    order_pairs: usize,
+    /// How each label fared, from [`diff::Summary::labels`]: the per-label precision and
+    /// recall the panel shows and this table adds up over the corpus.
+    labels: Vec<diff::LabelScore>,
+    /// The reference's items no row answers at all, from [`diff::Summary::missing`].
+    missing: Vec<diff::MissingLabel>,
     /// The gate's verdict on this document, in the words the panel refuses with and the
     /// command line fails with: the floor it fell through, when it fell. `None` on every
     /// document at or above the floor — and on one the session held to nothing, which
@@ -189,6 +199,10 @@ impl Line {
             placed_page_pictures: numbers.placed_page_pictures,
             joined: numbers.joined,
             agreement: numbers.agreement,
+            order: report.summary.order.score,
+            order_pairs: report.summary.order.pairs,
+            labels: report.summary.labels.clone(),
+            missing: report.summary.missing.clone(),
             // The gate has already held this report (`gate::Session::compare`), so the
             // complaint it earned — the same sentence the panel refuses with and the
             // command line fails with — rides the line into the ratchet below rather
@@ -888,10 +902,13 @@ fn the_whole_corpus_compared_worst_first() {
     println!("the rule under it — where our reading read no line, so the row says where they");
     println!("lie rather than standing among the text we did not read. Rows, not items: the");
     println!("items of one line of a form are one row, which names how many it stands for and");
-    println!("the extent they cover.");
+    println!("the extent they cover. `order` is the share of the blocks both readings have that");
+    println!("they put in the same relative order — the alignment's pairs cannot cross, so what");
+    println!("it left one-sided is matched by its words afterwards and a swap between two");
+    println!("blocks both readings hold is a discordant pair rather than two lost rows.");
     println!();
     println!(
-        "{:<34} {:>5} {:>5} {:>5} {:>6} {:>5} {:>5} {:>5} {:>5} {:>6} {:>7} {:>9}",
+        "{:<34} {:>5} {:>5} {:>5} {:>6} {:>5} {:>5} {:>5} {:>5} {:>6} {:>7} {:>6} {:>9}",
         "document",
         "rows",
         "same",
@@ -903,11 +920,12 @@ fn the_whole_corpus_compared_worst_first() {
         "plcd",
         "joined",
         "agree",
+        "order",
         "ours+diff"
     );
     for line in &ranked {
         println!(
-            "{:<34} {:>5} {:>5} {:>5} {:>6} {:>6} {:>5} {:>5} {:>5} {:>6} {:>6.1}% {:>8.0}%",
+            "{:<34} {:>5} {:>5} {:>5} {:>6} {:>6} {:>5} {:>5} {:>5} {:>6} {:>6.1}% {:>6.1}% {:>8.0}%",
             line.name,
             line.rows,
             line.same,
@@ -919,6 +937,7 @@ fn the_whole_corpus_compared_worst_first() {
             line.placed,
             line.joined,
             line.agreement * 100.0,
+            line.order * 100.0,
             line.ours_plus_differing() * 100.0,
         );
     }
@@ -1002,6 +1021,148 @@ fn the_whole_corpus_compared_worst_first() {
         |line| format!("{} row(s)", line.differs),
     );
 
+    // Per label, over the whole corpus. Precision is the share of our blocks the
+    // reference answered with the same label; recall is the share of its items we met
+    // with the label it gave them. `answered` sits between them because the difference
+    // between "read as something else" and "not read at all" is the difference between
+    // a label defect and a coverage one — the IRS form's checkboxes are answered (their
+    // words are inside our lines) and never agreed (we write no checkbox item), which is
+    // exactly 51 items of recall that a row count alone cannot name.
+    let mut label_totals: BTreeMap<&str, [usize; 6]> = BTreeMap::new();
+    for line in &lines {
+        for score in &line.labels {
+            assert!(
+                score.ours_agreed <= score.ours_answered && score.ours_answered <= score.ours,
+                "{}: label {} agrees with more of ours than it answered: {score:?}",
+                line.name,
+                score.label
+            );
+            assert!(
+                score.theirs_agreed <= score.theirs_answered
+                    && score.theirs_answered <= score.theirs,
+                "{}: label {} agrees with more of the reference's than it answered: {score:?}",
+                line.name,
+                score.label
+            );
+            let entry = label_totals.entry(score.label.as_str()).or_insert([0; 6]);
+            entry[0] += score.ours;
+            entry[1] += score.ours_answered;
+            entry[2] += score.ours_agreed;
+            entry[3] += score.theirs;
+            entry[4] += score.theirs_answered;
+            entry[5] += score.theirs_agreed;
+        }
+    }
+    let mut label_totals: Vec<(&str, [usize; 6])> = label_totals.into_iter().collect();
+    let recall_of = |totals: [usize; 6]| {
+        if totals[3] == 0 {
+            1.0
+        } else {
+            totals[5] as f64 / totals[3] as f64
+        }
+    };
+    // Worst recall first, and a label the corpus has more of before one it has less of:
+    // 0/51 checkboxes is not the same finding as 0/1 of something.
+    label_totals.sort_by(|one, other| {
+        recall_of(one.1)
+            .partial_cmp(&recall_of(other.1))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(other.1[3].cmp(&one.1[3]))
+            .then(one.0.cmp(other.0))
+    });
+    println!();
+    println!("Labels — precision is the share of our blocks the reference answered with the");
+    println!("same label; recall is the share of its items we met with the label it gave them.");
+    println!("`answered` is how many of its items a block of ours stands beside at all, so a");
+    println!("label answered but never agreed was read as something else, not left unread.");
+    println!();
+    println!(
+        "{:<26} {:>5} {:>6} {:>11} {:>21} {:>19}",
+        "label", "ours", "refs", "answered", "precision", "recall"
+    );
+    for (label, [ours, ours_answered, ours_agreed, theirs, theirs_answered, theirs_agreed]) in
+        &label_totals
+    {
+        let precision = if *ours_answered == 0 {
+            "-".to_string()
+        } else {
+            format!(
+                "{}/{} · {:.1}%",
+                ours_agreed,
+                ours_answered,
+                *ours_agreed as f64 / *ours_answered as f64 * 100.0
+            )
+        };
+        let recall = if *theirs == 0 {
+            "-".to_string()
+        } else {
+            format!(
+                "{}/{} · {:.1}%",
+                theirs_agreed,
+                theirs,
+                *theirs_agreed as f64 / *theirs as f64 * 100.0
+            )
+        };
+        println!(
+            "{:<26} {:>5} {:>6} {:>11} {:>21} {:>19}",
+            label,
+            ours,
+            theirs,
+            format!("{}/{}", theirs_answered, theirs),
+            precision,
+            recall
+        );
+    }
+    // The reference's checkbox labels are the measurement this section exists to make:
+    // a reading that wrote no checkbox item at all used to be found by counting the
+    // reference's JSON against the output text. If the corpus's references stop naming
+    // them, that finding has silently left the report rather than been fixed.
+    assert!(
+        label_totals
+            .iter()
+            .any(|(label, totals)| *label == "checkbox_unselected" && totals[3] > 0),
+        "the corpus's reference checkbox items are not in the label measurement"
+    );
+
+    // What a reading emits nothing for, by the label the reference gave it: the rows
+    // only the reference has, counted as items rather than rows so a caption cut into
+    // three lines is three items in the group and a reader can compare it with the
+    // reference's own census.
+    let mut gone: BTreeMap<&str, (usize, Vec<String>)> = BTreeMap::new();
+    for line in &lines {
+        for group in &line.missing {
+            let entry = gone.entry(group.label.as_str()).or_default();
+            entry.0 += group.items;
+            if entry.1.len() < 2 {
+                entry
+                    .1
+                    .extend(group.samples.iter().take(2 - entry.1.len()).cloned());
+            }
+        }
+    }
+    let mut gone: Vec<(&str, (usize, Vec<String>))> = gone.into_iter().collect();
+    gone.sort_by(|one, other| other.1 .0.cmp(&one.1 .0).then_with(|| one.0.cmp(other.0)));
+    println!();
+    if gone.is_empty() {
+        println!("No reference item stands on a row with no block of ours at all.");
+    } else {
+        let items: usize = gone.iter().map(|(_, (items, _))| *items).sum();
+        println!(
+            "Reference items no row answers at all — what a reading emits nothing for ({items} item(s))"
+        );
+        for (label, (items, samples)) in &gone {
+            println!(
+                "    {:<26} {:>4} item(s){}",
+                label,
+                items,
+                samples
+                    .first()
+                    .map(|sample| format!(" · e.g. \"{sample}\""))
+                    .unwrap_or_default()
+            );
+        }
+    }
+
     println!();
     let joined: usize = lines.iter().map(|line| line.joined).sum();
     let contained: usize = lines.iter().map(|line| line.contained).sum();
@@ -1010,8 +1171,10 @@ fn the_whole_corpus_compared_worst_first() {
     let placed_items: usize = lines.iter().map(|line| line.placed_items).sum();
     let placed_boxes: usize = lines.iter().map(|line| line.placed_boxes).sum();
     let page_pictures: usize = lines.iter().map(|line| line.placed_page_pictures).sum();
+    let matched_pairs: usize = lines.iter().map(|line| line.order_pairs).sum();
     println!(
         "{} document(s) compared, {} without a reading or a reference, {joined} row(s) paired by position,\n\
+         the order score measured over {matched_pairs} matched block(s),\n\
          {contained} row(s) where the reference cut one of our blocks finer, {theirs_only} row(s) only it has,\n\
          {placed} row(s) placed where our reading read no line, standing for {placed_items} item(s) of\n\
          the reference, drawn as {page_pictures} page(s) holding {placed_boxes} box(es)",
@@ -1073,6 +1236,41 @@ fn the_whole_corpus_compared_worst_first() {
                 + line.placed,
             "{}: the verdicts do not add up to the rows sent",
             line.name
+        );
+        // The measurements are taken from the rows before they are cut to what a panel
+        // lists, so they may hold more than the listed rows — never less: a one-sided row
+        // is a label's item, and a row only the reference has is an item missing.
+        assert!(
+            line.missing.iter().map(|group| group.items).sum::<usize>() >= line.theirs_only,
+            "{}: {} row(s) only the reference has, but only {} missing item(s) counted",
+            line.name,
+            line.theirs_only,
+            line.missing.iter().map(|group| group.items).sum::<usize>()
+        );
+        assert!(
+            line.labels.iter().map(|score| score.theirs).sum::<usize>() >= line.theirs_only
+                && line.labels.iter().map(|score| score.ours).sum::<usize>() >= line.ours_only,
+            "{}: a one-sided row is not counted under its label ({} vs {} / {} vs {})",
+            line.name,
+            line.labels.iter().map(|score| score.theirs).sum::<usize>(),
+            line.theirs_only,
+            line.labels.iter().map(|score| score.ours).sum::<usize>(),
+            line.ours_only
+        );
+        assert!(
+            (0.0..=1.0).contains(&line.order),
+            "{}: order score {} is not a share",
+            line.name,
+            line.order
+        );
+        // A share below 1 can only come from at least two matched blocks: with fewer
+        // there is no pair of pairs for the score to be a share of.
+        assert!(
+            line.order == 1.0 || line.order_pairs >= 2,
+            "{}: order {} measured over {} matched block(s)",
+            line.name,
+            line.order,
+            line.order_pairs
         );
     }
 

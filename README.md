@@ -911,6 +911,24 @@ anything. Two differences of scale are shown rather than hidden: the two tools p
 their own dpi on a picture, and a drawing rasterised from its declared size lands a
 point or two from Docling's render of it.
 
+Beyond the verdicts the panel measures three things a count of rows cannot say, and the
+command line's `--compare` prints them under each document's line. **Per label**: of our
+blocks the reference answered at all, the share it answered with the same label
+(precision), and of its items carrying a label, the share we met with that label
+(recall) — so a caption we read but call body text is `caption 1/12` in the table rather
+than a row someone has to interpret, and the IRS form's 51 `checkbox_unselected` items are
+`0/51` however much of their words our lines hold (`47/51` answered, none agreed).
+**Order**: of the blocks both readings have, the share standing in the same relative order
+on both sides. The alignment's own pairs cannot cross, so the blocks it had to leave
+one-sided are matched by their words afterwards and a swap between two blocks both
+readings hold is a discordant pair (`order: 84.1% of 165 matched pair(s)`) rather than two
+one-sided rows nobody adds up. And **what we emit nothing for**: the reference's items
+standing on a row with no block of ours at all, grouped by the label it gave them with an
+opening of the first few (`nothing emitted for 34 reference item(s): text 26,
+checkbox_unselected 4, picture 2, …`) — a census, not a claim about the document. None of
+the three is ratcheted: they measure a reading rather than hold it, and a gate on a label
+or an order is a decision to take with the numbers in hand.
+
 This is not the golden suite: that one decides **pass or fail** against budgets, this
 one **shows where the two readings differ** so a person can look. Where they overlap
 they use the same definitions (`crates/ui/src/diff.rs`). The work is bounded, so a
@@ -928,13 +946,17 @@ cargo test -p pdfextractor-ui --test corpus_report_test -- --nocapture
 That converts all 37 corpus documents (and the twenty-one fixtures beside them) in a single
 CLI run and compares each with its reference, then prints the verdict mix per document, ordered by the share of rows the
 reference does not simply agree with (rows that differ + rows only we have), beside the
-character-agreement figure, the rows paired by position and the rows **placed**. The
+character-agreement figure, the `order` score, the rows paired by position and the rows
+**placed**. The
 `cont` column is what the reference cut finer inside our blocks, and what is left in
 `refs` after it is text we did not read — the dotted leaders of a form line *we* read go
 onto that line's row, and a leader whose line our reading produced no block for is in
 `plcd` rather than `refs` — one row per line of the form — because there is nothing in it
 to have missed. Those rows are
-listed separately rather than ranked.
+listed separately rather than ranked. Below the table it prints every label with its
+precision and recall over the corpus (`checkbox_unselected 0/51`, `caption 27/56`,
+`text 2181/2956`), and then the reference's items no row answers at all, grouped by label
+with a sample — the two measurements that used to be findings typed from the output text.
 [progress.md](progress.md) has the report as it stands and what it found.
 
 The report is also a **ratchet**: the numbers it measured last time live in
@@ -1021,7 +1043,9 @@ cargo run -p pdfextractor-cli -- -i test-data/real -o /tmp/out --ocr never \
 #   compare: test-data/golden/docling · memory: 57 document(s), measured with --ocr never
 #   compare: test-data/real/EquationAsScientificNumbering.docx: 2 row(s), agreement 100.0% · at or above the whole ratchet
 #   … one line per document …
-#   compare: test-data/real/tracemonkey.pdf: 439 row(s), agreement 99.1% · at or above the whole ratchet
+#   compare: test-data/real/tracemonkey.pdf: 435 row(s), agreement 99.1%, order 84.1% of 165 pair(s) · at or above the whole ratchet
+#   compare:   label recall: caption 1/12, footnote 0/2, list_item 8/39, picture 5/7, section_header 20/28, table 0/2, +1 more
+#   compare:   nothing emitted for 93 reference item(s): text 75, caption 8, list_item 5, picture 2, table 2, section_header 1
 #   (exit 0 — nothing fell; a run that does fall ends)
 #   error: the compare mode refused 1 document(s): …/dummy.pdf: below the floor · form item(s) placed: 5 → 0 item(s) in 0 row(s)
 ```

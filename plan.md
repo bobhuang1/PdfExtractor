@@ -164,7 +164,7 @@ workstream is four phases and not eight.
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is
 built with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,420 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,423 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -581,7 +581,7 @@ A read of this plan, `requirements.md`, the README's format table and the tree, 
 corpus and the Docling references measured rather than remembered. The health gate — the
 full workspace suite over the current tree — is recorded in `progress.md`.
 
-**What the project is.** A 27-crate Rust workspace, 1,420 tests on Linux, every reader the
+**What the project is.** A 27-crate Rust workspace, 1,423 tests on Linux, every reader the
 plan lists (PDF, DOCX/DOC, ODT/ODS/ODP, EPUB, e-mail, XLSX, PPTX, RTF, HTML, Markdown,
 text, CSV, images), five writers, the RAG chunker, page ranges, OCR with preprocessing, the
 Tauri window, and a ratchet that compares nine corpus PDFs, the DOCX/XLSX/ODT/ODS/ODP
@@ -614,6 +614,7 @@ regression net for every reading change.
 | C7 | F3 scoped — question the split as a whole: compare the full split, splitting only heading-introduced displays, and no split, on formula count and on the ratchet; keep the narrowest that earns its rows. | **landed 2026-12-02**: the three policies over the corpus read 53 formulas (41 notation, 473 `oursOnly`, 155 `theirsOnly`), 40 (35, 463, 164) and 38 (33, 463, 165); the full split mostly moved rows from the reference's side to ours and cost agreement, so `heading_prefix` now limits the split to a numbered heading that carries its display. The nine PDFs read **40** formulas (2/3/2/23/10), agreement is 0.9929 / 0.9992 / 0.9975 / 0.9993 / 0.9992, and the deltas against the split acceptance are in `compare-baseline.json`'s `note`. |
 | C8 | Second review — check the tree, `requirements.md` and the README against what the suites now prove, then run the full local gate. | **landed 2026-12-02**: the README still said the built-in `.doc` reader read no headings and flattened tables to tabs, which C4 landed; the `.doc` row and its limitations entry now state the PAPX reading (headings, table grids with spans) and keep list markers and run formatting as the bridge's. `scripts/test.sh --full` then ran over the committed tree: **102 targets, 1,419 passed, 0 failed, 1 ignored** (the `preview_cost` bench), exit 0, with the Docling oracle on `~/.venvs/pdfextractor-docling` and the corpus compare gate inside it. No code changed. |
 | C9 | Third review — audit the tree, the *Deferred* list and the README against the landed rounds, and measure one reading-order question the ratchet cannot see. | **landed 2026-12-02**: no in-scope code gap. Drift fixed: the README's release example still said `v0.1.0` (`v0.2.0` now), the *Deferred* list still named table cells/spans and heuristic formula regions, both landed as F2/F3, and the GPU/service row now points at the A5 notes. The measurement: the six PDF references that carry captions hold **45**; ours labels **7 of `tracemonkey`'s 12**, and the other five are spliced into column text (the *Deferred* entry above states it). `scripts/test.sh --changed --since 866244a` selected the documentation test, **4 passed**; no code changed. |
+| C10 | First follow-up after the finishing pass: make the comparison report *measure* what row counts could not — per-label precision and recall, a block-order score, and the reference's items we emit nothing for. | **landed 2026-12-02**: `diff::Summary` carries `labels` (per label: ours, its answered/agreed counts, the reference's the same way; precision is agreed over answered, recall is agreed over all of the reference's items), `order` (the share of matched block pairs in the same relative order — the alignment's own pairs cannot cross, so the blocks it left one-sided are matched by their words for the score) and `missing` (the reference's items on a row with no block of ours, grouped by label with clipped samples). The panel draws them, the CLI prints them under each document's line, and the corpus report adds an `order` column, a whole-corpus label table and a missing-items section. Measured: `checkbox_unselected` **0/51** recall (47 of the 51 answered with another label), `caption` **27/56**, `text` 2181/2956; order over **1,616** matched blocks (`tracemonkey` 84.1% of 165, `irs_f1040` 97.9% of 49); **559** reference items stand on no row of ours (`text` 367, `formula` 59, `caption` 20, `checkbox_unselected` 4). None of the three is in `Numbers`: they measure a reading rather than hold it, so the baseline is unchanged and the ratchet still passes. |
 
 R6 (flow formats publish no pages) stays as stated parity, R7 (OCR from the ground up) as
 the owner's decision, and the *Deferred* list below for the reasons it gives.
@@ -631,8 +632,11 @@ Linux OCR floors, or ML; the old plan's text for each is in
   into a paragraph whose words interleave both columns (“… the VM Figure 1. Sample
   program: … primes is records a t”), because the caption's spans share a baseline
   with the column text and no gap in that run is wide enough to cut. The text ratchet
-  cannot see this — agreement compares a character multiset, not order — so it needs
-  its own measurement. A rotation angle on boxes is still open too.
+  cannot see this — agreement compares a character multiset, not order — which is why
+  C10 added the measurement: `caption` recall is **1/12** on `tracemonkey` (27/56 over the
+  corpus) and the block-order score is 84.1% of its 165 matched blocks. Fixing it is
+  still reading order, not a caption label, so the workstream stays here. A rotation
+  angle on boxes is still open too.
 - Formats: `.doc` character formatting without LibreOffice; DOCX page geometry;
   slide transitions.
 - GPU (Phase 9), a custom OCR engine, a service mode, model-based layout.
