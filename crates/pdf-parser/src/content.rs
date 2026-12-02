@@ -66,6 +66,12 @@ pub struct PageContent {
     /// is not text — so a note standing at the foot of a page cannot be told from a
     /// paragraph that merely ran to the bottom without it.
     pub rules: Vec<[f64; 4]>,
+    /// Vertical rules: painted paths too thin and too tall to be a figure, kept
+    /// as `[l, t, r, b]` in top-left origin. They are the column boundaries of a
+    /// ruled table — the line between two cells — and the *absence* of one
+    /// across a band is how such a table says that a cell spans the columns on
+    /// either side of where the line would have been.
+    pub vertical_rules: Vec<[f64; 4]>,
 }
 
 /// A form XObject, ready to be walked as part of whatever page places it.
@@ -159,6 +165,12 @@ const RULE_MAX_THICKNESS: f64 = 3.0;
 /// all thin, but none of them spans 120 pt; the rule a page draws above a footnote
 /// spans the text column.
 const RULE_MIN_WIDTH: f64 = 120.0;
+/// A vertical rule is the same shape turned on its side: at most
+/// `RULE_MAX_THICKNESS` wide...
+const VERTICAL_RULE_MIN_HEIGHT: f64 = 12.0;
+/// ...and at least this tall. The shortest cell of a ruled table in the corpus
+/// is taller than a hairline's width by far, and a tall thin path shorter than
+/// this is a glyph's stroke or a box's corner, not a column boundary.
 /// Boxes closer than this are merged into one figure.
 const FIGURE_MERGE_TOLERANCE: f64 = 8.0;
 
@@ -987,12 +999,26 @@ impl ContentParser {
             .map(|b| flip_box(*b, self.page_height))
             .collect();
 
+        // A ruled table's column boundaries, from the same paths: thin, but
+        // tall instead of wide. Layout reads them per row, because a merge is
+        // the boundary one band does not draw.
+        let vertical_rules = drawn
+            .iter()
+            .filter(|b| {
+                let w = (b[2] - b[0]).abs();
+                let h = (b[3] - b[1]).abs();
+                h >= VERTICAL_RULE_MIN_HEIGHT && w <= RULE_MAX_THICKNESS
+            })
+            .map(|b| flip_box(*b, self.page_height))
+            .collect();
+
         PageContent {
             spans,
             xobjects,
             figures,
             drawn,
             rules,
+            vertical_rules,
         }
     }
 

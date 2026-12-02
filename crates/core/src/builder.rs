@@ -299,6 +299,24 @@ impl DocumentBuilder {
         self
     }
 
+    /// Add a table read on a grid, with the region it occupies.
+    ///
+    /// The page-geometry form of [`Self::add_table_grid`], as
+    /// [`Self::add_table_item`] is of [`Self::add_table_plain`]: a page's table
+    /// has a rectangle to point at, and its cells were placed by the page's own
+    /// rules rather than declared by markup.
+    pub fn add_table_grid_item(
+        &mut self,
+        table: &GridTable,
+        page_no: i32,
+        bbox: [f64; 4],
+    ) -> &mut Self {
+        let prov = vec![self.prov(page_no, bbox, "")];
+        let reference = self.push_grid_table(table, prov, BODY);
+        self.doc.body.children.push(reference);
+        self
+    }
+
     /// Add a text item that carries no page geometry.
     ///
     /// Formats such as DOCX are flow-based: there is no fixed page rectangle to

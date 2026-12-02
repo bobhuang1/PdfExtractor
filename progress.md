@@ -1254,3 +1254,130 @@ and two repository gates were already red.
   -- -D warnings` clean; `cargo fmt --all --check` clean. The full workspace
   suite was not re-run then; the note below records the run that closed it.
 
+### 2026-12-01 — the full workspace suite at the deskew-box commit
+
+- **The run.** `./scripts/test.sh --full --no-fail-fast` at `081b764` ("Compare
+  the deskew boxes at the scan's dpi, so a wrong picture shows"), with the EPUB
+  and e-mail work staged in the tree but not committed: **102 targets — 76 test
+  binaries and 26 doc-test targets — 1,399 passed, 0 failed, 1 ignored**, exit
+  0, 56 minutes. The ignored one is `preview::tests::preview_cost`, a bench run
+  by hand. `cli_test` ran all 150 in 160 s; the OCR quality suite and the
+  page-range suite are in the run, and the Docling schema and comparison suites
+  took the machine's venv
+  (`DOCLING_PY=/home/bob/.venvs/pdfextractor-docling/bin/python`).
+- **What it closes.** The suite record this replaces was measured at `6200c41`
+  (98 targets, 1,382 passed, 1 ignored), before the EPUB reader, the e-mail
+  reader and the absolute-box deskew comparison existed. This run carries all
+  three: the new crates' unit tests, the two end-to-end tests, and every target
+  the old record held. No test was added to the tree for the run itself, so the
+  totals are the suite's, not a subset's.
+- **Counts.** 1,399 passed plus the 1 ignored is the 1,400 tests `plan.md`
+  states, and `cli_test` is the 150 it states; `documentation_test` passes
+  against the live list. Nothing was skipped, weakened or re-baselined to reach
+  exit 0, and no baseline or golden was touched.
+- **The self-skip.** `works_documents_are_read_through_libreoffice` printed its
+  own "SKIPPED: the Works bridge test — PDFE_WORKS_SAMPLES is not set" line and
+  still reports `ok`, as in the earlier records: no Works sample is on this
+  machine, so that one test asserted nothing. It is neither the ignored test nor
+  a failure.
+
+### 2026-12-01 — F2 measured: the ruled-table fixture and the corpus baseline
+
+- **The fixture, before any layout change.** `test-data/table_grid.pdf` (1,963
+  bytes) is written by `test-data/make_table_grid_pdf.py`, which draws the rules
+  as filled rectangles at exact coordinates: two ruled tables on one page.
+  Table 1 has a header row, a heavier rule under it (1.5 pt against 0.5 pt), and
+  one data row whose last cell is merged across the last two columns — the
+  vertical rule at `x = 372` is drawn for the header and the first row and for
+  the last row, and missing across the merged band, which is how a ruled table
+  states a merge. Table 2 is a plain 3 x 3 grid, so the case that already works
+  is pinned beside the case that does not.
+- **What it measures today.** Table 1 is read as a **2 x 3** table (header and
+  first data row) and the rest of it falls out as five loose paragraphs —
+  `Delivery`, `Tax`, `-`, `Included`, `0.50` — because a row whose cells do not
+  line up with the first row ends the table (`continues_table` compares cell
+  lefts, and the merged row has two cells, not three). Table 2 is read whole:
+  3 x 3, every cell a single slot, the first row marked a column header. Across
+  both tables every `row_span` and `col_span` is 1: there is no cell box to
+  carry a merge, because `Element::Table` hands the pipeline
+  `Vec<Vec<String>>`.
+- **Why the merge cannot be seen.** The PDF reader keeps only *horizontal*
+  rules: `PageContent.rules` selects painted paths that are wide and thin (a
+  page's separator above a footnote), so a vertical rule — thin and tall — is
+  dropped as neither a rule nor a figure. Layout therefore never learns where a
+  column boundary is, let alone where one is missing.
+- **The corpus baseline, measured.** The nine corpus PDFs read with `--ocr
+  never` give **45 tables and 400 cells, none spanning** (`arxiv_attention` 12
+  tables/74 cells, `irs_f1040` 10/94, `math_batchnorm` 7/112, `math_gan` 1/9,
+  `math_layernorm` 6/53, `math_seq2seq` 2/16, `tracemonkey` 7/42, `basicapi` and
+  `dummy` none). Those are the numbers a grid change must keep or raise without
+  an accepted `compare-baseline.json` delta.
+- **The pin.** `the_ruled_table_fixture_is_pinned_to_the_flat_reading` runs the
+  CLI on the fixture and asserts the measurement cell for cell: the two tables,
+  their rows and words, the five paragraphs the merged table lost, and that no
+  cell spans. Its comment says what the grid work must turn it into — one 4 x 3
+  grid with `Delivery` across the last two columns and its header row marked —
+  so the next phase replaces the assertion rather than loosening it.
+- **No layout change was made.** This round is the measurement the plan asks for
+  first; `Element::Table`, the table detection and the pipeline's
+  `add_table_item` are untouched.
+- **Checks.** The new test green; `cargo fmt --all --check` clean;
+  `documentation_test` green with the suite at 1,401 and `cli_test` at 151. The
+  full workspace suite and the compare gate were not re-run: no reader or
+  layout code changed in this round.
+
+## 2026-12-02 — F2 landed: PDF tables on the grid their rules draw
+
+- **The reader keeps the other rule.** `PageContent.vertical_rules` is the
+  thin-tall counterpart of `rules`: painted paths at most `RULE_MAX_THICKNESS`
+  (3 pt) wide and at least `VERTICAL_RULE_MIN_HEIGHT` (12 pt) tall, as
+  `[l, t, r, b]` top-left. It is built from the same `drawn` paths after the
+  form XObjects are walked in, so a table a producer draws in a form is seen
+  too. `ExtractedPage.vertical_rules` carries it to layout; the horizontal
+  `rules` list is untouched.
+- **Layout reads them a row at a time.** `ruled_columns` collects the vertical
+  rules that cross a row's own band; `cells_fit` requires one cell per slot and
+  every cell inside its slot; `continues_ruled` lets a row continue a table
+  when its own boundaries are a subset of the table's, which is how a merged
+  row — fewer boundaries, fewer wider cells — no longer ends the table.
+  `ruled_table_grid` unions the rows' boundaries into the table's columns,
+  gives each cell its `start_col` and `col_span` (`end - start`), and returns
+  `None` when any row's rules disagree with its text, so the flat reading is
+  the fallback and costs nothing. `header_row` marks the row whose box stands
+  within 0.8 em above a rule at least 1.2 pt thick that runs under at least
+  half the table; with no such rule the first row is the header, as before.
+  `Element::Table` now carries `grid: Option<TableGrid>` (`TableGrid` /
+  `TableCell`) beside its flat `rows`, and `analyze_page` /
+  `analyze_page_with_headings` take the page's vertical rules beside its
+  horizontal ones.
+- **The pipeline emits the grid.** `DocumentBuilder::add_table_grid_item` is the
+  page-geometry form of `add_table_grid` (provenance from the page rectangle,
+  body layer), and the PDF path calls it when layout resolved a grid. `row_span`
+  stays 1 — a row merge would need the same missing-line evidence in a
+  horizontal rule, which the fixture and corpus do not draw — and `row_header`
+  keeps the flat reading's first-column meaning, so an unmerged ruled table's
+  model is the same as before. A table with no grid takes `add_table_item`
+  exactly as before; the OCR path passes no vertical rules.
+- **The fixture now reads as a grid.** Table 1 is one **4 x 3** table whose
+  `Included` cell starts at column 1 and spans 2, with the header row marked by
+  the 1.5 pt rule; Table 2 is still 3 x 3 with every span 1. The pin that held
+  the flat reading is replaced by
+  `the_ruled_table_fixture_reads_as_the_grid_its_rules_draw`, and a layout unit
+  test (`a_missing_column_boundary_merges_the_cells_it_separates`) pins the same
+  geometry without the CLI.
+- **The corpus did not move.** The nine corpus PDFs, `--ocr never`, read
+  **45 tables and 400 cells, none spanning** — per document: `arxiv_attention`
+  12/74, `irs_f1040` 10/94, `math_batchnorm` 7/112, `math_gan` 1/9,
+  `math_layernorm` 6/53, `math_seq2seq` 2/16, `tracemonkey` 7/42, `basicapi` and
+  `dummy` none — identical to the baseline, so no `compare-baseline.json` delta
+  was needed or made.
+- **Checks.** `layout` 50/50 (one new); `real_corpus_test` 6/6 over the corpus
+  pages (315 s); the `pdf-parser` crate green; `compare_mode_test` 17/17;
+  `docling_golden_test` 43/43 with `DOCLING_PY` set — without it the only
+  failure is that test's own "DOCLING_PY is unset" guard, as recorded before;
+  `cargo clippy --workspace --all-targets -D warnings` clean; `cargo fmt --all
+  --check` clean; `documentation_test` 4/4 with the suite at 1,402. The full
+  workspace suite was not run this round (≈56 min); it is the final gate before
+  a release, and this change has been through the corpus, schema and comparison
+  gates that hold it.
+

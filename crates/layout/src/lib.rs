@@ -80,6 +80,34 @@ pub struct HeadingHint {
     pub level: i32,
 }
 
+/// One cell of a table the page's own vertical rules place on a grid.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableCell {
+    pub text: String,
+    /// Grid row the cell starts in, counted from the top.
+    pub start_row: usize,
+    /// Grid column the cell starts in, counted from the left.
+    pub start_col: usize,
+    /// Columns the cell covers: more than one is a cell merged across them.
+    pub col_span: usize,
+    /// Whether the table's own heavier rule marks this cell's row a header.
+    pub column_header: bool,
+}
+
+/// A ruled table's cells on the grid its vertical rules draw.
+///
+/// Rows of text alone cannot say where their cells sit: a merged cell is one
+/// text box covering two columns, and the columns it covers are the boundaries
+/// the page did *not* draw between them. The grid is that geometry, resolved.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableGrid {
+    pub num_rows: usize,
+    pub num_cols: usize,
+    /// Every cell that is the table's own: a slot a spanning cell covers is not
+    /// a cell, exactly as in a `GridTable` built from markup.
+    pub cells: Vec<TableCell>,
+}
+
 /// One element in reading order.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Element {
@@ -94,6 +122,10 @@ pub enum Element {
     },
     Table {
         rows: Vec<Vec<String>>,
+        /// The grid the page's vertical rules place the cells on, when every row
+        /// of the table fits a slot of it. `None` for a table the page did not
+        /// draw boundaries for: its rows are all it has.
+        grid: Option<TableGrid>,
         bbox: [f64; 4],
     },
     /// `index` refers to the caller's own picture list.
@@ -112,6 +144,17 @@ const MAX_CELL_CHARS: usize = 25;
 
 /// How far a column's left edge may wander and still count as one column.
 const COLUMN_TOLERANCE: f64 = 6.0;
+
+/// How thick a rule has to be to mark a table's header row.
+///
+/// A grid's hairlines are half a point to a point; the rule a table sets under
+/// its header is drawn heavier than them, and that weight is the only mark on
+/// the page that says the row above it is a header rather than a record.
+const HEADER_RULE_THICKNESS: f64 = 1.2;
+
+/// How far below a row's own box a header rule may stand and still be that
+/// row's separator: a rule sits in the space between two rows, not inside one.
+const HEADER_RULE_GAP_EM: f64 = 0.8;
 
 /// How much of the group's height each side of a suspected gutter has to cover
 /// before the split is read as two columns.
@@ -190,7 +233,11 @@ struct Block {
 
 #[derive(Debug, Clone)]
 enum BlockKind {
-    Table(Vec<Vec<String>>),
+    Table {
+        rows: Vec<Vec<String>>,
+        /// The grid the page's vertical rules place the cells on, when they do.
+        grid: Option<TableGrid>,
+    },
     Run(Run),
     /// The rows of a note block the page's rule marks out: one vector per *row*, so that
     /// each note reaches the paragraphing on its own. They stay one block because they
@@ -432,9 +479,16 @@ enum Rows {
 /// top border would, and a page does not draw one above a table. A candidate standing in
 /// the page's foot *under a rule* is therefore the page's notes — handed on as rows, to be
 /// cut into runs and reach the footnote pass, which reads that same rule.
+///
+/// The page's **vertical** rules are read the other way round: they are a ruled
+/// table's column boundaries, asked about one row's own band, because that is
+/// where a merge shows — the boundary between two merged cells is not drawn
+/// through the band of the row that merges them, and the row it is missing from
+/// draws one cell there instead of two.
 fn groupings_in(
     rows: &[Row],
     rules: &[[f64; 4]],
+    vertical_rules: &[[f64; 4]],
     page_size: [f64; 2],
 ) -> Vec<(Range<usize>, Rows)> {
     let mut found = Vec::new();
@@ -443,7 +497,23 @@ fn groupings_in(
         let mut end = i;
         if is_table_row(&rows[i]) {
             end = i + 1;
-            while end < rows.len() && continues_table(&rows[i], &rows[end - 1], &rows[end]) {
+            // When the page's vertical rules cross the first row, they say where
+            // the table's columns are. A later row then continues it by its cells
+            // landing in those columns, however many boundaries it draws itself:
+            // a merged row draws fewer, and is still a row of the same table.
+            let columns = ruled_columns(&rows[i], vertical_rules)
+                .filter(|columns| cells_fit(&rows[i], columns));
+            while end < rows.len() {
+                let previous = &rows[end - 1];
+                let next = &rows[end];
+                let near = next.top() - previous.bottom() <= 3.0 * rows[i].font_size;
+                let continues = match &columns {
+                    Some(columns) => near && continues_ruled(columns, next, vertical_rules),
+                    None => continues_table(&rows[i], previous, next),
+                };
+                if !continues {
+                    break;
+                }
                 end += 1;
             }
         }
@@ -479,6 +549,133 @@ fn groupings_in(
 }
 
 /// An uncovered band on one axis that splits blocks into two non-empty groups.
+/// The x positions of the vertical rules the page draws across this row's band,
+/// left to right: the cell boundaries of a ruled table row.
+///
+/// `None` unless the band has at least two of them: one rule is a margin mark,
+/// not a column boundary.
+fn ruled_columns(row: &Row, vertical_rules: &[[f64; 4]]) -> Option<Vec<f64>> {
+    let mut xs: Vec<f64> = vertical_rules
+        .iter()
+        .filter(|rule| rule[3] > row.top() + 0.5 && rule[1] < row.bottom() - 0.5)
+        .map(|rule| rule[0])
+        .collect();
+    xs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    // Two rules a hair apart are one boundary, drawn twice.
+    xs.dedup_by(|a, b| (*a - *b).abs() < 1.0);
+    (xs.len() >= 2).then_some(xs)
+}
+
+/// Whether every cell of the row sits in its own slot between `boundaries`,
+/// with one cell per slot.
+///
+/// The tolerance is under a point: a cell's text is set inside its cell with a
+/// few points of padding, so text that begins left of the boundary it was
+/// assigned is not in that slot at all.
+fn cells_fit(row: &Row, boundaries: &[f64]) -> bool {
+    row.cells.len() + 1 == boundaries.len()
+        && row.cells.iter().enumerate().all(|(i, cell)| {
+            cell.left >= boundaries[i] - 0.5
+                && cell.left < boundaries[i + 1]
+                && cell.right <= boundaries[i + 1] + 0.5
+        })
+}
+
+/// Could `row` continue a table whose columns are `ruled`? Its own boundaries
+/// have to be a subset of them: a merged row draws fewer, never different, ones.
+fn continues_ruled(ruled: &[f64], row: &Row, vertical_rules: &[[f64; 4]]) -> bool {
+    ruled_columns(row, vertical_rules).is_some_and(|own| {
+        cells_fit(row, &own)
+            && own
+                .iter()
+                .all(|x| ruled.iter().any(|c| (c - x).abs() < 1.0))
+    })
+}
+
+/// The row a table's own heavier rule marks as its header: the number of the row
+/// whose box stands just above such a rule. `0` when the page draws no rule
+/// heavier than a hairline — the reading a table with no header line has always
+/// had.
+fn header_row(rows: &[Row], rules: &[[f64; 4]]) -> usize {
+    let table = union_bbox(rows.iter().map(|row| row.bbox));
+    let width = table[2] - table[0];
+    for (index, row) in rows.iter().enumerate() {
+        let marked = rules.iter().any(|rule| {
+            let thickness = (rule[3] - rule[1]).abs();
+            if thickness < HEADER_RULE_THICKNESS {
+                return false;
+            }
+            // The rule has to run under the table, not across another part of
+            // the page that happens to share its height.
+            let overlap = rule[2].min(table[2]) - rule[0].max(table[0]);
+            if overlap <= 0.5 * width {
+                return false;
+            }
+            (0.0..=HEADER_RULE_GAP_EM * row.font_size).contains(&(rule[1] - row.bottom()))
+        });
+        if marked {
+            return index;
+        }
+    }
+    0
+}
+
+/// Place a run of ruled rows on the grid their vertical rules draw, when every
+/// row's cells fit a slot of it.
+///
+/// `None` when the drawing does not place the table: an unruled table keeps its
+/// flat rows, and so does one whose vertical rules disagree with its text. That
+/// is the whole fallback — a failed grid costs nothing, because the rows are
+/// read exactly as they were before there was a grid to put them on.
+fn ruled_table_grid(
+    rows: &[Row],
+    vertical_rules: &[[f64; 4]],
+    rules: &[[f64; 4]],
+) -> Option<TableGrid> {
+    let mut columns: Vec<f64> = Vec::new();
+    let mut per_row: Vec<Vec<f64>> = Vec::new();
+    for row in rows {
+        let own =
+            ruled_columns(row, vertical_rules).filter(|boundaries| cells_fit(row, boundaries))?;
+        for x in &own {
+            if !columns.iter().any(|c| (c - x).abs() < 1.0) {
+                columns.push(*x);
+            }
+        }
+        per_row.push(own);
+    }
+    columns.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let num_cols = columns.len().checked_sub(1)?;
+    // One slot between two rules is a box, not a grid: a table needs a column
+    // boundary between its left and right edges.
+    if num_cols < 2 {
+        return None;
+    }
+    let header = header_row(rows, rules);
+    let mut cells = Vec::new();
+    for (start_row, own) in per_row.iter().enumerate() {
+        for (i, cell) in rows[start_row].cells.iter().enumerate() {
+            let start_col = columns.iter().position(|c| (c - own[i]).abs() < 1.0)?;
+            let end = columns.iter().position(|c| (c - own[i + 1]).abs() < 1.0)?;
+            if end <= start_col {
+                return None;
+            }
+            cells.push(TableCell {
+                text: cell.text.clone(),
+                start_row,
+                start_col,
+                col_span: end - start_col,
+                column_header: start_row == header,
+            });
+        }
+    }
+    Some(TableGrid {
+        num_rows: rows.len(),
+        num_cols,
+        cells,
+    })
+}
+
 fn find_split(blocks: &[&Block], axis: Axis, min_gap: f64) -> Option<(Vec<usize>, Vec<usize>)> {
     let (start, end) = match axis {
         Axis::X => (0, 2),
@@ -989,7 +1186,7 @@ fn clamp(b: [f64; 4], page: [f64; 2]) -> [f64; 4] {
 /// No rules: this is the shape a page with nothing drawn on it takes, which is what the
 /// tests of everything but tables want.
 pub fn analyze(spans: &[Span], page_size: [f64; 2], pictures: &[[f64; 4]]) -> Vec<Element> {
-    analyze_page(spans, page_size, pictures, &[], 1)
+    analyze_page(spans, page_size, pictures, &[], &[], 1)
 }
 
 /// Analyse one page, knowing which page it is.
@@ -999,15 +1196,25 @@ pub fn analyze(spans: &[Span], page_size: [f64; 2], pictures: &[[f64; 4]]) -> Ve
 /// with a top-left origin — empty for a producer that publishes no drawing, and
 /// empty is what every flow format has. They are asked about a table candidate in the
 /// page's foot, where the rule above a note stands where a table's top border would:
-/// see `groupings_in`.
+/// see `groupings_in`. `vertical_rules` are the page's column boundaries: the same
+/// shape turned on its side, which place a ruled table's cells on a grid.
 pub fn analyze_page(
     spans: &[Span],
     page_size: [f64; 2],
     pictures: &[[f64; 4]],
     rules: &[[f64; 4]],
+    vertical_rules: &[[f64; 4]],
     page_no: i32,
 ) -> Vec<Element> {
-    analyze_page_with_headings(spans, page_size, pictures, rules, page_no, &[])
+    analyze_page_with_headings(
+        spans,
+        page_size,
+        pictures,
+        rules,
+        vertical_rules,
+        page_no,
+        &[],
+    )
 }
 
 /// Analyse one page with the headings its outline names.
@@ -1024,6 +1231,7 @@ pub fn analyze_page_with_headings(
     page_size: [f64; 2],
     pictures: &[[f64; 4]],
     rules: &[[f64; 4]],
+    vertical_rules: &[[f64; 4]],
     page_no: i32,
     headings: &[HeadingHint],
 ) -> Vec<Element> {
@@ -1060,7 +1268,7 @@ pub fn analyze_page_with_headings(
     let body_size = (body_key as f64 / 10.0).max(1.0);
 
     // Tables first: their columns must not be torn apart by the XY-cut.
-    let groupings = groupings_in(&rows, rules, page_size);
+    let groupings = groupings_in(&rows, rules, vertical_rules, page_size);
     let mut blocks: Vec<Block> = Vec::new();
     let mut index = 0;
     while index < rows.len() {
@@ -1072,9 +1280,10 @@ pub fn analyze_page_with_headings(
                         .iter()
                         .map(|row| row.cells.iter().map(|c| c.text.clone()).collect())
                         .collect();
+                    let grid = ruled_table_grid(&rows[range.clone()], vertical_rules, rules);
                     Block {
                         bbox,
-                        kind: BlockKind::Table(data),
+                        kind: BlockKind::Table { rows: data, grid },
                     }
                 }
                 Rows::Notes => Block {
@@ -1157,7 +1366,7 @@ pub fn analyze_page_with_headings(
         for block in members {
             match &block.kind {
                 BlockKind::Run(run) => pending.push(run),
-                BlockKind::Table(data) => {
+                BlockKind::Table { rows: data, grid } => {
                     out.extend(paragraphs_in(
                         &pending,
                         body_size,
@@ -1170,6 +1379,7 @@ pub fn analyze_page_with_headings(
                     pending.clear();
                     out.push(Element::Table {
                         rows: data.clone(),
+                        grid: grid.clone(),
                         bbox: clamp(block.bbox, page_size),
                     });
                 }
@@ -1903,7 +2113,7 @@ mod tests {
         // Every test a table is found by says this is one: two aligned rows, a number in
         // each. The page's own mark is the one thing that says otherwise — it drew a rule
         // over these rows, and a page does not draw one over a table.
-        let out = analyze_page(&a_note_block(), [612.0, 792.0], &[], &NOTE_RULE, 4);
+        let out = analyze_page(&a_note_block(), [612.0, 792.0], &[], &NOTE_RULE, &[], 4);
         assert!(
             out.iter().all(|e| matches!(e, Element::Text { .. })),
             "a note block became a grid: {out:?}"
@@ -1927,7 +2137,7 @@ mod tests {
     fn the_same_rows_with_no_rule_over_them_are_a_table() {
         // The rule is what decides it, and nothing else: the numbers that make this a
         // table by the ordinary tests are in the rows either way.
-        let out = analyze_page(&a_note_block(), [612.0, 792.0], &[], &[], 4);
+        let out = analyze_page(&a_note_block(), [612.0, 792.0], &[], &[], &[], 4);
         assert!(
             matches!(out.first(), Some(Element::Table { .. })),
             "expected a table with no rule to say otherwise: {out:?}"
@@ -1944,7 +2154,7 @@ mod tests {
             span.bbox[3] -= 500.0;
         }
         let rules = [[108.0, 197.4, 251.5, 197.4]];
-        let out = analyze_page(&spans, [612.0, 792.0], &[], &rules, 4);
+        let out = analyze_page(&spans, [612.0, 792.0], &[], &rules, &[], 4);
         assert!(
             matches!(out.first(), Some(Element::Table { .. })),
             "a table in the body was read as notes: {out:?}"

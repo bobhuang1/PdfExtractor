@@ -48,6 +48,8 @@ struct Page {
     size: [f64; 2],
     /// The page's horizontal rules, as the parser published them.
     rules: Vec<[f64; 4]>,
+    /// The page's vertical rules: a ruled table's column boundaries.
+    vertical_rules: Vec<[f64; 4]>,
 }
 
 fn pages_of(bytes: &[u8]) -> Vec<Page> {
@@ -69,6 +71,7 @@ fn pages_of(bytes: &[u8]) -> Vec<Page> {
                 .collect(),
             size: [page.width, page.height],
             rules: page.rules,
+            vertical_rules: page.vertical_rules,
         })
         .collect()
 }
@@ -108,7 +111,14 @@ fn layout_never_loses_or_duplicates_a_character() {
             .to_string_lossy()
             .to_string();
         for page in pages_of(&bytes) {
-            let elements = analyze_page(&page.spans, page.size, &[], &page.rules, page.no);
+            let elements = analyze_page(
+                &page.spans,
+                page.size,
+                &[],
+                &page.rules,
+                &page.vertical_rules,
+                page.no,
+            );
             let mut before: Vec<char> = Vec::new();
             for span in &page.spans {
                 before.extend(fingerprint(&span.text));
@@ -133,7 +143,14 @@ fn every_picture_is_placed_exactly_once() {
         for page in pages_of(&bytes) {
             // A picture's own boxes have nothing to do with where it should land,
             // so the same two boxes are offered on every page.
-            let elements = analyze_page(&page.spans, page.size, &pictures, &page.rules, page.no);
+            let elements = analyze_page(
+                &page.spans,
+                page.size,
+                &pictures,
+                &page.rules,
+                &page.vertical_rules,
+                page.no,
+            );
             let mut seen = Vec::new();
             for element in &elements {
                 if let Element::Picture { index, .. } = element {
@@ -161,7 +178,14 @@ fn no_box_escapes_its_page_or_collapses() {
             .to_string_lossy()
             .to_string();
         for page in pages_of(&bytes) {
-            let elements = analyze_page(&page.spans, page.size, &[], &page.rules, page.no);
+            let elements = analyze_page(
+                &page.spans,
+                page.size,
+                &[],
+                &page.rules,
+                &page.vertical_rules,
+                page.no,
+            );
             for element in &elements {
                 let (bbox, what) = match element {
                     Element::Text {
@@ -224,7 +248,14 @@ fn the_page_numbers_of_the_corpus_are_furniture_and_no_heading_stands_in_a_foote
             .iter()
             .map(|page| PageElements {
                 size: page.size,
-                elements: analyze_page(&page.spans, page.size, &[], &page.rules, page.no),
+                elements: analyze_page(
+                    &page.spans,
+                    page.size,
+                    &[],
+                    &page.rules,
+                    &page.vertical_rules,
+                    page.no,
+                ),
                 rules: page.rules.clone(),
             })
             .collect();
@@ -391,7 +422,14 @@ fn the_corpus_footnotes_are_the_ones_the_rule_and_marker_find() {
             .iter()
             .map(|page| PageElements {
                 size: page.size,
-                elements: analyze_page(&page.spans, page.size, &[], &page.rules, page.no),
+                elements: analyze_page(
+                    &page.spans,
+                    page.size,
+                    &[],
+                    &page.rules,
+                    &page.vertical_rules,
+                    page.no,
+                ),
                 rules: page.rules.clone(),
             })
             .collect();
@@ -452,7 +490,14 @@ fn blocks_are_ordered_top_to_bottom_within_a_single_column_page() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../test-data/real/basicapi.pdf");
     let bytes = std::fs::read(&path).expect("readable");
     for page in pages_of(&bytes) {
-        let elements = analyze_page(&page.spans, page.size, &[], &page.rules, page.no);
+        let elements = analyze_page(
+            &page.spans,
+            page.size,
+            &[],
+            &page.rules,
+            &page.vertical_rules,
+            page.no,
+        );
         let tops: Vec<f64> = elements
             .iter()
             .filter_map(|e| match e {

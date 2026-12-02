@@ -1644,6 +1644,164 @@ fn an_email_is_read_from_its_headers_and_parts() {
     );
 }
 
+/// The pinned fixture for F2's grid work: `test-data/table_grid.pdf`.
+///
+/// The measurement this test records is what the reading does **now**, so the
+/// grid work has a before. Table 1 — a header row and three data rows, one of
+/// which merged its last two cells — comes out as a 2 x 3 table, and the merged
+/// row and the row after it fall out as five loose paragraphs. Table 2, a plain
+/// 3 x 3 ruled table, comes out whole. Every cell has `row_span`/`col_span` 1,
+/// because a PDF table is handed to the model as `Vec<Vec<String>>`: there is no
+/// cell box for a merge to travel in.
+///
+/// When the grid lands this test is replaced. Table 1 should then be one 4 x 3
+/// grid with `Delivery` spanning the last two columns and its header row
+/// marked, and the corpus counts recorded in `progress.md` (45 tables, 400
+/// cells, no spanning cell over the nine corpus PDFs) are the other half of the
+/// check.
+#[test]
+fn the_ruled_table_fixture_reads_as_the_grid_its_rules_draw() {
+    let ws = Workspace::new("table-grid");
+    let input = ws.write("table_grid.pdf", &fixture("table_grid.pdf"));
+    let output = ws.join("table_grid.json");
+    run_ok(&[
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--ocr",
+        "never",
+    ]);
+
+    let doc: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&output).expect("the document the run wrote"))
+            .expect("a Docling document");
+    assert_eq!(doc["origin"]["filename"], "table_grid.pdf");
+
+    let words: Vec<(&str, &str)> = doc["texts"]
+        .as_array()
+        .expect("texts")
+        .iter()
+        .map(|item| {
+            (
+                item["label"].as_str().expect("a label"),
+                item["text"].as_str().expect("the words"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        words,
+        [
+            ("caption", "Table 1. A ruled table with a merged cell"),
+            ("caption", "Table 2. A plain ruled table"),
+        ],
+        "the reading of the pinned ruled-table fixture moved"
+    );
+
+    let tables = doc["tables"].as_array().expect("tables");
+    assert_eq!(tables.len(), 2, "the fixture holds two ruled tables");
+
+    let cells_of = |table: &serde_json::Value| -> Vec<(usize, usize, String)> {
+        table["data"]["table_cells"]
+            .as_array()
+            .expect("table cells")
+            .iter()
+            .map(|cell| {
+                (
+                    cell["start_row_offset_idx"].as_u64().expect("a row") as usize,
+                    cell["start_col_offset_idx"].as_u64().expect("a column") as usize,
+                    cell["text"].as_str().expect("the words").to_string(),
+                )
+            })
+            .collect()
+    };
+
+    // Table 1 on the grid its rules draw: four rows and three columns, the
+    // merged row's last cell covering the two columns the page drew no boundary
+    // between, and the heavier rule under the header marking row 0.
+    assert_eq!(tables[0]["data"]["num_rows"], 4);
+    assert_eq!(tables[0]["data"]["num_cols"], 3);
+    assert_eq!(
+        cells_of(&tables[0]),
+        [
+            (0, 0, "Item".to_string()),
+            (0, 1, "Qty".to_string()),
+            (0, 2, "Unit".to_string()),
+            (1, 0, "Widgets".to_string()),
+            (1, 1, "12".to_string()),
+            (1, 2, "4.50".to_string()),
+            (2, 0, "Delivery".to_string()),
+            (2, 1, "Included".to_string()),
+            (3, 0, "Tax".to_string()),
+            (3, 1, "-".to_string()),
+            (3, 2, "0.50".to_string()),
+        ]
+    );
+
+    let span_of = |table: &serde_json::Value, text: &str| -> (u64, u64) {
+        let cell = table["data"]["table_cells"]
+            .as_array()
+            .expect("table cells")
+            .iter()
+            .find(|cell| cell["text"] == text)
+            .unwrap_or_else(|| panic!("a cell reading {text}"));
+        (
+            cell["col_span"].as_u64().expect("a column span"),
+            cell["row_span"].as_u64().expect("a row span"),
+        )
+    };
+    assert_eq!(
+        span_of(&tables[0], "Included"),
+        (2, 1),
+        "the missing boundary at x = 372 is not a merged cell"
+    );
+    assert_eq!(span_of(&tables[0], "Delivery"), (1, 1));
+
+    let headers: Vec<u64> = tables[0]["data"]["table_cells"]
+        .as_array()
+        .expect("table cells")
+        .iter()
+        .filter(|cell| cell["column_header"].as_bool() == Some(true))
+        .map(|cell| cell["start_row_offset_idx"].as_u64().expect("a row"))
+        .collect();
+    assert_eq!(
+        headers,
+        [0, 0, 0],
+        "the header's heavier rule did not mark its row"
+    );
+
+    // Table 2 is the control: a plain ruled grid, unchanged by the grid work.
+    assert_eq!(tables[1]["data"]["num_rows"], 3);
+    assert_eq!(tables[1]["data"]["num_cols"], 3);
+    assert_eq!(
+        cells_of(&tables[1]),
+        [
+            (0, 0, "Region".to_string()),
+            (0, 1, "Units".to_string()),
+            (0, 2, "Share".to_string()),
+            (1, 0, "North".to_string()),
+            (1, 1, "120".to_string()),
+            (1, 2, "40%".to_string()),
+            (2, 0, "South".to_string()),
+            (2, 1, "180".to_string()),
+            (2, 2, "60%".to_string()),
+        ]
+    );
+    // The one merge in the fixture is the only one: no other cell spans.
+    for table in tables {
+        for cell in table["data"]["table_cells"]
+            .as_array()
+            .expect("table cells")
+        {
+            if cell["text"] == "Included" {
+                continue;
+            }
+            assert_eq!(cell["row_span"], 1, "{cell}");
+            assert_eq!(cell["col_span"], 1, "{cell}");
+        }
+    }
+}
+
 /// An SVG or a metafile is a format the extractor carries — it writes one out
 /// when a document embeds it — but neither is a page on its own. The refusal has
 /// to say that much: that the format is known, what it is called, and which

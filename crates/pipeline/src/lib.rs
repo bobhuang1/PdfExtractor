@@ -1175,6 +1175,7 @@ fn convert_pdf(
             [page.width, page.height],
             &picture_boxes,
             &page.rules,
+            &page.vertical_rules,
             page.page_no,
             &headings,
         );
@@ -1267,8 +1268,42 @@ fn convert_pdf(
                         image_uri: None,
                     });
                 }
-                pdfextractor_layout::Element::Table { rows, bbox } => {
-                    builder.add_table_item(&rows, page.page_no, bbox);
+                pdfextractor_layout::Element::Table { rows, grid, bbox } => {
+                    match grid {
+                        // A ruled table's cells were placed by the page's own
+                        // drawing: emit them where those rules put them. Only a
+                        // column merge is read from a missing boundary; a row
+                        // merge would need the same gap in a horizontal rule,
+                        // which the fixture corpus does not draw, so every cell
+                        // is one row tall.
+                        Some(grid) => {
+                            let table = GridTable {
+                                num_rows: grid.num_rows,
+                                num_cols: grid.num_cols,
+                                cells: grid
+                                    .cells
+                                    .iter()
+                                    .map(|cell| GridCell {
+                                        text: cell.text.clone(),
+                                        start_row: cell.start_row,
+                                        start_col: cell.start_col,
+                                        row_span: 1,
+                                        col_span: cell.col_span,
+                                        column_header: cell.column_header,
+                                        // The first column labels its row, as the
+                                        // flat reading places it.
+                                        row_header: cell.start_col == 0 && cell.start_row > 0,
+                                        pictures: Vec::new(),
+                                        tables: Vec::new(),
+                                    })
+                                    .collect(),
+                            };
+                            builder.add_table_grid_item(&table, page.page_no, bbox);
+                        }
+                        None => {
+                            builder.add_table_item(&rows, page.page_no, bbox);
+                        }
+                    }
                     overlay.items.push(preview::OverlayItem {
                         page_no: page.page_no,
                         bbox,
@@ -3138,7 +3173,9 @@ fn convert_image(
                 }
             })
             .collect();
-        for element in pdfextractor_layout::analyze_page(&spans, [width, height], &[], &[], page) {
+        for element in
+            pdfextractor_layout::analyze_page(&spans, [width, height], &[], &[], &[], page)
+        {
             match element {
                 pdfextractor_layout::Element::Text {
                     text,
@@ -3166,7 +3203,7 @@ fn convert_image(
                 // Layout only places a table where the OCR lines line up as
                 // one; there are no picture boxes to place, so no picture is
                 // emitted.
-                pdfextractor_layout::Element::Table { rows, bbox } => {
+                pdfextractor_layout::Element::Table { rows, bbox, .. } => {
                     builder.add_table_item(&rows, page, bbox);
                 }
                 pdfextractor_layout::Element::Picture { .. } => {}

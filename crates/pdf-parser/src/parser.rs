@@ -67,6 +67,12 @@ pub struct ExtractedPage {
     /// an underline — as `[l, t, r, b]`, top-left origin. A page draws one above a
     /// footnote, and it is what tells a note at the foot of a page from body text.
     pub rules: Vec<[f64; 4]>,
+    /// Vertical rules — painted paths too thin to be a figure and too tall to be
+    /// an underline — as `[l, t, r, b]`, top-left origin. They are a ruled
+    /// table's column boundaries: layout places a table's cells on them, and a
+    /// boundary missing from one row's band is a cell merged across the columns
+    /// it separates.
+    pub vertical_rules: Vec<[f64; 4]>,
     /// The page's own `/Rotate`, in degrees clockwise (0, 90, 180 or 270).
     /// Every box above is already turned to match it; the raw pixels of
     /// `images` are not — they are the bytes the file holds — which is what
@@ -1128,6 +1134,7 @@ impl PdfDocument {
                 .filter(|f| !placed_images.iter().any(|p| mostly_covers(f, &p.bbox)))
                 .collect();
             let rules = content.rules;
+            let vertical_rules = content.vertical_rules;
 
             // A `/Link` annotation is a fact about the page, not about its
             // content stream, so it is read from the page dict and flipped out
@@ -1169,6 +1176,7 @@ impl PdfDocument {
                 placed_images,
                 figures,
                 rules,
+                vertical_rules,
                 rotation,
                 links,
             });
