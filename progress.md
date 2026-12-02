@@ -1634,3 +1634,28 @@ and two repository gates were already red.
   `cargo clippy --workspace --all-targets -- -D warnings` and
   `cargo fmt --all --check` clean. The full workspace suite was not re-run this
   round (≈1 h).
+
+## 2026-12-02 — second review: README drift fixed, and the full gate
+
+- **What was reviewed.** `plan.md`'s gap table and cycles, `requirements.md` (the
+  original brief), the README's format table and limitations, the crate list, and
+  the tree at `866244a`. No in-scope code gap is left: A1 (F3) and A2 (F4) are
+  closed as stated, A3 is now only "nothing pushed", and the rest is A4 (the
+  owner's Windows/macOS release rehearsal), A5 (the brief's OCR-from-scratch, GPU
+  and service-mode asks, which the plan records as the owner's decision) or the
+  deferred list.
+- **Drift found and fixed.** The README's `.doc` row and its limitations entry
+  still said the built-in reader needs `PAPX`/`CHPX` and reads no headings, with
+  tables flattening to tabs. C4 landed the paragraph properties, so the fallback
+  reads `Title`/`Heading N` styles and table grids with their spans; the rows now
+  say that, and keep list markers, run formatting and picture pixels as the
+  bridge's work. `plan.md`'s A3 and A6 rows are updated to the committed F3 cycle
+  and this review.
+- **The full local gate.** `scripts/test.sh --full` over `866244a`: **102 targets,
+  1,419 passed, 0 failed, 1 ignored** (the `preview_cost` bench), exit 0. The
+  Docling oracle ran against `~/.venvs/pdfextractor-docling/bin/python`, so
+  `docling_golden_test`, the corpus compare (`the_whole_corpus_compared_worst_first`)
+  and `documentation_test` at 1,420 are all inside that pass. This is the first
+  full run since C0's 1,401: the 19 further tests are C3–C7's.
+- **No code changed.** The two README rows, `plan.md` and this entry are the
+  review's diff; nothing is pushed.
