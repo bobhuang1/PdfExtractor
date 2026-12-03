@@ -817,6 +817,9 @@ Compared:
   the two HTML fixtures whose page title Docling writes twice are the exceptions —
   `late_merged_header.html` at 0.909 and `late_header.html` at 0.839 — the second held
   to a floor of its own (`TEXT_FLOORS`, and the reason is under "Known limits" below).
+  A document that measures 1.000 may be held at 1.000, and the two right-to-left
+  fixtures are: their floor is the measurement the mid-line font fix reached, not the
+  global one.
   A cell that holds more than one block — a *rich* cell, its `ref` naming a group of
   its own content — is counted **once, not twice**: Docling writes such a cell both as
   the cell's text (its paragraphs joined) and as those paragraphs standing inside the
@@ -1107,8 +1110,9 @@ The comparison is about what the reference saw, so it does not force us to
   reads them, and `multiscript_test.rs` holds both headings and both paragraphs of
   each page to the sentences `make_multiscript_pdfs.py` writes, word by word. The
   punctuation keeps the space the page draws before it (`בעברית .`), which is how
-  Docling reads it too. No `TEXT_FLOORS` entry remains for these pages, and a further
-  loss now fails the global floor.
+  Docling reads it too. Both pages carry a `TEXT_FLOORS` entry at **1.0**, the
+  agreement they measure, so a character lost here fails by name rather than against
+  the global 0.85 floor.
 
 ## Not here: Microsoft Works
 

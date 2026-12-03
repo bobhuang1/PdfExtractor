@@ -2064,3 +2064,32 @@ and two repository gates were already red.
   on `~/.venvs/pdfextractor-docling`, the corpus compare gate green inside it.
   The run takes the better part of an hour on this machine, the OCR and Docling
   targets carrying almost all of it.
+
+## 2026-12-03 — the right-to-left pages hold the measurement they reached
+
+- **The reading was already fixed, and this round says so with a floor.** The
+  mid-line font switch C11 recorded as the next follow-up landed as C14 — the
+  content reader's `decoder!` follows the font in effect at each run
+  (`font_name`) rather than the font the line began with (`line_font_name`), so
+  the Hebrew and Arabic letters are no longer decoded through the Latin face's
+  `/ToUnicode` — and C15 put the lines back into reading order. Both pages were
+  re-measured here rather than assumed: `rtl_hebrew` and `rtl_arabic` each
+  report **3 rows, agreement 100.0%** through the CLI's compare mode, against
+  the 0.0603 and 0.0738 C11 measured, and `multiscript_test` holds both
+  headings and both paragraphs word for word.
+- **What was missing was the record.** C14 dropped the two 0.06/0.07 entries
+  from `TEXT_FLOORS`, which left both documents on the global 0.85 floor — a
+  floor a page that reads the reference's every character should not sit on.
+  They are now listed at **1.0**, the agreement they measure, so a character
+  lost on either page fails the Docling suite by name; the comment in
+  `docling_golden_test.rs` and the "Known limits" section of
+  `test-data/golden/README.md` state why the measurement is the floor rather
+  than the global default.
+- **Checks.** `cargo test --locked -p pdfextractor-cli --test multiscript_test`
+  **4 passed**; the two fixtures compared one at a time with
+  `pdfextractor-cli --compare test-data/golden/docling --ocr never`, each
+  `3 row(s), agreement 100.0% · at or above the whole ratchet`; the Docling
+  golden suite **43 passed in 460.27 s** with the 1.0 floors in place, which is
+  only possible if both pages hold every character — a floor of 1.0 fails on
+  anything less; `cargo fmt --all --check` clean; `documentation_test` **4
+  passed**. No reading code changed in this round.

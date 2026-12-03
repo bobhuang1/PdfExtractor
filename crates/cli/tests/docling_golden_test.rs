@@ -1661,16 +1661,23 @@ const LABEL_BUDGETS: [(&str, usize, usize); 9] = [
 /// those seven cells are the whole shortfall behind 0.634, so the floor sits just
 /// under what this reading can reach.
 ///
-/// The two right-to-left fixtures used to be listed here: LibreOffice sets a
-/// right-to-left line in more than one font, the content reader decoded every run with
-/// the line's first font, and the Hebrew and Arabic letters were dropped. They are not
-/// here any more because the reader now decodes each run with the font it names and
-/// puts the line back into reading order at glyph-cluster level (`crates/pdf-parser/
-/// src/bidi.rs`), and both pages hold every character the reference does (agreement
-/// 1.0); a further loss fails against the global floor. The reading order itself is
-/// pinned by `multiscript_test.rs`, word by word — the character agreement cannot see
-/// order, which is why the two fixtures need a test of their own.
-const TEXT_FLOORS: [(&str, f64); 2] = [("late_header", 0.83), ("worksheet_pictures_calc", 0.63)];
+/// The two right-to-left fixtures used to be listed here at 0.06 and 0.07:
+/// LibreOffice sets such a line in more than one font, the content reader decoded
+/// every run with the line's first font, and the Hebrew and Arabic letters were
+/// dropped. The reader now decodes each run with the font it names and puts the line
+/// back into reading order at glyph-cluster level (`crates/pdf-parser/src/bidi.rs`),
+/// and both pages hold every character the reference does. They stay listed, at
+/// **1.0** — the agreement they measure — so the measurement itself is held: a
+/// character lost on either page fails here, by name, rather than against the global
+/// 0.85 floor the unlisted documents keep. The reading order is pinned by
+/// `multiscript_test.rs`, word by word — the character agreement cannot see order,
+/// which is why the two fixtures need a test of their own.
+const TEXT_FLOORS: [(&str, f64); 4] = [
+    ("late_header", 0.83),
+    ("worksheet_pictures_calc", 0.63),
+    ("rtl_hebrew", 1.0),
+    ("rtl_arabic", 1.0),
+];
 
 /// Documents whose reference publishes no pages although ours does, with the
 /// reason the page count is not compared.
