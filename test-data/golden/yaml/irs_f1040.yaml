@@ -1110,7 +1110,7 @@ tables:
       b: 309.71
       coord_origin: TOPLEFT
       l: 100.8
-      r: 521.4879999999998
+      r: 513.0799999999998
       t: 277.712
     charspan:
     - 0
@@ -1191,7 +1191,7 @@ tables:
       b: 453.71
       coord_origin: TOPLEFT
       l: 91.904
-      r: 592.5759999999999
+      r: 581.264
       t: 421.712
     charspan:
     - 0
@@ -1923,7 +1923,7 @@ texts:
       b: 165.71000000000004
       coord_origin: TOPLEFT
       l: 91.904
-      r: 504.75199999999995
+      r: 497.648
       t: 157.71000000000004
     charspan:
     - 0
@@ -1983,7 +1983,7 @@ texts:
       b: 278.139
       coord_origin: TOPLEFT
       l: 36.0
-      r: 253.96800000000005
+      r: 245.592
       t: 265.139
     charspan:
     - 0
@@ -2137,7 +2137,7 @@ texts:
       b: 573.712
       coord_origin: TOPLEFT
       l: 91.904
-      r: 555.6959999999999
+      r: 545.3839999999999
       t: 553.713
     charspan:
     - 0
@@ -2348,7 +2348,7 @@ texts:
       b: 676.175
       coord_origin: TOPLEFT
       l: 36.0
-      r: 255.238
+      r: 256.141
       t: 664.198
     charspan:
     - 0
@@ -2541,7 +2541,7 @@ texts:
       b: 766.139
       coord_origin: TOPLEFT
       l: 36.0
-      r: 292.76000000000005
+      r: 292.47200000000004
       t: 757.711
     charspan:
     - 0
@@ -2678,7 +2678,7 @@ texts:
       coord_origin: TOPLEFT
       l: 34.5981
       r: 41.598
-      t: 0.0
+      t: 1.0260000000000673
     charspan:
     - 0
     - 9

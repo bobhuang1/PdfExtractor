@@ -491,12 +491,21 @@ impl ContentParser {
             };
         }
 
-        /// The decoder in effect for the current line, if any.
+        /// The decoder for the font in effect, if any.
+        ///
+        /// A line can change font part-way through it: LibreOffice sets a
+        /// right-to-left line's digits and punctuation in a Latin face and its
+        /// letters in a Hebrew or Arabic subset, switching with `Tf` inside one
+        /// text object. The run being shown has to be decoded with the font it
+        /// names, not the font the line began with — the latter decodes the
+        /// letters through the Latin font's map, which does not cover them, and
+        /// drops them. The span still reports the line's first font (see
+        /// `flush!`); what changes is the mapping each run is read through.
         macro_rules! decoder {
             () => {
-                line_font_name
+                font_name
                     .as_ref()
-                    .or(font_name.as_ref())
+                    .or(line_font_name.as_ref())
                     .and_then(|n| self.fonts.get(n))
             };
         }

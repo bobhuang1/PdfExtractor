@@ -1891,3 +1891,54 @@ and two repository gates were already red.
   `scripts/test.sh --self-test` is green after adding the four CJK/right-to-left
   fixtures from C11 to the ownership table — they had been unowned since that round.
   The full workspace suite was not re-run.
+
+## 2026-12-02 — a font switch inside a line no longer drops its run
+
+- **What changed.** The content reader's decoder now follows the font in effect
+  (`font_name`) rather than the font the line began with (`line_font_name`):
+  `crates/pdf-parser/src/content.rs`, in the `decoder!` macro, with the reason
+  recorded beside it. A span still reports the line's first font; only the
+  mapping each run is decoded and measured through changes. The two
+  right-to-left fixtures' tests now assert the reference's letter counts and pin
+  today's remaining defect — the words are in the PDF's visual order, not reading
+  order — and `TEXT_FLOORS` no longer carries their 0.06/0.07 entries.
+- **Why, and what it measured.** This is C14 of the finishing plan, the fix C11
+  named as the next follow-up. LibreOffice sets a right-to-left line's digits and
+  punctuation in a Latin face and its letters in a Hebrew or Arabic subset,
+  switching with `Tf` inside one text object; decoding the letters through the
+  Latin font's `/ToUnicode` dropped them. Both pages now hold every character
+  their Docling references hold: agreement **0.0603 → 1.0** (`rtl_hebrew`) and
+  **0.0738 → 1.0** (`rtl_arabic`), with the Hebrew page now splitting into its
+  heading and two paragraphs (`rows` 2 → 3, `oursOnly` 1 → 2). The same
+  correction reaches mid-line font switches in the TeX corpus: arxiv_attention
+  0.9929 → 0.9933, math_batchnorm 0.9992 → 0.99997, math_gan 0.9975 → 0.9997,
+  math_layernorm 0.9993 → 0.9998, math_seq2seq 0.9992 → 0.9995, tracemonkey
+  0.99071 → 0.99077. Three count regressions (math_layernorm `oursOnly` +1 and
+  `theirsOnly` +2, tracemonkey `differs` +1) are rows re-split by the corrected
+  widths, not text lost; the deltas and that argument are accepted in
+  `compare-baseline.json`'s `note`. One `math_layernorm` display stopped being
+  split from its heading (formulas 23 → 22; every equation Docling gives text to
+  is still read), so `FORMULA_COUNTS`, the README and the plan state 39 over the
+  nine PDFs.
+- **What remains.** Word order. The glyphs are drawn from the line's right edge,
+  so the reading is the visual order (the Hebrew heading is
+  `טסקט ץוליח תקידב` where Docling has `בדיקת חילוץ טקסט`); character agreement
+  cannot see order. C15 in `plan.md` is the bidi reordering at glyph-cluster
+  level, with the fixtures' own test as its exit check.
+- **Checks.** `cargo test -p pdfextractor-cli --test multiscript_test` **4
+  passed**; `corpus_report_test` **11 passed in 102.95 s** against the updated
+  baseline, then again in its ratchet mode **11 passed**; `documentation_test`
+  **4 passed**; `cargo fmt --all --check` clean; `cargo clippy -p
+  pdfextractor-pdf-parser -p pdfextractor-cli --all-targets` clean. The Docling
+  acceptance run found the pinned formula count (42 passed, 1 failed on
+  `math_layernorm: 22 formula item(s), the count held is 23`); the count was
+  corrected and the Docling acceptance test then passed **1 passed in 206.52 s**.
+  The full workspace suite then stopped at the format goldens: `irs_f1040.pdf`'s
+  YAML pinned eight bounding boxes from the old run widths (seven right edges and
+  one top), and `UPDATE_GOLDEN_FORMATS=1` regenerated that file; the diff is those
+  eight numbers only, and `formats_golden_test` then passed **11 passed**. The full
+  gate then passed over the final tree: **104 targets, 1,427 passed, 0 failed, 1
+  ignored** (the `preview_cost` bench), with the Works bridge test skipped by name
+  because `PDFE_WORKS_SAMPLES` is unset; the Windows configuration was then
+  cross-checked with `cargo check --workspace --all-targets --no-default-features
+  --target x86_64-pc-windows-msvc --locked` **exit 0**.

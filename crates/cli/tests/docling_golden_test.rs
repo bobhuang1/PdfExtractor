@@ -1666,23 +1666,15 @@ const LABEL_BUDGETS: [(&str, usize, usize); 10] = [
 /// those seven cells are the whole shortfall behind 0.634, so the floor sits just
 /// under what this reading can reach.
 ///
-/// The two right-to-left fixtures are here for a different reason from the entries
-/// above: their references are read perfectly and **ours is not**. LibreOffice sets a
-/// right-to-left line in more than one font — digits and punctuation in a Latin face,
-/// the letters in the Hebrew or Arabic one, inside the same text object — and the
-/// content reader fixes the line's decoder when the line starts, so the letters are
-/// decoded through the Latin font's `/ToUnicode`, which does not map them, and are
-/// dropped. This is the reading the fixtures were added to measure, before any change:
-/// 0.060 and 0.074 are what the two pages read today, and the floor records them so a
-/// change that fixes the switch reads as an improvement while a further loss fails.
-/// The fixtures' own test (`multiscript_test.rs`) pins the letters' absence, and the
-/// references hold them, so the defect cannot be mistaken for a property of the PDF.
-const TEXT_FLOORS: [(&str, f64); 4] = [
-    ("late_header", 0.83),
-    ("worksheet_pictures_calc", 0.63),
-    ("rtl_hebrew", 0.06),
-    ("rtl_arabic", 0.07),
-];
+/// The two right-to-left fixtures used to be listed here: LibreOffice sets a
+/// right-to-left line in more than one font, the content reader decoded every run with
+/// the line's first font, and the Hebrew and Arabic letters were dropped. They are not
+/// here any more because the reader now decodes each run with the font it names, and
+/// both pages hold every character the reference does (agreement 1.0); a further loss
+/// fails against the global floor. The words are still in the PDF's visual order rather
+/// than reading order, which is a separate change pinned by `multiscript_test.rs` — the
+/// character agreement cannot see order.
+const TEXT_FLOORS: [(&str, f64); 2] = [("late_header", 0.83), ("worksheet_pictures_calc", 0.63)];
 
 /// Documents whose reference publishes no pages although ours does, with the
 /// reason the page count is not compared.
@@ -1741,7 +1733,7 @@ const FORMULA_COUNTS: [(&str, usize); 9] = [
     ("arxiv_attention", 2),
     ("math_batchnorm", 3),
     ("math_gan", 2),
-    ("math_layernorm", 23),
+    ("math_layernorm", 22),
     ("math_seq2seq", 10),
     ("tracemonkey", 0),
     ("irs_f1040", 0),

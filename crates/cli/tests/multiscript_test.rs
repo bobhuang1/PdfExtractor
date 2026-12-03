@@ -3,23 +3,22 @@
 //! `test-data/make_multiscript_pdfs.py` writes four one-page PDFs through
 //! LibreOffice — Chinese, Japanese, Hebrew and Arabic — each with a heading and two
 //! paragraphs and nothing else — and `test-data/golden/docling/` carries Docling's
-//! reading of each. This is the measurement the fixtures exist for, before any reading
-//! code changes: the CJK pages are held word for word, and the two right-to-left pages
-//! lose nearly all of their letters.
+//! reading of each. The CJK pages are held word for word; the two right-to-left pages
+//! now hold every letter, but in the visual order the PDF stores rather than in reading
+//! order.
 //!
-//! The cause is in the PDF's fonts, not in the scripts. LibreOffice sets a
-//! right-to-left line in more than one font: the digits and punctuation are drawn with a
-//! Latin face, then the line switches to the Hebrew or Arabic face — inside the same text
-//! object, after a text-matrix move that keeps the line on one baseline. The content
-//! reader fixes the line's decoder when the line starts and decodes every show with it,
-//! so the letters are read through the Latin font's `/ToUnicode`, which does not map
-//! them, and are dropped as unmapped codes. A font change is therefore not a reading
-//! change, and the letters are lost even though both the PDF and the Docling reference
-//! hold them.
+//! The letters used to be lost. LibreOffice sets a right-to-left line in more than one
+//! font: the digits and punctuation are drawn with a Latin face, then the line switches
+//! to the Hebrew or Arabic face — inside the same text object, after a text-matrix move
+//! that keeps the line on one baseline. The content reader fixed the line's decoder when
+//! the line started and decoded every show with it, so the letters were read through the
+//! Latin font's `/ToUnicode`, which does not map them, and dropped. It now decodes each
+//! run with the font in effect at that point, and the counts below are the reference's.
 //!
-//! These tests pin that outcome rather than a fix: a change that starts reading the
-//! letters moves both assertions, and the change that does it can then state the new
-//! reading deliberately.
+//! What remains is order. A right-to-left producer draws the line from its right edge, so
+//! the glyphs arrive in visual order — the last word first, each word's letters reversed.
+//! Putting them back into reading order is the bidi algorithm work, and this test pins the
+//! visual order today so that change can state the new reading deliberately.
 
 use serde_json::Value;
 use std::path::PathBuf;
@@ -148,42 +147,45 @@ fn the_japanese_fixture_is_read_in_full() {
 }
 
 #[test]
-fn the_hebrew_fixture_loses_its_letters_today() {
-    let ours = joined(&convert("rtl_hebrew"));
+fn the_hebrew_fixture_reads_its_letters_in_visual_order_today() {
+    let document = convert("rtl_hebrew");
+    let ours = joined(&document);
     let theirs = joined(&reference("rtl_hebrew"));
     let hebrew = |text: &str| count_in_script(text, '\u{0590}', '\u{05FF}');
 
-    // The reference holds the letters: the fixture is text, not an image, and the
-    // loss is ours.
-    assert!(
-        hebrew(&theirs) > 50,
-        "the reference lost its Hebrew: {theirs:?}"
+    assert_eq!(
+        hebrew(&ours),
+        hebrew(&theirs),
+        "every Hebrew letter the reference holds is held: {ours:?}"
     );
+    assert_eq!(texts(&document).len(), 3, "a heading and two paragraphs");
+    // The visual order the PDF stores: the logical heading reversed.
+    assert_eq!(texts(&document)[0], "טסקט ץוליח תקידב");
     assert!(
-        hebrew(&ours) <= 2,
-        "the reading changed: it now holds {} Hebrew letter(s): {ours:?}",
-        hebrew(&ours)
+        !ours.contains("בדיקת חילוץ טקסט"),
+        "the order is not logical yet"
     );
-    // What survives is what the Latin font also maps: the digits, the punctuation and
-    // the Latin acronym.
     assert!(ours.contains("2026"), "{ours:?}");
     assert!(ours.contains("PDF"), "{ours:?}");
 }
 
 #[test]
-fn the_arabic_fixture_loses_its_letters_today() {
-    let ours = joined(&convert("rtl_arabic"));
+fn the_arabic_fixture_reads_its_letters_in_visual_order_today() {
+    let document = convert("rtl_arabic");
+    let ours = joined(&document);
     let theirs = joined(&reference("rtl_arabic"));
     let arabic = |text: &str| count_in_script(text, '\u{0600}', '\u{06FF}');
 
-    assert!(
-        arabic(&theirs) > 50,
-        "the reference lost its Arabic: {theirs:?}"
+    assert_eq!(
+        arabic(&ours),
+        arabic(&theirs),
+        "every Arabic letter the reference holds is held: {ours:?}"
     );
+    assert_eq!(texts(&document).len(), 3, "a heading and two paragraphs");
+    assert_eq!(texts(&document)[0], "صنلا جارختسا رابتخا");
     assert!(
-        arabic(&ours) <= 2,
-        "the reading changed: it now holds {} Arabic letter(s): {ours:?}",
-        arabic(&ours)
+        !ours.contains("اختبار استخراج النص"),
+        "the order is not logical yet"
     );
     assert!(ours.contains("2026"), "{ours:?}");
     assert!(ours.contains("PDF"), "{ours:?}");

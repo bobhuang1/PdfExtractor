@@ -1078,30 +1078,31 @@ The comparison is about what the reference saw, so it does not force us to
   vertical pieces is one item, not several. Only a numbered heading that carries its display
   is split from it; a sentence that reaches an equation stays one paragraph, because
   measured over the corpus the wider split moved rows from the reference's side to ours
-  without reading more text. `math_layernorm.pdf` pairs 21 notation rows for its 23 items
-  (it had 30 when each piece was an item). The nine PDFs read **40**
+  without reading more text. `math_layernorm.pdf` pairs 20 notation rows for its 22 items
+  (it had 30 when each piece was an item). The nine PDFs read **39**
   formulas; `docling_golden_test`'s `FORMULA_COUNTS` holds the per-document numbers, and
   the round's deltas are accepted in `compare-baseline.json`'s `note`, not hidden here.
 
-* **A right-to-left line set in more than one font.** The four fixtures on the
-  `multiscript` page measure this. Chinese and Japanese are read verbatim (100%
-  agreement, all three paragraphs each; the Japanese heading is the one demotion
-  above). Hebrew reads **6.0%** and Arabic **7.4%**: the letters are gone, and what
-  survives is the part of the line the Latin face also maps — the digits, the
-  punctuation and `PDF` — e.g. `'.2 06, 2 .PDF6 62026.'` for a Hebrew sentence whose
-  Docling reference holds the letters. LibreOffice sets such a line in more than one
-  font — digits and punctuation in a Latin face, letters in the Hebrew or Arabic one
-  (a simple TrueType subset with its own `/ToUnicode`) — and switches inside the same
-  text object, after a text-matrix move that keeps the line on one baseline. The
-  content reader fixes the line's decoder when the line starts (`line_font_name` in
-  `crates/pdf-parser/src/content.rs`), so the letters are decoded through the Latin
-  font's `/ToUnicode`, which does not map them, and are dropped as unmapped codes.
-  The references hold the letters, so this is our reading and not the PDF's; a
-  two-font probe (one text object, `/F1` then `/F2`, each with its own `/ToUnicode`)
-  reproduced the drop. `TEXT_FLOORS` records 0.06 and 0.07 for these two pages, and
-  `multiscript_test.rs` pins the letters' absence so a fix must state the new reading.
-  The fix itself — making a `Tf` change switch the decoder of the line it is in — is
-  the next follow-up, not part of this measurement.
+* **A right-to-left line set in more than one font, and the order it is read in.**
+  The four fixtures on the `multiscript` page measure this. Chinese and Japanese are
+  read verbatim (100% agreement, all three paragraphs each; the Japanese heading is the
+  one demotion above). Hebrew and Arabic now read **100%** too: every character both
+  Docling references hold is held, where the pages read 6.0% and 7.4% before.
+  LibreOffice sets such a line in more than one font — digits and punctuation in a
+  Latin face, letters in the Hebrew or Arabic one (a simple TrueType subset with its
+  own `/ToUnicode`) — and switches inside the same text object, after a text-matrix
+  move that keeps the line on one baseline. The content reader used to fix the line's
+  decoder when the line started (`line_font_name`) and decode every show with it, so
+  the letters were read through the Latin font's `/ToUnicode`, which does not map them.
+  It now decodes each run with the font in effect (`font_name` in
+  `crates/pdf-parser/src/content.rs`), and the counts match the references.
+  What remains is **order**, which character agreement cannot see. The PDF stores a
+  right-to-left line in visual order — the last word first, each word's letters
+  reversed — and that is what the reading still holds: the Hebrew heading comes out
+  `טסקט ץוליח תקידב` where Docling reads `בדיקת חילוץ טקסט`.
+  `multiscript_test.rs` pins that visual reading so the bidi-ordering change must state
+  the new one; no `TEXT_FLOORS` entry remains for these pages, and a further loss now
+  fails the global floor.
 
 ## Not here: Microsoft Works
 
