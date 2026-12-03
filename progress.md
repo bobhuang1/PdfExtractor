@@ -2279,3 +2279,19 @@ and two repository gates were already red.
   exit 0; `documentation_test` agrees with the tree (1,446 tests), and `cargo fmt --all
   --check` is clean. The four format goldens are in the tree from this round; the Docling
   suite, the corpus report and the determinism test are the gate's own.
+
+## C22 coverage: the widget paths with no fixture
+
+- **What the hand-written page pins now.** Its form grows from two widgets to
+  six: `/AS /Off` and an on-state as before, plus a push button (`/Ff` bit 17)
+  and a hidden widget (`/F` bit 2), which are not boxes, and two widgets with no
+  `/AS` whose state is their field's `/V` on the `/Parent` they name — `/V /Yes`
+  is the box drawn and `/V /Off` an empty one. The old two assertions are
+  unchanged, and the count and the two new states are what pin the new paths.
+- **Checks.** `cargo test -p pdfextractor-pdf-parser --test parser_test`
+  **2 passed**; with each of the three guards removed in turn (the push-button
+  bit, the hidden `/F` check, the `/V` fallback) the test **fails** (1 passed,
+  1 failed), so the page pins all three and not only the old two; the reader is
+  byte-identical to the tree. `cargo fmt --all --check` is clean. No reading
+  code changed, so the corpus report, the Docling suite and the format goldens
+  are untouched.
