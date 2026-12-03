@@ -1,24 +1,28 @@
-//! What the CJK and right-to-left fixtures read **today**.
+//! What the CJK and right-to-left fixtures read.
 //!
 //! `test-data/make_multiscript_pdfs.py` writes four one-page PDFs through
 //! LibreOffice — Chinese, Japanese, Hebrew and Arabic — each with a heading and two
 //! paragraphs and nothing else — and `test-data/golden/docling/` carries Docling's
-//! reading of each. The CJK pages are held word for word; the two right-to-left pages
-//! now hold every letter, but in the visual order the PDF stores rather than in reading
-//! order.
+//! reading of each. All four pages are held word for word, and the two right-to-left
+//! ones in reading order: the words of each heading and paragraph are asserted against
+//! the sentences the generator wrote.
 //!
-//! The letters used to be lost. LibreOffice sets a right-to-left line in more than one
-//! font: the digits and punctuation are drawn with a Latin face, then the line switches
-//! to the Hebrew or Arabic face — inside the same text object, after a text-matrix move
-//! that keeps the line on one baseline. The content reader fixed the line's decoder when
-//! the line started and decoded every show with it, so the letters were read through the
-//! Latin font's `/ToUnicode`, which does not map them, and dropped. It now decodes each
-//! run with the font in effect at that point, and the counts below are the reference's.
+//! Two changes brought the right-to-left pages here. The letters used to be lost:
+//! LibreOffice sets such a line in more than one font — the digits and punctuation in a
+//! Latin face, the letters in the Hebrew or Arabic one — and the reader decoded every
+//! run with the font the line began with, so the letters were read through the Latin
+//! font's `/ToUnicode`, which does not map them, and dropped. Each run is now decoded
+//! with the font it names. The words then arrived in the visual order the PDF stores —
+//! the last word first, each word's letters back to front — because LibreOffice draws
+//! such a line from its right edge, in several text objects on one baseline. The reader
+//! joins those pieces, reverses the line at glyph-cluster level, turns the Latin and
+//! digit runs back around, and places each run by where it was drawn
+//! (`crates/pdf-parser/src/bidi.rs`); what this test holds is the result.
 //!
-//! What remains is order. A right-to-left producer draws the line from its right edge, so
-//! the glyphs arrive in visual order — the last word first, each word's letters reversed.
-//! Putting them back into reading order is the bidi algorithm work, and this test pins the
-//! visual order today so that change can state the new reading deliberately.
+//! The page's own punctuation is kept where the PDF draws it, so a full stop between
+//! two sentences arrives as its own token (`בעברית .`) — Docling reads the same space.
+//! The words are compared, not the spacing, which no right-to-left producer in the
+//! corpus fixes in the text layer.
 
 use serde_json::Value;
 use std::path::PathBuf;
@@ -99,6 +103,19 @@ fn joined(document: &Value) -> String {
     texts(document).join("\n")
 }
 
+/// The words of a text in the order it reads.
+///
+/// The page draws punctuation as runs of its own, so a full stop can arrive as a
+/// token by itself; those are left out and what is compared is the words. That is
+/// the order this test is about, and it is what a visual-order reading cannot pass.
+fn words(text: &str) -> Vec<String> {
+    text.split_whitespace()
+        .map(|token| token.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|token| !token.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 #[test]
 fn the_chinese_fixture_is_read_in_full() {
     let document = convert("cjk_chinese");
@@ -146,47 +163,65 @@ fn the_japanese_fixture_is_read_in_full() {
     );
 }
 
+/// The sentences `test-data/make_multiscript_pdfs.py` sets on the Hebrew page.
+const HEBREW_HEADING: &str = "בדיקת חילוץ טקסט";
+const HEBREW_PARAGRAPHS: [&str; 2] = [
+    "זהו מסמך לבדיקת חילוץ טקסט בעברית. הוא כולל מספרים 2026 וראשי תיבות PDF.",
+    "סדר הקריאה הוא מימין לשמאל, והפיסוק נכתב במקום המתאים.",
+];
+
+/// ...and the sentences it sets on the Arabic page.
+const ARABIC_HEADING: &str = "اختبار استخراج النص";
+const ARABIC_PARAGRAPHS: [&str; 2] = [
+    "هذا مستند لاختبار استخراج النص العربي. يحتوي على أرقام 2026 واختصار PDF.",
+    "تُكتب العربية من اليمين إلى اليسار، ويتصل الحرف بما بعده.",
+];
+
 #[test]
-fn the_hebrew_fixture_reads_its_letters_in_visual_order_today() {
+fn the_hebrew_fixture_is_read_in_reading_order() {
     let document = convert("rtl_hebrew");
-    let ours = joined(&document);
+    let ours = texts(&document);
+    let read = joined(&document);
     let theirs = joined(&reference("rtl_hebrew"));
     let hebrew = |text: &str| count_in_script(text, '\u{0590}', '\u{05FF}');
 
+    assert_eq!(ours.len(), 3, "a heading and two paragraphs");
+    assert_eq!(ours[0], HEBREW_HEADING, "the heading reads as it is typed");
+    assert_eq!(words(&ours[1]), words(HEBREW_PARAGRAPHS[0]));
+    assert_eq!(words(&ours[2]), words(HEBREW_PARAGRAPHS[1]));
+    // Every letter the reference holds is held, and nothing of the visual order
+    // (the heading reversed, or the line's Latin tail in front) survives.
     assert_eq!(
-        hebrew(&ours),
+        hebrew(&read),
         hebrew(&theirs),
-        "every Hebrew letter the reference holds is held: {ours:?}"
+        "every Hebrew letter the reference holds is held: {read:?}"
     );
-    assert_eq!(texts(&document).len(), 3, "a heading and two paragraphs");
-    // The visual order the PDF stores: the logical heading reversed.
-    assert_eq!(texts(&document)[0], "טסקט ץוליח תקידב");
-    assert!(
-        !ours.contains("בדיקת חילוץ טקסט"),
-        "the order is not logical yet"
-    );
-    assert!(ours.contains("2026"), "{ours:?}");
-    assert!(ours.contains("PDF"), "{ours:?}");
+    assert!(!read.contains("טסקט ץוליח תקידב"));
+    // The digits and the acronym read forwards inside the line.
+    assert!(ours[1].contains("2026"), "{ours:?}");
+    assert!(ours[1].contains("PDF"), "{ours:?}");
 }
 
 #[test]
-fn the_arabic_fixture_reads_its_letters_in_visual_order_today() {
+fn the_arabic_fixture_is_read_in_reading_order() {
     let document = convert("rtl_arabic");
-    let ours = joined(&document);
+    let ours = texts(&document);
+    let read = joined(&document);
     let theirs = joined(&reference("rtl_arabic"));
     let arabic = |text: &str| count_in_script(text, '\u{0600}', '\u{06FF}');
 
+    assert_eq!(ours.len(), 3, "a heading and two paragraphs");
+    assert_eq!(ours[0], ARABIC_HEADING, "the heading reads as it is typed");
+    assert_eq!(words(&ours[1]), words(ARABIC_PARAGRAPHS[0]));
+    assert_eq!(words(&ours[2]), words(ARABIC_PARAGRAPHS[1]));
     assert_eq!(
-        arabic(&ours),
+        arabic(&read),
         arabic(&theirs),
-        "every Arabic letter the reference holds is held: {ours:?}"
+        "every Arabic letter the reference holds is held: {read:?}"
     );
-    assert_eq!(texts(&document).len(), 3, "a heading and two paragraphs");
-    assert_eq!(texts(&document)[0], "صنلا جارختسا رابتخا");
-    assert!(
-        !ours.contains("اختبار استخراج النص"),
-        "the order is not logical yet"
-    );
-    assert!(ours.contains("2026"), "{ours:?}");
-    assert!(ours.contains("PDF"), "{ours:?}");
+    assert!(!read.contains("صنلا جارختسا رابتخا"));
+    assert!(ours[1].contains("2026"), "{ours:?}");
+    assert!(ours[1].contains("PDF"), "{ours:?}");
+    // The damma stays on the letter it belongs to, first in `تُكتب`.
+    assert!(ours[2].starts_with("تُكتب"), "{ours:?}");
 }

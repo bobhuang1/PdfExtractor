@@ -1096,13 +1096,17 @@ The comparison is about what the reference saw, so it does not force us to
   the letters were read through the Latin font's `/ToUnicode`, which does not map them.
   It now decodes each run with the font in effect (`font_name` in
   `crates/pdf-parser/src/content.rs`), and the counts match the references.
-  What remains is **order**, which character agreement cannot see. The PDF stores a
-  right-to-left line in visual order — the last word first, each word's letters
-  reversed — and that is what the reading still holds: the Hebrew heading comes out
-  `טסקט ץוליח תקידב` where Docling reads `בדיקת חילוץ טקסט`.
-  `multiscript_test.rs` pins that visual reading so the bidi-ordering change must state
-  the new one; no `TEXT_FLOORS` entry remains for these pages, and a further loss now
-  fails the global floor.
+  **Order** is a second change, and character agreement cannot see it. The PDF stores
+  such a line in visual order — the last word first, each word's letters reversed, in
+  several text objects on one baseline — and `crates/pdf-parser/src/bidi.rs` now joins
+  those pieces, reverses the line at glyph-cluster level, turns the Latin and digit
+  runs back around, and places each run by the x it was drawn at. So the Hebrew
+  heading reads `בדיקת חילוץ טקסט` and the Arabic `اختبار استخراج النص`, as Docling
+  reads them, and `multiscript_test.rs` holds both headings and both paragraphs of
+  each page to the sentences `make_multiscript_pdfs.py` writes, word by word. The
+  punctuation keeps the space the page draws before it (`בעברית .`), which is how
+  Docling reads it too. No `TEXT_FLOORS` entry remains for these pages, and a further
+  loss now fails the global floor.
 
 ## Not here: Microsoft Works
 

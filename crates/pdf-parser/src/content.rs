@@ -20,6 +20,7 @@
 //! Coordinates are converted from PDF device space (origin bottom-left) to the
 //! top-left origin Docling uses by default.
 
+use crate::bidi::GlyphRun;
 use crate::encoding::FontDecoder;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -357,7 +358,11 @@ impl ContentParser {
 
     /// Extract text spans, placed images and figure boxes from a content stream.
     pub fn extract_page(&self, data: &[u8]) -> PageContent {
-        let mut spans = Vec::new();
+        // Every span with the runs it was drawn as. The runs are what a
+        // right-to-left line is put back into reading order from, and keeping
+        // them beside the span until the page is done lets the pieces of one
+        // such line be joined first (see `join_right_to_left`).
+        let mut built: Vec<(Vec<GlyphRun>, TextSpan)> = Vec::new();
         let mut xobjects: Vec<PlacedXObject> = Vec::new();
         let mut drawn: Vec<[f64; 4]> = Vec::new();
 
@@ -381,6 +386,18 @@ impl ContentParser {
         // them, plus kerning and same-line repositioning, so the reported box is
         // measured rather than assumed.
         let mut line = String::new();
+        // The same text as `line`, run by run, with the device x each run starts
+        // at and one string per glyph. A right-to-left line is drawn in visual
+        // order — and a producer may draw its punctuation after the words it
+        // belongs to — so putting it back into reading order needs the drawn
+        // positions and the glyph boundaries, which a `String` has neither of.
+        let mut line_runs: Vec<GlyphRun> = Vec::new();
+        // Pen travel, in em, since the text was last positioned (`Tm`, `Td`,
+        // `T*`, `BT`). The text matrix stays where it was put while the glyphs
+        // advance the pen, so a run's real x is the matrix's origin plus this —
+        // and a producer that places its spaces and punctuation by kerning, as
+        // LibreOffice does inside a right-to-left line, needs the real one.
+        let mut pen_em = 0.0_f64;
         let mut line_advance = 0.0_f64;
         // `line_advance` as of the last same-line `Td`. The difference between
         // the two is what has been drawn since that repositioning, which is
@@ -435,13 +452,20 @@ impl ContentParser {
                         bbox[2] = bbox[2].max(x);
                         bbox[3] = bbox[3].max(ty);
                     }
-                    spans.push(TextSpan {
-                        text: line.clone(),
-                        bbox,
-                        font_size: line_font_size,
-                        font_name: line_font_name.clone(),
-                        rotated: line_rotated,
-                    });
+                    // The text is kept as it was drawn, with the runs beside
+                    // it: a right-to-left line may arrive in several pieces, and
+                    // it is put back into reading order once they are joined
+                    // (`join_right_to_left`).
+                    built.push((
+                        std::mem::take(&mut line_runs),
+                        TextSpan {
+                            text: line.clone(),
+                            bbox,
+                            font_size: line_font_size,
+                            font_name: line_font_name.clone(),
+                            rotated: line_rotated,
+                        },
+                    ));
                 }
                 line.clear();
             };
@@ -510,14 +534,42 @@ impl ContentParser {
             };
         }
 
-        macro_rules! decode_text {
+        /// The glyph clusters of a shown string: one piece of text per glyph, so
+        /// a reversal can keep a ligature's two characters together.
+        macro_rules! decode_glyphs {
             ($s:expr) => {{
                 let codes = crate::encoding::latin1_bytes($s);
-                let raw = match decoder!() {
-                    Some(decoder) => decoder.decode(&codes),
-                    None => $s.to_string(),
-                };
-                crate::encoding::sanitize(&raw)
+                match decoder!() {
+                    Some(decoder) => decoder
+                        .decode_glyphs(&codes)
+                        .into_iter()
+                        .map(|glyph| crate::encoding::sanitize(&glyph))
+                        .collect::<Vec<String>>(),
+                    // No font: the raw codes are the text, one code per glyph.
+                    None => $s
+                        .chars()
+                        .map(|c| crate::encoding::sanitize(&c.to_string()))
+                        .collect::<Vec<String>>(),
+                }
+            }};
+        }
+
+        /// The device x the next shown run starts at: the text matrix's origin,
+        /// composed with the CTM, exactly as `begin_line!` places the line.
+        macro_rules! show_x {
+            () => {{
+                let full = mat_mul(
+                    [
+                        tm_linear[0],
+                        tm_linear[1],
+                        tm_linear[2],
+                        tm_linear[3],
+                        tm.0,
+                        tm.1,
+                    ],
+                    ctm,
+                );
+                full[4]
             }};
         }
 
@@ -525,9 +577,15 @@ impl ContentParser {
         macro_rules! advance {
             ($s:expr) => {{
                 let codes = crate::encoding::latin1_bytes($s);
-                if let Some(em) = decoder!().and_then(|d| d.advance_em(&codes)) {
-                    line_advance += em;
-                    line_has_real_widths = true;
+                match decoder!().and_then(|d| d.advance_em(&codes)) {
+                    Some(em) => {
+                        line_advance += em;
+                        pen_em += em;
+                        line_has_real_widths = true;
+                    }
+                    // No widths: the box and the pen both fall back to the same
+                    // average glyph width.
+                    None => pen_em += $s.chars().count() as f64 * AVG_GLYPH_WIDTH,
                 }
             }};
         }
@@ -538,6 +596,9 @@ impl ContentParser {
                 begin_line!();
                 if !line.is_empty() && !line.ends_with(' ') {
                     line.push(' ');
+                    if let Some(last) = line_runs.last_mut() {
+                        last.clusters.push(" ".to_string());
+                    }
                 }
                 pending_space = false;
             }};
@@ -546,13 +607,27 @@ impl ContentParser {
         macro_rules! show {
             ($text:expr) => {{
                 begin_line!();
+                let mut clusters = decode_glyphs!($text);
+                // The separator goes on the run rather than on `line`: it is
+                // pushed to `line` with the run's text just below, and adding it
+                // twice is exactly the doubled space this shape prevents.
                 if pending_space && !line.is_empty() && !line.ends_with(' ') {
-                    line.push(' ');
+                    clusters.insert(0, " ".to_string());
                 }
                 pending_space = false;
+                // Where the run's first glyph sits: the text matrix's origin
+                // plus what the pen has travelled since the text was last
+                // positioned.
+                let run_x = show_x!() + pen_em * line_font_size * line_advance_dir.0;
                 advance!($text);
-                let decoded = decode_text!($text);
-                line.push_str(&decoded);
+                line.push_str(&clusters.concat());
+                // Only a pen that travels to the right lays a line's glyphs
+                // down in visual order: one that travels left was handed the
+                // glyphs in reading order, and reversing them would scramble
+                // the line rather than restore it.
+                if line_advance_dir.0 >= 0.0 {
+                    line_runs.push(GlyphRun::new(run_x, clusters));
+                }
             }};
         }
 
@@ -702,6 +777,7 @@ impl ContentParser {
                         leading = saved.leading;
                         tm = saved.tm;
                         tlm = saved.tlm;
+                        pen_em = 0.0;
                     }
                     operands.clear();
                 }
@@ -797,7 +873,11 @@ impl ContentParser {
                                 // text as spans, its paths as drawn boxes.
                                 if self.depth < MAX_FORM_DEPTH {
                                     let inside = self.enter(&form, ctm);
-                                    spans.extend(inside.spans);
+                                    // A form's spans are already final, so they
+                                    // carry no runs and never join a line here.
+                                    built.extend(
+                                        inside.spans.into_iter().map(|span| (Vec::new(), span)),
+                                    );
                                     drawn.extend(inside.drawn);
                                 }
                             } else {
@@ -850,6 +930,7 @@ impl ContentParser {
                         tm_linear = m;
                         tm = (x, y);
                         tlm = (x, y);
+                        pen_em = 0.0;
                         if moved_line {
                             flush!();
                             pending_space = false;
@@ -866,6 +947,7 @@ impl ContentParser {
                         }
                         tlm = (tlm.0 + dx, tlm.1 + dy);
                         tm = tlm;
+                        pen_em = 0.0;
                         if dy.abs() < NEW_LINE_DY {
                             // Same line: the pen moved along the run, and what
                             // the move means depends on what has been drawn
@@ -906,6 +988,7 @@ impl ContentParser {
                 "T*" => {
                     tlm = (tlm.0, tlm.1 - leading);
                     tm = tlm;
+                    pen_em = 0.0;
                     flush!();
                     pending_space = false;
                     operands.clear();
@@ -918,6 +1001,7 @@ impl ContentParser {
                     tm = (0.0, 0.0);
                     tlm = (0.0, 0.0);
                     tm_linear = [1.0, 0.0, 0.0, 1.0];
+                    pen_em = 0.0;
                     operands.clear();
                 }
                 "ET" => {
@@ -942,6 +1026,10 @@ impl ContentParser {
                                     // A negative offset moves the pen right by v/1000 em;
                                     // large ones are word gaps.
                                     Operand::Num(v) => {
+                                        // A kern is the producer positioning the
+                                        // pen, so the pen follows it whether or
+                                        // not the font has widths.
+                                        pen_em -= *v / 1000.0;
                                         if line_has_real_widths || *v <= SPACE_KERNING {
                                             line_advance -= *v / 1000.0;
                                         }
@@ -959,6 +1047,7 @@ impl ContentParser {
                 "'" | "\"" => {
                     tlm = (tlm.0, tlm.1 - leading);
                     tm = tlm;
+                    pen_em = 0.0;
                     flush!();
                     pending_space = false;
                     if n >= 1 {
@@ -975,6 +1064,7 @@ impl ContentParser {
         }
 
         flush!();
+        let spans = join_right_to_left(built);
 
         // Merge drawn paths into figure-sized clusters, then flip to top-left.
         let clusters = cluster(&drawn, FIGURE_MERGE_TOLERANCE);
@@ -1057,6 +1147,82 @@ impl Default for ContentParser {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// The largest gap, in em of the larger font, that two pieces of one line can
+/// be apart and still be one line. Half an em is wider than the space a producer
+/// leaves when it switches font in the middle of a right-to-left line and
+/// narrower than any column gutter the corpus sets.
+const FRAGMENT_GAP_EM: f64 = 0.5;
+
+/// The largest difference between the bottoms of two boxes that still share a
+/// baseline. A font switch changes the descent, and so the bottom; a new line is
+/// a whole line's leading away.
+const BASELINE_TOLERANCE: f64 = 3.0;
+
+/// Put right-to-left lines back into reading order, joining the pieces a line
+/// was drawn in first.
+///
+/// LibreOffice sets such a line in several text objects on one baseline: the
+/// Hebrew or Arabic words in one font, the digits and a Latin acronym in
+/// another, each drawn where it sits and each closed by its own `ET`. So the
+/// line arrives in pieces whose order in the stream is neither reading order nor
+/// even left to right, and reversing any piece on its own produces a line whose
+/// parts are in the wrong order. A piece joins the one before it when the two
+/// share a baseline, their boxes are contiguous, and the two together read right
+/// to left; a second column at the same height, and a piece that is mostly
+/// Latin, are left exactly as they were read.
+fn join_right_to_left(built: Vec<(Vec<GlyphRun>, TextSpan)>) -> Vec<TextSpan> {
+    struct Piece {
+        span: TextSpan,
+        runs: Vec<GlyphRun>,
+    }
+
+    let mut pieces: Vec<Piece> = Vec::with_capacity(built.len());
+    for (runs, span) in built {
+        let joins = match pieces.last() {
+            Some(last) => {
+                !last.runs.is_empty()
+                    && !runs.is_empty()
+                    && (last.span.bbox[3] - span.bbox[3]).abs() <= BASELINE_TOLERANCE
+                    && horizontal_gap(&last.span, &span)
+                        <= FRAGMENT_GAP_EM * last.span.font_size.max(span.font_size)
+                    && crate::bidi::right_to_left(&format!("{}{}", last.span.text, span.text))
+            }
+            None => false,
+        };
+        if joins {
+            let last = pieces.last_mut().expect("checked above");
+            last.runs.extend(runs);
+            last.span.text.push_str(&span.text);
+            last.span.bbox = [
+                last.span.bbox[0].min(span.bbox[0]),
+                last.span.bbox[1].min(span.bbox[1]),
+                last.span.bbox[2].max(span.bbox[2]),
+                last.span.bbox[3].max(span.bbox[3]),
+            ];
+            last.span.font_size = last.span.font_size.max(span.font_size);
+            last.span.rotated |= span.rotated;
+        } else {
+            pieces.push(Piece { span, runs });
+        }
+    }
+
+    pieces
+        .into_iter()
+        .map(|piece| {
+            let mut span = piece.span;
+            if !piece.runs.is_empty() && crate::bidi::right_to_left(&span.text) {
+                span.text = crate::bidi::read_order(&piece.runs);
+            }
+            span
+        })
+        .collect()
+}
+
+/// The horizontal space between two boxes; negative when they overlap.
+fn horizontal_gap(one: &TextSpan, other: &TextSpan) -> f64 {
+    (other.bbox[0] - one.bbox[2]).max(one.bbox[0] - other.bbox[2])
 }
 
 /// Convert a device-space box to top-left origin.

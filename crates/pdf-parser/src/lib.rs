@@ -1,6 +1,7 @@
 //! PDF parser - implementing from spec as per project plan.
 //! Following hybrid approach: implement domain logic ourselves.
 
+pub mod bidi;
 pub mod content;
 pub mod crypt;
 pub mod encoding;

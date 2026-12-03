@@ -1669,11 +1669,12 @@ const LABEL_BUDGETS: [(&str, usize, usize); 10] = [
 /// The two right-to-left fixtures used to be listed here: LibreOffice sets a
 /// right-to-left line in more than one font, the content reader decoded every run with
 /// the line's first font, and the Hebrew and Arabic letters were dropped. They are not
-/// here any more because the reader now decodes each run with the font it names, and
-/// both pages hold every character the reference does (agreement 1.0); a further loss
-/// fails against the global floor. The words are still in the PDF's visual order rather
-/// than reading order, which is a separate change pinned by `multiscript_test.rs` — the
-/// character agreement cannot see order.
+/// here any more because the reader now decodes each run with the font it names and
+/// puts the line back into reading order at glyph-cluster level (`crates/pdf-parser/
+/// src/bidi.rs`), and both pages hold every character the reference does (agreement
+/// 1.0); a further loss fails against the global floor. The reading order itself is
+/// pinned by `multiscript_test.rs`, word by word — the character agreement cannot see
+/// order, which is why the two fixtures need a test of their own.
 const TEXT_FLOORS: [(&str, f64); 2] = [("late_header", 0.83), ("worksheet_pictures_calc", 0.63)];
 
 /// Documents whose reference publishes no pages although ours does, with the

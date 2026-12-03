@@ -1942,3 +1942,70 @@ and two repository gates were already red.
   because `PDFE_WORKS_SAMPLES` is unset; the Windows configuration was then
   cross-checked with `cargo check --workspace --all-targets --no-default-features
   --target x86_64-pc-windows-msvc --locked` **exit 0**.
+
+## 2026-12-03 — a right-to-left line is put back into reading order
+
+- **What changed.** `crates/pdf-parser/src/bidi.rs` (new) reverses a line that
+  reads right to left at **glyph-cluster** level. `FontDecoder::decode_glyphs`
+  (`crates/pdf-parser/src/encoding.rs`) now returns one string per glyph instead
+  of the concatenation, so the Arabic lam-alef ligature — one glyph whose
+  `/ToUnicode` entry is `لا` — is a single unit and a reversal cannot swap its
+  two letters. A combining mark is folded into the glyph it follows before the
+  line is reversed, which leaves the Arabic damma after the letter it belongs
+  to. Each run of strong left-to-right characters is turned back around after
+  the line reversal, and whitespace takes the paragraph's direction, so `2026`,
+  `PDF` and `New York` read forwards. Runs are placed by the x of their first
+  glyph rather than by stream order.
+- **Why more than a reversal was needed.** LibreOffice sets such a line in
+  several text objects on one baseline: the Hebrew or Arabic words in one font,
+  the digits and Latin acronym in another, the space glyphs and the full stop in
+  a third — each drawn where it sits, each closed by its own `ET`, and each
+  placed with kerning inside the line. Two things follow, and both are in the
+  code. `content.rs` now tracks the pen in em since the text was last
+  positioned (`pen_em`, reset by `Tm`/`Td`/`T*`/`'`/`"`/`BT`/`Q` and advanced by
+  each glyph and `TJ` kern), so a run's x is where it really was drawn rather
+  than the text object's origin. And `join_right_to_left` joins the pieces of a
+  line before reversing it: two spans join only when they share a baseline, are
+  contiguous, and read right to left together. A second column at the same
+  height never joins, a form's spans carry no runs and never join, a line whose
+  right-to-left letters do not outnumber its Latin ones is left as drawn, and so
+  is a line whose pen travels left (that producer already wrote it in reading
+  order).
+- **What it reads now.** The Hebrew page's heading is `בדיקת חילוץ טקסט` and its
+  first paragraph `זהו מסמך לבדיקת חילוץ טקסט בעברית . הוא כולל מספרים 2026 וראשי
+  תיבות PDF.`; the Arabic page reads `اختبار استخراج النص` and `هذا مستند لاختبار
+  استخراج النص العربي . يحتوي على أرقام 2026 واختصار PDF.`, with the damma in
+  `تُكتب` on its letter. The words are the generator's, in the generator's order;
+  the punctuation keeps the space the page draws before it (`בעברית .`), which is
+  how Docling reads it too. `multiscript_test.rs` now asserts the heading exactly
+  and every word of both paragraphs against the sentences
+  `make_multiscript_pdfs.py` writes, instead of pinning the visual order.
+- **What it did to the corpus.** Nothing. The corpus report was run before this
+  change (from a stash of the old tree) and after it, and the two printed tables
+  — including the `order` column — are byte-identical; only the two right-to-left
+  fixtures carry a bidi line, and their rows stay 3 (1 differs, 2 only ours)
+  because Docling merges each page into a single text item, so the block pairing
+  does not change. No baseline delta was needed.
+- **What the gate caught.** The first full run failed `formats_golden_test`:
+  `irs_f1040`'s text and HTML gained a second space at every word gap (`. .` →
+  `.  .`, `h Other` → `h  Other`). `show!` put the separator space on `line` as
+  well as on the run, and `line` then received the run's text — which begins
+  with that space — a second time. The comparison report could not see it (its
+  text agreement counts alphanumeric characters) and the Docling suite passed;
+  the format goldens compare the text exactly, which is what they are for. The
+  space is now added once, on the run only, and `irs_f1040`'s text golden diffs
+  clean again while the two right-to-left pages read exactly as above.
+- **Checks.** `cargo test -p pdfextractor-pdf-parser --lib bidi::` **9 passed**;
+  `cargo test -p pdfextractor-cli --test multiscript_test` **4 passed**; the
+  Docling golden suite **43 passed in 525.79 s** with the oracle on; the corpus
+  report **11 passed in 101.85 s** (and again at 140 s for the pre-change tree);
+  `cargo fmt --all --check` clean; `cargo clippy -p pdfextractor-pdf-parser -p
+  pdfextractor-cli --all-targets` clean. `documentation_test` then failed on the
+  only count this change moves — the workspace suite 1,428 → 1,437 — and passed
+  once `plan.md` stated it. The first full gate stopped at `formats_golden_test`
+  on the doubled space recorded above; after that fix `irs_f1040`'s text golden
+  diffs clean and the full gate passed over the final tree: **104 targets, 1,436
+  passed, 0 failed, 1 ignored** (the `preview_cost` bench), zero compiler
+  warnings, with the Docling oracle on `~/.venvs/pdfextractor-docling` — the
+  Docling golden suite green at 43 tests in 480 s and the corpus compare gate
+  green inside it.

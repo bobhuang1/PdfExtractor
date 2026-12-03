@@ -456,7 +456,19 @@ impl FontDecoder {
 
     /// Decode a string of character codes into text.
     pub fn decode(&self, codes: &[u8]) -> String {
-        let mut out = String::with_capacity(codes.len());
+        self.decode_glyphs(codes).concat()
+    }
+
+    /// Decode a string of character codes into one piece of text per glyph.
+    ///
+    /// A glyph's `/ToUnicode` entry can map to more than one character — the
+    /// Arabic lam-alef ligature maps to `لا` — and a right-to-left line has to
+    /// be reversed at that unit rather than at the character
+    /// ([`crate::bidi`]), so the glyph boundaries are kept rather than
+    /// concatenated away. A glyph whose code maps to nothing contributes no
+    /// piece at all, as it contributed no text before.
+    pub fn decode_glyphs(&self, codes: &[u8]) -> Vec<String> {
+        let mut out: Vec<String> = Vec::with_capacity(codes.len());
         if self.two_byte {
             // Codes are 2 bytes, big-endian. With `/ToUnicode` the mapping is
             // authoritative; without it, the widespread convention is that the
@@ -468,34 +480,35 @@ impl FontDecoder {
                     pair[0] as u32
                 };
                 if let Some(text) = self.to_unicode.get(&code) {
-                    out.push_str(text);
+                    out.push(text.clone());
                 } else if !self.has_to_unicode {
                     if let Some(c) = char::from_u32(code) {
-                        out.push(c);
+                        out.push(c.to_string());
                     }
                 }
             }
         } else {
             for &byte in codes {
                 if let Some(text) = self.to_unicode.get(&(byte as u32)) {
-                    out.push_str(text);
+                    out.push(text.clone());
                 } else if let Some(name) = self.differences.get(&byte) {
                     match glyph_text(name) {
-                        Some(text) => out.push_str(&text),
-                        None => out.push(decode_base(byte, self.base)),
+                        Some(text) => out.push(text),
+                        None => out.push(decode_base(byte, self.base).to_string()),
                     }
                 } else if let Some(name) = self.builtin.get(&byte) {
                     match glyph_text(name) {
-                        Some(text) => out.push_str(&text),
-                        None => out.push(decode_base(byte, self.base)),
+                        Some(text) => out.push(text),
+                        None => out.push(decode_base(byte, self.base).to_string()),
                     }
                 } else if self.has_to_unicode {
                     // The CMap exists but omits this code; nothing sensible to show.
                 } else {
-                    out.push(decode_base(byte, self.base));
+                    out.push(decode_base(byte, self.base).to_string());
                 }
             }
         }
+        out.retain(|glyph| !glyph.is_empty());
         out
     }
 }
