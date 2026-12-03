@@ -1187,9 +1187,7 @@ fn convert_pdf(
         for checkbox in &page.checkboxes {
             let (text, bbox, used) = checkbox_caption(&spans, checkbox, &page.checkboxes);
             for index in used {
-                if let Some(flag) = claimed.get_mut(index) {
-                    *flag = true;
-                }
+                claimed[index] = true;
             }
             captions.push(CheckboxItem {
                 text,
@@ -4147,22 +4145,14 @@ fn enumerated(marker: &Option<String>) -> Option<bool> {
         .map(|m| m.chars().next().is_some_and(|c| c.is_alphanumeric()))
 }
 
-/// The link rectangle that covers most of `bbox`, if one does.
-///
-/// The join is at the item's box rather than per run: layout has already
-/// merged the runs into the paragraph a reader sees, and a rectangle that
-/// covers most of that box describes the paragraph — which is where Docling's
-/// own PDF references put their links (a footnote whose lines the box wraps).
-/// A rectangle touching only part of a paragraph claims none of it: an
-/// over-claim would put a URL on prose that never points there.
 /// The words a checkbox carries, and the box they and the widget cover.
 ///
-/// The widget's `/Rect` is the box a reader clicks, often eight points square;
-/// the words a reader reads as the box's caption are the page's runs on the same
+/// The widget's `/Rect` is the box a reader clicks, usually only the printed
+/// box; the words a reader reads as its caption are the page's runs on the same
 /// line, to its left (a form numbers its fields `(a)`, `(5)` before the box) and
-/// to its right. A wide widget states its caption *inside* its rectangle, so
-/// that is read first. The rest of the line belongs to the box only up to a gap
-/// a reader would read as a field boundary, or the next box on the line.
+/// to its right. A wide widget states its caption *inside* its rectangle, and
+/// then that is the caption. The rest of the line belongs to the box only up to
+/// a gap a reader would read as a field boundary, or the next box on the line.
 fn checkbox_caption(
     spans: &[LayoutSpan],
     checkbox: &pdfextractor_pdf_parser::PageCheckbox,
@@ -4182,59 +4172,49 @@ fn checkbox_caption(
     let chosen = if inside.is_empty() {
         // The boxes on this line bound the caption: the words between two boxes
         // belong to the line, not to either of them twice.
-        let on_line = |other: &pdfextractor_pdf_parser::PageCheckbox| {
-            other.rect[2] > rect[0] && other.rect[0] < rect[2]
-                || (other.rect[1] < rect[3] && other.rect[3] > rect[1])
+        let same_line = |other: &pdfextractor_pdf_parser::PageCheckbox| {
+            other.rect[1] < rect[3] && other.rect[3] > rect[1]
         };
         let previous = checkboxes
             .iter()
-            .filter(|other| other.rect[2] <= rect[0] + 0.5 && on_line(other))
+            .filter(|other| other.rect[2] <= rect[0] + 0.5 && same_line(other))
             .map(|other| other.rect[2])
             .fold(f64::NEG_INFINITY, f64::max);
         let next = checkboxes
             .iter()
-            .filter(|other| other.rect[0] >= rect[2] - 0.5 && on_line(other))
+            .filter(|other| other.rect[0] >= rect[2] - 0.5 && same_line(other))
             .map(|other| other.rect[0])
             .fold(f64::INFINITY, f64::min);
-        let line: Vec<usize> = (0..spans.len())
-            .filter(|index| {
-                let span = &spans[*index];
-                let y = (span.bbox[1] + span.bbox[3]) / 2.0;
-                // A heading over the form is set larger than the box's line:
-                // its words are the heading's, not the box's caption.
-                let height = rect[3] - rect[1];
-                y >= rect[1] - 2.5
-                    && y <= rect[3] + 2.5
-                    && span.font_size <= height * 1.15
-                    && span.bbox[2] >= previous + 0.5
-                    && span.bbox[0] <= next - 0.5
-                    && (span.bbox[2] <= rect[0] + 0.5 || span.bbox[0] >= rect[2] - 0.5)
-            })
-            .collect();
+        // A run on the box's line is its caption, unless it is a heading over
+        // the form, set larger than the box's line.
+        let height = rect[3] - rect[1];
+        let on_the_line = |span: &LayoutSpan| {
+            let y = (span.bbox[1] + span.bbox[3]) / 2.0;
+            y >= rect[1] - 2.5
+                && y <= rect[3] + 2.5
+                && span.font_size <= height * 1.15
+                && span.bbox[2] >= previous + 0.5
+                && span.bbox[0] <= next - 0.5
+        };
         // Left of the box, outwards from it; then right of it, outwards.
-        let mut left: Vec<usize> = line
-            .iter()
-            .copied()
-            .filter(|index| spans[*index].bbox[2] <= rect[0] + 0.5)
+        let mut left: Vec<usize> = (0..spans.len())
+            .filter(|index| spans[*index].bbox[2] <= rect[0] + 0.5 && on_the_line(&spans[*index]))
             .collect();
         left.sort_by(|a, b| spans[*b].bbox[2].total_cmp(&spans[*a].bbox[2]));
-        let mut right: Vec<usize> = line
-            .iter()
-            .copied()
-            .filter(|index| spans[*index].bbox[0] >= rect[2] - 0.5)
+        let mut right: Vec<usize> = (0..spans.len())
+            .filter(|index| spans[*index].bbox[0] >= rect[2] - 0.5 && on_the_line(&spans[*index]))
             .collect();
         right.sort_by(|a, b| spans[*a].bbox[0].total_cmp(&spans[*b].bbox[0]));
-        let mut kept_left: Vec<usize> = Vec::new();
+        let mut chosen: Vec<usize> = Vec::new();
         let mut edge = rect[0];
         for index in left {
-            if span_gap(&spans[index], edge) > 18.0 {
+            if edge - spans[index].bbox[2] > 18.0 {
                 break;
             }
             edge = spans[index].bbox[0];
-            kept_left.push(index);
+            chosen.push(index);
         }
-        kept_left.reverse();
-        let mut kept: Vec<usize> = kept_left;
+        chosen.reverse();
         let mut edge = rect[2];
         for index in right {
             let span = &spans[index];
@@ -4242,9 +4222,9 @@ fn checkbox_caption(
                 break;
             }
             edge = edge.max(span.bbox[2]);
-            kept.push(index);
+            chosen.push(index);
         }
-        kept
+        chosen
     } else {
         inside
     };
@@ -4266,11 +4246,6 @@ fn checkbox_caption(
     (words.trim().to_string(), bbox, chosen)
 }
 
-/// How far a run stands from an edge of the caption, in points.
-fn span_gap(span: &LayoutSpan, edge: f64) -> f64 {
-    (edge - span.bbox[2]).max(0.0)
-}
-
 /// A form's box and the caption it was read with.
 struct CheckboxItem {
     text: String,
@@ -4287,6 +4262,14 @@ fn element_top(element: &pdfextractor_layout::Element) -> f64 {
     }
 }
 
+/// The link rectangle that covers most of `bbox`, if one does.
+///
+/// The join is at the item's box rather than per run: layout has already
+/// merged the runs into the paragraph a reader sees, and a rectangle that
+/// covers most of that box describes the paragraph — which is where Docling's
+/// own PDF references put their links (a footnote whose lines the box wraps).
+/// A rectangle touching only part of a paragraph claims none of it: an
+/// over-claim would put a URL on prose that never points there.
 fn link_covering(links: &[pdfextractor_pdf_parser::PageLink], bbox: [f64; 4]) -> Option<&str> {
     let area = ((bbox[2] - bbox[0]) * (bbox[3] - bbox[1])).max(0.0);
     if area <= 0.0 {

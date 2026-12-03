@@ -68,13 +68,6 @@ fn form_button_widgets_carry_their_boxes() {
         boxes.iter().all(|checkbox| !checkbox.selected),
         "the blank form has no box checked"
     );
-    assert!(
-        boxes
-            .iter()
-            .all(|checkbox| checkbox.rect[2] > checkbox.rect[0]
-                && checkbox.rect[3] > checkbox.rect[1]),
-        "every box has an area"
-    );
 }
 
 /// WinAnsi bytes above 0x7F must be decoded as cp1252, not emitted raw.

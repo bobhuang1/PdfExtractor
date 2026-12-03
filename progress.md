@@ -2233,3 +2233,18 @@ and two repository gates were already red.
   `/Off` and an on-state, through the repair path); the corpus report exit 0
   against the updated baseline; the workspace suite 1,444 → **1,446** tests;
   `cargo fmt --all --check` clean and clippy adds no warning.
+- **Review.** Each caption rule was taken out on its own and measured against
+  `irs_f1040`'s reading: the inside-of-the-box branch, the `previous` and `next`
+  box bounds and the heading-size gate each change the text when removed (a
+  caption takes a neighbouring box's caption, the previous column's words or a
+  heading into itself), so they stay. Three things the measurement does not need
+  are gone: the x-overlap half of the "another box on this line" test (a box on
+  the row already overlaps it in y), the intermediate `line` vector (the left and
+  right walks ask one predicate directly) and the one-use `span_gap` helper,
+  inlined into the 18 pt walk. The parser test's "every box has an area" could
+  never fail — `page_checkboxes` drops a box with no area before it is one — and
+  is cut. C22 had also landed between `link_covering`'s doc comment and the
+  function, so the link's docs described the checkbox reader; the comment is back
+  on the function it describes. The reading is byte-identical, the corpus report
+  exits 0 with all 61 documents at their baseline, the pipeline and parser suites
+  pass and `cargo fmt --all --check` is clean.
