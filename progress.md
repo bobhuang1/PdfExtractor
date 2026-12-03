@@ -2195,5 +2195,41 @@ and two repository gates were already red.
   labelled, bold at body size left prose); the Docling suite **44 passed** with
   `DOCLING_PY` set (the boundary check's new unit test is the forty-fourth); the
   corpus report **exit 0**, every one of its 61 documents at or better than its
-  baseline; `documentation_test` **4 passed** at 1,444 tests; `cargo fmt --all
+  baseline; `documentation_test` **4 passed** at 1,446 tests; `cargo fmt --all
   --check` clean.
+
+## C22: AcroForm checkboxes
+
+- **What is read now.** A page's `/Widget` annotations with `/FT /Btn` are its
+  form's boxes: the `/Rect` says where the page draws one and the `/AS` (or the
+  field's `/V`) names its state — `Off` is empty, any other appearance is the
+  one the document drew. `/FT` and `/Ff` are inheritable, and `irs_f1040.pdf`
+  states them on the widget rather than on the `/Parent` it names, so a reader
+  that took the type from the parent alone found none of the 73. A push button
+  (bit 17), a hidden widget and a box with no area are left out; the rest reach
+  the pipeline as `PageCheckbox { rect, selected }`, turned with the page's
+  rotation as a link is.
+- **What it emits.** A box becomes a `checkbox_unselected` (or
+  `checkbox_selected`) item whose text is its line: the runs beside the box, out
+  to a gap a reader would read as a field boundary or the next box on the line,
+  and — before any of that — the runs inside a wide box. Those runs are taken
+  out of the page's text before layout, because Docling reads the caption with
+  the box rather than with the line, and the item takes its place in reading
+  order before the first block that starts below it.
+- **Measured.** `irs_f1040`: 73 boxes (53 on page 1), all unselected on the
+  blank form; `checkbox_unselected` recall **0/51 → 47/51** (92.2%), corpus
+  47/51. Agreement 1.0 → 0.999 and order 0.979 → 0.968; 36 more `differs` rows
+  and 16 more `oursOnly`, which are the words that moved from the prose line to
+  the box's item — accepted with the argument in `compare-baseline.json`'s note,
+  because Docling's box-and-caption cell is a vision model's reading and the
+  caption boundary here is a gap rule. Every other document unchanged.
+- **The duplication rule.** A form prints one label under every box of a row (four
+  `(a) Yes` captions in `irs_f1040`), and Docling's own reading repeats it for
+  each box: two `checkbox_*` items with the same caption in a row are that print,
+  not a block written twice, and the rule says so now (`test-data/golden/README.md`).
+  Every other block is still a defect.
+- **Checks.** `cargo test -p pdfextractor-pdf-parser` every suite passes, with
+  two new tests (the form's 73 boxes; a hand-written page whose boxes state
+  `/Off` and an on-state, through the repair path); the corpus report exit 0
+  against the updated baseline; the workspace suite 1,444 → **1,446** tests;
+  `cargo fmt --all --check` clean and clippy adds no warning.

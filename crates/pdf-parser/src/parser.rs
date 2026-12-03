@@ -34,6 +34,21 @@ pub struct PageLink {
     pub uri: String,
 }
 
+/// One AcroForm button widget: the box it is drawn in, and whether it is set.
+///
+/// A form's checkboxes and radio buttons are `/Widget` annotations with
+/// `/FT /Btn`, and their on/off state is the `/AS` appearance the widget names
+/// (or the field's `/V`) — `Off` is unset, any other name is the on-state the
+/// document drew. The widget's `/Rect` is where the page draws the box; the
+/// words beside it are page text, not part of the annotation.
+#[derive(Debug, Clone)]
+pub struct PageCheckbox {
+    /// `[l, t, r, b]`, top-left origin, already turned with the page.
+    pub rect: [f64; 4],
+    /// True when the box is checked.
+    pub selected: bool,
+}
+
 /// One bookmark in the document's `/Outlines` tree.
 ///
 /// An outline is the author's own table of contents: its titles and nesting are
@@ -80,6 +95,9 @@ pub struct ExtractedPage {
     pub rotation: i32,
     /// The page's `/Link` annotations: the box each covers and where it opens.
     pub links: Vec<PageLink>,
+    /// The page's AcroForm button widgets: the box each is drawn in, and whether
+    /// it is checked.
+    pub checkboxes: Vec<PageCheckbox>,
 }
 
 /// The largest decoded stream kept for reuse. Content streams, font programs and
@@ -1164,6 +1182,7 @@ impl PdfDocument {
             // content stream, so it is read from the page dict and flipped out
             // of PDF's bottom-left origin here.
             let mut links = self.page_links(dict, &page_nodes, height);
+            let mut checkboxes = self.page_checkboxes(dict, height);
 
             let mut spans = content.spans;
             let mut placed_images = placed_images;
@@ -1186,6 +1205,9 @@ impl PdfDocument {
                 for link in &mut links {
                     link.rect = turn_box(link.rect, rotation, width, height);
                 }
+                for checkbox in &mut checkboxes {
+                    checkbox.rect = turn_box(checkbox.rect, rotation, width, height);
+                }
                 if rotation == 90 || rotation == 270 {
                     std::mem::swap(&mut width, &mut height);
                 }
@@ -1203,6 +1225,7 @@ impl PdfDocument {
                 vertical_rules,
                 rotation,
                 links,
+                checkboxes,
             });
         }
 
@@ -1210,6 +1233,103 @@ impl PdfDocument {
             return Err(error.into());
         }
         Ok(pages)
+    }
+
+    /// An inheritable name (`/FT`, `/V`) as `/Annots` fields state it: on the
+    /// widget, or on the nearest ancestor that names it.
+    fn inherited_name<'a>(&'a self, node: &'a PdfValue, key: &str) -> Option<&'a str> {
+        self.inherited_field(node, key)
+            .and_then(|value| self.resolve(value))
+            .and_then(|value| value.as_name())
+    }
+
+    /// An inheritable number (`/Ff`), read like [`Self::inherited_name`].
+    fn inherited_number(&self, node: &PdfValue, key: &str) -> Option<f64> {
+        self.inherited_field(node, key)
+            .and_then(|value| self.resolve(value))
+            .and_then(|value| value.as_number())
+    }
+
+    /// The nearest value for `key` on an annotation or one of its ancestors.
+    fn inherited_field<'a>(&'a self, node: &'a PdfValue, key: &str) -> Option<&'a PdfValue> {
+        let mut current = self.resolve(node);
+        for _ in 0..32 {
+            let dict = current?.as_dict()?;
+            if let Some(value) = dict.get(key) {
+                return Some(value);
+            }
+            current = dict.get("Parent").and_then(|value| self.resolve(value));
+        }
+        None
+    }
+
+    /// The page's AcroForm button widgets: checkboxes and radio buttons.
+    ///
+    /// A widget that is `/hidden` is not drawn, a push button is pressed rather
+    /// than checked, and a box with no area is not a box — all three are left
+    /// out. The rest carry the rectangle the page draws them in and the state
+    /// their `/AS` (or their field's `/V`) names. Rectangles are flipped out of
+    /// PDF's bottom-left origin here; the caller turns them with the page's
+    /// rotation, as it does a link.
+    fn page_checkboxes(
+        &self,
+        page: &HashMap<String, PdfValue>,
+        page_height: f64,
+    ) -> Vec<PageCheckbox> {
+        let Some(annots) = page
+            .get("Annots")
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_array())
+        else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for entry in annots {
+            let Some(annot) = self.resolve(entry) else {
+                continue;
+            };
+            let subtype = annot
+                .get("Subtype")
+                .and_then(|v| self.resolve(v))
+                .and_then(|v| v.as_name());
+            if subtype != Some("Widget") {
+                continue;
+            }
+            // A widget may be the field itself, or one of its kids: `/FT` and
+            // `/Ff` are inheritable, and this form states neither on the parent
+            // a widget names — the widget's own values are the only ones there.
+            if self.inherited_name(annot, "FT") != Some("Btn") {
+                continue;
+            }
+            // Bit 17 is a push button (a "reset" or "print" control a reader
+            // presses rather than checks) and bit 2 is "hidden": neither is a
+            // box on the page.
+            if self.inherited_number(annot, "Ff").unwrap_or(0.0) as i64 & 0x10000 != 0 {
+                continue;
+            }
+            let hidden = annot
+                .get("F")
+                .and_then(|v| self.resolve(v))
+                .and_then(|v| v.as_number())
+                .is_some_and(|bits| (bits as i64) & 2 != 0);
+            if hidden {
+                continue;
+            }
+            let Some(rect) = self.link_rect(annot, page_height) else {
+                continue;
+            };
+            if rect[2] - rect[0] <= 0.5 || rect[3] - rect[1] <= 0.5 {
+                continue;
+            }
+            let state = annot
+                .get("AS")
+                .and_then(|v| self.resolve(v))
+                .and_then(|v| v.as_name())
+                .or_else(|| self.inherited_name(annot, "V"));
+            let selected = state.is_some_and(|name| !name.eq_ignore_ascii_case("Off"));
+            out.push(PageCheckbox { rect, selected });
+        }
+        out
     }
 
     /// The document's own title: the trailer's `/Info /Title`.

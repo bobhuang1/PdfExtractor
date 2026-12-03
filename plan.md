@@ -164,7 +164,7 @@ workstream is four phases and not eight.
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is
 built with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,444 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,446 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -633,7 +633,7 @@ regression net for every reading change.
 **Health, run not read.** At `171bcfe` the full local gate is green — **104 targets,
 1,437 passed, 0 failed, 1 ignored** (the `preview_cost` bench), zero compiler warnings,
 the Docling oracle on, the corpus compare gate inside it — and so are
-`documentation_test` (the suite lists 1,444 tests) and `cargo fmt --all --check`. No
+`documentation_test` (the suite lists 1,446 tests) and `cargo fmt --all --check`. No
 crate carries a `TODO`, `FIXME`, `todo!()` or `unimplemented!()`. Nothing is pushed.
 
 **What is left, measured now.** The suites hold text well (corpus agreement 99.1–100%)
@@ -658,7 +658,7 @@ and a baseline delta needs its argument in `compare-baseline.json`'s `note`.
 | C17a | **Measured, not shipped.** The column model: find the page's gutters (vertical corridors no cell crosses) and cut rows at them, so a caption set between two columns is its own item and the columns read whole. Three cuts were written and measured on 2026-12-03 (below); every one lost to the ratchet, so none is in the tree. | Deferred to the lane model: no document's `differs`, `oursOnly`, agreement or block order worse, and `tracemonkey`'s spliced Figures 1 and 2 read as their own items — the reading `a_caption_in_the_gutter_is_its_own_item` (ignored) names. |
 | C17b | Caption boundaries after C17a: a `Figure N.`/`Table N.` line that stands in its own column is a `caption` and does not merge with the paragraph below it. | `caption` recall over the corpus **27/56 → ≥ 45/56**; the 20 missing captions fall. |
 | C21 | **Landed.** DOCX heading properties: `word/styles.xml` is read for a style's *name* and the `w:b`/`w:sz` it states, a run is read for its own, and a paragraph whose runs are all bold and set above the body size is a `section_header` — gated to documents whose style table names no heading, because `drawing.docx` sets its article titles in bold at 13–14 pt over 12 pt body text and Docling keeps those as text. | `drawing.docx`'s demotions **15 → 0** and `LABEL_BUDGETS` shrank with it; every other DOCX fixture and the ratchet unchanged. |
-| C22 | AcroForm widgets: a `/Btn` field's widget rectangle and its `/V` become a `checkbox_unselected` (or `checkbox_selected`) item. | `irs_f1040`'s `checkbox_unselected` recall **0/51 → ≥ 40/51**; the form's text and the ratchet hold. |
+| C22 | **Landed.** AcroForm widgets: a `/Btn` widget's `/Rect` and its `/AS` (or the field's `/V`) become a `checkbox_unselected` (or `checkbox_selected`) item carrying its line's words, which leave the prose. | `irs_f1040`'s `checkbox_unselected` recall **0/51 → 47/51** (92.2%); agreement 1.0 → 0.999, order 0.979 → 0.968 and the ratchet moved with an accepted delta (below) — the caption cells a vision model finds are not guessed here. |
 | C18 | `.doc` `CHPX`: list markers (`ilfo`/`ilvl` with the list tables) and hyperlink runs (`0x080A`). | with `PATH=/nonexistent`, the fallback reads the fixture's list entries as `list_item`s with their markers and the link as a link; the bridge comparison unchanged. |
 | C19 | Format geometry: DOCX page size/margins read into the model, a rotation angle carried on boxes, slide transitions read or **moved to *Deferred*** with the reason measured. | each is either pinned by its format suite or recorded as deferred; the Docling schema and the ratchet still pass. |
 | C23 | Closing review: the tree, `requirements.md` and the README against what the suites now prove, then the full local gate. | `scripts/test.sh --full` exit 0 with every count in `plan.md`, `progress.md`, the README and `documentation_test` matching the tree. |

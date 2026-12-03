@@ -1,5 +1,5 @@
 {
-  "note": "The Compare mode's numbers per document, as measured by crates/ui/tests/corpus_report_test.rs over test-data/real with --ocr never. No document may get worse than this file: more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, fewer of the reference's placed items, or a form line placed as more rows (or drawn as more page pictures) for the same items fails the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the argument. See test-data/golden/README.md. Accepted 2026-12-02 again for the equation split, deliberately: a display equation that shared its line with a heading or a paragraph is now its own `formula` item, so its characters leave the compared pool (a formula's spelling is never compared) and it pairs with Docling's formula region as a notation row or stands alone. The nine PDFs read 76 formulas (arxiv_attention 3, math_batchnorm 12, math_gan 8, math_layernorm 30, math_seq2seq 23; none on the four prose-only documents). arxiv_attention: agreement 0.9929 -> 0.9927, 2 notation. math_batchnorm: 8 notation (+7), 1 more `differs`, 8 more `oursOnly` (equation pieces Docling has no item for), 9 fewer `theirsOnly`, agreement 0.9993 -> 0.9983. math_gan: 6 notation (+2), 1 more `oursOnly`, 2 fewer `theirsOnly`. math_layernorm: 22 notation (-3: one equation split into several visual pieces pairs as several rows rather than one), 2 more `differs`, 2 more `oursOnly`, 2 more `theirsOnly`. math_seq2seq: 14 notation (+3), 2 more `differs`, 2 more `oursOnly`, 4 fewer `theirsOnly`. No document lost a word it had; agreement moves only by characters that became notation.\n\n\n\nAccepted 2026-12-02 for the equation pieces and the narrowed split, deliberately. The label no longer takes a notation-shaped line for an equation: `√`, `i=1`, `= 0`, `−→`, `∫ ∫` and `∏T` are pieces, folded back into the equation they touch (a radical above, a sum's limits below), and the split is kept only for a numbered heading that carries its display. Three policies were measured over the corpus before choosing: the full split read 53 formulas (41 notation, 473 `oursOnly`, 155 `theirsOnly`), headings only 40 (35, 463, 164), no split at all 38 (33, 463, 165) -- the full split mostly moved rows from the reference's side to ours (+10 `oursOnly`, -9 `theirsOnly`) and added three notation rows, so the narrow one is taken. Against the split acceptance above: the nine PDFs now read 40 formulas (arxiv_attention 2, math_batchnorm 3, math_gan 2, math_layernorm 23, math_seq2seq 10; none on the four prose-only documents). arxiv_attention: `oursOnly` 119 -> 117, agreement 0.9927 -> 0.9929. math_batchnorm: 3 notation (was 8), 2 fewer `differs`, `oursOnly` 94 -> 86, `theirsOnly` 59 -> 67, `joined` 19 -> 16, agreement 0.9983 -> 0.9992. math_gan: 2 notation (was 6), 1 fewer `differs`, 1 more `contained`, `oursOnly` 93 -> 89, `theirsOnly` 7 -> 11. math_layernorm: 21 notation (was 22), 1 fewer `differs`, 3 fewer `contained`, `oursOnly` 88 -> 70, `joined` 22 -> 23. math_seq2seq: 7 notation (was 14), 5 fewer `differs`, 2 more `contained`, `oursOnly` 109 -> 101, `theirsOnly` 19 -> 28. Where `theirsOnly` rises it is not text lost: a piece that stops being a `formula` returns its characters to prose, and the reference marked those places as formula boxes with no text at all, so neither side can pair them. No document lost a word it had; agreement moves only by characters that became notation. Accepted 2026-12-02 for C14, deliberately: a text run is now decoded, and its width measured, with the font in effect at that point rather than the font the line began with. LibreOffice sets a right-to-left line's digits and punctuation in a Latin face and its letters in a Hebrew or Arabic one, so the letters were read through the Latin /ToUnicode and dropped. rtl_hebrew agreement 0.0603 -> 1.0 and rtl_arabic 0.0738 -> 1.0: every character the references hold is now held. rtl_hebrew rows 2 -> 3 and `oursOnly` 1 -> 2 because the recovered line now splits into a heading and two paragraphs as Docling's reading does (rtl_arabic already read 3 rows and 2 `oursOnly`). The words are still in the PDF's visual order, not reading order; order is not what `agreement` measures and is the next cycle. The same correction reaches mid-line font switches in the TeX papers: arxiv_attention 0.99285 -> 0.99333 (same 70 -> 69, contained 18 -> 19); math_batchnorm rows 277 -> 272, differs 88 -> 86, oursOnly 86 -> 82, theirsOnly 67 -> 68, agreement 0.99917 -> 0.99997; math_gan rows 219 -> 218, differs 75 -> 73, contained 12 -> 14, oursOnly 89 -> 88, agreement 0.99745 -> 0.99969; math_layernorm rows 351 -> 352, same 77 -> 82, notation 21 -> 20, differs 85 -> 79, oursOnly 70 -> 71, theirsOnly 32 -> 34, agreement 0.99932 -> 0.99977; math_seq2seq rows 372 -> 370, same 49 -> 54, differs 127 -> 119, contained 50 -> 53, theirsOnly 28 -> 26, agreement 0.99923 -> 0.99949; tracemonkey rows 435 -> 432, differs 138 -> 139, theirsOnly 93 -> 89, joined 60 -> 61, agreement 0.99071 -> 0.99077. No document's agreement fell. The three count regressions (math_layernorm `oursOnly` +1 and `theirsOnly` +2, tracemonkey `differs` +1) are rows re-split by the corrected widths, not text lost: those documents kept or gained agreement and the rows that pair them.",
+  "note": "The Compare mode's numbers per document, as measured by crates/ui/tests/corpus_report_test.rs over test-data/real with --ocr never. No document may get worse than this file: more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, fewer of the reference's placed items, or a form line placed as more rows (or drawn as more page pictures) for the same items fails the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the argument. See test-data/golden/README.md.",
   "measured": {
     "by": "crates/ui/tests/corpus_report_test.rs",
     "corpus": "test-data/real",
@@ -249,9 +249,9 @@
     },
     "cjk_japanese": {
       "rows": 3,
-      "same": 1,
+      "same": 2,
       "notation": 0,
-      "differs": 2,
+      "differs": 1,
       "contained": 0,
       "oursOnly": 0,
       "theirsOnly": 0,
@@ -264,9 +264,9 @@
     },
     "drawing": {
       "rows": 251,
-      "same": 124,
+      "same": 132,
       "notation": 0,
-      "differs": 22,
+      "differs": 14,
       "contained": 31,
       "oursOnly": 23,
       "theirsOnly": 51,
@@ -413,19 +413,19 @@
       "agreement": 1.0
     },
     "irs_f1040": {
-      "rows": 143,
-      "same": 11,
+      "rows": 212,
+      "same": 27,
       "notation": 0,
-      "differs": 47,
-      "contained": 22,
-      "oursOnly": 4,
-      "theirsOnly": 34,
-      "placed": 25,
-      "placedItems": 327,
-      "placedBoxes": 327,
+      "differs": 83,
+      "contained": 29,
+      "oursOnly": 20,
+      "theirsOnly": 24,
+      "placed": 29,
+      "placedItems": 359,
+      "placedBoxes": 359,
       "placedPagePictures": 2,
-      "joined": 6,
-      "agreement": 0.9944791515327619
+      "joined": 16,
+      "agreement": 0.9986924306261804
     },
     "late_header": {
       "rows": 4,
@@ -829,7 +829,7 @@
       "placedItems": 0,
       "placedBoxes": 0,
       "placedPagePictures": 0,
-      "joined": 1,
+      "joined": 0,
       "agreement": 1.0
     },
     "rtl_hebrew": {
@@ -844,7 +844,7 @@
       "placedItems": 0,
       "placedBoxes": 0,
       "placedPagePictures": 0,
-      "joined": 1,
+      "joined": 0,
       "agreement": 1.0
     },
     "shapes-with-text": {

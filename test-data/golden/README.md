@@ -837,7 +837,10 @@ Compared:
   boxes: its layout model's idea of where an equation sits, with no characters recovered
   for it. There is no equation in one to be found, so a document with six empty boxes
   is not a demand for six items from us. The full count is printed either way.
-* **Duplication** — no block may appear twice in a row. This is a defect
+* **Duplication** — no block may appear twice in a row, except a form's boxes:
+  a printed label under every box of a row is read as one item per box, and
+  Docling's own reading of `irs_f1040.pdf` repeats four `(a) Yes` captions.
+  Every other block is a defect
   whatever the reference says about segmentation, and it is what found Word's
   `mc:Fallback` copy of every shape (bug 46). Text drawn inside a figure is the
   one exemption: a chart repeats a legend under each subplot and the attention

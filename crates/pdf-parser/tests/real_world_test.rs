@@ -48,6 +48,35 @@ fn linearized_pdf_with_object_streams_yields_pages() {
     );
 }
 
+/// `irs_f1040.pdf` states its form's boxes as `/Widget` annotations with
+/// `/FT /Btn`, and states `/FT` on the widget rather than on the `/Parent` the
+/// widget names: a reader that takes the field's type from the parent alone
+/// finds none of the 73. Each box is eight points square and none is checked on
+/// the blank form.
+#[test]
+fn form_button_widgets_carry_their_boxes() {
+    let data = real("irs_f1040.pdf");
+    let doc = PdfDocument::parse(&data).expect("parse");
+    let pages = doc.extract();
+    let boxes: Vec<_> = pages
+        .iter()
+        .flat_map(|page| page.checkboxes.iter())
+        .collect();
+    assert_eq!(boxes.len(), 73, "the form's button widgets");
+    assert_eq!(pages[0].checkboxes.len(), 53, "page 1's widgets");
+    assert!(
+        boxes.iter().all(|checkbox| !checkbox.selected),
+        "the blank form has no box checked"
+    );
+    assert!(
+        boxes
+            .iter()
+            .all(|checkbox| checkbox.rect[2] > checkbox.rect[0]
+                && checkbox.rect[3] > checkbox.rect[1]),
+        "every box has an area"
+    );
+}
+
 /// WinAnsi bytes above 0x7F must be decoded as cp1252, not emitted raw.
 #[test]
 fn decodes_winansi_punctuation() {

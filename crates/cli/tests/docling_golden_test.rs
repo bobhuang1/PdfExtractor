@@ -1075,7 +1075,13 @@ fn compare(ours: &Value, reference: &Value) -> Agreement {
         if text.is_empty() {
             continue;
         }
-        if previous.as_deref() == Some(text.as_str()) && !in_a_figure(item) {
+        // A form prints one label under every box of a row, and Docling reads
+        // each box's copy of it: two boxes with the same caption in a row are
+        // that print, not a block our splitter wrote twice.
+        let a_box = item["label"]
+            .as_str()
+            .is_some_and(|label| label.starts_with("checkbox"));
+        if previous.as_deref() == Some(text.as_str()) && !a_box && !in_a_figure(item) {
             duplicates.push(text.clone());
         }
         previous = Some(text);
