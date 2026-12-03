@@ -2025,6 +2025,56 @@ mod tests {
         assert!(got[1].0.contains("ends the column"), "{:?}", got[1]);
     }
 
+    /// A caption set beside column text on one baseline is spliced into it
+    /// today, and this pins the splice: the gutter between a column and the
+    /// lane beside it is narrower than the gap `runs_of` cuts at, so the row is
+    /// one run of three columns' words. `tracemonkey.pdf` reads `Figure 1` and
+    /// `Figure 2` exactly this way, which is why five of its twelve captions
+    /// are demoted and its block order is 84.1% of its matched pairs.
+    ///
+    /// The column model (plan.md, C17a) has to turn this page into the left
+    /// column's words, the caption and the right column's words — three items,
+    /// the middle one a `caption` — and this test is what it replaces.
+    #[test]
+    fn a_caption_beside_column_text_is_spliced_into_it() {
+        let spans = vec![
+            span("In this way, the VM", 54.0, 100.0, 250.0, 110.0, 10.0),
+            span(
+                "Figure 1. Sample program: sieve of Eratosthenes.",
+                252.0,
+                100.0,
+                470.0,
+                110.0,
+                10.0,
+            ),
+            span(
+                "primes is records a trace tree covering a",
+                472.0,
+                100.0,
+                558.0,
+                110.0,
+                10.0,
+            ),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        let got = texts(&out);
+        // One item, three columns' words in it, and not even a space at the two
+        // gutters: a 2 pt gap is below the word-space threshold, so the splice
+        // is invisible to every rule that reads a line. (`tracemonkey`'s spans
+        // carry the spaces, which is why its splice reads as words rather than
+        // as these run-together ones — the defect is the same one.)
+        assert_eq!(
+            got,
+            [(
+                "In this way, the VMFigure 1. Sample program: sieve of Eratosthenes.\
+                 primes is records a trace tree covering a"
+                    .to_string(),
+                "paragraph".to_string()
+            )],
+            "one spliced run today; C17a must make this three items"
+        );
+    }
+
     #[test]
     fn a_bigger_font_becomes_a_heading_and_a_numbered_one_keeps_its_level() {
         let spans = vec![

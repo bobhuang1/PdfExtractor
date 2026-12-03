@@ -628,7 +628,48 @@ regression net for every reading change.
 | C19 | Remaining format geometry: DOCX page size/margins, a rotation angle on page boxes, and slide transitions in PPTX/ODP. | exit: each is read into the document model and pinned by its format suite; the Docling schema and corpus ratchet still pass. |
 | C20 | Release verification (owner): the Windows suite on a Windows host, the macOS leg from a `v*` tag, signing, and the OCR-from-scratch/GPU decision. | the owner's run; no push, dispatch or signing from here. |
 
-**Finishing criteria.** The in-scope work is done when C15–C19 are landed or explicitly moved to
+## Project review — 2026-12-03: the measured gaps, and the cycles that finish them
+
+**Health, run not read.** At `171bcfe` the full local gate is green — **104 targets,
+1,437 passed, 0 failed, 1 ignored** (the `preview_cost` bench), zero compiler warnings,
+the Docling oracle on, the corpus compare gate inside it — and so are
+`documentation_test` (the suite lists 1,438 tests) and `cargo fmt --all --check`. No
+crate carries a `TODO`, `FIXME`, `todo!()` or `unimplemented!()`. Nothing is pushed.
+
+**What is left, measured now.** The suites hold text well (corpus agreement 99.1–100%)
+and structure less well. These are the gaps, each with the number that says so:
+
+| # | Gap | Measurement | Kind |
+|---|---|---|---|
+| B1 | Reading order on a page set in two columns with a full-width block | `tracemonkey` has **432 rows: 25 `same`, 139 `differs`, 84 only ours**, and the block-order score is **84.1% of 1,620 matched blocks**. Five of its twelve captions are spliced into column text (`… the VM Figure 1. Sample program: … primes is records a t`), because the caption's spans share a baseline with the column and no gap in that row is wide enough for `runs_of` to cut. Its caption label is `caption` on 7 of 12 items but the comparison's caption recall is **1/12** — the item pairs as `same` only when the text agrees, and a spliced caption does not. | reading — the largest one left |
+| B2 | Captions across the corpus | `caption` recall **27/56**, with **20** reference captions missing entirely (Docling marks regions we emit nothing for). | reading — follows B1 |
+| B3 | Headings | **158 of 196** reference headings held (0.806). Misses: `drawing.docx` **15** (news headlines set in large bold type by direct formatting, which the DOCX reader does not read), `math_seq2seq` **10** (appendix headings in all caps, smaller than ours), `math_layernorm` 4, `math_gan` 3, `FloatingPictures.doc` 3 (LibreOffice style names), and one each on `dummy`, `irs_f1040`, `tracemonkey`. | reading — direct formatting |
+| B4 | Form checkboxes | `checkbox_unselected` recall **0/51** on `irs_f1040`; 47 of the 51 are answered with another label. Docling reads AcroForm widgets and we read only their printed glyphs. | capability — one form reader |
+| B5 | `.doc` without the bridge | `CHPX` is unread, so list markers are lost, hyperlink text is flat and pictures stay placeholders (A2/C4 state it). | capability |
+| B6 | Format geometry | DOCX page size and margins, a rotation angle on boxes, and slide transitions are unread; the plan's C19. | capability, low value each |
+| B7 | Release verification | The Windows suite last ran 2026-11-19; macOS never; the release is unsigned on purpose. `docs/a4-release-rehearsal.md` is the script. | owner |
+
+**The cycles that finish it.** Each starts with a measurement or a pinned fixture and
+ends on a command; the corpus ratchet is the regression net, budgets may only shrink,
+and a baseline delta needs its argument in `compare-baseline.json`'s `note`.
+
+| Cycle | Work | Exit check |
+|---|---|---|
+| C17a | The column model: find the page's gutters (vertical corridors no cell crosses), cut every row at them, and read column by column with full-width blocks (title, abstract, a figure and its caption) in their own band. Today `xy_cut` can only split *between* rows, and one row that spans the gutter defeats it. | `tracemonkey`'s block order **≥ 95%** of its matched blocks and caption recall **12/12**; no document's agreement, `differs`, `oursOnly` or `theirsOnly` worse without an accepted baseline delta. |
+| C17b | Caption boundaries after C17a: a `Figure N.`/`Table N.` line that stands in its own column is a `caption` and does not merge with the paragraph below it. | `caption` recall over the corpus **27/56 → ≥ 45/56**; the 20 missing captions fall. |
+| C21 | DOCX run properties (`w:b`, `w:sz`): a paragraph whose runs are all bold and set above the body size is a `section_header`, the way Docling reads it. | `drawing.docx`'s demotions **15 → ≤ 3** and `LABEL_BUDGETS` shrinks with it; every other DOCX fixture and the ratchet unchanged. |
+| C22 | AcroForm widgets: a `/Btn` field's widget rectangle and its `/V` become a `checkbox_unselected` (or `checkbox_selected`) item. | `irs_f1040`'s `checkbox_unselected` recall **0/51 → ≥ 40/51**; the form's text and the ratchet hold. |
+| C18 | `.doc` `CHPX`: list markers (`ilfo`/`ilvl` with the list tables) and hyperlink runs (`0x080A`). | with `PATH=/nonexistent`, the fallback reads the fixture's list entries as `list_item`s with their markers and the link as a link; the bridge comparison unchanged. |
+| C19 | Format geometry: DOCX page size/margins read into the model, a rotation angle carried on boxes, slide transitions read or **moved to *Deferred*** with the reason measured. | each is either pinned by its format suite or recorded as deferred; the Docling schema and the ratchet still pass. |
+| C23 | Closing review: the tree, `requirements.md` and the README against what the suites now prove, then the full local gate. | `scripts/test.sh --full` exit 0 with every count in `plan.md`, `progress.md`, the README and `documentation_test` matching the tree. |
+| C20 | Release verification (owner) | as above. |
+
+**Started.** C17a's first step is taken below: a pinned layout test that records today's
+splice, so the column model's diff is legible against it. C17a's implementation, then
+C17b, C21, C22, C18, C19 and C23 follow in that order — reading before capability,
+because the ratchet can hold a reading change and cannot see a missing one.
+
+**Finishing criteria.** The in-scope work is done when C15–C19 and C21–C23 are landed or explicitly moved to
 *Deferred* with a measurement, every count in `plan.md`, `progress.md`, the README and
 `documentation_test` matches the tree, the corpus ratchet and the Docling acceptance test pass over
 the final code, and the full local gate (`scripts/test.sh --full`) is green with no document and no

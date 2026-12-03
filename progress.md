@@ -2093,3 +2093,41 @@ and two repository gates were already red.
   only possible if both pages hold every character — a floor of 1.0 fails on
   anything less; `cargo fmt --all --check` clean; `documentation_test` **4
   passed**. No reading code changed in this round.
+
+## 2026-12-03 — project review, the finishing plan, and C17a's first pin
+
+- **The review, run not read.** At `171bcfe` the full local gate is green (104
+  targets, 1,437 passed, 1 ignored, zero warnings), `documentation_test` agrees
+  with the tree, `cargo fmt --all --check` is clean and no crate carries a
+  `TODO`/`FIXME`/`todo!()`/`unimplemented!()`. Text is held well — corpus
+  agreement 99.1–100% — and structure is what is left.
+- **What is left, measured.** `tracemonkey` reads **432 rows: 25 `same`, 139
+  `differs`, 84 only ours**, with the block-order score at **84.1%** of 1,620
+  matched blocks, because a caption that shares a baseline with a column's line
+  is spliced into it (`the VM Figure 1. Sample program: … primes is records a
+  t`): the seven captions that are labelled still pair as `same` only once, so
+  caption recall is 1/12 there. Corpus-wide, `caption` recall is **27/56** and
+  **20** reference captions stand on no row of ours; headings are **158/196**
+  (0.806) with `drawing.docx`'s 15 large-bold headlines — direct formatting the
+  DOCX reader does not read — the largest single group; `irs_f1040`'s form
+  checkboxes are **0/51** (Docling reads AcroForm widgets, we read their printed
+  glyphs); `.doc` `CHPX` still leaves list markers and hyperlinks to the bridge;
+  DOCX page geometry, box rotation and slide transitions are unread.
+- **The plan.** `plan.md` records the gaps as B1–B7 and the cycles that close
+  them: **C17a** (the column model: gutters found from the cells, every row cut
+  at them, columns read whole, full-width blocks in their own band), **C17b**
+  (caption boundaries once columns exist), **C21** (DOCX run properties, so a
+  large bold line is a heading), **C22** (AcroForm checkbox widgets), **C18**
+  (`.doc` `CHPX`), **C19** (format geometry: read it or defer it with a reason),
+  **C23** (closing review and full gate), with C20 the owner's release. Each
+  starts from a measurement, and the corpus ratchet is the net.
+- **Started: C17a.** `a_caption_beside_column_text_is_spliced_into_it`
+  (`crates/layout`) pins today's reading of the shape: one item holding three
+  columns' words, with no space at either gutter because a 2 pt gap is below the
+  word-space threshold as well as below `runs_of`'s cut. Its comment names the
+  three items the column model must replace it with.
+- **Checks.** `cargo test -p pdfextractor-layout --lib` **63 passed** (62 plus
+  the new pin); `cargo fmt --all --check` clean. The measurements above come from
+  a `tracemonkey` conversion (297 items, 7 captions labelled), its Docling
+  reference (12 captions) and the corpus report (`--nocapture`, order and label
+  tables). No reading code changed in this round.
