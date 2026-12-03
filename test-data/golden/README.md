@@ -896,7 +896,10 @@ Three things are then checked:
   least 40% of our block). A paragraph that swallowed its heading is the case
   this catches, from the other side. Docling's fragments of a line inside one of
   the same blocks are too short to count, which is what keeps it from firing on
-  every paragraph.
+  every paragraph. A body block whose exact words the reference also prints as a
+  heading does not count either: those words anchor to the heading copy, and the
+  second printing is the reference repeating itself — `drawing.docx` prints
+  `ОАО "ОмскВодоканал" - первое коммунальное предприятие России` as both.
 * **Tables.** A reference table cell must be inside one of our tables. A cell we
   hold as prose **under a table of ours** is reported as a failure — the text was
   found, but on the wrong side of a table boundary. A cell we hold as prose with
@@ -927,7 +930,7 @@ Everything is printed on every run either way.
 
 | Document | Headings read as body text | Blocks merged across a boundary | Why |
 |---|---|---|---|
-| `drawing.docx` | 15 | 0 | The news items are set in large bold type and we keep them as paragraphs; a real heading-detection gap. |
+| `drawing.docx` | 0 | 0 | Its headings are style ids that are bare numbers (`1`–`4`); the style table's *name* says `heading 1`–`heading 4`, and reading it recovers them. Three of the nineteen are paragraphs a table cell concatenates: their words are still held under a heading label, because the cell's item takes the label of the paragraph that ended it, but they are not headings of their own. The article titles set in bold at 13–14 pt over 12 pt body text are not headings in Docling's reading and are not labelled as ours. |
 | `math_seq2seq.pdf` | 10 | 0 | Appendix headings (`A.1 ARCHITECTURAL CHOICES`) are all-caps and lower than the headings we do find; a real gap. |
 | `math_layernorm.pdf` | 4 | 0 | Section headings inside the supplementary material, same rule as above. |
 | `math_gan.pdf` | 3 | 0 | Two are `end for` — Docling reads lines of an algorithm's pseudocode as headers, which we do not; the third (`Acknowledgments`) is ours. |

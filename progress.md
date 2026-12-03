@@ -2159,3 +2159,41 @@ and two repository gates were already red.
   `cargo test -p pdfextractor-ui --test corpus_report_test the_whole_corpus_compared_worst_first
   -- --nocapture` back at every baseline (61 documents); `cargo fmt --all --check` pending the
   final pass. No reading code changed in the end.
+
+## C21 — DOCX headings read from the style table and the run properties (2026-12-03)
+
+- **What the document states.** `drawing.docx`'s nineteen headings are paragraphs
+  whose style *ids* are bare numbers (`1`, `2`, `3`, `4`); the style table's
+  `w:name` says `heading 1`–`heading 4`, and the bold and the 14–16 pt size live
+  in each style's `w:rPr`, not in the paragraph's runs. Reading the id alone left
+  every one of them body text — the fifteen demotions the budget recorded.
+- **What is read now.** `word/styles.xml` is parsed into a table (name,
+  `w:basedOn`, `w:b`, `w:sz`), a paragraph's `w:pStyle` resolves through it to the
+  *name* for the label, and a run carries its own `w:b`/`w:sz` with the style's as
+  the fallback. A part is then read once more with the body's size known: a
+  paragraph whose every run is bold and whose words are set above that size is a
+  `section_header` — but only in a document whose style table names no heading.
+  `drawing.docx` sets its article titles in bold at 13–14 pt over 12 pt body text,
+  Docling keeps those as text, and labelling them headings cost four boundaries
+  the reference holds (`drawing: 4 block(s) merged across a boundary, 0 allowed`).
+  With the gate the labels are the style's, and the bold-and-larger rule is the
+  fallback for the documents that state none.
+- **A repeated sentence is not a lost boundary.** The reference prints
+  `ОАО "ОмскВодоканал" - первое коммунальное предприятие России` twice, once as a
+  heading and once as text; a body block whose exact words the reference also
+  prints as a heading is now skipped by the boundary check (it anchors to the
+  heading copy), with a unit test and the rule written into the golden README.
+- **Measured.** `drawing.docx`: **15 demotions → 0**, and `LABEL_BUDGETS`
+  `("drawing", 15, 0)` → `("drawing", 0, 0)`. Three of the nineteen come back
+  inside one item — the paragraphs a table cell concatenates, whose words the
+  cell's item holds under the label of the paragraph that ended it — so they are
+  kept, but as cell text rather than as headings of their own; that is the next
+  gap, not this cycle's. Every other DOCX fixture unchanged (`calibre_demo` 17
+  headings as before, the math and picture fixtures none).
+- **Checks.** `cargo test -p pdfextractor-docx-parser` **68 lib + 16 real fixtures**
+  (three new: a heading named by its style, a bold paragraph above the body size
+  labelled, bold at body size left prose); the Docling suite **44 passed** with
+  `DOCLING_PY` set (the boundary check's new unit test is the forty-fourth); the
+  corpus report **exit 0**, every one of its 61 documents at or better than its
+  baseline; `documentation_test` **4 passed** at 1,444 tests; `cargo fmt --all
+  --check` clean.

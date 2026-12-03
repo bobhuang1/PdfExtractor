@@ -3,8 +3,12 @@
 //! A `.docx` is a ZIP of XML parts. We read `word/document.xml` in document
 //! order and emit blocks as we encounter them:
 //!
-//! * paragraphs, labelled from their style (`Heading1` -> `section_header`,
-//!   numbering -> `list_item`),
+//! * paragraphs, labelled from their style's *name* in `word/styles.xml`
+//!   (`heading 1` -> `section_header`, numbering -> `list_item`) — the id is
+//!   often a bare number, so the name is what says what a style is — and, in a
+//!   document whose style table names no heading, from the shape Word gave the
+//!   paragraph: every run bold and set above the size the body is written in,
+//!   from the runs' own `w:b`/`w:sz` or the ones their style states,
 //! * tables, as a rectangular grid of cell text whose cells also state what
 //!   they hold — a picture, and a table written inside the cell, which is the
 //!   cell's content rather than a table of the document beside the outer one,
@@ -272,9 +276,15 @@ impl DocxDocument {
             .ok_or_else(|| anyhow::anyhow!("package has no word/document.xml"))?;
 
         let numbering = read_numbering(&mut archive);
+        // The style table: where a paragraph's style *name* lives, and the bold
+        // and the size a paragraph of that style takes on.
+        let styles = read_part(&mut archive, "word/styles.xml")
+            .map(|xml| Styles::parse(&xml))
+            .unwrap_or_default();
 
         let mut doc = DocxDocument::default();
-        let mut extractor = Extractor::new(&rels, &media, &charts, &theme, &numbering, &budget);
+        let mut extractor =
+            Extractor::new(&rels, &media, &charts, &theme, &numbering, &styles, &budget);
         extractor.run(&main, &guard)?;
         doc.page_width = extractor.page_width;
         doc.page_height = extractor.page_height;
@@ -300,7 +310,9 @@ impl DocxDocument {
                 &mut archive,
                 &format!("word/_rels/{}.rels", name.trim_start_matches("word/")),
             )?;
-            let mut sub = Extractor::new(&sub_rels, &media, &charts, &theme, &numbering, &budget);
+            let mut sub = Extractor::new(
+                &sub_rels, &media, &charts, &theme, &numbering, &styles, &budget,
+            );
             sub.run(&bytes, &guard)?;
             extra.extend(sub.items);
         }
@@ -318,7 +330,9 @@ impl DocxDocument {
                 &mut archive,
                 &format!("word/_rels/{}.rels", part.trim_start_matches("word/")),
             )?;
-            let mut sub = Extractor::new(&sub_rels, &media, &charts, &theme, &numbering, &budget);
+            let mut sub = Extractor::new(
+                &sub_rels, &media, &charts, &theme, &numbering, &styles, &budget,
+            );
             sub.run(&bytes, &guard)?;
             for mut item in sub.items {
                 if let DocxItem::Text { label, .. } = &mut item {
@@ -999,6 +1013,9 @@ struct Extractor<'a> {
     charts: &'a HashMap<String, Vec<u8>>,
     /// The package's theme, where a DrawingML shape's colours come from.
     theme: &'a Theme,
+    /// The package's paragraph styles, where a style's name and the character
+    /// properties a paragraph inherits are stated.
+    styles: &'a Styles,
     rels: &'a HashMap<String, String>,
     /// The image budgets a picture painted into a shape is decoded under.
     limits: limits::Limits,
@@ -1010,6 +1027,30 @@ struct Extractor<'a> {
     para_text: String,
     para_has_plain_text: bool,
     para_label: String,
+    /// The style id the paragraph names (`w:pStyle`), when it names one: the
+    /// key its name and its character properties are found under in
+    /// `word/styles.xml`.
+    para_style: Option<String>,
+
+    // Paragraph shape, for the headings a document makes by formatting rather
+    // than by style: the runs that carry text, how many of them are bold, and
+    // how many characters each size is set in.
+    para_runs: usize,
+    para_bold_runs: usize,
+    para_size_chars: HashMap<u32, usize>,
+
+    // The run being read.
+    in_run: bool,
+    in_run_properties: usize,
+    run_bold: Option<bool>,
+    run_size: Option<f64>,
+    run_counted: bool,
+
+    /// Text items that opened a paragraph without a heading style, with the
+    /// paragraph's shape: whether every run of it is bold, and the size its
+    /// words are set in. Read once the part is done, when the body's size is
+    /// known.
+    para_facts: Vec<(usize, bool, Option<f64>)>,
 
     /// The current paragraph, in order: prose and equations as they were
     /// written.
@@ -1164,6 +1205,7 @@ impl<'a> Extractor<'a> {
         charts: &'a HashMap<String, Vec<u8>>,
         theme: &'a Theme,
         numbering: &'a Numbering,
+        styles: &'a Styles,
         budget: &limits::Limits,
     ) -> Self {
         Self {
@@ -1171,12 +1213,23 @@ impl<'a> Extractor<'a> {
             charts,
             theme,
             rels,
+            styles,
             limits: budget.clone(),
             items: Vec::new(),
             in_paragraph: false,
             para_text: String::new(),
             para_has_plain_text: false,
             para_label: "paragraph".to_string(),
+            para_style: None,
+            para_runs: 0,
+            para_bold_runs: 0,
+            para_size_chars: HashMap::new(),
+            in_run: false,
+            in_run_properties: 0,
+            run_bold: None,
+            run_size: None,
+            run_counted: false,
+            para_facts: Vec::new(),
             para_pieces: Vec::new(),
             numbering,
             para_num_id: None,
@@ -1342,6 +1395,7 @@ impl<'a> Extractor<'a> {
             buf.clear();
         }
         self.finish_paragraph();
+        self.mark_headings();
         Ok(())
     }
 
@@ -1370,6 +1424,15 @@ impl<'a> Extractor<'a> {
                     self.para_text.clear();
                     self.para_has_plain_text = false;
                     self.para_label = "paragraph".to_string();
+                    self.para_style = None;
+                    self.para_runs = 0;
+                    self.para_bold_runs = 0;
+                    self.para_size_chars.clear();
+                    self.in_run = false;
+                    self.in_run_properties = 0;
+                    self.run_bold = None;
+                    self.run_size = None;
+                    self.run_counted = false;
                     self.para_pieces.clear();
                     self.para_pictures.clear();
                     self.para_num_id = None;
@@ -1379,7 +1442,13 @@ impl<'a> Extractor<'a> {
             b"pPr" => self.in_paragraph_properties += 1,
             b"pStyle" => {
                 if let Some(v) = attr_local(e, b"val") {
-                    self.para_label = label_for_style(&v);
+                    // The style's *name* is what says `heading 1`: an id is
+                    // often a bare number, as a document Word saved from HTML
+                    // spells its headings, so the table is asked for the name
+                    // and the id alone is the fallback.
+                    let label = label_for_style(self.styles.name(&v).unwrap_or(&v));
+                    self.para_label = label;
+                    self.para_style = Some(v);
                 }
             }
             b"numPr" => {
@@ -1401,6 +1470,30 @@ impl<'a> Extractor<'a> {
             b"tab" => self.tab(),
             b"t" => {
                 self.in_text = true;
+            }
+            b"r" => {
+                self.in_run = true;
+                self.in_run_properties = 0;
+                self.run_bold = None;
+                self.run_size = None;
+                self.run_counted = false;
+            }
+            b"rPr" => {
+                if self.in_run {
+                    self.in_run_properties += 1;
+                }
+            }
+            b"b" => {
+                if self.in_run && self.in_run_properties > 0 {
+                    self.run_bold = Some(property_is_on(e));
+                }
+            }
+            b"sz" => {
+                if self.in_run && self.in_run_properties > 0 {
+                    self.run_size = attr_local(e, b"val")
+                        .and_then(|v| v.parse::<f64>().ok())
+                        .map(|half_points| half_points / 2.0);
+                }
             }
             b"hyperlink" => {
                 // The relationship's target is the URL, stored verbatim for
@@ -1525,7 +1618,13 @@ impl<'a> Extractor<'a> {
             b"pPr" => self.in_paragraph_properties += 1,
             b"pStyle" => {
                 if let Some(v) = attr_local(e, b"val") {
-                    self.para_label = label_for_style(&v);
+                    // The style's *name* is what says `heading 1`: an id is
+                    // often a bare number, as a document Word saved from HTML
+                    // spells its headings, so the table is asked for the name
+                    // and the id alone is the fallback.
+                    let label = label_for_style(self.styles.name(&v).unwrap_or(&v));
+                    self.para_label = label;
+                    self.para_style = Some(v);
                 }
             }
             b"numPr" => {
@@ -1544,6 +1643,26 @@ impl<'a> Extractor<'a> {
                 }
             }
             b"tab" => self.tab(),
+            // Word writes a run's `w:b` and `w:sz` as empty elements: they are
+            // the run's shape, and the paragraph keeps them for the item it
+            // makes.
+            b"rPr" => {
+                if self.in_run {
+                    self.in_run_properties += 1;
+                }
+            }
+            b"b" => {
+                if self.in_run && self.in_run_properties > 0 {
+                    self.run_bold = Some(property_is_on(e));
+                }
+            }
+            b"sz" => {
+                if self.in_run && self.in_run_properties > 0 {
+                    self.run_size = attr_local(e, b"val")
+                        .and_then(|v| v.parse::<f64>().ok())
+                        .map(|half_points| half_points / 2.0);
+                }
+            }
             b"chart" => {
                 if let Some(d) = self.drawing.as_mut() {
                     d.chart_rel_id = attr(e, b"r:id").or_else(|| attr_local(e, b"id"));
@@ -1607,6 +1726,13 @@ impl<'a> Extractor<'a> {
 
         match name.as_slice() {
             b"t" => self.in_text = false,
+            b"r" => {
+                self.in_run = false;
+                self.in_run_properties = 0;
+            }
+            b"rPr" => {
+                self.in_run_properties = self.in_run_properties.saturating_sub(1);
+            }
             b"hyperlink" => self.hyperlink = None,
             b"pPr" => self.in_paragraph_properties = self.in_paragraph_properties.saturating_sub(1),
             b"p" => self.finish_paragraph(),
@@ -1856,6 +1982,7 @@ impl<'a> Extractor<'a> {
             self.para_text.push_str(t);
             if !t.trim().is_empty() {
                 self.para_has_plain_text = true;
+                self.count_run(t);
             }
             match (&self.hyperlink, self.para_pieces.last_mut()) {
                 // The words of one hyperlink join into one piece — the piece
@@ -1990,11 +2117,99 @@ impl<'a> Extractor<'a> {
         (Some(marker), level)
     }
 
+    /// Count the run that carries this text, once: whether it is bold and the
+    /// size its words are set in, the run's own `w:b`/`w:sz` first and what the
+    /// paragraph's style states second. A run that states neither is not bold,
+    /// and its words are counted at the size the style states.
+    fn count_run(&mut self, text: &str) {
+        if !self.in_run || self.run_counted {
+            return;
+        }
+        self.run_counted = true;
+        let style = self.para_style.clone();
+        let bold = self
+            .run_bold
+            .or_else(|| style.as_deref().and_then(|id| self.styles.bold(id)))
+            .unwrap_or(false);
+        self.para_runs += 1;
+        if bold {
+            self.para_bold_runs += 1;
+        }
+        let size = self
+            .run_size
+            .or_else(|| style.as_deref().and_then(|id| self.styles.size_pt(id)));
+        if let Some(size) = size {
+            let chars = text.trim().chars().count();
+            *self
+                .para_size_chars
+                .entry((size * 2.0).round() as u32)
+                .or_default() += chars;
+        }
+    }
+
+    /// Label the paragraphs a document makes headings by *shape* rather than by
+    /// style: one whose runs are all bold and whose words are set above the size
+    /// the body is written in is a `section_header`. Called once the part is
+    /// read, because the body's size is only known when every paragraph of it
+    /// is; a paragraph whose style already says heading is left alone.
+    fn mark_headings(&mut self) {
+        // Only a document whose style table names no heading is read this way.
+        // When it names them, its body is laid out around them: `drawing.docx`
+        // sets its article titles in bold at 13–14 pt over 12 pt body text, and
+        // Docling keeps those as text — labelling them headings costs four
+        // boundaries the reference holds, measured on 2026-12-03.
+        if self.styles.headings_named() {
+            return;
+        }
+        let mut chars_by_size: HashMap<u32, usize> = HashMap::new();
+        for (index, _, size) in &self.para_facts {
+            let Some(size) = size else { continue };
+            let chars = match &self.items[*index] {
+                DocxItem::Text { text, .. } => text.chars().count(),
+                _ => 0,
+            };
+            *chars_by_size
+                .entry((size * 2.0).round() as u32)
+                .or_default() += chars;
+        }
+        let Some((body, _)) = chars_by_size.iter().max_by_key(|(_, chars)| **chars) else {
+            return;
+        };
+        let body = *body as f64 / 2.0;
+        let facts = std::mem::take(&mut self.para_facts);
+        for (index, bold, size) in facts {
+            let Some(size) = size else { continue };
+            if !bold || size <= body {
+                continue;
+            }
+            if let Some(DocxItem::Text { label, .. }) = self.items.get_mut(index) {
+                if label == "paragraph" {
+                    *label = "section_header".to_string();
+                }
+            }
+        }
+    }
+
     fn finish_paragraph(&mut self) {
         if !self.in_paragraph {
             return;
         }
         self.in_paragraph = false;
+
+        // The paragraph's shape, read before the item is built: every run bold
+        // and the size its words are set in are what make a heading of a
+        // paragraph no style calls one.
+        let all_bold = self.para_runs > 0 && self.para_bold_runs == self.para_runs;
+        let size_pt = self
+            .para_size_chars
+            .iter()
+            .max_by_key(|(_, chars)| **chars)
+            .map(|(half_points, _)| *half_points as f64 / 2.0);
+        let mark = self.items.len();
+        self.para_runs = 0;
+        self.para_bold_runs = 0;
+        self.para_size_chars.clear();
+        self.run_counted = false;
 
         let text = self.para_text.trim().to_string();
         let pictures = std::mem::take(&mut self.para_pictures);
@@ -2125,6 +2340,16 @@ impl<'a> Extractor<'a> {
 
                 for equation in trailing {
                     self.items.push(DocxItem::Formula { text: equation });
+                }
+            }
+        }
+
+        // Every prose item the paragraph made is a heading candidate until the
+        // part is read, when the size the body is written in is known.
+        for index in mark..self.items.len() {
+            if let DocxItem::Text { label, .. } = &self.items[index] {
+                if label == "paragraph" {
+                    self.para_facts.push((index, all_bold, size_pt));
                 }
             }
         }
@@ -2448,6 +2673,151 @@ fn label_for_style(style: &str) -> String {
 ///
 /// The caller only asks when the paragraph has prose at all, so there is always
 /// a text piece to find.
+/// One paragraph style of `word/styles.xml`, as far as reading a heading needs
+/// it: the name Word shows, what it inherits from, and the character
+/// properties a paragraph of it takes on.
+#[derive(Debug, Clone, Default)]
+struct ParagraphStyle {
+    /// `w:name` — `heading 1`, `Normal (Web)`, `text`: the name is the
+    /// document's own statement of what the style is, and a style's *id* is
+    /// often a bare number (`1`, `a3`).
+    name: String,
+    /// `w:basedOn`: the style whose properties this one starts from.
+    based_on: Option<String>,
+    /// `w:b` in the style's `w:rPr`, when it states one.
+    bold: Option<bool>,
+    /// `w:sz` in the style's `w:rPr`, in points, when it states one.
+    size_pt: Option<f64>,
+}
+
+/// The package's paragraph styles, by id.
+#[derive(Debug, Default)]
+struct Styles {
+    by_id: HashMap<String, ParagraphStyle>,
+}
+
+impl Styles {
+    fn parse(xml: &[u8]) -> Self {
+        let mut out = Styles::default();
+        let mut reader = Reader::from_reader(Cursor::new(xml));
+        let mut buf = Vec::new();
+        let mut open: Option<(String, ParagraphStyle)> = None;
+        let mut in_run_properties = 0usize;
+        let mut in_paragraph_properties = 0usize;
+        loop {
+            let event = match reader.read_event_into(&mut buf) {
+                Ok(e) => e,
+                Err(_) => break,
+            };
+            match event {
+                Event::Start(e) | Event::Empty(e) => {
+                    let name = local_name(e.name().as_ref().as_bytes()).to_vec();
+                    match name.as_slice() {
+                        b"style" => {
+                            let id = attr_local(&e, b"styleId").unwrap_or_default();
+                            open = Some((id, ParagraphStyle::default()));
+                        }
+                        b"name" if open.is_some() => {
+                            if let Some(v) = attr_local(&e, b"val") {
+                                open.as_mut().expect("open style").1.name = v;
+                            }
+                        }
+                        b"basedOn" if open.is_some() => {
+                            if let Some(v) = attr_local(&e, b"val") {
+                                open.as_mut().expect("open style").1.based_on = Some(v);
+                            }
+                        }
+                        b"pPr" if open.is_some() => in_paragraph_properties += 1,
+                        b"rPr" if open.is_some() => in_run_properties += 1,
+                        b"b" if open.is_some() && in_run_properties > 0 => {
+                            open.as_mut().expect("open style").1.bold = Some(property_is_on(&e));
+                        }
+                        b"sz" if open.is_some() && in_run_properties > 0 => {
+                            open.as_mut().expect("open style").1.size_pt = attr_local(&e, b"val")
+                                .and_then(|v| v.parse::<f64>().ok())
+                                .map(|half_points| half_points / 2.0);
+                        }
+                        _ => {}
+                    }
+                }
+                Event::End(e) => {
+                    let name = local_name(e.name().as_ref().as_bytes()).to_vec();
+                    match name.as_slice() {
+                        b"style" => {
+                            if let Some((id, style)) = open.take() {
+                                out.by_id.entry(id).or_insert(style);
+                            }
+                        }
+                        b"pPr" => {
+                            in_paragraph_properties = in_paragraph_properties.saturating_sub(1)
+                        }
+                        b"rPr" => in_run_properties = in_run_properties.saturating_sub(1),
+                        _ => {}
+                    }
+                }
+                Event::Eof => break,
+                _ => {}
+            }
+            buf.clear();
+        }
+        out
+    }
+
+    /// The name of the style `id`, or the nearest `w:basedOn` ancestor that
+    /// states one.
+    fn name<'b>(&'b self, id: &str) -> Option<&'b str> {
+        let mut current = id.to_string();
+        for _ in 0..8 {
+            let style = self.by_id.get(&current)?;
+            if !style.name.is_empty() {
+                return Some(style.name.as_str());
+            }
+            current = style.based_on.clone()?;
+        }
+        None
+    }
+
+    /// Whether the table names any heading at all. A document that does has
+    /// said where its headings are, and the shape of its paragraphs is not the
+    /// place to look for more.
+    fn headings_named(&self) -> bool {
+        self.by_id.values().any(|style| {
+            let name = style.name.to_ascii_lowercase();
+            name.starts_with("heading") || name == "title" || name == "subtitle"
+        })
+    }
+
+    fn bold(&self, id: &str) -> Option<bool> {
+        self.inherited(id, |style| style.bold)
+    }
+
+    fn size_pt(&self, id: &str) -> Option<f64> {
+        self.inherited(id, |style| style.size_pt)
+    }
+
+    /// The first value the style or its `w:basedOn` ancestors states.
+    fn inherited<T: Copy>(&self, id: &str, of: impl Fn(&ParagraphStyle) -> Option<T>) -> Option<T> {
+        let mut current = id.to_string();
+        for _ in 0..8 {
+            let style = self.by_id.get(&current)?;
+            if let Some(value) = of(style) {
+                return Some(value);
+            }
+            current = style.based_on.clone()?;
+        }
+        None
+    }
+}
+
+/// A WordprocessingML on/off property: `w:val` absent is on, and `0`, `false`
+/// and `off` are the spellings that turn it off.
+fn property_is_on(e: &BytesStart) -> bool {
+    !matches!(
+        attr_local(e, b"val").as_deref(),
+        Some("0") | Some("false") | Some("off")
+    )
+}
+
 fn prose_pieces(pieces: &[ParagraphPiece]) -> (usize, usize) {
     // A hyperlink's words are prose too: a paragraph that *opens* with a link
     // has its first prose piece there, and refusing it would drop the link on
@@ -3337,6 +3707,118 @@ mod tests {
         }
         match &parsed.items[2] {
             DocxItem::Text { label, .. } => assert_eq!(label, "list_item"),
+            other => panic!("expected text, got {other:?}"),
+        }
+    }
+
+    /// A package that also carries `word/styles.xml`.
+    fn package_with_styles(document: &str, styles: &str) -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut zip = zip::ZipWriter::new(Cursor::new(&mut out));
+            let opts: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            for (name, text) in [("word/document.xml", document), ("word/styles.xml", styles)] {
+                zip.start_file(name, opts).expect("start");
+                zip.write_all(text.as_bytes()).expect("write");
+            }
+            zip.finish().expect("finish");
+        }
+        out
+    }
+
+    /// The style's *name* is what says `heading 1`: a document Word saved from
+    /// HTML gives its headings ids that are bare numbers, and `drawing.docx`
+    /// writes all nineteen of its headings that way — reading the id alone left
+    /// every one of them body text.
+    #[test]
+    fn a_heading_named_by_its_style_is_a_section_header() {
+        let styles = format!(
+            r#"<w:styles {W}>
+                 <w:style w:type="paragraph" w:styleId="1">
+                   <w:name w:val="heading 1"/><w:basedOn w:val="a"/>
+                   <w:pPr><w:outlineLvl w:val="0"/></w:pPr>
+                   <w:rPr><w:b/><w:sz w:val="32"/></w:rPr>
+                 </w:style>
+                 <w:style w:type="paragraph" w:styleId="a">
+                   <w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/></w:rPr>
+                 </w:style>
+               </w:styles>"#
+        );
+        let doc = format!(
+            r#"<w:document {W}><w:body>
+                 <w:p><w:pPr><w:pStyle w:val="1"/></w:pPr><w:r><w:t>Вкратце</w:t></w:r></w:p>
+                 <w:p><w:pPr><w:pStyle w:val="a"/></w:pPr><w:r><w:t>Body text.</w:t></w:r></w:p>
+               </w:body></w:document>"#
+        );
+        let parsed = DocxDocument::parse_bytes(&package_with_styles(&doc, &styles)).expect("parse");
+        match &parsed.items[0] {
+            DocxItem::Text { text, label, .. } => {
+                assert_eq!(text, "Вкратце");
+                assert_eq!(label, "section_header");
+            }
+            other => panic!("expected text, got {other:?}"),
+        }
+        match &parsed.items[1] {
+            DocxItem::Text { label, .. } => assert_eq!(label, "paragraph"),
+            other => panic!("expected text, got {other:?}"),
+        }
+    }
+
+    /// The bold and the size of a heading live in its *style*'s `w:rPr`, not in
+    /// the paragraph's runs: a paragraph whose every run is bold and whose words
+    /// are set above the size the body is written in is a `section_header` even
+    /// when its style's name says nothing of the kind.
+    #[test]
+    fn a_bold_paragraph_above_the_body_size_is_a_section_header() {
+        let doc = format!(
+            r#"<w:document {W}><w:body>
+                 <w:p><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>Body text.</w:t></w:r></w:p>
+                 <w:p><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>More body text.</w:t></w:r></w:p>
+                 <w:p><w:pPr><w:pStyle w:val="loud"/></w:pPr><w:r><w:t>Commented</w:t></w:r></w:p>
+               </w:body></w:document>"#
+        );
+        let styles = format!(
+            r#"<w:styles {W}>
+                 <w:style w:type="paragraph" w:styleId="loud">
+                   <w:name w:val="loud"/><w:basedOn w:val="a"/>
+                   <w:rPr><w:b/><w:sz w:val="32"/></w:rPr>
+                 </w:style>
+                 <w:style w:type="paragraph" w:styleId="a">
+                   <w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/></w:rPr>
+                 </w:style>
+               </w:styles>"#
+        );
+        let parsed = DocxDocument::parse_bytes(&package_with_styles(&doc, &styles)).expect("parse");
+        match &parsed.items[2] {
+            DocxItem::Text { text, label, .. } => {
+                assert_eq!(text, "Commented");
+                assert_eq!(label, "section_header");
+            }
+            other => panic!("expected text, got {other:?}"),
+        }
+        match &parsed.items[0] {
+            DocxItem::Text { label, .. } => assert_eq!(label, "paragraph"),
+            other => panic!("expected text, got {other:?}"),
+        }
+    }
+
+    /// Bold at the size the body is written in is emphasis, not a heading.
+    #[test]
+    fn a_bold_paragraph_at_the_body_size_is_prose() {
+        let doc = format!(
+            r#"<w:document {W}><w:body>
+                 <w:p><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>Body text.</w:t></w:r></w:p>
+                 <w:p><w:r><w:rPr><w:b/><w:sz w:val="24"/></w:rPr><w:t>Lead-in words:</w:t></w:r></w:p>
+                 <w:p><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>More body text.</w:t></w:r></w:p>
+               </w:body></w:document>"#
+        );
+        let parsed = DocxDocument::parse_bytes(&package_with_styles(&doc, "")).expect("parse");
+        match &parsed.items[1] {
+            DocxItem::Text { text, label, .. } => {
+                assert_eq!(text, "Lead-in words:");
+                assert_eq!(label, "paragraph");
+            }
             other => panic!("expected text, got {other:?}"),
         }
     }

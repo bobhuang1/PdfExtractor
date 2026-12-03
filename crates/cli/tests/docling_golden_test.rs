@@ -1114,13 +1114,25 @@ fn compare(ours: &Value, reference: &Value) -> Agreement {
         }
     }
 
+    // A sentence the reference prints twice — once as a heading, once as body
+    // text, as `drawing.docx` and the news pages it collects do — anchors to the
+    // heading above; the same words reaching a text block is the reference's own
+    // repetition, not a boundary ours crossed (`drawing.docx`'s
+    // `ОАО "ОмскВодоканал" - первое коммунальное предприятие России` is both).
+    let also_a_heading: Vec<&str> = reference_texts
+        .iter()
+        .filter(|(label, _)| HEADING_LABELS.contains(&label.as_str()))
+        .map(|(_, text)| text.as_str())
+        .collect();
     let mut merged_blocks = Vec::new();
     for (label, ours_text) in &ours_texts {
         if !STRUCTURAL_LABELS.contains(&label.as_str()) || ours_text.chars().count() < 20 {
             continue;
         }
         for (body_label, body_text) in &reference_texts {
-            if !BODY_LABELS.contains(&body_label.as_str()) {
+            if !BODY_LABELS.contains(&body_label.as_str())
+                || also_a_heading.contains(&body_text.as_str())
+            {
                 continue;
             }
             // A body block of comparable size inside a heading, title or caption
@@ -1629,7 +1641,7 @@ fn time_of_day(characters: &[char], start: usize) -> Option<usize> {
 /// `test-data/golden/README.md` records why each one is there. They may only
 /// shrink.
 const LABEL_BUDGETS: [(&str, usize, usize); 9] = [
-    ("drawing", 15, 0),
+    ("drawing", 0, 0),
     ("math_seq2seq", 10, 0),
     ("math_layernorm", 4, 0),
     ("irs_f1040", 1, 4),
@@ -2414,6 +2426,27 @@ mod comparison {
         );
         let agreement = compare(&ours, &theirs);
         assert_eq!(agreement.merged_blocks.len(), 1, "{agreement:?}");
+    }
+
+    /// A sentence the reference prints both as a heading and as body text is
+    /// not a boundary our heading crossed: it anchors to the heading copy, and
+    /// the text copy is the reference's own repetition of the same words.
+    #[test]
+    fn a_sentence_the_reference_prints_twice_is_not_a_lost_boundary() {
+        let sentence =
+            "\"Омскводоканал\" первым среди коммунальных компаний получил рейтинг Moody's";
+        let mut ours = document(vec![labelled("section_header", sentence, None)], vec![]);
+        ours["pictures"] = json!([]);
+        let theirs = document(
+            vec![
+                labelled("section_header", sentence, None),
+                labelled("text", sentence, None),
+            ],
+            vec![],
+        );
+        let agreement = compare(&ours, &theirs);
+        assert_eq!(agreement.merged_blocks.len(), 0, "{agreement:?}");
+        assert_eq!(agreement.headings_demoted.len(), 0, "{agreement:?}");
     }
 
     /// A reference fragment too short to be a block is not a lost boundary:
