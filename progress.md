@@ -2131,3 +2131,31 @@ and two repository gates were already red.
   a `tracemonkey` conversion (297 items, 7 captions labelled), its Docling
   reference (12 captions) and the corpus report (`--nocapture`, order and label
   tables). No reading code changed in this round.
+
+## C17a — the corridor model, measured and set aside (2026-12-03)
+
+- **What was built, three ways.** The page's gutters were derived from the cells of
+  non-table rows (a corridor covered by at most a third of the eligible rows, with text on
+  both sides and clear of the margin, at least three ems wide), every row that no cell
+  crossed was cut at the gutter's edges, `LogicalLine` grew a `row` index so pieces of two
+  rows never merge, and `xy_cut` learned to split a group at a gutter's edge. Variants: the
+  cut on every row; the cut on caption rows only plus a paragraph break at a line opening
+  with `Figure`/`Table`; and the caption-only cut without the break.
+- **The corpus ratchet said no to all three.** Every row cut: `tracemonkey` 447 rows for
+  432, `same` 25 → 29, order 84.1% → 84.3%, corpus caption recall 27/56 → 26/56 — but six
+  documents worse (`arxiv_attention` differs 97 → 106, `math_seq2seq` 119 → 124,
+  `math_layernorm` 79 → 85, `math_batchnorm` 86 → 88, `math_gan` ours-only 88 → 90,
+  `tracemonkey` 139 → 153). Caption rows plus the break: five documents worse for recall
+  28/56. The cut alone: inert (432 rows, 27/56, order 84.1%, every document at baseline).
+- **Why.** A 25-character cell chunk rarely leaves a corridor clear, and the 2 pt gap
+  between two columns is also a word gap; the corridor is not the signal at page level. The
+  lane a caption sits in has to come from the page's blocks — their heights and common left
+  edges — and the caption's boundary from that lane, not from a line's first word (a
+  paragraph opening `Figure 3 shows…` is prose). `plan.md`'s C17a is recorded as measured
+  and deferred, and the reading stays pinned as
+  `a_caption_in_the_gutter_is_its_own_item` (`#[ignore]`d, beside the passing
+  `a_caption_beside_column_text_is_spliced_into_it` that pins today's splice).
+- **Checks.** `cargo test -p pdfextractor-layout --lib` **63 passed, 1 ignored**;
+  `cargo test -p pdfextractor-ui --test corpus_report_test the_whole_corpus_compared_worst_first
+  -- --nocapture` back at every baseline (61 documents); `cargo fmt --all --check` pending the
+  final pass. No reading code changed in the end.

@@ -2191,6 +2191,80 @@ mod tests {
         );
     }
 
+    /// The reading a column model would deliver: the caption set in the
+    /// corridor between two columns comes out on its own, the columns whole on
+    /// either side of it, instead of the splice `the VM Figure 1. … primes is
+    /// records a t`.
+    ///
+    /// Not shipped, and kept as the spec for the page-level lane model. Three
+    /// page-level cuts were measured against the corpus ratchet on 2026-12-03
+    /// and every one lost: cutting every row at a corridor raised `differs` and
+    /// `oursOnly` on six documents with the block order flat (tracemonkey
+    /// 84.1%); cutting only caption rows together with a caption paragraph
+    /// break cost five documents for one caption (recall 27/56 → 28/56); and
+    /// the cut alone was inert on the corpus, because a 25-character cell chunk
+    /// leaves few rows a corridor clear. See `plan.md`'s C17a.
+    #[ignore = "measured worse on the corpus; the spec for the lane model"]
+    #[test]
+    fn a_caption_in_the_gutter_is_its_own_item() {
+        let mut spans = Vec::new();
+        let left = [
+            "The VM starts recording at the loop header.",
+            "Each guard checks a value the trace will use.",
+            "An exit becomes hot and is recorded again.",
+            "The new trace covers the branch it reached.",
+        ];
+        for (row, text) in left.iter().enumerate() {
+            let y = 100.0 + row as f64 * 12.0;
+            spans.push(span(text, 54.0, y, 250.0, y + 10.0, 10.0));
+        }
+        let right = [
+            "primes is initialized to an array of false values.",
+            "The loop then marks each composite as false.",
+            "What remains true is a prime number.",
+            "The program prints the primes it found.",
+        ];
+        for (row, text) in right.iter().enumerate() {
+            let y = 100.0 + row as f64 * 12.0;
+            spans.push(span(text, 470.0, y, 558.0, y + 10.0, 10.0));
+        }
+        // Figure 1's caption sits between the columns, on the third line.
+        spans.push(span(
+            "Figure 1. Sample program: sieve of Eratosthenes.",
+            252.0,
+            124.0,
+            468.0,
+            134.0,
+            10.0,
+        ));
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        let got = texts(&out);
+        assert_eq!(got.len(), 3, "two columns and the caption: {got:?}");
+        assert!(
+            got[0].0.starts_with("The VM starts recording")
+                && got[0].0.contains("branch it reached"),
+            "the left column read whole: {:?}",
+            got[0]
+        );
+        assert_eq!(
+            got[1].0, "Figure 1. Sample program: sieve of Eratosthenes.",
+            "{:?}",
+            got[1]
+        );
+        assert_eq!(got[1].1, "caption", "{:?}", got[1]);
+        assert!(
+            got[2].0.starts_with("primes is initialized")
+                && got[2].0.contains("the primes it found"),
+            "the right column read whole: {:?}",
+            got[2]
+        );
+        for item in &got {
+            assert!(
+                !item.0.contains("Figure 1.") || item.1 == "caption",
+                "spliced: {item:?}"
+            );
+        }
+    }
     #[test]
     fn a_centred_line_is_not_an_indent() {
         // A narrow, centred line of a paragraph is far from the left edge, but it

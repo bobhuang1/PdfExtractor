@@ -164,7 +164,7 @@ workstream is four phases and not eight.
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is
 built with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,438 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,440 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -633,7 +633,7 @@ regression net for every reading change.
 **Health, run not read.** At `171bcfe` the full local gate is green — **104 targets,
 1,437 passed, 0 failed, 1 ignored** (the `preview_cost` bench), zero compiler warnings,
 the Docling oracle on, the corpus compare gate inside it — and so are
-`documentation_test` (the suite lists 1,438 tests) and `cargo fmt --all --check`. No
+`documentation_test` (the suite lists 1,440 tests) and `cargo fmt --all --check`. No
 crate carries a `TODO`, `FIXME`, `todo!()` or `unimplemented!()`. Nothing is pushed.
 
 **What is left, measured now.** The suites hold text well (corpus agreement 99.1–100%)
@@ -655,7 +655,7 @@ and a baseline delta needs its argument in `compare-baseline.json`'s `note`.
 
 | Cycle | Work | Exit check |
 |---|---|---|
-| C17a | The column model: find the page's gutters (vertical corridors no cell crosses), cut every row at them, and read column by column with full-width blocks (title, abstract, a figure and its caption) in their own band. Today `xy_cut` can only split *between* rows, and one row that spans the gutter defeats it. | `tracemonkey`'s block order **≥ 95%** of its matched blocks and caption recall **12/12**; no document's agreement, `differs`, `oursOnly` or `theirsOnly` worse without an accepted baseline delta. |
+| C17a | **Measured, not shipped.** The column model: find the page's gutters (vertical corridors no cell crosses) and cut rows at them, so a caption set between two columns is its own item and the columns read whole. Three cuts were written and measured on 2026-12-03 (below); every one lost to the ratchet, so none is in the tree. | Deferred to the lane model: no document's `differs`, `oursOnly`, agreement or block order worse, and `tracemonkey`'s spliced Figures 1 and 2 read as their own items — the reading `a_caption_in_the_gutter_is_its_own_item` (ignored) names. |
 | C17b | Caption boundaries after C17a: a `Figure N.`/`Table N.` line that stands in its own column is a `caption` and does not merge with the paragraph below it. | `caption` recall over the corpus **27/56 → ≥ 45/56**; the 20 missing captions fall. |
 | C21 | DOCX run properties (`w:b`, `w:sz`): a paragraph whose runs are all bold and set above the body size is a `section_header`, the way Docling reads it. | `drawing.docx`'s demotions **15 → ≤ 3** and `LABEL_BUDGETS` shrinks with it; every other DOCX fixture and the ratchet unchanged. |
 | C22 | AcroForm widgets: a `/Btn` field's widget rectangle and its `/V` become a `checkbox_unselected` (or `checkbox_selected`) item. | `irs_f1040`'s `checkbox_unselected` recall **0/51 → ≥ 40/51**; the form's text and the ratchet hold. |
@@ -664,10 +664,29 @@ and a baseline delta needs its argument in `compare-baseline.json`'s `note`.
 | C23 | Closing review: the tree, `requirements.md` and the README against what the suites now prove, then the full local gate. | `scripts/test.sh --full` exit 0 with every count in `plan.md`, `progress.md`, the README and `documentation_test` matching the tree. |
 | C20 | Release verification (owner) | as above. |
 
-**Started.** C17a's first step is taken below: a pinned layout test that records today's
-splice, so the column model's diff is legible against it. C17a's implementation, then
-C17b, C21, C22, C18, C19 and C23 follow in that order — reading before capability,
-because the ratchet can hold a reading change and cannot see a missing one.
+**C17a, measured.** The corridor model was built three ways and measured against the
+corpus ratchet; none is in the tree, and `crates/layout`'s
+`a_caption_in_the_gutter_is_its_own_item` holds the reading as an ignored spec.
+
+- **Every row cut at a corridor** — gutters from the cells of non-table rows, a row cut
+  where no cell crosses, `xy_cut` split at the gutter's edges. `tracemonkey` read 447 rows
+  for 432 with `same` 25 → 29 and order 84.1% → 84.3%, but six documents came out worse
+  (`arxiv_attention` differs 97 → 106, `math_seq2seq` 119 → 124, `math_layernorm` 79 → 85,
+  `math_batchnorm` 86 → 88, `math_gan` ours-only 88 → 90, `tracemonkey` 139 → 153) and
+  corpus caption recall fell 27/56 → 26/56.
+- **Only caption rows cut, plus a caption paragraph break** — five documents worse
+  (`differs` +3 to +5, `oursOnly` +2 to +5) for one caption (recall 28/56).
+- **The cut alone** — inert: 432 rows, 27/56, order 84.1%, every document at its baseline.
+  A 25-character cell chunk rarely leaves a corridor clear, and a 2 pt gutter between two
+  columns is also a word gap.
+
+What the three say is that the corridor is not the signal at page level: the lane a caption
+sits in has to be established from the page's blocks — their heights and common left edges —
+before any row is cut, and the caption's boundary has to come from that lane rather than
+from the first word of a line, because `Figure 3 shows…` opening a paragraph is prose.
+That widens C17b, which is where the caption boundaries now start. C17b, C21, C22, C18,
+C19 and C23 follow in that order — reading before capability, because the ratchet can hold
+a reading change and cannot see a missing one.
 
 **Finishing criteria.** The in-scope work is done when C15–C19 and C21–C23 are landed or explicitly moved to
 *Deferred* with a measurement, every count in `plan.md`, `progress.md`, the README and
