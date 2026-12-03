@@ -884,6 +884,19 @@ fn convert_pdf(
     // uses them to level the headings it found and to recover a heading line the
     // content stream merged into the paragraph beneath it.
     let outline = parsed.outline();
+    // The title the document states about itself. It is the second heading
+    // signal a PDF carries that is not guessed from the page, and the only one
+    // left when a producer sets the heading at body size in the body font
+    // (LibreOffice does that to the CJK fixtures), where no size or font rule
+    // can see it.
+    let document_title = parsed.title();
+    if let Some(title) = document_title.as_deref() {
+        tracing::debug!(
+            "{}: the document states its title: {:?}",
+            path.display(),
+            title
+        );
+    }
     if !outline.is_empty() {
         let on_a_page = outline
             .iter()
@@ -1178,6 +1191,7 @@ fn convert_pdf(
             &page.vertical_rules,
             page.page_no,
             &headings,
+            document_title.as_deref(),
         );
         analysed.push(Analysed {
             page_no: page.page_no,

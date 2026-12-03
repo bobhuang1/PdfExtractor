@@ -1628,7 +1628,7 @@ fn time_of_day(characters: &[char], start: usize) -> Option<usize> {
 /// know about, not targets: the comparison prints them on every run and
 /// `test-data/golden/README.md` records why each one is there. They may only
 /// shrink.
-const LABEL_BUDGETS: [(&str, usize, usize); 10] = [
+const LABEL_BUDGETS: [(&str, usize, usize); 9] = [
     ("drawing", 15, 0),
     ("math_seq2seq", 10, 0),
     ("math_layernorm", 4, 0),
@@ -1638,11 +1638,6 @@ const LABEL_BUDGETS: [(&str, usize, usize); 10] = [
     ("arxiv_attention", 0, 1),
     ("dummy", 1, 0),
     ("tracemonkey", 1, 0),
-    // The Japanese fixture's heading is read as body text: the line is set larger
-    // than its paragraphs, but the heading rule has not been taught a CJK line, so
-    // the one heading is demoted. The text is held in full, and the fixture's own
-    // test (`multiscript_test.rs`) pins which line it is.
-    ("cjk_japanese", 1, 0),
 ];
 
 /// The floor on character agreement, per stem, where the global 0.85 cannot be

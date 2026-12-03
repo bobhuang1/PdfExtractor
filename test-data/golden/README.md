@@ -932,12 +932,14 @@ Everything is printed on every run either way.
 | `dummy.pdf` | 1 | 0 | A one-page document whose single line is its title; we do not label a lone paragraph as a heading. |
 | `irs_f1040.pdf` | 1 | 4 | `Presidential Election Campaign` is ours to fix; the four merges are the form's header block holding several fields, which Docling splits. |
 | `tracemonkey.pdf` | 1 | 0 | `6.1 Calling Compiled Traces`, a heading the layout suite keeps as body text. |
-| `cjk_japanese.pdf` | 1 | 0 | The heading is set larger than its body, but the heading rule has no CJK line; a real gap, pinned by `multiscript_test.rs`. |
 | `arxiv_attention.pdf` | 0 | 1 | The arXiv attribution stamp merged with the title above the abstract. |
 
-Every other document is at zero on both, and 157 of the 196 reference headings
-across the corpus are held under a heading label today (0.801): the first five rows
-above are 35 of the 38 misses and the last three are the rest.
+Every other document is at zero on both, and 158 of the 196 reference headings
+across the corpus are held under a heading label today (0.806): the first five rows
+above are 35 of the 38 misses and the last three are the rest. `cjk_japanese.pdf`
+used to be one of the misses: its heading is set at body size in the body font, so
+no size or weight rule can see it, and it is now read from the title the file
+states about itself (`/Info /Title`).
 
 ### The footnotes
 

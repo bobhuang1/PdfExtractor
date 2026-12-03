@@ -2009,3 +2009,58 @@ and two repository gates were already red.
   warnings, with the Docling oracle on `~/.venvs/pdfextractor-docling` — the
   Docling golden suite green at 43 tests in 480 s and the corpus compare gate
   green inside it.
+
+## 2026-12-03 — a CJK heading at body size, named by the document's own title
+
+- **The premise was wrong, and measuring it was the first step.** C16 said the
+  Japanese heading is 10.5 pt because LibreOffice ignored the generator's 18 pt
+  bold style, leaving the font's weight as the signal to read. The size is right;
+  the weight is not there. `cjk_japanese.pdf` draws its heading with `/F1 10.5
+  Tf`, the same resource and size its paragraphs use, and that resource's
+  descriptor is `/Flags 4` (no ForceBold), `/StemV 80`, `/FontName
+  CAAAAA+NotoSansCJKjp-Regular`; `cjk_chinese.pdf` is identical. There is no bold
+  face, no larger size, no structure tag and no outline bookmark on either file,
+  so a weight or `BaseFont` rule could not have found these headings — the
+  mechanism the plan named was unbuildable here.
+- **What the files do state is their own title.** Both carry an `/Info`
+  dictionary whose `/Title` is the heading, in UTF-16BE behind a byte-order mark:
+  `日本語の組版と抽出` and `中文排版与文本抽取`. That is the author's own word
+  for the line, the same kind of signal the outline's bookmarks already are.
+- **The reader.** `PdfDocument::title()` reads it: the newest trailer's — or
+  cross-reference stream's — `/Info` (a new field, captured beside `/Root`), its
+  `/Title`, and `pdf_text_string` decodes the UTF-16BE form the lexer keeps as
+  one char per byte. An empty title, or one with no letter or digit in it, is
+  refused, and so is any title from a file whose strings were never decrypted.
+  The pipeline hands it to `analyze_page_with_headings` beside the outline
+  hints, and a group is a level-1 `section_header` when all three hold: it is on
+  page 1, it is one whole line in the upper third, and its words — compared
+  after `outline_key` — are the title's. The size rule still runs first, so
+  `dummy.pdf`'s larger single line stays the `title`; a paragraph further down
+  that quotes the title is not a whole line in the upper third and stays body
+  text; and a title the page never draws matches nothing.
+- **What it reads now.** `cjk_japanese`'s heading is `section_header` at the head
+  of two unchanged paragraphs, and the fixture's `LABEL_BUDGETS` entry is gone —
+  the array now has no heading entry for any document (10 rows to 9).
+  `cjk_chinese`'s heading reads the same way by the same rule, its text verbatim;
+  Docling merges that heading into the first text item, so the comparison still
+  sees one item fewer there than we do. `multiscript_test.rs` asserts both labels
+  and the demotion comment is gone; the corpus report is unchanged — labels are
+  not in its `Numbers` — so no baseline delta was needed or made.
+  `test-data/golden/README.md` now states **158 of 196** reference headings held
+  (0.806) and records why the Japanese row left the budget table.
+- **Checks.** `cargo test --locked -p pdfextractor-pdf-parser -p
+  pdfextractor-layout --lib` green — the parser's 80 include the new
+  `a_document_states_its_title_in_its_info_dictionary`; `cargo test --locked -p
+  pdfextractor-cli --test multiscript_test` **4 passed**;
+  `cargo test --locked -p pdfextractor-ui --test corpus_report_test` **11 passed
+  in 99.63 s** with no delta; `DOCLING_PY=~/.venvs/pdfextractor-docling/bin/python
+  cargo test --locked -p pdfextractor-cli --test docling_golden_test` **43 passed
+  in 403.38 s** with the Japanese budget removed; `cargo fmt --all --check`
+  clean. The full local gate then ran over the final tree: **104 targets, 1,437
+  passed, 0 failed, 1 ignored** (the `preview_cost` bench), zero compiler
+  warnings, exit 0, with `documentation_test` green at the count this change
+  moves — the suite lists 1,437 → 1,438 tests, the new one being
+  `a_document_states_its_title_in_its_info_dictionary` — and the Docling oracle
+  on `~/.venvs/pdfextractor-docling`, the corpus compare gate green inside it.
+  The run takes the better part of an hour on this machine, the OCR and Docling
+  targets carrying almost all of it.

@@ -131,7 +131,14 @@ fn the_chinese_fixture_is_read_in_full() {
         ]
     );
     // Docling reads the same two body items; the heading it merged into the first,
-    // which is why this fixture measures the text rather than a heading label.
+    // which is why this fixture measures the text rather than a heading label of
+    // its own. The line is still the heading, and the document says so twice: its
+    // source marks it level 1, and `/Info /Title` names it.
+    assert_eq!(
+        labels(&document),
+        ["section_header", "paragraph", "paragraph"],
+        "the Chinese heading is read at body size"
+    );
     assert_eq!(
         reference("cjk_chinese")["texts"].as_array().map(Vec::len),
         Some(2)
@@ -149,13 +156,13 @@ fn the_japanese_fixture_is_read_in_full() {
             "句読点には「、」と「。」を使い、数字は2026年、英字はPDFと書きます。",
         ]
     );
-    // The heading is held, but as body text: Docling labels it `section_header`, and
-    // the heading rule has not been taught a CJK line. The golden suite records the
-    // one demotion in `LABEL_BUDGETS`; this pins which line it is.
+    // The heading is the document's own title, which `/Info /Title` states and the
+    // page draws at body size in the regular face: no size or font rule can see it,
+    // so layout is told. Docling labels the same line `section_header`.
     assert_eq!(
         labels(&document),
-        ["paragraph", "paragraph", "paragraph"],
-        "the Japanese heading is read as body text today"
+        ["section_header", "paragraph", "paragraph"],
+        "the Japanese heading is the one the document names"
     );
     assert_eq!(
         reference("cjk_japanese")["texts"][0]["label"].as_str(),

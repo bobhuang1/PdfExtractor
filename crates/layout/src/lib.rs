@@ -1272,6 +1272,7 @@ fn paragraphs_in(
     page_size: [f64; 2],
     title_taken: &mut bool,
     hints: &mut Vec<HeadingHint>,
+    document_title: Option<&str>,
 ) -> Vec<Element> {
     if runs.is_empty() {
         return Vec::new();
@@ -1399,6 +1400,18 @@ fn paragraphs_in(
             None => (None, raw),
         };
 
+        // The document's own title, where the page draws it: `/Info /Title` is
+        // the author's word for it, and a producer can set that line at body
+        // size in the body font (LibreOffice does for the CJK fixtures), where
+        // neither the size rule nor the font can see it. It names one whole
+        // line in the upper third of the first page; the same words quoted
+        // further down that page are body text, and a group the title merely
+        // begins is not it either.
+        let names_title = page_no == 1
+            && group.len() == 1
+            && bbox[1] <= page_height / 3.0
+            && document_title.is_some_and(|title| outline_key(title) == outline_key(&text));
+
         // A sideways stamp standing in the page's own margin is the page's, not
         // the document's, whatever size it is set at: `arxiv_attention.pdf`'s
         // arXiv stamp is 20 pt, larger than the title beside it. Docling files
@@ -1438,7 +1451,7 @@ fn paragraphs_in(
             } else {
                 "section_header"
             }
-        } else if forced_level.is_some() {
+        } else if forced_level.is_some() || names_title {
             "section_header"
         } else if starts_with_word(
             &text,
@@ -1457,8 +1470,11 @@ fn paragraphs_in(
             "paragraph"
         };
 
-        let level = (label == "section_header")
-            .then(|| forced_level.unwrap_or_else(|| heading_level(marker.as_deref())));
+        let level = (label == "section_header").then(|| {
+            forced_level
+                .or(names_title.then_some(1))
+                .unwrap_or_else(|| heading_level(marker.as_deref()))
+        });
         // A heading's numbering is structure, its bullet is not: keep the marker
         // only where it genuinely labels the item.
         let marker = match label {
@@ -1602,10 +1618,12 @@ pub fn analyze_page(
         vertical_rules,
         page_no,
         &[],
+        None,
     )
 }
 
-/// Analyse one page with the headings its outline names.
+/// Analyse one page with the headings its outline names and the title its own
+/// metadata states.
 ///
 /// A hint is matched against a paragraph's lines at a line boundary, so a
 /// bookmark whose title the page set as its own line is recovered even when the
@@ -1614,6 +1632,12 @@ pub fn analyze_page(
 /// with the outline's depth, and the other half is labelled as it would have
 /// been. Every hint is used once, so two sections with the same title do not
 /// both claim the first one.
+///
+/// `document_title` is the title the file states about itself (`/Info /Title`).
+/// It names one line, whole, in the upper third of the first page: a producer
+/// can set that line at body size in the body font, where neither the size rule
+/// nor the font can see it, and the body is free to quote it further down the
+/// page, where it is body text.
 pub fn analyze_page_with_headings(
     spans: &[Span],
     page_size: [f64; 2],
@@ -1622,6 +1646,7 @@ pub fn analyze_page_with_headings(
     vertical_rules: &[[f64; 4]],
     page_no: i32,
     headings: &[HeadingHint],
+    document_title: Option<&str>,
 ) -> Vec<Element> {
     let mut hints: Vec<HeadingHint> = headings.to_vec();
     let rows = to_rows(spans);
@@ -1763,6 +1788,7 @@ pub fn analyze_page_with_headings(
                         page_size,
                         &mut title_taken,
                         &mut hints,
+                        document_title,
                     ));
                     pending.clear();
                     out.push(Element::Table {
@@ -1784,6 +1810,7 @@ pub fn analyze_page_with_headings(
                         page_size,
                         &mut title_taken,
                         &mut hints,
+                        document_title,
                     ));
                     pending.clear();
                     for row in note_rows {
@@ -1796,6 +1823,7 @@ pub fn analyze_page_with_headings(
                             page_size,
                             &mut title_taken,
                             &mut hints,
+                            document_title,
                         ));
                     }
                 }
@@ -1809,6 +1837,7 @@ pub fn analyze_page_with_headings(
             page_size,
             &mut title_taken,
             &mut hints,
+            document_title,
         ));
     }
 

@@ -119,6 +119,9 @@ pub struct PdfDocument {
     /// `/Root`. A file updated incrementally can carry an older catalog under
     /// another object number; the page tree is the newest one's.
     root: Option<ObjId>,
+    /// The document information dictionary the newest trailer names as
+    /// `/Info`, which is where a producer states the document's own title.
+    info: Option<ObjId>,
     /// The budgets this document was read under, kept for extraction.
     limits: Limits,
     /// One clock for parsing and extraction, so a file cannot spend the whole
@@ -217,6 +220,8 @@ impl PdfDocument {
         let mut encrypting_trailer: Option<HashMap<String, PdfValue>> = None;
         // The `/Root` of the last classic trailer in the file: the newest.
         let mut root: Option<ObjId> = None;
+        // The newest `/Info` a trailer or a cross-reference stream names.
+        let mut info: Option<ObjId> = None;
         let mut i = 0usize;
         while i + 2 < tokens.len() {
             if i.is_multiple_of(4096) {
@@ -237,6 +242,9 @@ impl PdfDocument {
                         {
                             if let Some(id) = trailer.get("Root").and_then(PdfValue::as_ref) {
                                 root = Some(id);
+                            }
+                            if let Some(id) = trailer.get("Info").and_then(PdfValue::as_ref) {
+                                info = Some(id);
                             }
                             if trailer.get("Encrypt").is_some() {
                                 encrypted = true;
@@ -330,6 +338,7 @@ impl PdfDocument {
             objects,
             stream_offsets,
             root,
+            info,
             limits,
             deadline,
             limit_hit: RefCell::new(None),
@@ -352,6 +361,21 @@ impl PdfDocument {
                 .filter(|(_, dict)| dict.contains_key("Root"))
                 .max_by_key(|(offset, _)| *offset)
                 .and_then(|(_, dict)| dict.get("Root").and_then(PdfValue::as_ref));
+        }
+        // The same trailer carries `/Info`, and it is the cross-reference
+        // stream's dictionary for a PDF 1.5 file. Matched on its own type so a
+        // stream that merely names an `/Info` entry is not mistaken for it.
+        if doc.info.is_none() {
+            doc.info = doc
+                .stream_offsets
+                .iter()
+                .filter_map(|(id, offset)| Some((*offset, doc.objects.get(id)?.as_dict()?)))
+                .filter(|(_, dict)| {
+                    dict.get("Type").and_then(PdfValue::as_name) == Some("XRef")
+                        && dict.contains_key("Info")
+                })
+                .max_by_key(|(offset, _)| *offset)
+                .and_then(|(_, dict)| dict.get("Info").and_then(PdfValue::as_ref));
         }
 
         // A PDF 1.5 file states its encryption in the cross-reference stream's
@@ -1186,6 +1210,37 @@ impl PdfDocument {
             return Err(error.into());
         }
         Ok(pages)
+    }
+
+    /// The document's own title: the trailer's `/Info /Title`.
+    ///
+    /// A producer may state the title here and nowhere else, and then draw it
+    /// at body size in the body font: LibreOffice writes the heading of a CJK
+    /// page into `/Info /Title` and sets that heading at 10.5 pt in the regular
+    /// face, so neither the size rule nor the font says it is a heading (the
+    /// font descriptor is `/Flags 4`, `/StemV 80`, `NotoSansCJKjp-Regular`).
+    /// Layout is told, the same way it is told the outline's titles.
+    ///
+    /// `None` for a file that states no title, and for one whose strings were
+    /// never decrypted: `/Info` is ciphertext there, and what it decodes to is
+    /// noise. A title with no letter or digit in it is not one either — a
+    /// producer writing spaces names nothing a page can be matched against.
+    pub fn title(&self) -> Option<String> {
+        if self.encrypted && self.opened_with.is_none() {
+            return None;
+        }
+        let info = self.objects.get(&self.info?)?;
+        let info = self.resolve(info)?.as_dict()?;
+        let raw = match info.get("Title").and_then(|v| self.resolve(v))? {
+            PdfValue::String(raw) => raw,
+            _ => return None,
+        };
+        let title = pdf_text_string(raw);
+        let title = title.trim();
+        if !title.chars().any(char::is_alphanumeric) {
+            return None;
+        }
+        Some(title.to_string())
     }
 
     /// The document's bookmarks, in outline order, with their nesting depth.
@@ -2466,6 +2521,29 @@ fn mostly_covers(a: &[f64; 4], b: &[f64; 4]) -> bool {
     b_area > 0.0 && inter / b_area > 0.8
 }
 
+/// A PDF text string as text (PDF 1.7, 7.9.2.2).
+///
+/// The lexer keeps each byte of a string as one char, so a title written
+/// UTF-16BE — which is what a CJK one is — arrives as `þÿ` followed by the high
+/// and low byte of every unit. The byte-order mark is what says so. A string
+/// without one is PDFDocEncoding, whose printable range is the Latin-1 these
+/// bytes already are.
+fn pdf_text_string(raw: &str) -> String {
+    let bytes: Vec<u8> = raw.chars().map(|c| c as u32 as u8).collect();
+    let Some(units) = bytes.strip_prefix(&[0xfe, 0xff]) else {
+        return raw.to_string();
+    };
+    let units: Vec<u16> = units
+        .chunks(2)
+        .map(|pair| {
+            let high = u16::from(pair.first().copied().unwrap_or(0));
+            let low = u16::from(pair.get(1).copied().unwrap_or(0));
+            (high << 8) | low
+        })
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2503,6 +2581,7 @@ mod tests {
             objects: HashMap::new(),
             stream_offsets: HashMap::new(),
             root: None,
+            info: None,
             limits: Limits::default(),
             deadline: Limits::default().deadline(),
             limit_hit: RefCell::new(None),
@@ -2513,6 +2592,33 @@ mod tests {
             #[cfg(test)]
             decodes: Cell::new(0),
         }
+    }
+
+    /// The document's own title is stated in `/Info /Title`, in either encoding
+    /// a producer writes: a literal string, and UTF-16BE behind its byte-order
+    /// mark (which is what a CJK title is). A title with no letter or digit is
+    /// not a hint: a page cannot match it, and matching prose is worse than
+    /// having no title at all.
+    #[test]
+    fn a_document_states_its_title_in_its_info_dictionary() {
+        let literal = b"%PDF-1.4\n1 0 obj\n<</Title(Quarterly Report)>>\nendobj\n\
+                        trailer\n<</Size 2/Root 2 0 R/Info 1 0 R>>\n%%EOF\n";
+        let doc = PdfDocument::parse(literal).expect("parse");
+        assert_eq!(doc.title().as_deref(), Some("Quarterly Report"));
+
+        let utf16 = b"%PDF-1.4\n1 0 obj\n\
+                      <</Title<FEFF65E5672C8A9E306E7D447248306862BD51FA>>>\n\
+                      endobj\ntrailer\n<</Size 2/Root 2 0 R/Info 1 0 R>>\n%%EOF\n";
+        let doc = PdfDocument::parse(utf16).expect("parse");
+        assert_eq!(
+            doc.title().as_deref(),
+            Some("\u{65e5}\u{672c}\u{8a9e}\u{306e}\u{7d44}\u{7248}\u{3068}\u{62bd}\u{51fa}")
+        );
+
+        let unnamed = b"%PDF-1.4\n1 0 obj\n<</Title(   )>>\nendobj\n\
+                        trailer\n<</Size 2/Root 2 0 R/Info 1 0 R>>\n%%EOF\n";
+        let doc = PdfDocument::parse(unnamed).expect("parse");
+        assert_eq!(doc.title(), None);
     }
 
     /// The trailer a file holds, as the parser read it: the `/Encrypt`
