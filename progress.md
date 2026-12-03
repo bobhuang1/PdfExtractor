@@ -2248,3 +2248,34 @@ and two repository gates were already red.
   on the function it describes. The reading is byte-identical, the corpus report
   exits 0 with all 61 documents at their baseline, the pipeline and parser suites
   pass and `cargo fmt --all --check` is clean.
+
+## C23: closing review and the full local gate
+
+- **The docs against the tree.** Three places still described the reading C22 replaced.
+  The README's compare section called `irs_f1040`'s boxes `0/51` "none agreed" and
+  quoted the corpus label table at `text 2181/2956`, its census example at 34 missing
+  items and a `tracemonkey` sample at 435 rows — all measured before C14/C16/C22. They
+  now read `47/51` (92.2%), `text 2140/2930`, 24 missing items (`text 20, picture 2,
+  checkbox_unselected 1, section_header 1`) and 432 rows, which is what the corpus report
+  and `--compare` print. The status table never said a form's boxes are read; the layout
+  row states it now, with the trade it makes (a form's row of boxes is its boxes'
+  captions, not the grid its printed cells look like).
+- **The gate found the real defect.** `scripts/test.sh --full` failed on
+  `formats_golden_test`: C22 changed `irs_f1040`'s reading and left its rendered
+  goldens stale. The HTML, text and YAML were regenerated, and the next run found the
+  same for the Markdown golden (`md_golden_test`). All four are regenerated: the word
+  multiset changes only by the caption split's concatenations (`301.9100-2Combat` →
+  `301.9100-2` + `Combat`) and by the dependents grid becoming paragraphs, which is
+  C22's accepted delta. The JSON golden and the corpus ratchet were already right.
+- **`plan.md` and `requirements.md`.** B4 closes (`checkbox_unselected` 0/51 → 47/51,
+  one reference box still unanswered), B3 records C21's `drawing.docx` closure beside
+  the corpus label table's current `section_header` 167/220, and C23 is marked landed;
+  the plan is not finished, C17/C17b, C18 and C19 being open and C20 the owner's.
+  Every sentence of `requirements.md` is met except R7 (OCR from the ground up — the
+  owner's decision, recorded) and the GPU question (Phase 9 in *Deferred*);
+  `--parallel` is 1–1000 clamped to 256, as the README states.
+- **Checks.** `scripts/test.sh --full` **104 targets, 1,444 passed, 0 failed, 2 ignored**
+  (`preview_cost` and `a_caption_in_the_gutter_is_its_own_item`), no compiler warnings,
+  exit 0; `documentation_test` agrees with the tree (1,446 tests), and `cargo fmt --all
+  --check` is clean. The four format goldens are in the tree from this round; the Docling
+  suite, the corpus report and the determinism test are the gate's own.

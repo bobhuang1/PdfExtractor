@@ -643,8 +643,8 @@ and structure less well. These are the gaps, each with the number that says so:
 |---|---|---|---|
 | B1 | Reading order on a page set in two columns with a full-width block | `tracemonkey` has **432 rows: 25 `same`, 139 `differs`, 84 only ours**, and the block-order score is **84.1% of 1,620 matched blocks**. Five of its twelve captions are spliced into column text (`… the VM Figure 1. Sample program: … primes is records a t`), because the caption's spans share a baseline with the column and no gap in that row is wide enough for `runs_of` to cut. Its caption label is `caption` on 7 of 12 items but the comparison's caption recall is **1/12** — the item pairs as `same` only when the text agrees, and a spliced caption does not. | reading — the largest one left |
 | B2 | Captions across the corpus | `caption` recall **27/56**, with **20** reference captions missing entirely (Docling marks regions we emit nothing for). | reading — follows B1 |
-| B3 | Headings | **158 of 196** reference headings held (0.806). Misses: `drawing.docx` **15** (news headlines set in large bold type by direct formatting, which the DOCX reader does not read), `math_seq2seq` **10** (appendix headings in all caps, smaller than ours), `math_layernorm` 4, `math_gan` 3, `FloatingPictures.doc` 3 (LibreOffice style names), and one each on `dummy`, `irs_f1040`, `tracemonkey`. | reading — direct formatting |
-| B4 | Form checkboxes | `checkbox_unselected` recall **0/51** on `irs_f1040`; 47 of the 51 are answered with another label. Docling reads AcroForm widgets and we read only their printed glyphs. | capability — one form reader |
+| B3 | Headings | The 2026-12-03 measurement held **158 of 196** reference headings (0.806), `drawing.docx`'s **15** large-bold headlines the largest miss — **C21 landed that reader**, so those demotions are **0** now, and `math_seq2seq` **10**, `math_layernorm` 4, `math_gan` 3, `FloatingPictures.doc` 3 and one each on `dummy`, `irs_f1040`, `tracemonkey` are still open. Over all 61 compared documents the label table now reads `section_header` **167/220** · 75.9%. | reading — direct formatting, partly closed |
+| B4 | Form checkboxes | **Closed by C22**: `irs_f1040`'s `checkbox_unselected` recall is **47/51** (92.2%), from **0/51** — the form's `/Widget` annotations are items of their own now, and one reference box is still unanswered. | capability — landed |
 | B5 | `.doc` without the bridge | `CHPX` is unread, so list markers are lost, hyperlink text is flat and pictures stay placeholders (A2/C4 state it). | capability |
 | B6 | Format geometry | DOCX page size and margins, a rotation angle on boxes, and slide transitions are unread; the plan's C19. | capability, low value each |
 | B7 | Release verification | The Windows suite last ran 2026-11-19; macOS never; the release is unsigned on purpose. `docs/a4-release-rehearsal.md` is the script. | owner |
@@ -661,7 +661,7 @@ and a baseline delta needs its argument in `compare-baseline.json`'s `note`.
 | C22 | **Landed.** AcroForm widgets: a `/Btn` widget's `/Rect` and its `/AS` (or the field's `/V`) become a `checkbox_unselected` (or `checkbox_selected`) item carrying its line's words, which leave the prose. | `irs_f1040`'s `checkbox_unselected` recall **0/51 → 47/51** (92.2%); agreement 1.0 → 0.999, order 0.979 → 0.968 and the ratchet moved with an accepted delta (below) — the caption cells a vision model finds are not guessed here. |
 | C18 | `.doc` `CHPX`: list markers (`ilfo`/`ilvl` with the list tables) and hyperlink runs (`0x080A`). | with `PATH=/nonexistent`, the fallback reads the fixture's list entries as `list_item`s with their markers and the link as a link; the bridge comparison unchanged. |
 | C19 | Format geometry: DOCX page size/margins read into the model, a rotation angle carried on boxes, slide transitions read or **moved to *Deferred*** with the reason measured. | each is either pinned by its format suite or recorded as deferred; the Docling schema and the ratchet still pass. |
-| C23 | Closing review: the tree, `requirements.md` and the README against what the suites now prove, then the full local gate. | `scripts/test.sh --full` exit 0 with every count in `plan.md`, `progress.md`, the README and `documentation_test` matching the tree. |
+| C23 | **Landed.** Closing review: the tree, `requirements.md` and the README against what the suites now prove, then the full local gate. | `scripts/test.sh --full` exit 0, **104 targets, 1,444 passed, 0 failed, 2 ignored**, no warnings — and it found `irs_f1040`'s HTML, text, YAML and Markdown goldens stale since C22, now regenerated. Every count in `plan.md`, `progress.md`, the README and `documentation_test` matches the tree; C17/C17b, C18 and C19 remain open. |
 | C20 | Release verification (owner) | as above. |
 
 **C17a, measured.** The corridor model was built three ways and measured against the
@@ -687,6 +687,21 @@ from the first word of a line, because `Figure 3 shows…` opening a paragraph i
 That widens C17b, which is where the caption boundaries now start. C17b, C21, C22, C18,
 C19 and C23 follow in that order — reading before capability, because the ratchet can hold
 a reading change and cannot see a missing one.
+
+**C23, the closing review.** The docs still described the reading C22 replaced, and are
+now the corpus report's own numbers: the README's `checkbox_unselected 0/51`, `text
+2181/2956`, 34 missing reference items and 435 `tracemonkey` rows read `47/51`
+(92.2%), `text 2140/2930`, 24 (`text 20, picture 2, checkbox_unselected 1,
+section_header 1`) and 432. Its status table never said a form's boxes are read; the
+layout row states that reader and the trade it makes (a form's row of boxes is its
+boxes' captions, not the grid its printed cells look like). `plan.md` closes B4, partly
+closes B3 (C21's `drawing.docx` 15 → 0) and marks C23 landed; `requirements.md` is
+met except R7 (the owner's decision) and the GPU question (Phase 9 in *Deferred*). The
+gate found the one real defect: C22 changed `irs_f1040` and left its HTML, text, YAML and
+Markdown goldens stale — all four are regenerated, the word multiset changing only by
+the caption split's concatenations and the dependents grid becoming paragraphs, which is
+C22's accepted delta. It now exits 0 with **104 targets, 1,444 passed, 0 failed, 2
+ignored** (`preview_cost` and C17a's pinned reading) and no warnings.
 
 **Finishing criteria.** The in-scope work is done when C15–C19 and C21–C23 are landed or explicitly moved to
 *Deferred* with a measurement, every count in `plan.md`, `progress.md`, the README and
