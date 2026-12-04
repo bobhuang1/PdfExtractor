@@ -2701,3 +2701,34 @@ committed one (49,679 / 36,864 bytes); a script one paragraph longer rewrote
 the pair with `document.xml` changed; `--force` rewrote `stamp_fields.doc`
 (hash changed). `cli_test`'s `.doc` tests **6 passed** on the fixtures as
 they are.
+
+### 2026-12-04 — C30: a legacy `.doc` picture carries its own bytes
+
+The deferred format gap: a `.doc` picture was a placeholder because the
+OfficeArt blip records were not read. They are now.
+
+The chain is `sprmCPicLocation` → a `PICF` in the Data stream (`lcb`,
+`cbHeader`, then `mfp.mm` = `0x0064` for an OfficeArt inline shape) → the
+drawing container → the shape's blip. Two of those steps did not hold in the
+pair, so the reader does not follow them: `sprmCPicLocation` is a *paragraph*
+sprm, not a character one, and the bytes after the `PICF` are a
+`OfficeArtDggContainer` whose nesting varies with the producer. The blip
+records are therefore scanned for, in order, and the k-th picture character
+takes the k-th blip.
+
+What the pair holds, byte for byte: the Data stream is **16,099 bytes**; the
+only `0x0064` is the `PICF` at 168; the blip record is at 390 — instance
+`0x46A` (JPEG), type `0xF01D`, length `0x3D55` — and its body is a
+**15,701-byte JPEG** at 398 + 17 (`rgbUid1` and the tag). The instance's low
+bit says whether a second `rgbUid` is there: 17 bytes or 33.
+
+`DocItem::Picture` now carries `Option<DocImage>` (media type and bytes), the
+pipeline writes the image beside the JSON (`pg1_N`), and the furniture
+pictures still hold their place without pixels. Pinned by
+`the_legacy_picture_carries_its_own_bytes_and_media_type` on the pair.
+
+Checks: `pdfextractor-doc-parser` **16 + 13 passed**; the `.doc` CLI tests —
+the bridge comparison, the fallback and the budget refusal — **6 passed**; the
+corpus ratchet **11 passed**; `cargo fmt --all --check` clean. Clippy on the
+doc-parser is clean; the pipeline still refuses on the pre-existing
+eight-argument `convert_pdf`, untouched by this change.

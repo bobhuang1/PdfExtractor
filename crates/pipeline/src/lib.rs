@@ -3326,12 +3326,16 @@ fn convert_image(
 /// Build a `DoclingDocument` from a legacy `.doc` file path.
 fn convert_doc(
     path: &Path,
-    _image_base: Option<&Path>,
+    image_base: Option<&Path>,
     limits: &Limits,
 ) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
     let data = read_input(path, limits)?;
     let parsed =
         pdfextractor_doc_parser::DocDocument::parse_bytes_with_limits(&data, limits.clone())?;
+    // The pictures the document's OfficeArt blips carry are written beside
+    // the JSON, in one directory, each under its own name.
+    let mut image_dir: Option<PathBuf> = None;
+    let mut image_seq = 0usize;
 
     let name = path
         .file_name()
@@ -3399,10 +3403,17 @@ fn convert_doc(
                         .collect(),
                 });
             }
-            pdfextractor_doc_parser::DocItem::Picture => {
-                // OfficeArt raster extraction is not implemented; the picture is
-                // reported as a placeholder so its place in the flow survives.
-                builder.add_picture_plain("picture", None);
+            pdfextractor_doc_parser::DocItem::Picture { image } => {
+                // The OfficeArt blip the picture's character named: its own
+                // bytes and media type, written beside the JSON the way the
+                // DOCX reader writes a media part.
+                let picture = image.as_ref().and_then(|image| {
+                    image_seq += 1;
+                    let name = format!("pg1_{image_seq}");
+                    write_image(&mut image_dir, image_base, &name, image.mime, &image.data)
+                        .map(|uri| describe_image(image.mime, &image.data, None, None, uri))
+                });
+                builder.add_picture_plain("picture", picture);
             }
         }
     }
@@ -3417,7 +3428,9 @@ fn convert_doc(
             }
             pdfextractor_doc_parser::DocItem::Table { .. } => {}
 
-            pdfextractor_doc_parser::DocItem::Picture => {
+            // A header or footer picture's blip is not read yet: the
+            // furniture keeps the picture's place, without pixels.
+            pdfextractor_doc_parser::DocItem::Picture { image: _ } => {
                 furniture.push(builder.add_furniture_picture("picture", None));
             }
         }

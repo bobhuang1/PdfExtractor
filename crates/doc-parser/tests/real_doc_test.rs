@@ -23,14 +23,17 @@ fn body_text(doc: &DocDocument) -> String {
         .iter()
         .filter_map(|i| match i {
             DocItem::Text { text, .. } => Some(text.as_str()),
-            DocItem::Picture | DocItem::Table { .. } => None,
+            DocItem::Picture { .. } | DocItem::Table { .. } => None,
         })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 fn pictures(doc: &DocDocument) -> usize {
-    doc.items.iter().filter(|i| **i == DocItem::Picture).count()
+    doc.items
+        .iter()
+        .filter(|i| matches!(i, DocItem::Picture { .. }))
+        .count()
 }
 
 /// A budget is checked before the container is opened, so a file over it is
@@ -164,7 +167,7 @@ fn furniture_text(doc: &DocDocument) -> String {
         .iter()
         .filter_map(|i| match i {
             DocItem::Text { text, .. } => Some(text.as_str()),
-            DocItem::Picture | DocItem::Table { .. } => None,
+            DocItem::Picture { .. } | DocItem::Table { .. } => None,
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -310,4 +313,39 @@ fn a_non_doc_file_is_rejected() {
         err.to_string().contains("OLE compound file"),
         "unexpected error: {err}"
     );
+}
+
+/// The pair's picture is the OfficeArt blip its character names, not a
+/// placeholder: a JPEG or a PNG with its own signature and media type.
+#[test]
+fn the_legacy_picture_carries_its_own_bytes_and_media_type() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data/legacy_brief.doc");
+    let bytes = std::fs::read(&path).expect("the pair is on disk");
+    let doc = DocDocument::parse_bytes(&bytes).expect("the pair opens");
+    let images: Vec<&Option<pdfextractor_doc_parser::DocImage>> = doc
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            DocItem::Picture { image } => Some(image),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(images.len(), 1, "the pair has one picture");
+    let image = images[0]
+        .as_ref()
+        .expect("the picture carries its own bytes");
+    assert!(
+        image.data.len() > 100,
+        "the blip is {} bytes",
+        image.data.len()
+    );
+    match image.mime {
+        "image/jpeg" => assert!(
+            image.data.starts_with(&[0xFF, 0xD8]),
+            "a JPEG's own signature"
+        ),
+        "image/png" => assert!(image.data.starts_with(b"\x89PNG"), "a PNG's own signature"),
+        other => panic!("unexpected media type {other}"),
+    }
 }

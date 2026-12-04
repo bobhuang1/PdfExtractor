@@ -24,7 +24,8 @@
 //! hold a face or an italic, so only what it can say is read: a paragraph
 //! whose every run is bold and whose words are set above the size the body is
 //! written in is a `section_header`, the same shape the DOCX reader reads.
-//! Pictures stay placeholders, and a table is rebuilt from its cell marks
+//! A picture is the image its OfficeArt blip carries, and a table is rebuilt
+//! from its cell marks
 //! rather than from every property. See the crate docs.
 
 use anyhow::{bail, Context, Result};
@@ -54,10 +55,21 @@ pub enum DocItem {
     /// A table rebuilt from its cell marks and its row properties: a cell a
     /// merge covers is left out, its slots held by the spanning cell.
     Table { table: DocTable },
-    /// An inline picture. Its Art bytes live in OfficeArt records whose
-    /// placement requires character formatting, so the placeholder is reported
-    /// without pixels rather than guessed.
-    Picture,
+    /// An inline picture: the bytes and media type the OfficeArt records at
+    /// its `sprmCPicLocation` hold, when they hold a raster.
+    Picture {
+        /// The picture's own bytes and the media type they are in; `None`
+        /// when the records carry none this reads.
+        image: Option<DocImage>,
+    },
+}
+
+/// A picture's own bytes and the media type they are in, from an OfficeArt
+/// blip: a PNG or a JPEG as itself, a DIB, or a metafile named by its type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocImage {
+    pub mime: &'static str,
+    pub data: Vec<u8>,
 }
 
 /// How a paragraph is set, from its runs' character properties.
@@ -179,6 +191,12 @@ impl DocDocument {
         )?;
 
         let mut items = structure_with(&chars, &papx, &facts, &chpx, &characters, &styles, &guard)?;
+        // A picture's bytes are beside the text, in the Data stream: the
+        // character properties name where, and the OfficeArt records there
+        // hold the blip the picture is.
+        if let Some(pictures) = compound.stream("Data") {
+            fill_picture_images(&pictures, &chars, &mut items);
+        }
         if fib.comments > 0 {
             let stories = text_in_range(
                 &word,
@@ -209,6 +227,69 @@ impl DocDocument {
             ..Default::default()
         })
     }
+}
+
+/// Fill each placeholder picture with a picture the Data stream carries, in
+/// order: a Word 97 shape's blip sits in a `OfficeArtDggContainer` whose
+/// nesting varies with the producer, so the blip records are scanned for
+/// rather than followed from the `PICF`.
+fn fill_picture_images(data: &[u8], chars: &[char], items: &mut [DocItem]) {
+    let images = pictures_in(data);
+    let mut next_image = images.into_iter();
+    for item in items.iter_mut() {
+        if !matches!(item, DocItem::Picture { image: None }) {
+            continue;
+        }
+        let Some(image) = next_image.next() else {
+            return;
+        };
+        *item = DocItem::Picture { image: Some(image) };
+    }
+    let _ = chars;
+}
+
+/// The pictures the Data stream carries, in order.
+///
+/// A blip record's instance says its media type — JPEG `0x46A`/`0x46B`, PNG
+/// `0x6E0`/`0x6E1`, DIB `0x7A8`/`0x7A9` — and its body is the image after
+/// the entry's `rgbUid` (one, or two when the instance's low bit is set) and
+/// its one-byte tag: 17 bytes, or 33. The record header is the format's own
+/// (instance, type, length), and a body shorter than a hundred bytes is a
+/// false start rather than a picture.
+fn pictures_in(data: &[u8]) -> Vec<DocImage> {
+    let mut images = Vec::new();
+    let mut at = 0usize;
+    while at + 8 <= data.len() && images.len() < 64 {
+        let header = le16(data, at).unwrap_or(0);
+        let kind = le16(data, at + 2).unwrap_or(0);
+        let length = le32(data, at + 4).unwrap_or(0) as usize;
+        let instance = header >> 4;
+        let mime = match (kind, instance) {
+            (0xF01D, 0x46A | 0x46B) => Some("image/jpeg"),
+            (0xF01E, 0x6E0 | 0x6E1) => Some("image/png"),
+            (0xF01F, 0x7A8 | 0x7A9) => Some("image/bmp"),
+            _ => None,
+        };
+        let Some(mime) = mime else {
+            at += 1;
+            continue;
+        };
+        let skip = if instance & 1 == 1 { 33 } else { 17 };
+        let Some(body) = data.get(at + 8 + skip..at + 8 + length) else {
+            at += 1;
+            continue;
+        };
+        if body.len() < 100 {
+            at += 1;
+            continue;
+        }
+        images.push(DocImage {
+            mime,
+            data: body.to_vec(),
+        });
+        at += 8 + length;
+    }
+    images
 }
 
 // --- control characters in the Word character stream ----------------------
@@ -471,7 +552,7 @@ fn commit(
     }
     text.clear();
     if *picture {
-        items.push(DocItem::Picture);
+        items.push(DocItem::Picture { image: None });
     }
     *picture = false;
 }
@@ -1460,7 +1541,7 @@ fn comment_stories(chars: &[char], count: usize) -> Vec<String> {
                 .iter()
                 .filter_map(|item| match item {
                     DocItem::Text { text, .. } => Some(text.clone()),
-                    DocItem::Picture | DocItem::Table { .. } => None,
+                    DocItem::Picture { .. } | DocItem::Table { .. } => None,
                 })
                 .collect::<Vec<_>>()
                 .join(" ");
@@ -1539,7 +1620,7 @@ mod tests {
             .iter()
             .filter_map(|i| match i {
                 DocItem::Text { text, .. } => Some(text.as_str()),
-                DocItem::Picture | DocItem::Table { .. } => None,
+                DocItem::Picture { .. } | DocItem::Table { .. } => None,
             })
             .collect::<Vec<_>>()
             .join("\n")
@@ -1606,7 +1687,7 @@ mod tests {
             .chars()
             .collect();
         let items = structure(&chars);
-        assert_eq!(items, vec![DocItem::Picture]);
+        assert_eq!(items, vec![DocItem::Picture { image: None }]);
     }
 
     #[test]
@@ -1633,7 +1714,7 @@ mod tests {
                 formatting: DocFormat::default(),
             }
         );
-        assert_eq!(items[1], DocItem::Picture);
+        assert_eq!(items[1], DocItem::Picture { image: None });
     }
 
     /// A comment is a story of the character stream; the count from the Fib is
