@@ -410,6 +410,7 @@ fn build_with_engine(
             options.preview_dpi,
             &options.limits,
             engine,
+            true,
         )?,
         Format::Docx => {
             note_flow_format(options.preview, path);
@@ -767,6 +768,10 @@ fn convert_pdf(
     preview_dpi: u32,
     limits: &Limits,
     mut engine: Option<&mut OcrEngine>,
+    // Whether a caption set inside a wide widget is that widget's caption (the
+    // tree's reading); `false` reads the line only, which is not a reading the
+    // tree offers and exists so the test pins what cutting the claim costs.
+    wide_widgets: bool,
 ) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
     let data = read_input(path, limits)?;
     // Recognition runs after parsing and takes seconds a page where parsing
@@ -1185,7 +1190,8 @@ fn convert_pdf(
         let mut captions: Vec<CheckboxItem> = Vec::new();
         let mut claimed = vec![false; spans.len()];
         for checkbox in &page.checkboxes {
-            let (text, bbox, used) = checkbox_caption(&spans, checkbox, &page.checkboxes);
+            let (text, bbox, used) =
+                checkbox_caption(&spans, checkbox, &page.checkboxes, wide_widgets);
             for index in used {
                 claimed[index] = true;
             }
@@ -4200,6 +4206,10 @@ fn checkbox_caption(
     spans: &[LayoutSpan],
     checkbox: &pdfextractor_pdf_parser::PageCheckbox,
     checkboxes: &[pdfextractor_pdf_parser::PageCheckbox],
+    // Whether a caption set inside a wide widget is that widget's caption —
+    // the tree's reading. `false` is the line walk alone: not a reading the
+    // tree offers, and only the test pins what cutting the claim costs.
+    wide_widgets: bool,
 ) -> (String, [f64; 4], Vec<usize>) {
     let rect = checkbox.rect;
     // The runs a wide widget holds are on its own line, and those are its
@@ -4212,7 +4222,7 @@ fn checkbox_caption(
             x >= rect[0] - 1.0 && x <= rect[2] + 1.0 && y >= rect[1] - 1.0 && y <= rect[3] + 1.0
         })
         .collect();
-    let chosen = if inside.is_empty() {
+    let chosen = if inside.is_empty() || !wide_widgets {
         // The boxes on this line bound the caption: the words between two boxes
         // belong to the line, not to either of them twice.
         let same_line = |other: &pdfextractor_pdf_parser::PageCheckbox| {
@@ -5232,5 +5242,189 @@ mod tests {
         ] {
             assert_eq!(data_uri_picture(source), None, "{source}");
         }
+    }
+
+    /// The real form, not an invented page: `irs_f1040`'s filing-status row is
+    /// the geometry the 18 pt walk is pinned against. The `(6)` box at **l148
+    /// y383** has its own caption `Check if` ending at 129.25, **18.75 pt** to
+    /// its left — 0.75 past the 18 pt field gap — so the walk reads the next
+    /// field's `Full-time student`; the `(5)` box at **l169.6 y359** is
+    /// straddled by `(5) C heck if lived …`, which no walk takes, so it reads
+    /// the `(a) Yes` run on its right. Both are the tree's reading; a column
+    /// pass that changes them is measured with `irs_f1040`'s checkbox recall
+    /// and the corpus report first.
+    #[test]
+    fn the_filing_status_row_reads_its_neighbour_and_the_straddling_run() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let path = root.join("test-data/real/irs_f1040.pdf");
+        let data = std::fs::read(&path).expect("reading irs_f1040.pdf");
+        let limits = pdfextractor_limits::Limits::default();
+        let parsed = PdfDocument::parse_with_limits_and_password(&data, limits.clone(), None)
+            .expect("parsing irs_f1040.pdf");
+        let pages = parsed.extract_checked().expect("extracting the pages");
+        let sixth = pages
+            .iter()
+            .flat_map(|page| page.checkboxes.iter())
+            .find(|box_| (box_.rect[0] - 148.0).abs() < 0.01 && (box_.rect[1] - 383.0).abs() < 0.01)
+            .expect("the widget at l148 y383");
+        let fifth = pages
+            .iter()
+            .flat_map(|page| page.checkboxes.iter())
+            .find(|box_| (box_.rect[0] - 169.6).abs() < 0.01 && (box_.rect[1] - 359.0).abs() < 0.01)
+            .expect("the widget at l169.6 y359");
+
+        let reading = PdfReading {
+            ocr: OcrMode::Never,
+            range: None,
+            password: None,
+            despeckle: false,
+            deskew: false,
+            vector_pages: false,
+        };
+        let document = convert_pdf(&path, &reading, None, None, 72, &limits, None, true)
+            .expect("converting irs_f1040.pdf");
+        // The item's own box begins at the widget's rectangle, so the caption a
+        // widget was read with is the item whose box covers the widget.
+        let caption = |widget: &pdfextractor_pdf_parser::PageCheckbox| {
+            let (cx, cy) = (
+                (widget.rect[0] + widget.rect[2]) / 2.0,
+                (widget.rect[1] + widget.rect[3]) / 2.0,
+            );
+            document
+                .texts
+                .iter()
+                .filter(|item| item.label.starts_with("checkbox"))
+                .filter_map(|item| item.prov.first().map(|prov| (item, prov)))
+                .find(|(_, prov)| {
+                    prov.bbox.l <= cx && cx <= prov.bbox.r && prov.bbox.t <= cy && cy <= prov.bbox.b
+                })
+                .map(|(item, _)| item.text.clone())
+                .unwrap_or_else(|| panic!("no caption item at l{}", widget.rect[0]))
+        };
+
+        assert_eq!(caption(sixth), "Full-time student", "the box at l148 y383");
+        assert_eq!(caption(fifth), "(a) Yes", "the box at l169.6 y359");
+    }
+
+    /// The wide-widget claim is kept for what cutting it costs, and this pins
+    /// the cost on `irs_f1040` itself, built both ways: 66 checkbox captions
+    /// → 65, the three captions a wide widget holds lost — `Spouse:`, `d You:`
+    /// and the long filing-status run — and the income headings `Income` and
+    /// `1a Total amount…` run together. Each reading is then compared with
+    /// Docling's reference: placed items **359 → 354** in **29 → 28** rows,
+    /// which the ratchet refuses with `form item(s) placed: 359 → 354 item(s)
+    /// in 28 row(s)`.
+    #[test]
+    fn cutting_the_wide_widget_claim_loses_the_form_and_merges_the_income() {
+        use pdfextractor_core::DoclingDocument;
+        use pdfextractor_ui::diff;
+
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let path = root.join("test-data/real/irs_f1040.pdf");
+        let reading = PdfReading {
+            ocr: OcrMode::Never,
+            range: None,
+            password: None,
+            despeckle: false,
+            deskew: false,
+            vector_pages: false,
+        };
+        let read = |wide_widgets: bool| {
+            convert_pdf(
+                &path,
+                &reading,
+                None,
+                None,
+                72,
+                &pdfextractor_limits::Limits::default(),
+                None,
+                wide_widgets,
+            )
+            .unwrap_or_else(|error| panic!("converting {}: {error}", path.display()))
+        };
+        let tree = read(true);
+        let cut = read(false);
+
+        let captions = |document: &DoclingDocument| {
+            document
+                .texts
+                .iter()
+                .filter(|item| item.label.starts_with("checkbox"))
+                .map(|item| item.text.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(captions(&tree).len(), 66, "the tree's checkbox captions");
+        assert_eq!(captions(&cut).len(), 65, "the cut's checkbox captions");
+        let has = |document: &DoclingDocument, needle: &str| {
+            document
+                .texts
+                .iter()
+                .any(|item| item.label.starts_with("checkbox") && item.text.starts_with(needle))
+        };
+        for inside in [
+            "Spouse:",
+            "d You:",
+            "dI f you are married filing separately",
+        ] {
+            assert!(has(&tree, inside), "the tree keeps {inside:?}");
+            assert!(!has(&cut, inside), "the cut kept {inside:?}");
+        }
+        for line in ["You were a dual-status alien", "Are blind"] {
+            assert!(has(&cut, line), "the cut reads {line:?} on the line");
+            assert!(!has(&tree, line), "the tree read {line:?} on the line");
+        }
+
+        // The income headings: two in the tree, one in the cut.
+        let headings = |document: &DoclingDocument| {
+            document
+                .texts
+                .iter()
+                .filter(|item| item.label == "section_header" && item.text.starts_with("Income"))
+                .map(|item| item.text.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(headings(&tree), vec!["Income".to_string()]);
+        let merged = headings(&cut);
+        assert_eq!(merged.len(), 1, "the cut's income headings");
+        assert!(
+            merged[0].starts_with("Income 1a Total amount"),
+            "the cut merged {:?}",
+            merged[0]
+        );
+
+        // The comparison: what the cut costs on the form's line.
+        let scratch = std::env::temp_dir().join(format!("pdfe-wide-widget-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&scratch);
+        std::fs::create_dir_all(&scratch).expect("the scratch directory");
+        let reference = root.join("test-data/golden/docling");
+        let numbers = |name: &str, document: &DoclingDocument| {
+            let ours = scratch.join(format!("{name}.json"));
+            let json = serde_json::to_vec(document).expect("serialising the reading");
+            std::fs::write(&ours, json).expect("writing the reading");
+            diff::Numbers::of(&diff::compare_document(
+                &path.to_string_lossy(),
+                &ours,
+                &reference,
+            ))
+        };
+        let tree_numbers = numbers("tree", &tree);
+        let cut_numbers = numbers("cut", &cut);
+        assert_eq!(
+            (tree_numbers.placed, tree_numbers.placed_items),
+            (29, 359),
+            "the tree's form line"
+        );
+        assert_eq!(
+            (cut_numbers.placed, cut_numbers.placed_items),
+            (28, 354),
+            "the cut's form line"
+        );
+        assert_eq!(
+            cut_numbers.below_placed_floor(&tree_numbers).as_deref(),
+            Some("form item(s) placed: 359 → 354 item(s) in 28 row(s)"),
+            "the ratchet refuses the cut"
+        );
+
+        let _ = std::fs::remove_dir_all(&scratch);
     }
 }

@@ -2025,6 +2025,83 @@ mod tests {
         assert!(got[1].0.contains("ends the column"), "{:?}", got[1]);
     }
 
+    /// The reading a caption boundary would deliver: `Figure 1. …` standing
+    /// short of the leaf's right edge between two paragraphs is a `caption`,
+    /// and the paragraph above and the one below are items of their own; a line
+    /// that runs full width and opens the same way stays prose (`Figure 3
+    /// shows…` opening a paragraph is a sentence).
+    ///
+    /// Measured against the corpus ratchet on 2026-12-04 and not shipped: it
+    /// earns one caption (`caption` recall **27/56 → 28/56**, ours 57 → 67)
+    /// and reads **5 documents worse** — `tracemonkey` rows 432 → 438
+    /// (`differs` 139 → 142, `oursOnly` 84 → 89), `arxiv_attention`
+    /// 97 → 100 / 117 → 120, `math_seq2seq` 119 → 123 / 101 → 106,
+    /// `math_layernorm` 79 → 81 / 71 → 73 and `math_gan` 88 → 90 — so the
+    /// words either side of the line are not what separates a caption from the
+    /// paragraph it opens: the column it stands in is, which is C17a's lane
+    /// model. See `plan.md`'s C17b.
+    #[ignore = "measured worse on the corpus; the spec for the caption boundary"]
+    #[test]
+    fn a_caption_in_its_own_column_is_its_own_item() {
+        let spans = vec![
+            span(
+                "In this way, the VM records the loop header.",
+                72.0,
+                100.0,
+                540.0,
+                110.0,
+                10.0,
+            ),
+            span(
+                "Figure 1. Sample program: sieve of Eratosthenes.",
+                72.0,
+                112.0,
+                300.0,
+                122.0,
+                10.0,
+            ),
+            span(
+                "The program prints the primes it found.",
+                72.0,
+                124.0,
+                540.0,
+                134.0,
+                10.0,
+            ),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        let got = texts(&out);
+        assert_eq!(got.len(), 3, "the caption merged into a paragraph: {got:?}");
+        assert_eq!(got[0].0, "In this way, the VM records the loop header.");
+        assert_eq!(got[1].0, "Figure 1. Sample program: sieve of Eratosthenes.");
+        assert_eq!(got[1].1, "caption", "{:?}", got[1]);
+        assert_eq!(got[2].0, "The program prints the primes it found.");
+
+        // The same words on a full-width line are prose: a sentence, not a
+        // caption, and the paragraph below it still runs on with it.
+        let prose = vec![
+            span(
+                "Figure 3 shows the architecture of the model.",
+                72.0,
+                100.0,
+                540.0,
+                110.0,
+                10.0,
+            ),
+            span(
+                "The encoder stacks six layers of attention.",
+                72.0,
+                112.0,
+                540.0,
+                122.0,
+                10.0,
+            ),
+        ];
+        let out = analyze(&prose, [612.0, 792.0], &[]);
+        let got = texts(&out);
+        assert_eq!(got.len(), 1, "a full-width sentence was split: {got:?}");
+    }
+
     /// A caption set beside column text on one baseline is spliced into it
     /// today, and this pins the splice: the gutter between a column and the
     /// lane beside it is narrower than the gap `runs_of` cuts at, so the row is

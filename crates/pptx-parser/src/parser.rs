@@ -491,15 +491,16 @@ fn read_comment_authors(
 /// string, so this is what the two readings can be held to.
 /// The slide's transition, `p:transition`, when it states an effect.
 ///
-/// The effect is the transition's first element child that is not `p:sndAc`
-/// (the sound action, which is not an effect); a transition with no effect
-/// states nothing to read.
+/// The effect is the transition's first element child that is neither
+/// `p:sndAc` (the sound action) nor `p:extLst` (the extensions a producer
+/// appends): neither is an effect, so a transition holding only those states
+/// nothing to read.
 fn read_transition(slide: &Node) -> Option<Transition> {
     let transition = slide.child("transition")?;
     let effect = transition
         .children
         .iter()
-        .find(|child| child.name != "sndAc")?;
+        .find(|child| child.name != "sndAc" && child.name != "extLst")?;
     Some(Transition {
         effect: effect.name.clone(),
         direction: effect
@@ -3157,6 +3158,39 @@ mod tests {
         assert!(bare.slides[0].transition.is_none());
         let plain = deck(r#"<p:cSld><p:spTree></p:spTree></p:cSld>"#);
         assert!(plain.slides[0].transition.is_none());
+    }
+
+    /// Neither a sound action nor the extension list is an effect: a transition
+    /// whose only child is one of them states no effect, so it is not read —
+    /// reading `p:extLst` as the effect would name a transition the file never
+    /// states.
+    #[test]
+    fn a_sound_action_or_an_extension_list_is_not_a_transition_effect() {
+        let extended = deck(
+            r#"<p:cSld><p:spTree></p:spTree></p:cSld>
+               <p:transition spd="fast"><p:extLst/></p:transition>"#,
+        );
+        assert!(
+            extended.slides[0].transition.is_none(),
+            "p:extLst read as the effect"
+        );
+        let sounded = deck(
+            r#"<p:cSld><p:spTree></p:spTree></p:cSld>
+               <p:transition><p:sndAc/></p:transition>"#,
+        );
+        assert!(
+            sounded.slides[0].transition.is_none(),
+            "p:sndAc read as the effect"
+        );
+
+        // An effect beside either is still the transition.
+        let both = deck(
+            r#"<p:cSld><p:spTree></p:spTree></p:cSld>
+               <p:transition spd="slow"><p:sndAc/><p:fade/><p:extLst/></p:transition>"#,
+        );
+        let transition = both.slides[0].transition.as_ref().expect("the transition");
+        assert_eq!(transition.effect, "fade");
+        assert_eq!(transition.speed.as_deref(), Some("slow"));
     }
 
     const NOTES_SLIDE: &str =

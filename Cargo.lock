@@ -3673,7 +3673,9 @@ dependencies = [
  "pdfextractor-pptx-parser",
  "pdfextractor-svg",
  "pdfextractor-text-parser",
+ "pdfextractor-ui",
  "pdfextractor-xlsx-parser",
+ "serde_json",
  "tracing",
 ]
 

@@ -2111,7 +2111,7 @@ and two repository gates were already red.
   (0.806) with `drawing.docx`'s 15 large-bold headlines — direct formatting the
   DOCX reader does not read — the largest single group; `irs_f1040`'s form
   checkboxes are **0/51** (Docling reads AcroForm widgets, we read their printed
-  glyphs); `.doc` `CHPX` still leaves list markers and hyperlinks to the bridge;
+  glyphs); `.doc` list markers and `HYPERLINK` links are read now (C18);
   DOCX page geometry, box rotation and slide transitions are unread.
 - **The plan.** `plan.md` records the gaps as B1–B7 and the cycles that close
   them: **C17a** (the column model: gutters found from the cells, every row cut
@@ -2159,6 +2159,19 @@ and two repository gates were already red.
   `cargo test -p pdfextractor-ui --test corpus_report_test the_whole_corpus_compared_worst_first
   -- --nocapture` back at every baseline (61 documents); `cargo fmt --all --check` pending the
   final pass. No reading code changed in the end.
+- **The lane model, built and measured again (2026-12-03).** A caption cell is its
+  own run (`names_a_caption`: `Figure 1.`/`Table 2:`, not `Figure 3 shows…`), the
+  leaf's lanes are the bands with text down both sides that at most a third of the
+  runs cross, a line belongs to a lane by its centre, and a line in another lane
+  starts a new item. The ratchet said no: `tracemonkey` **432 → 1,220 rows**,
+  `differs` 139 → 228, `oursOnly` 84 → 820, placed items **41 → 23** in **16**
+  rows, order **84.1% → 71.5%**, caption recall **1/12** unchanged; corpus caption
+  recall **27/56** unchanged with **7 documents** worse, and the ignored spec read
+  the left column as eight paragraphs — the caption's own band was rejected by the
+  column-height coverage, so the split landed on the column. Reverted:
+  `crates/layout/src/lib.rs` back at its `sha1`, the layout suite **63 passed, 1
+  ignored**, `tracemonkey` **432 rows, order 84.1%, at or above the whole
+  ratchet**, the corpus report **passed** with caption recall 27/56.
 
 ## C21 — DOCX headings read from the style table and the run properties (2026-12-03)
 
@@ -2270,7 +2283,7 @@ and two repository gates were already red.
 - **`plan.md` and `requirements.md`.** B4 closes (`checkbox_unselected` 0/51 → 47/51,
   one reference box still unanswered), B3 records C21's `drawing.docx` closure beside
   the corpus label table's current `section_header` 167/220, and C23 is marked landed;
-  the plan is not finished, C17/C17b, C18 and C19 being open and C20 the owner's.
+  the plan is not finished, C17/C17b and C19 being open and C20 the owner's.
   Every sentence of `requirements.md` is met except R7 (OCR from the ground up — the
   owner's decision, recorded) and the GPU question (Phase 9 in *Deferred*);
   `--parallel` is 1–1000 clamped to 256, as the README states.
@@ -2296,8 +2309,119 @@ and two repository gates were already red.
   code changed, so the corpus report, the Docling suite and the format goldens
   are untouched.
 
+## C24: the boxes irs_f1040 leaves unanswered
+
+- **The four, measured again 2026-12-03.** Of the reference's 51 `checkbox_unselected` items, 47
+  stand on a row with a box of ours (precision 39/54); the four that stand on none are three
+  different defects:
+  - `Check here if your main home…` — Docling's vision model read one region over the prose line
+    (the words at `l470..575.4`, y131.9..138.9) *and* the widget 8 pt below it (`l568..576`,
+    y146.75..154.75), which lies on no text line at all. Its caption is empty, the reader drops
+    the box, and ours keeps the prose as a `paragraph`.
+  - `Single` — ours places it as a `list_item` on **page 2**, and that is the block the
+    reference's page-1 box pairs with; our own page-1 `Single` box stands alone (`ours only`).
+  - `(5) Check if lived with you more than half of 2025` — the widget at `l169.6 y359` gets
+    `"(a) Yes"`: the run `(5) C heck if lived ` spans `93.6..184.28` *across* the box, so it is
+    neither wholly left nor wholly right and no walk takes it; the walk takes `(a)` 6 pt left
+    (`155.44..163.6`) and `Yes` 3.4 pt right (`181..192.8`) instead.
+  - `(6) Check if` — the widget at `l148 y383` gets `Full-time student`: its own caption run ends
+    at `129.25`, **18.75 pt** away, past the 18 pt field gap, so the walk takes the next field's
+    words on the right (`159.6..188.8`) instead.
+- **The boundary, measured again and discarded.** 24 pt: recall **47/51 → 48/51** (precision
+  **39/54 → 41/56**) but rows only the reference go **24 → 25**, which the ratchet rejects;
+  19 pt: recall stays **47/51** — `(6)` is answered and `(7) Credits` loses its box instead — and
+  rows only the reference still go **24 → 25**, so the ratchet rejects it too.
+- **The wide-widget `inside` branch stays.** All 73 of `irs_f1040`'s `/Btn` widgets are
+  **8 × 8** (53 on page 1, 20 on page 2), so the branch is only meant for a caption set *inside*
+  a wide widget; it fires exactly three times — `dI f you are married filing separately…` on page
+  1, and `d You:` and `Spouse:` on page 2. Cutting it (read the line only) loses the form's
+  placed items **359 → 354** in **29 → 28** rows (re-measured 2026-12-03 with `Numbers::of`;
+  recall stays **47/51**) and merges the income prose: `Income` runs into `Income 1a
+  Total amount from Form(s) W-2…`, and `Attach Form(s) W-2 here…` and `Attach Sch. B if required.`
+  splice into it. The narrower claim — a widget wider than it is tall, a run wholly inside it
+  (`wide_widgets && rect[2] - rect[0] > rect[3] - rect[1]`) — keeps recall **47/51**,
+  precision **39/54**, order **97.1%** of 94 pairs and loses the same placed items
+  (**359 → 354** in **28** rows), re-measured 2026-12-03 with that patch, so the corpus report
+  rejects it.
+- **The column reading's target is prose.** The `irs_f1040` row's column target —
+  `Check if`, `Full-time student`, `Permanently and totally disabled`, one each — is
+  recorded here and in `plan.md`'s C17b rather than as a test, because an ignored
+  failing test is not a gate and it put the suite's ignored count out of step with
+  `plan.md` (the `preview_cost` bench and C17a's layout spec are its ignored tests).
+  The real-form pin `the_filing_status_row_reads_its_neighbour_and_the_straddling_run`
+  is the gate this row has.
+- **The four variants re-applied, re-measured on the final tree, reverted 2026-12-03.**
+  Each was patched back into `crates/pipeline/src/lib.rs` as a temporary `checkbox_caption`
+  (the rule is the sentence after each name below, written in place of the line walk), built
+  with `cargo build -p pdfextractor-cli` and measured with `--compare … -o /tmp/c24/<name>.json`
+  on `irs_f1040`; `lib.rs` was then restored (`sha1` unchanged, the reading `cmp`-identical)
+  and the gate refused every re-application. Every figure here is that run's, and
+  `python3 scripts/c24_variants.py` re-runs the baseline and all four variants through
+  the same gate in one command (outfiles go to a temporary directory; `midpoint` is the
+  reconstruction its docstring and `--help` name).
+  - Straddle branch (the run the box lies inside becomes its caption): recall **39/51**,
+    precision **34/56**, agreement **99.9%**, order **96.9%**, form lines **29 rows for 359
+    items → 34 for 408**, rows only ours **20 → 26**, rows only the reference **24 → 26**.
+  - Midpoint bounds (a run's centre between the neighbouring boxes): the rule that measured
+    the earlier figures is not in the tree. The script's gap-midpoint reconstruction (top and
+    bottom grown to the gaps' midpoints) reads **30/51**, agreement **100.0%**, order
+    **93.1%** of 44 pairs, four rows for 46 items — not the earlier 46/51, 36/58, 99.9% →
+    99.4%, 95.8%, 35/422, so those figures are not carried.
+  - `checkbox_owners` (each run the nearest box only): recall **46/51**, precision **36/57**,
+    rows only ours **20 → 21**, agreement **99.9% → 99.9%**, order **95.6%**, form lines
+    **29/359 → 35/422**; the grid reads **4 + 4** captions (`Full-time student`,
+    `Permanently and totally disabled`) plus one `(6) Check if Full-time student` merge.
+  - None is kept: the earlier record's code is not in the tree.
+- **The cut's cost is pinned.** `crates/pipeline/src/lib.rs`:
+  `cutting_the_wide_widget_claim_loses_the_form_and_merges_the_income` builds `irs_f1040`
+  both ways through the `wide_widgets` flag `convert_pdf` now takes (the tree passes `true`;
+  `false` is the cut, which is not a reading the tree offers) and asserts, in-process:
+  66 → 65 checkbox captions, the three inside captions lost (`Spouse:`, `d You:`,
+  `dI f you are married filing separately`), the two line captions gained
+  (`You were a dual-status alien`, `Are blind`), the income headings `Income` /
+  `1a Total amount…` merged, and — through `diff::Numbers::of` and
+  `diff::compare_document` — placed items **359 → 354** in **29 → 28** rows, refused by
+  `form item(s) placed: 359 → 354 item(s) in 28 row(s)`. The pipeline's
+  `[dev-dependencies]` gain `pdfextractor-ui` (no desktop features) and `serde_json`;
+  `Cargo.lock` gains those two edges.
+- **Checks.** `cargo test -p pdfextractor-pipeline
+  cutting_the_wide_widget_claim_loses_the_form_and_merges_the_income` **passed** (2.8 s);
+  `cargo test -p pdfextractor-ui --test corpus_report_test
+  the_whole_corpus_compared_worst_first` **passed** (exit 0, 61 documents at or better than the
+  baseline); the CLI's `irs_f1040` reading is `cmp`-identical to the one measured before the
+  flag (its `--compare` still reads `47/51`, `39/54`), so the tree's reading did not change;
+  `cargo test -p pdfextractor-pipeline` **29 passed, 1 ignored**; `cargo fmt --all --check`
+  clean; `documentation_test` **4 passed** — the fixture's two tests became one, so
+  plan.md's suite total moved **1,449 → 1,448**.
+  Re-measurement: `crates/pipeline/src/lib.rs` was patched per variant, rebuilt
+  (`cargo build -p pdfextractor-cli`) and restored bit-for-bit (`sha1` unchanged); each
+  `--compare … -o /tmp/c24/<variant>.json` refused `irs_f1040`, and the restored tree's
+  reading stayed `cmp`-identical to the one above.
+
 ### 2026-12-03
 
+- **C24's row pinned on the real form.** `crates/pipeline/src/lib.rs` (`mod tests`):
+  `the_filing_status_row_reads_its_neighbour_and_the_straddling_run` parses
+  `test-data/real/irs_f1040.pdf` and finds the two widgets by their own boxes — `(6)`
+  at **l148 y383** and `(5)` at **l169.6 y359** — then asserts, on the converted
+  document, that the caption item covering each widget reads `Full-time student` and
+  `(a) Yes`. The `(6)` box's own caption `Check if` ends at 129.25, **18.75 pt** to
+  its left (0.75 past the 18 pt field gap), so the walk reads the next field's words;
+  `(5)`'s run `(5) C heck if lived …` straddles the box, so no walk takes it and it
+  reads `(a) Yes`. The hand-written `filing_status_row()` page and its ignored column
+  target are gone; the real 18.75 pt geometry now pins both readings. The column
+  reading's target — `Check if`, `Full-time student`, `Permanently and totally
+  disabled`, one each — lives in this note's prose (C24 and `plan.md`'s C17b), not as
+  an ignored test: an ignored failing test is not a gate, and it put the suite's
+  ignored count out of step with `plan.md`, which counts the `preview_cost` bench and
+  C17a's layout spec only. No reading code changed.
+- **Checks.** `cargo test -p pdfextractor-pipeline --lib the_filing_status_row`
+  **1 passed**; the pipeline suite **29 passed, 1 ignored** (the `preview_cost` bench);
+  `cargo fmt --all --check` clean; `documentation_test` **4 passed** after plan.md's
+  suite total moved **1,449 → 1,448** (the fixture's two tests became one). Clippy
+  could not run over the change on this host: `-D warnings` stops in the untouched
+  `pdfextractor-layout` crate (`too_many_arguments`, 2 errors), as it does on the
+  unmodified tree.
 - **C18 landed.** A legacy `.doc` read without LibreOffice reads its lists and its
   links now. `DocItem::Text` gained `marker` and `hyperlink`; `ParagraphFacts`
   reads `sprmPIlfo` (0x460B) and `sprmPIlvl` (0x260A) from a paragraph's
@@ -2315,7 +2439,18 @@ and two repository gates were already red.
   link's URL. The bridge test still passes with LibreOffice present, so its
   whole-document comparison is unchanged. The suite total moved **1,448 → 1,450**
   for the two new doc-parser tests.
-
+- **The C24 variants re-measured on the final tree.** Straddle **39/51** (precision
+  34/56, form lines 29/359 → 34/408, rows only ours 20 → 26); midpoint: its rule is not
+  in the tree (the script's reconstruction reads 30/51, not 46/51, so the earlier figures
+  are not carried); owners **46/51** (precision
+  36/57, rows only ours 20 → 21, agreement 99.9% → 99.9%, form lines 29/359 → 35/422,
+  the grid **4 + 4** captions plus one `(6)` merge). Each was a temporary
+  `checkbox_caption` built as the CLI and measured with `--compare … -o /tmp/c24/`
+  on `irs_f1040`, then reverted (`sha1` unchanged, the tree's reading `cmp`-identical).
+  The earlier record's figures are not carried anywhere: its code is not in the tree.
+  The narrower claim (a widget wider than tall) was also re-measured: recall 47/51,
+  precision 39/54, order 97.1% of 94 pairs, placed items 359 → 354 in 28 rows, 65 captions.
+  No test or shipped code changed.
 ### 2026-12-04 — C19: PPTX slide transitions read, the rest deferred
 
 - **A slide's transition is read.** `crates/pptx-parser` gained `Transition`
@@ -2338,6 +2473,13 @@ and two repository gates were already red.
 - Checks: `pdfextractor-pptx-parser` lib 33 passed, `a_transition_is_a_notes_item`
   1 passed, `documentation_test` 4 passed; the suite total moved
   **1,450 → 1,453** for the parser's two tests and the CLI's one.
+
+- **C17a's lane model, built, measured, reverted.** A caption cell became a run of
+  its own, lanes came from the bands with text down both sides, a line's lane from its
+  centre and a lane change broke a paragraph; the ratchet said no — `tracemonkey`
+  1,220 rows, placed items 41 → 23 in 16, ours-only 84 → 820, caption recall 1/12,
+  corpus 7 documents worse — so it is not in the tree. The layout suite, `tracemonkey`
+  and the corpus report are back at their baselines.
 
 ### 2026-12-04 — C19 closed: page margins and rotation stay deferred, decided
 
@@ -2363,3 +2505,28 @@ and two repository gates were already red.
   (`reports_the_section_page_size`, `reports_a4_page_size`),
   `flow_documents_report_no_page_and_pdfs_report_theirs` 1 passed. No code changed,
   so no golden and no ratchet moved.
+
+### 2026-12-04 — C17b measured again: the caption's own boundary, refused
+
+- **The build.** A line that opens `Figure`/`Fig.`/`Table`/`Tab.`/`Listing`/
+  `Algorithm` and stops short of its column's right edge starts and ends its own
+  item, so the caption does not merge with the paragraph above it or the one
+  below; a line that runs full width and opens the same way stays prose
+  (`Figure 3 shows…` opening a paragraph is a sentence).
+- **Measured, refused.** `caption` recall **27/56 → 28/56** (ours 57 → 67,
+  precision 27/44 → 28/44) for **5 documents worse**: `tracemonkey` rows
+  **432 → 438** (`differs` 139 → 142, `oursOnly` 84 → 89),
+  `arxiv_attention` 97 → 100 / 117 → 120, `math_seq2seq` 119 → 123 /
+  101 → 106, `math_layernorm` 79 → 81 / 71 → 73 and `math_gan` 88 → 90.
+  `the_whole_corpus_compared_worst_first` named all five ("the corpus report
+  is worse than the baseline in 5 place(s)"), so the rule is not in the tree:
+  one caption for 22 one-sided rows is not a trade worth accepting.
+- **What it says.** The caption's boundary is not the line's words and width:
+  `Figure 3:` and `Figure 3 shows` differ by the column the line stands in,
+  which is the lane model C17a measured and lost. The spec is pinned by
+  `a_caption_in_its_own_column_is_its_own_item` (`#[ignore]`d) with these
+  numbers.
+- Checks: `pdfextractor-layout` lib **63 passed, 2 ignored**; the corpus
+  report **11 passed** with the baseline restored (61 documents at or better);
+  `documentation_test` 4 passed, the suite listing **1,455** tests (an ignored
+  test is still listed).
