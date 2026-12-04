@@ -1275,8 +1275,12 @@ fn outline_split(
 /// What the document, rather than the page, says about itself.
 ///
 /// `title` is the name the file states (`/Info /Title`). `names_headings` is
-/// C21's gate: a document whose own outline names its headings keeps them, and
-/// the shape rule is the fallback for a document that names none.
+/// C21's gate on **splitting**: a document whose own outline names its headings
+/// keeps the paragraphs the outline laid out, and the shape rule does not cut a
+/// bold line out of one. A line that is already its own block is still labelled
+/// by its shape (C33): an outline names the numbered headings and not every
+/// heading the page sets, so a bold standalone line the outline left as prose is
+/// read as a heading.
 #[derive(Clone, Copy, Default)]
 pub struct DocumentHints<'a> {
     pub title: Option<&'a str>,
@@ -1488,8 +1492,13 @@ fn paragraphs_in(
         // A caption is not a heading however it is set: the ruled-table fixture
         // sets `Table 1. …` in the bold face at the body's size, and the reader
         // has named that line a caption since the table rule landed.
-        let bold_shape = !names_headings
-            && group.iter().all(|l| l.bold)
+        // The outline gate above stops the shape rule from **cutting** a line out
+        // of the paragraph it was set in; it does not hide a line that is already
+        // its own block. An outline names a document's numbered headings, not
+        // every heading the page sets: `math_layernorm`'s supplementary section
+        // headings and `dummy`'s one line are bold at the body's size and named by
+        // no outline entry, and relabelling them regroups nothing (C33).
+        let bold_shape = group.iter().all(|l| l.bold)
             && font_size >= body_size - 0.5
             && text.chars().any(char::is_alphabetic)
             && !starts_with_word(
@@ -2420,10 +2429,79 @@ mod tests {
         );
     }
 
-    /// A page whose outline already names its headings keeps them: the shape
-    /// rule is the fallback for a document that names none (C21's gate).
+    /// A page whose outline names its headings keeps its paragraphs: the shape
+    /// rule does not cut a bold line out of the one it was set in (C21's gate,
+    /// which since C33 gates the split and not the label).
     #[test]
-    fn a_bold_body_size_line_is_text_when_the_document_names_its_headings() {
+    fn a_bold_line_the_outline_names_no_heading_for_is_not_cut_from_its_paragraph() {
+        let spans = vec![
+            span("A Paper Title", 72.0, 60.0, 300.0, 78.0, 18.0),
+            span(
+                "The body of the paper is set in a regular face and runs on",
+                72.0,
+                100.0,
+                540.0,
+                112.0,
+                10.0,
+            ),
+            span(
+                "for a second line so that the body size is known.",
+                72.0,
+                114.0,
+                540.0,
+                126.0,
+                10.0,
+            ),
+            bold_span(
+                "Order embeddings and skip-thoughts",
+                72.0,
+                140.0,
+                540.0,
+                152.0,
+                10.0,
+            ),
+            span(
+                "The regular text resumes here and explains the section.",
+                72.0,
+                154.0,
+                540.0,
+                166.0,
+                10.0,
+            ),
+        ];
+        let out = analyze_page_with_headings(
+            &spans,
+            [612.0, 792.0],
+            &[],
+            &[],
+            &[],
+            1,
+            &[],
+            DocumentHints {
+                names_headings: true,
+                ..Default::default()
+            },
+        );
+        let got = texts(&out);
+        let paragraph = got
+            .iter()
+            .find(|(text, _)| text.starts_with("Order embeddings and skip-thoughts"))
+            .expect("the bold line is kept");
+        assert_eq!(
+            paragraph.1, "paragraph",
+            "the outline names the document's headings, so the line is not cut out of its paragraph"
+        );
+        assert!(
+            paragraph.0.contains("The regular text resumes here"),
+            "the bold line stayed with the paragraph it was set in: {got:?}"
+        );
+    }
+
+    /// A bold line at the body's size that is already its own block is a heading
+    /// even when the document names headings in an outline: the outline names the
+    /// numbered ones, and `math_layernorm`'s supplementary headings are in none.
+    #[test]
+    fn a_standalone_bold_line_is_a_heading_when_the_document_names_its_headings() {
         let spans = vec![
             span("A Paper Title", 72.0, 60.0, 300.0, 78.0, 18.0),
             span(
@@ -2452,7 +2530,7 @@ mod tests {
             ),
             span(
                 "The regular text resumes here and explains the section.",
-                72.0,
+                90.0,
                 160.0,
                 540.0,
                 172.0,
@@ -2477,10 +2555,12 @@ mod tests {
             .iter()
             .find(|(text, _)| text == "Order embeddings and skip-thoughts")
             .expect("the bold line is kept");
-        assert_eq!(
-            heading.1, "paragraph",
-            "the outline names the document's headings, so the face is not read"
-        );
+        assert_eq!(heading.1, "section_header", "{got:?}");
+        let body = got
+            .iter()
+            .find(|(text, _)| text.starts_with("The regular text resumes"))
+            .expect("the body line is kept");
+        assert_eq!(body.1, "paragraph", "{got:?}");
     }
 
     /// Bold body text below the body's size (a figure's label, a table's

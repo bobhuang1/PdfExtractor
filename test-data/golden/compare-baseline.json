@@ -279,9 +279,9 @@
     },
     "dummy": {
       "rows": 1,
-      "same": 0,
+      "same": 1,
       "notation": 0,
-      "differs": 1,
+      "differs": 0,
       "contained": 0,
       "oursOnly": 0,
       "theirsOnly": 0,
@@ -699,9 +699,9 @@
     },
     "math_layernorm": {
       "rows": 352,
-      "same": 82,
+      "same": 85,
       "notation": 20,
-      "differs": 79,
+      "differs": 76,
       "contained": 66,
       "oursOnly": 71,
       "theirsOnly": 34,

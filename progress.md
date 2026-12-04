@@ -2982,3 +2982,41 @@ the corpus report **11 passed** (61 documents, no document worse), the Docling
 acceptance **1 passed** (44 filtered, 148 s), `documentation_test` **4 passed**
 at 1,468, `cargo fmt --all --check` clean. Clippy still stops on the
 pre-existing eight-argument lints, untouched.
+
+## 2026-12-04 — C33: the label half of C21's outline gate
+
+C21's gate had been doing two jobs at once: a document whose outline names its
+headings kept them, and the shape rule was not read at all — neither to label a
+line nor to cut one out of its paragraph. Opening it whole was measured first,
+and refused: `arxiv_attention` reflows (its 117 one-sided rows become 119, so the
+ratchet fails) and `math_layernorm`'s three authors are labelled headings. The two
+jobs are now separated: the gate still stops the **split**, so no paragraph moves,
+and a bold block that is already its own item is labelled by its shape even when
+the outline names headings. That is what the outline leaves out: it names the
+numbered headings, not the supplementary sections `math_layernorm` sets in bold at
+the body's size, nor `dummy`'s one line.
+
+Measured on one binary, twice, with identical tables: `section_header`
+**170 → 176/220 · 80.0%** (ours **224 → 234** items, matched
+**169/200 → 175/207 · 84.5%**), the corpus ratchet **11 passed** with no document
+worse, and the Docling acceptance **202 → 207 of 228** reference headings kept
+(0.908) with **8 → 3** read as body text — `math_layernorm` **25 kept / 4 demoted
+→ 29 / 0** and `dummy` found. Only three corpus JSONs differ: `dummy`,
+`math_layernorm` and `math_seq2seq`, by ten labels and no text (three of
+`math_layernorm`'s eight are its authors, and `math_seq2seq`'s is one more);
+`dummy`'s Markdown (`## Dummy PDF file`), HTML (`<h2>`) and YAML
+(`section_header` + `level: 1`) goldens are regenerated. The baseline records the
+improvement — `dummy` `same` **0 → 1**, `differs` **1 → 0**; `math_layernorm`
+`same` **82 → 85**, `differs` **79 → 76** — and `LABEL_BUDGETS` tightens
+`math_layernorm` **4 → 0** and `dummy` **1 → 0**.
+
+Pinned by `a_standalone_bold_line_is_a_heading_when_the_document_names_its_headings`
+and `a_bold_line_the_outline_names_no_heading_for_is_not_cut_from_its_paragraph`
+(the second sets a bold line flush with the body text inside a paragraph, which
+stays prose).
+
+Checks: `pdfextractor-layout` **70 lib passed**, the corpus report **11 passed**
+(baseline regenerated, 61 documents), the Docling suite **44 passed** with the
+tightened budgets and the oracle on (426 s), the Markdown goldens **17 passed** and
+the format goldens **11 passed** after regeneration, `documentation_test` **4
+passed** at 1,469, and `cargo fmt --all --check` clean.
