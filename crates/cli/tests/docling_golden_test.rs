@@ -917,6 +917,11 @@ struct Agreement {
     /// Reference headings/titles we hold *only* as body text: a mislabelled
     /// heading, and the boundary between it and its body was not drawn.
     headings_demoted: Vec<String>,
+    /// Reference headings/titles not found at all: neither under a heading label
+    /// nor as body text. A budget on the demoted ones cannot see these — C32's
+    /// letter-spaced capitals were spliced into a body line, so the demoted count
+    /// never moved — which is why `HEADING_FLOORS` holds the kept count as well.
+    headings_missing: Vec<String>,
     /// Our structural blocks that swallowed a reference body block of
     /// comparable size — a boundary that was not drawn.
     merged_blocks: Vec<String>,
@@ -1100,6 +1105,7 @@ fn compare(ours: &Value, reference: &Value) -> Agreement {
 
     let mut headings_kept = 0usize;
     let mut headings_demoted = Vec::new();
+    let mut headings_missing = Vec::new();
     for (label, text) in &reference_texts {
         if !HEADING_LABELS.contains(&label.as_str()) || text.chars().count() < 3 {
             continue;
@@ -1110,7 +1116,9 @@ fn compare(ours: &Value, reference: &Value) -> Agreement {
             .map(|(label, _)| label.as_str())
             .collect();
         if holders.is_empty() {
-            // Not found at all: text agreement measures that loss already.
+            // Not found at all: text agreement measures that loss already, and
+            // `headings_missing` names it for the kept-heading floor.
+            headings_missing.push(format!("[{label}] {text:.48}"));
             continue;
         }
         if holders.iter().any(|label| HEADING_LABELS.contains(label)) {
@@ -1248,9 +1256,10 @@ fn compare(ours: &Value, reference: &Value) -> Agreement {
         }
     }
     notes.push(format!(
-        "labels: {headings_kept} heading(s) kept, {} demoted; {} block(s) merged across a boundary; \
+        "labels: {headings_kept} heading(s) kept, {} demoted, {} not found; {} block(s) merged across a boundary; \
          table cells {table_cells_in_tables} in a table, {} read as prose, {table_cells_uncovered} uncovered",
         headings_demoted.len(),
+        headings_missing.len(),
         merged_blocks.len(),
         table_cells_in_prose.len()
     ));
@@ -1303,6 +1312,7 @@ fn compare(ours: &Value, reference: &Value) -> Agreement {
         formulas_reproduced,
         headings_kept,
         headings_demoted,
+        headings_missing,
         merged_blocks,
         table_cells_in_tables,
         table_cells_in_prose,
@@ -1658,6 +1668,45 @@ const LABEL_BUDGETS: [(&str, usize, usize); 9] = [
     ("tracemonkey", 1, 0),
 ];
 
+/// The floor on reference headings held under a heading label, per stem, at the
+/// values this comparison measured — `(stem, kept)`.
+///
+/// A budget on the demoted headings cannot see a heading we lose outright: C32
+/// joined the letter-spaced capitals of `math_seq2seq`'s `A BSTRACT` and `N EURAL`,
+/// and a regression there would not demote a heading, it would splice one into a
+/// body line — `headings_demoted` would not move, and the loss would be a line of
+/// text instead. So the kept count is floored too, document by document, at what
+/// the comparison measured. Every document not listed is held to none: a document
+/// that starts keeping headings is not a regression, and one that stops is.
+///
+/// The figures may only rise. C35's split title is the reason `math_seq2seq` reads
+/// 34 and not 33: the floor is what keeps that gain from going quietly back.
+const HEADING_FLOORS: [(&str, usize); 23] = [
+    ("FloatingPictures", 3),
+    ("arxiv_attention", 29),
+    ("basicapi", 3),
+    ("brief_odt", 3),
+    ("calibre_demo", 17),
+    ("chart_types_impress", 1),
+    ("cjk_japanese", 1),
+    ("drawing", 15),
+    ("dummy", 1),
+    ("header_footer_odt", 1),
+    ("irs_f1040", 5),
+    ("late_header", 2),
+    ("late_merged_header", 2),
+    ("math_batchnorm", 13),
+    ("math_gan", 15),
+    ("math_layernorm", 29),
+    ("math_seq2seq", 34),
+    ("merged_table", 3),
+    ("nested_table", 1),
+    ("notes_odt", 1),
+    ("q3_review", 3),
+    ("q3_review_impress", 3),
+    ("tracemonkey", 22),
+];
+
 /// The floor on character agreement, per stem, where the global 0.85 cannot be
 /// reached without copying a defect out of the reference — `(stem, floor)`.
 ///
@@ -1891,6 +1940,26 @@ fn our_output_agrees_with_real_docling_conversions() {
         // are what this comparison measured when it was written — see
         // `test-data/golden/README.md`, where each one is explained — and they
         // may only shrink, so a new mislabelled heading or a lost boundary fails.
+        // The kept count first: a heading lost into a body line is not a demoted
+        // one, so the budgets below cannot see it (see `HEADING_FLOORS`).
+        let heading_floor = HEADING_FLOORS
+            .iter()
+            .find(|(name, _)| *name == stem)
+            .map_or(0, |(_, floor)| *floor);
+        if agreement.headings_kept < heading_floor {
+            let mut lost = agreement.headings_missing.clone();
+            lost.extend(agreement.headings_demoted.iter().cloned());
+            mismatches.push(format!(
+                "{stem}: {} reference heading(s) kept, {heading_floor} at the floor\n     {}",
+                agreement.headings_kept,
+                if lost.is_empty() {
+                    "the reference holds more headings than it did when the floor was set"
+                        .to_string()
+                } else {
+                    lost.join("\n     ")
+                }
+            ));
+        }
         let budget = LABEL_BUDGETS
             .iter()
             .find(|(name, _, _)| *name == stem)

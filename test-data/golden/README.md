@@ -931,6 +931,19 @@ measurements, not targets, and they may only shrink: a document not listed is
 allowed none, so a new mislabelled heading or a lost boundary fails the test.
 Everything is printed on every run either way.
 
+The other side of the same count is the **kept headings**, and a budget on the
+demoted ones cannot see a heading we lose outright: C32 joins the letter-spaced
+capitals a heading is set with, and a regression there would not demote a
+heading, it would splice one into a body line, so `headings_demoted` would stay
+still and the heading would be gone. `HEADING_FLOORS`, in the same file, holds
+each document's kept count at what the comparison measured — `math_seq2seq.pdf`
+at **34 of its 35**, which is C35's joined title, `math_layernorm.pdf` at **29 of
+29**, `calibre_demo.docx` at 17 of 17 — and every document not listed is held to
+none, so a document that starts keeping headings is free to. These may only
+rise. A document under its floor fails with the headings that are missing or read
+as body text, and the note every document prints on every run now reads
+`N heading(s) kept, M demoted, K not found`.
+
 | Document | Headings read as body text | Blocks merged across a boundary | Why |
 |---|---|---|---|
 | `drawing.docx` | 0 | 0 | Its headings are style ids that are bare numbers (`1`–`4`); the style table's *name* says `heading 1`–`heading 4`, and reading it recovers them. Three of the nineteen are paragraphs a table cell concatenates: their words are still held under a heading label, because the cell's item takes the label of the paragraph that ended it, but they are not headings of their own. The article titles set in bold at 13–14 pt over 12 pt body text are not headings in Docling's reading and are not labelled as ours. |

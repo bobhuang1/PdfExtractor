@@ -3244,3 +3244,46 @@ so the guard was reverted with the rest and is written down here instead.
 61 documents with no document worse. The measurements above ran the report the same
 way (`cargo test -p pdfextractor-ui --test corpus_report_test -- --nocapture`), and
 the corpus byte diff over all 61 documents converted both trees (`--ocr never`).
+
+## 2026-12-04 — C37: a floor under the headings kept
+
+The Docling acceptance prints the headings it holds for every document and
+budgets the **demoted** ones, but nothing held the kept count. A heading we lose
+outright is not a demoted heading: C32 joined the letter-spaced capitals that set
+`math_seq2seq`'s `A BSTRACT`, and a regression there would splice a heading into a
+body line — `headings_demoted` would stay exactly where it was, and the acceptance
+would pass while a heading disappeared. C35's joined title had the same exposure
+from the other side: nothing but the reader's memory kept `math_seq2seq` at 34.
+
+**What was added** (`crates/cli/tests/docling_golden_test.rs`):
+
+- `HEADING_FLOORS`, 23 `(stem, kept)` pairs at what this run measured, 207
+  headings in all: `math_seq2seq` **34 of 35**, `math_layernorm` 29 of 29,
+  `arxiv_attention` 29 of 30, `calibre_demo` 17 of 17, `drawing` 15 of 18,
+  `math_gan` 15 of 16, `math_batchnorm` 13 of 19, `tracemonkey` 22 of 28,
+  `irs_f1040` 5 of 6, and the rest as they read. A document not listed is held to
+  none, so a document that starts keeping headings never trips the floor, and the
+  figures may only rise.
+- `Agreement::headings_missing`, so the failure can name what is gone: the
+  comparison previously dropped a heading that was in neither a heading label nor
+  body text without a word ("text agreement measures that loss already").
+- The per-document note now reads `N heading(s) kept, M demoted, K not found`, and
+  a document under its floor fails with `N reference heading(s) kept, X at the
+  floor` and the headings that are missing or read as body text.
+
+**Measured.** The suite with the floors in place: **44 passed** with the oracle on
+(314.86 s, `DOCLING_PY` set, 61 documents) — every document meets the figure it is
+held to, which is also how the table was checked against the comparison's own
+count rather than against a script that copied its anchor. That the guard bites was
+measured too: `math_seq2seq` raised to 35 by hand makes the comparison fail with
+`math_seq2seq: 34 reference heading(s) kept, 35 at the floor` and the demoted
+caption line named underneath; the file was put back at 34, and that exact
+configuration is the one the 44-test run passed with.
+
+`test-data/golden/README.md`'s budgets section now says what the floors are, why a
+demoted budget cannot stand in for them, and where the figures come from.
+
+**Checks.** `documentation_test` **4 passed**, `cargo fmt --all --check` clean, and
+the Docling suite **44 passed** as above. No reading changes: the corpus bytes are
+untouched, and this cycle adds no test to the suite count (the floors live inside
+the comparison that was already there).
