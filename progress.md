@@ -2152,9 +2152,10 @@ and two repository gates were already red.
   lane a caption sits in has to come from the page's blocks — their heights and common left
   edges — and the caption's boundary from that lane, not from a line's first word (a
   paragraph opening `Figure 3 shows…` is prose). `plan.md`'s C17a is recorded as measured
-  and deferred, and the reading stays pinned as
-  `a_caption_in_the_gutter_is_its_own_item` (`#[ignore]`d, beside the passing
-  `a_caption_beside_column_text_is_spliced_into_it` that pins today's splice).
+  and deferred, and the reading was pinned by
+  `a_caption_in_the_gutter_is_its_own_item` (`#[ignore]`d) until 2026-12-04, when
+  the spec was dropped: the numbers in this note keep it, beside the passing
+  `a_caption_beside_column_text_is_spliced_into_it` that pins today's splice.
 - **Checks.** `cargo test -p pdfextractor-layout --lib` **63 passed, 1 ignored**;
   `cargo test -p pdfextractor-ui --test corpus_report_test the_whole_corpus_compared_worst_first
   -- --nocapture` back at every baseline (61 documents); `cargo fmt --all --check` pending the
@@ -2533,13 +2534,14 @@ and two repository gates were already red.
   one caption for 22 one-sided rows is not a trade worth accepting.
 - **What it says.** The caption's boundary is not the line's words and width:
   `Figure 3:` and `Figure 3 shows` differ by the column the line stands in,
-  which is the lane model C17a measured and lost. The spec is pinned by
-  `a_caption_in_its_own_column_is_its_own_item` (`#[ignore]`d) with these
-  numbers.
-- Checks: `pdfextractor-layout` lib **63 passed, 2 ignored**; the corpus
+  which is the lane model C17a measured and lost. The spec was pinned by
+  `a_caption_in_its_own_column_is_its_own_item` (`#[ignore]`d) until
+  2026-12-04, when it was dropped: these numbers, in this note and `plan.md`'s
+  C17b, are what keep the reading.
+- Checks: `pdfextractor-layout` lib **63 passed, 0 ignored**; the corpus
   report **11 passed** with the baseline restored (61 documents at or better);
-  `documentation_test` 4 passed, the suite listing **1,455** tests (an ignored
-  test is still listed).
+  `documentation_test` 4 passed, the suite listing **1,455** tests (the
+  `preview_cost` bench is the one ignored test left).
 
 ### 2026-12-04 — C25: `.doc` character properties read, a formatted headline is a heading
 
@@ -2563,8 +2565,9 @@ New fixture `headline_in_formatting.docx` / `.doc` by `make_legacy_doc.py`: a
 The brief pair's fallback test and its bridge comparison
 (`a_legacy_doc_is_read_through_libreoffice_as_a_document`) hold to what they
 said, and every other `.doc` fixture and the corpus ratchet are unchanged:
-`caption` 27/56 and `section_header` 167/220 · 75.9%. The tree lists 1,457
-tests, 155 of them end-to-end in `cli_test`.
+`caption` 27/56 and `section_header` 167/220 · 75.9%. The tree listed 1,457
+tests, 155 of them end-to-end in `cli_test` (1,455 since the two caption specs
+were dropped on 2026-12-04).
 
 ### 2026-12-04 — C26: the formatting carried beside the model, and into the Markdown
 
@@ -2624,3 +2627,18 @@ which stands between `section_header` 167/220 and the reference's 220 with
 `math_seq2seq` 10, `math_layernorm` 4, `math_gan` 3, `FloatingPictures.doc` 3
 and one each on `dummy`, `irs_f1040` and `tracemonkey` still missing. C21's
 style-based reader is the working signal it widens.
+
+### 2026-12-04 — the ignored caption specs dropped
+
+Both specs pinned a reading the ratchet refused: `a_caption_in_the_gutter_is_
+its_own_item` (C17a) and `a_caption_in_its_own_column_is_its_own_item` (C17b).
+They were removed rather than kept, because an ignored test reads as open work —
+a promise that fails the day someone runs it — and the readings are kept where
+they belong: the five numbers in `plan.md`'s C17a/C17b rows and in
+`progress.md`'s two sections.
+
+The suite went `1,457 → 1,455` tests (`cargo test --workspace --locked --
+--list`), `crates/layout`'s lib reads **63 passed, 0 ignored**, and the one
+ignored test left is the `preview_cost` bench (run by hand with
+`--ignored --nocapture preview_cost`). The passing
+`a_caption_beside_column_text_is_spliced_into_it` still pins today's splice.
