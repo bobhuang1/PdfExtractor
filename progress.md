@@ -3106,3 +3106,59 @@ reverted tree; the layout library **70 passed** with the first variant in place;
 `math_batchnorm` and `tracemonkey` were converted and their reference headings
 counted against Docling's JSON by the acceptance's own anchor (letters and digits
 only, formulas excluded), which is how the 13 → 19 and 22 figures above were taken.
+
+## 2026-12-04 — C35: `math_seq2seq`'s split title, joined
+
+`math_seq2seq` was the last document whose one not-found reference heading was the
+title. The page sets it as two blocks where Docling states one heading:
+`NEURAL MACHINE TRANSLATION` and then `BY JOINTLY LEARNING TO ALIGN AND TRANSLATE`.
+The cause is not the layout of the page — it is what each line reports about itself:
+
+- Both lines are the same small capitals. `pdftotext -bbox` puts the capitals of
+  both at y 81.6–97.0 and 101.6–117.0 (15.4 pt tall) and the small capitals at
+  84.0–96.3 and 103.9–116.2 (12.3 pt).
+- A line's size is the size of the string that opens it. The first line opens with
+  `N`, a capital set larger, so it reports **17.22 pt**; the second opens with `BY`,
+  which is set in the small capitals, so it reports **13.77 pt** over a 9.96 pt
+  body. `size_changed` (half a point) therefore cut between them, and the two halves
+  were labelled `title` and `section_header`.
+
+**The rule.** A title's second line is part of the title when it stands under the
+title-sized line at the same left edge, is still above the body's size, sits inside
+the page's title third, and stands on the title's own leading (no more than 0.75 em
+below it). A marker on the line still breaks it, because `starts_item` is checked
+outside the suppressed breaks, so a numbered heading under a title is not its second
+line — and the first page only, because a title exists only there.
+
+**Measured.** The document's reference headings go **33 → 34 of 35** kept, **1 →
+0** not found (the one demoted stays `The translation by the RNNencdec-50 is`, a
+caption line Docling calls a heading); corpus-wide the text-anchored acceptance goes
+**207 → 208 of 228** (0.912), 17 not found. The reading moves **one document**: the
+whole 61-document corpus was converted by the tree before the change and by the tree
+after it (`--ocr never`, the same flag the report uses), and `diff -rq` over the two
+output trees names only `math_seq2seq.json` — **321 → 320** items, the two blocks
+merged into one `title`, no text added or lost. The corpus ratchet **11 passed** with
+every document at or better, and the baseline is **unchanged**: no floor moved
+(`math_seq2seq`'s rows read 370 → 369 and its only-ours 101 → 100, a gain, and the
+gate holds it at or better without an update). The panel's label table is identical
+before and after — ours 233, `section_header` 175/220 · 79.5%, matched 174/206 —
+measured on `b5073f4` and on this tree in the same session.
+
+**One observation, recorded rather than acted on.** A `CORPUS_BASELINE=update` run
+taken while the Docling suite was converting the corpus on the same machine measured
+`arxiv_attention` at **333** rows against **331** in two idle runs, with a
+byte-identical reading (`arxiv_attention.json` was in neither side of the corpus
+diff). The baseline was restored rather than rewritten: the gate's numbers can move
+by a row or two under that load, and a floor lowered from one such run would fail a
+later idle one.
+
+**Checks.** `pdfextractor-layout` **72 lib passed** (70 plus the two pins above); the
+corpus report **11 passed** over 61 documents, every document at or better; the
+Docling suite **44 passed** with the oracle on (372 s, `DOCLING_PY` set); the
+Markdown and format goldens are untouched (`math_seq2seq` has none); `cargo fmt
+--all --check` clean. Pinned by
+`a_title_whose_second_line_is_set_a_step_smaller_stays_one_title` (the page's own
+two sizes, joined into one `title`) and
+`a_heading_below_the_title_is_not_its_second_line` (the same shape one title's
+leading lower stays two items). `test-data/golden/README.md` records the new
+acceptance (208 of 228, 17 not found) and `math_seq2seq`'s row.

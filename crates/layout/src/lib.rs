@@ -1433,8 +1433,22 @@ fn paragraphs_in(
                 && line.text.chars().any(char::is_alphabetic)
         };
         let bold_break = bold_heading(next) || bold_heading(prev);
-        if ends_paragraph || indented || size_changed || bold_break || starts_item || formula_break
-        {
+        // A title can take a second line a step smaller than its first:
+        // `math_seq2seq.pdf` sets `NEURAL MACHINE TRANSLATION` over `BY JOINTLY
+        // LEARNING TO ALIGN AND TRANSLATE`, both in the same small capitals, and
+        // the second line reports the small capitals' size because it opens with
+        // one (`BY`) and the first opens with a capital set larger (`N`). It is
+        // the same title when it stands directly under it, at its own left edge,
+        // still above the body's size and inside the title's zone.
+        let title_continuation = page_no == 1
+            && title_sized(prev)
+            && next.font_size > body_size + 0.5
+            && next.bbox[1] <= page_size[1] / 3.0
+            && (next.bbox[0] - prev.bbox[0]).abs() <= COLUMN_TOLERANCE
+            // Set on the title's own leading, not a heading below it.
+            && next.bbox[1] - prev.bbox[3] <= 0.75 * prev.font_size;
+        let line_break = ends_paragraph || indented || size_changed;
+        if (line_break && !title_continuation) || bold_break || starts_item || formula_break {
             groups.push(vec![next]);
         } else {
             groups.last_mut().expect("a group").push(next);
@@ -2736,6 +2750,89 @@ mod tests {
             ),
             "{got:?}"
         );
+    }
+
+    /// A title's second line can be set a step smaller than its first: the page
+    /// sets the title in small capitals, so the line opening with a capital set
+    /// larger reports the capital's size and the one opening with a small capital
+    /// reports the smaller one (`math_seq2seq.pdf`: `NEURAL MACHINE TRANSLATION`
+    /// over `BY JOINTLY LEARNING TO ALIGN AND TRANSLATE`). It is one title.
+    #[test]
+    fn a_title_whose_second_line_is_set_a_step_smaller_stays_one_title() {
+        let spans = vec![
+            span("NEURAL MACHINE TRANSLATION", 108.0, 76.0, 360.0, 93.0, 17.2),
+            span(
+                "BY JOINTLY LEARNING TO ALIGN AND TRANSLATE",
+                108.0,
+                99.5,
+                610.0,
+                113.0,
+                13.8,
+            ),
+            span(
+                "The body of the paper is set in a regular face and runs on",
+                108.0,
+                140.0,
+                540.0,
+                152.0,
+                10.0,
+            ),
+            span(
+                "for a second line so that the body size is known.",
+                108.0,
+                154.0,
+                540.0,
+                166.0,
+                10.0,
+            ),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        let got = texts(&out);
+        assert_eq!(
+            got[0],
+            (
+                "NEURAL MACHINE TRANSLATION BY JOINTLY LEARNING TO ALIGN AND TRANSLATE".to_string(),
+                "title".to_string()
+            ),
+            "{got:?}"
+        );
+    }
+
+    /// A heading set below the title is its own item, however far under it the
+    /// title's own leading would reach: the gap is what says the title ended.
+    #[test]
+    fn a_heading_below_the_title_is_not_its_second_line() {
+        let spans = vec![
+            bold_span("NEURAL MACHINE TRANSLATION", 108.0, 76.0, 360.0, 93.0, 17.2),
+            span(
+                "BY JOINTLY LEARNING TO ALIGN AND TRANSLATE",
+                108.0,
+                125.0,
+                610.0,
+                139.0,
+                13.8,
+            ),
+            span(
+                "The body of the paper is set in a regular face and runs on",
+                108.0,
+                160.0,
+                540.0,
+                172.0,
+                10.0,
+            ),
+            span(
+                "for a second line so that the body size is known.",
+                108.0,
+                174.0,
+                540.0,
+                186.0,
+                10.0,
+            ),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        let got = texts(&out);
+        assert_eq!(got[0].1, "title", "{got:?}");
+        assert_eq!(got[1].1, "section_header", "{got:?}");
     }
 
     #[test]
