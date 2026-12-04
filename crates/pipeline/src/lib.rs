@@ -2490,6 +2490,16 @@ fn convert_pptx(
         if let Some(notes) = &slide.notes {
             builder.add_notes_item_in(notes, page_no, [0.0, 0.0, 0.0, 0.0], &group);
         }
+        // Docling has no transition item either, so a slide's transition is one
+        // notes-layer item, the same text the ODP reader writes for one.
+        if let Some(transition) = &slide.transition {
+            builder.add_notes_item_in(
+                &pptx_transition_text(transition),
+                page_no,
+                [0.0, 0.0, 0.0, 0.0],
+                &group,
+            );
+        }
         for comment in &slide.comments {
             let comment_group =
                 builder.add_comment_group(&format!("comment-slide{}-{}", page_no, comment.index));
@@ -2727,6 +2737,27 @@ fn convert_odp(
     }
 
     Ok(builder.build())
+}
+
+/// One PPTX slide transition as the document records it: Docling has no
+/// transition item either, so the effect and its settings become one
+/// notes-layer item, in the text the ODP reader writes for a transition.
+fn pptx_transition_text(transition: &pdfextractor_pptx_parser::Transition) -> String {
+    let mut text = format!("Transition: {}", transition.effect);
+    let mut details = Vec::new();
+    if let Some(direction) = &transition.direction {
+        details.push(format!("direction {direction}"));
+    }
+    if let Some(speed) = &transition.speed {
+        details.push(format!("speed {speed}"));
+    }
+    if let Some(advance) = &transition.advance {
+        details.push(format!("advance {advance} ms"));
+    }
+    if !details.is_empty() {
+        text.push_str(&format!(" ({})", details.join(", ")));
+    }
+    text
 }
 
 /// One slide transition as the document records it: Docling has no transition
@@ -3314,8 +3345,21 @@ fn convert_doc(
 
     for item in &parsed.items {
         match item {
-            pdfextractor_doc_parser::DocItem::Text { text, label, level } => {
-                builder.add_labeled_item(text, label, *level, None, None);
+            pdfextractor_doc_parser::DocItem::Text {
+                text,
+                label,
+                level,
+                marker,
+                hyperlink,
+            } => {
+                builder.add_labeled_item_with_link(
+                    text,
+                    label,
+                    *level,
+                    marker.clone(),
+                    enumerated(marker),
+                    hyperlink.clone(),
+                );
             }
             pdfextractor_doc_parser::DocItem::Table { table } => {
                 builder.add_table_grid(&GridTable {
@@ -3353,9 +3397,8 @@ fn convert_doc(
     let mut furniture = Vec::new();
     for item in &parsed.furniture {
         match item {
-            pdfextractor_doc_parser::DocItem::Text { text, label, level } => {
+            pdfextractor_doc_parser::DocItem::Text { text, label, .. } => {
                 furniture.push(builder.add_furniture_text(text, label));
-                let _ = level;
             }
             pdfextractor_doc_parser::DocItem::Table { .. } => {}
 

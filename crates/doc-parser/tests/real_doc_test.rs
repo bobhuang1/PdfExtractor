@@ -174,11 +174,7 @@ fn footnote_text(doc: &DocDocument) -> String {
     doc.items
         .iter()
         .filter_map(|i| match i {
-            DocItem::Text {
-                text,
-                label,
-                level: _,
-            } if label == "footnote" => Some(text.as_str()),
+            DocItem::Text { text, label, .. } if label == "footnote" => Some(text.as_str()),
             _ => None,
         })
         .collect::<Vec<_>>()

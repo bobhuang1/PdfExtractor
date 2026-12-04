@@ -26,6 +26,7 @@ mod parser;
 pub use parser::{
     chart_cell_text, ChartKind, ChartSeries, ChartShape, Comment, ListMarker, Paragraph,
     PictureShape, PptxDocument, Run, Shape, Slide, Table, TableCell, TableShape, TextShape,
+    Transition,
 };
 
 #[derive(Debug, Default)]

@@ -70,6 +70,29 @@ pub struct Slide {
     /// and not a picture item; it is the page's own image, at the full slide
     /// box.
     pub background: Option<PictureShape>,
+    /// The slide's transition, when it states one: `p:transition`.
+    pub transition: Option<Transition>,
+}
+
+/// One slide transition: `p:transition`, a `p:sld` child after `p:clrMapOvr`.
+///
+/// PowerPoint writes the effect as one element child (`p:fade`, `p:wipe`,
+/// `p:push`, …), its direction on that element, and the slide's speed and
+/// advance time on the transition. Docling has no transition item, so the
+/// reader hands it on as one notes-layer item (see the pipeline), the way the
+/// ODP reader already does for a slide's `anim:transitionFilter`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Transition {
+    /// The effect element's local name: `fade`, `wipe`, `push`… Never empty:
+    /// a transition that states no effect is not read.
+    pub effect: String,
+    /// `@dir` on the effect (`p:wipe`), or `@orient` on it (`p:split`).
+    pub direction: Option<String>,
+    /// `@spd` on `p:transition`, PowerPoint's `slow`/`medium`/`fast`.
+    pub speed: Option<String>,
+    /// `@advTm` on `p:transition`, the advance time in milliseconds as the
+    /// file writes it (not parsed, the way ODP's duration is not).
+    pub advance: Option<String>,
 }
 
 /// One comment attached to a slide: what it says, and who said it when the
@@ -283,6 +306,7 @@ impl PptxDocument {
                 notes: read_notes(&mut archive, &slide_rels),
                 comments: read_comments(&mut archive, &slide_rels, &authors, index),
                 background,
+                transition: read_transition(&slide),
             });
         }
 
@@ -465,6 +489,28 @@ fn read_comment_authors(
 /// another, a soft line break a vertical tab, a newline between paragraphs,
 /// and the whole thing trimmed. Docling's own PPTX backend records exactly that
 /// string, so this is what the two readings can be held to.
+/// The slide's transition, `p:transition`, when it states an effect.
+///
+/// The effect is the transition's first element child that is not `p:sndAc`
+/// (the sound action, which is not an effect); a transition with no effect
+/// states nothing to read.
+fn read_transition(slide: &Node) -> Option<Transition> {
+    let transition = slide.child("transition")?;
+    let effect = transition
+        .children
+        .iter()
+        .find(|child| child.name != "sndAc")?;
+    Some(Transition {
+        effect: effect.name.clone(),
+        direction: effect
+            .attr("dir")
+            .or_else(|| effect.attr("orient"))
+            .map(str::to_string),
+        speed: transition.attr("spd").map(str::to_string),
+        advance: transition.attr("advTm").map(str::to_string),
+    })
+}
+
 fn read_notes(
     archive: &mut limits::Package<'_>,
     slide_rels: &HashMap<String, Relationship>,
@@ -3073,6 +3119,44 @@ mod tests {
             error.to_string().contains("ppt/presentation.xml"),
             "unclear error: {error}"
         );
+    }
+
+    #[test]
+    fn a_transition_is_read_with_its_effect_and_timing() {
+        let parsed = deck(
+            r#"<p:cSld><p:spTree></p:spTree></p:cSld>
+               <p:transition spd="slow" advTm="2000"><p:fade/></p:transition>"#,
+        );
+        let transition = parsed.slides[0]
+            .transition
+            .as_ref()
+            .expect("the transition");
+        assert_eq!(transition.effect, "fade");
+        assert_eq!(transition.speed.as_deref(), Some("slow"));
+        assert_eq!(transition.advance.as_deref(), Some("2000"));
+        assert_eq!(transition.direction, None);
+    }
+
+    #[test]
+    fn a_transition_names_its_direction_and_one_without_an_effect_is_no_transition() {
+        let parsed = deck(
+            r#"<p:cSld><p:spTree></p:spTree></p:cSld>
+               <p:transition><p:wipe dir="d"/></p:transition>"#,
+        );
+        let transition = parsed.slides[0]
+            .transition
+            .as_ref()
+            .expect("the transition");
+        assert_eq!(transition.effect, "wipe");
+        assert_eq!(transition.direction.as_deref(), Some("d"));
+        assert_eq!(transition.speed, None);
+
+        // A transition that states no effect element states nothing to read,
+        // and neither does a slide with no transition at all.
+        let bare = deck(r#"<p:cSld><p:spTree></p:spTree></p:cSld><p:transition spd="fast"/>"#);
+        assert!(bare.slides[0].transition.is_none());
+        let plain = deck(r#"<p:cSld><p:spTree></p:spTree></p:cSld>"#);
+        assert!(plain.slides[0].transition.is_none());
     }
 
     const NOTES_SLIDE: &str =

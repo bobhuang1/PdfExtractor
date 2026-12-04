@@ -12,9 +12,17 @@
 //! field (`0x13`..`0x15`), an inline picture (`0x01`) and a page break
 //! (`0x0C`). Those are resolved into blocks rather than left as raw bytes.
 //!
-//! What is deliberately *not* done here: character formatting (`PAPX`/`CHPX`)
-//! is not read, so paragraph styles are unknown and tables are flattened to
-//! tab-separated text rather than rebuilt as grids. See the crate docs.
+//! A list paragraph's marker is read from its style's name: the fixture's list
+//! tables name no style for a level (`PlcfLst`'s `rgistd` are `0x0FFF`), so the
+//! bullet or number Word 97 wrote is the style's own (`List Bullet`, `List
+//! Number`), and a numbered paragraph counts its place in the list. A
+//! `HYPERLINK` field's result is an item of its own with the URL its
+//! instruction names.
+//!
+//! What is deliberately *not* done here: a character's font (`CHPX` sprms other
+//! than a link) is not read, so a run's size and face are unknown; pictures
+//! stay placeholders, and a table is rebuilt from its cell marks rather than
+//! from every property. See the crate docs.
 
 use anyhow::{bail, Context, Result};
 use pdfextractor_limits::Guard;
@@ -29,6 +37,12 @@ pub enum DocItem {
         label: String,
         /// Heading depth, when the paragraph's style says it is a heading.
         level: Option<i32>,
+        /// The marker a list entry is printed with, when the paragraph is in a
+        /// list: a bullet, or `1.`, `2.`, … for a numbered list.
+        marker: Option<String>,
+        /// The URL the words point at, when they are a `HYPERLINK` field's
+        /// result.
+        hyperlink: Option<String>,
     },
     /// A table rebuilt from its cell marks and its row properties: a cell a
     /// merge covers is left out, its slots held by the spanning cell.
@@ -159,6 +173,8 @@ impl DocDocument {
                     text: comment,
                     label: "footnote".to_string(),
                     level: None,
+                    marker: None,
+                    hyperlink: None,
                 });
             }
         }
@@ -220,19 +236,22 @@ fn structure_with(
     chars: &[char],
     papx: &[PapxRun],
     facts: &[u32],
-    styles: &[Option<String>],
+    styles: &[StyleFacts],
     guard: &Guard<'_>,
 ) -> pdfextractor_limits::Result<Vec<DocItem>> {
     let mut items = Vec::new();
     let mut text = String::new();
     let mut picture = false;
-    // One flag per open field: whether its *instruction* is being read. Text in
-    // an instruction ("PAGE", "MERGEFORMAT", ...) is not part of the document.
-    let mut fields: Vec<bool> = Vec::new();
+    // One entry per open field: its instruction while it is read, and the URL a
+    // `HYPERLINK` instruction names. Text in an instruction ("PAGE",
+    // "MERGEFORMAT", ...) is not part of the document.
+    let mut fields: Vec<Field> = Vec::new();
     let styled = !papx.is_empty();
     let mut row: Vec<String> = Vec::new();
     let mut rows: Vec<(Vec<String>, Option<RowGrid>)> = Vec::new();
     let mut table_open = false;
+    // How many paragraphs each list style has answered, for its numbering.
+    let mut answered: Vec<u32> = vec![0; styles.len()];
 
     for (index, &c) in chars.iter().enumerate() {
         if index.is_multiple_of(4096) {
@@ -244,17 +263,49 @@ fn structure_with(
             None
         };
         match c {
-            FIELD_BEGIN => fields.push(true),
+            FIELD_BEGIN => fields.push(Field {
+                instruction: true,
+                ..Field::default()
+            }),
             FIELD_SEPARATOR => {
-                if let Some(flag) = fields.last_mut() {
-                    *flag = false;
+                let link = fields.last_mut().and_then(|field| {
+                    field.instruction = false;
+                    field.link = hyperlink_url(&field.text);
+                    field.link.clone()
+                });
+                if link.is_some() {
+                    // The words before the link are their own item.
+                    commit(
+                        &mut items,
+                        &mut text,
+                        "paragraph",
+                        None,
+                        None,
+                        None,
+                        &mut picture,
+                    );
                 }
             }
             FIELD_END => {
-                fields.pop();
+                let link = fields.pop().and_then(|field| field.link);
+                if let Some(link) = link {
+                    commit(
+                        &mut items,
+                        &mut text,
+                        "paragraph",
+                        None,
+                        None,
+                        Some(link),
+                        &mut picture,
+                    );
+                }
             }
-            _ if fields.iter().any(|&in_instruction| in_instruction) => {
-                // Inside a field's instruction: drop it.
+            _ if fields.iter().any(|field| field.instruction) => {
+                // Inside a field's instruction: it is not the document's text,
+                // but a `HYPERLINK` names its URL there.
+                if let Some(field) = fields.last_mut() {
+                    field.text.push(c);
+                }
             }
             PARAGRAPH | PAGE_BREAK => {
                 if property.is_some_and(|p| p.facts.in_table) {
@@ -268,11 +319,36 @@ fn structure_with(
                         push_table(&mut items, &mut rows);
                         table_open = false;
                     }
-                    let style = property
-                        .and_then(|p| styles.get(p.facts.istd as usize))
-                        .and_then(|name| name.as_deref());
-                    let (label, level) = style_label(style);
-                    commit(&mut items, &mut text, &label, level, &mut picture);
+                    let istd = property.map_or(0, |p| p.facts.istd as usize);
+                    let style = styles.get(istd);
+                    let (label, level, marker) = if style.is_some_and(|s| s.ilfo.is_some()) {
+                        let count = match answered.get_mut(istd) {
+                            Some(count) => {
+                                *count += 1;
+                                *count
+                            }
+                            None => 1,
+                        };
+                        list_label(
+                            style.and_then(|s| s.name.as_deref()),
+                            property
+                                .and_then(|p| p.facts.ilvl)
+                                .or(style.and_then(|s| s.ilvl)),
+                            count,
+                        )
+                    } else {
+                        let (label, level) = style_label(style.and_then(|s| s.name.as_deref()));
+                        (label, level, None)
+                    };
+                    commit(
+                        &mut items,
+                        &mut text,
+                        &label,
+                        level,
+                        marker,
+                        None,
+                        &mut picture,
+                    );
                 }
             }
             CELL_MARK => match property {
@@ -302,17 +378,27 @@ fn structure_with(
     if table_open {
         push_table(&mut items, &mut rows);
     }
-    commit(&mut items, &mut text, "paragraph", None, &mut picture);
+    commit(
+        &mut items,
+        &mut text,
+        "paragraph",
+        None,
+        None,
+        None,
+        &mut picture,
+    );
     Ok(items)
 }
 
-/// Commit the words collected so far as a block, with its label and heading
-/// depth, and the picture that stood among them after it.
+/// Commit the words collected so far as a block, with its label, heading depth,
+/// list marker or link, and the picture that stood among them after it.
 fn commit(
     items: &mut Vec<DocItem>,
     text: &mut String,
     label: &str,
     level: Option<i32>,
+    marker: Option<String>,
+    hyperlink: Option<String>,
     picture: &mut bool,
 ) {
     let trimmed = text.trim();
@@ -321,6 +407,8 @@ fn commit(
             text: trimmed.to_string(),
             label: label.to_string(),
             level,
+            marker,
+            hyperlink,
         });
     }
     text.clear();
@@ -352,6 +440,72 @@ fn style_label(style: Option<&str>) -> (String, Option<i32>) {
     } else {
         ("paragraph".to_string(), None)
     }
+}
+
+/// The label, level and marker a list paragraph reads.
+///
+/// The list tables name no style for a level (`PlcfLst`'s `rgistd` are
+/// `0x0FFF`), so a `List Number` paragraph's marker is its place in the list,
+/// and a `List Bullet`'s is the bullet Word 97 wrote for it — the fixture's
+/// native twin states the same `%1.` and `&#xF0B7;` level texts.
+fn list_label(
+    style: Option<&str>,
+    ilvl: Option<u8>,
+    answered: u32,
+) -> (String, Option<i32>, Option<String>) {
+    let name: String = style
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let marker = if name.starts_with("listnumber") {
+        Some(format!("{answered}."))
+    } else if name.starts_with("listbullet") {
+        Some("\u{F0B7}".to_string())
+    } else {
+        None
+    };
+    (
+        "list_item".to_string(),
+        ilvl.map(i32::from).or(Some(0)),
+        marker,
+    )
+}
+
+/// The URL a `HYPERLINK` field's instruction names (`HYPERLINK "…"`).
+fn hyperlink_url(instruction: &str) -> Option<String> {
+    let rest = instruction.trim_start().strip_prefix("HYPERLINK ")?;
+    let start = rest.find('"')?;
+    let end = rest[start + 1..].find('"')?;
+    let url = rest[start + 1..start + 1 + end].trim();
+    if url.is_empty() {
+        None
+    } else {
+        Some(url.to_string())
+    }
+}
+
+/// A field that is open in the character stream.
+#[derive(Debug, Default)]
+struct Field {
+    /// True while the field's instruction is being read.
+    instruction: bool,
+    /// The instruction's words, which are not the document's.
+    text: String,
+    /// The URL the instruction names, when it is a `HYPERLINK` field.
+    link: Option<String>,
+}
+
+/// What a stylesheet says about one style.
+#[derive(Debug, Clone, Default)]
+struct StyleFacts {
+    /// The name the stylesheet gives it.
+    name: Option<String>,
+    /// `sprmPIlfo` in the style's paragraph properties: the list it is in.
+    ilfo: Option<u16>,
+    /// `sprmPIlvl`: the level in that list.
+    ilvl: Option<u8>,
 }
 
 /// Collapse a cell's paragraphs onto one line, the way a cell's words are one
@@ -491,6 +645,10 @@ struct ParagraphFacts {
     in_table: bool,
     /// `sprmPFTtp`: this is the mark that ends a table row.
     row_end: bool,
+    /// `sprmPIlfo`: the list the paragraph is in, when it is in one.
+    ilfo: Option<u16>,
+    /// `sprmPIlvl`: the level in that list.
+    ilvl: Option<u8>,
 }
 
 /// The cell layout a row-end paragraph carries (`sprmTDefTable`).
@@ -518,7 +676,7 @@ struct PapxRun {
 /// length is an empty slot, one that is not is a length, the base record, a
 /// name and its properties. Only the name is needed: it is what says the
 /// paragraph is a title or a heading.
-fn stylesheet(table: &[u8], fib: &Fib) -> Vec<Option<String>> {
+fn stylesheet(table: &[u8], fib: &Fib) -> Vec<StyleFacts> {
     let Some(bytes) =
         table.get(fib.fc_stshf as usize..fib.fc_stshf as usize + fib.lcb_stshf as usize)
     else {
@@ -534,7 +692,7 @@ fn stylesheet(table: &[u8], fib: &Fib) -> Vec<Option<String>> {
             break;
         };
         if cb_std == 0 {
-            styles.push(None);
+            styles.push(StyleFacts::default());
             at += 2;
             continue;
         }
@@ -549,7 +707,25 @@ fn stylesheet(table: &[u8], fib: &Fib) -> Vec<Option<String>> {
                 .collect();
             Some(String::from_utf16_lossy(&units))
         });
-        styles.push(name);
+        // The style's own paragraph properties are its first UPX: a record
+        // count, then a two-byte length and a grpprl each, after the name and
+        // its null.
+        let cupx = le16(bytes, at + 8).unwrap_or(0) as usize;
+        let upx = name_at + 2 + le16(bytes, name_at).unwrap_or(0) as usize * 2 + 2;
+        let mut facts = StyleFacts {
+            name,
+            ..StyleFacts::default()
+        };
+        if cupx > 0 {
+            if let Some(grpprl) =
+                le16(bytes, upx).and_then(|cb| bytes.get(upx + 2..upx + 2 + cb as usize))
+            {
+                let (paragraph, _) = paragraph_properties(grpprl);
+                facts.ilfo = paragraph.ilfo;
+                facts.ilvl = paragraph.ilvl;
+            }
+        }
+        styles.push(facts);
         at = at.saturating_add(2 + cb_std as usize);
     }
     styles
@@ -648,6 +824,8 @@ fn paragraph_properties(grpprl: &[u8]) -> (ParagraphFacts, Option<RowGrid>) {
         match sprm {
             0x2416 => facts.in_table = operand.first().is_some_and(|b| b & 1 != 0),
             0x2417 => facts.row_end = operand.first().is_some_and(|b| b & 1 != 0),
+            0x460B => facts.ilfo = le16(operand, 0),
+            0x260A => facts.ilvl = operand.first().copied(),
             0xD608 => row = row_grid(operand),
             _ => {}
         }
@@ -1038,17 +1216,23 @@ mod tests {
                 DocItem::Text {
                     text: "one".into(),
                     label: "paragraph".into(),
-                    level: None
+                    level: None,
+                    marker: None,
+                    hyperlink: None
                 },
                 DocItem::Text {
                     text: "two".into(),
                     label: "paragraph".into(),
-                    level: None
+                    level: None,
+                    marker: None,
+                    hyperlink: None
                 },
                 DocItem::Text {
                     text: "three".into(),
                     label: "paragraph".into(),
-                    level: None
+                    level: None,
+                    marker: None,
+                    hyperlink: None
                 },
             ]
         );
@@ -1101,7 +1285,9 @@ mod tests {
             DocItem::Text {
                 text: "text".into(),
                 label: "paragraph".into(),
-                level: None
+                level: None,
+                marker: None,
+                hyperlink: None
             }
         );
         assert_eq!(items[1], DocItem::Picture);
@@ -1120,6 +1306,115 @@ mod tests {
         );
         // A document with no comments reports none, whatever the stream holds.
         assert!(comment_stories(&chars, 0).is_empty());
+    }
+
+    #[test]
+    fn a_hyperlink_field_is_its_own_item_with_the_url() {
+        let chars: Vec<char> =
+            "Before \u{13} HYPERLINK \"https://example.com/filing\" \u{14}The filing\u{15} after.\r"
+                .chars()
+                .collect();
+        let items = structure(&chars);
+        let [before, link, after] = items.as_slice() else {
+            panic!("expected three items, got {items:#?}");
+        };
+        assert_eq!(
+            before,
+            &DocItem::Text {
+                text: "Before".into(),
+                label: "paragraph".into(),
+                level: None,
+                marker: None,
+                hyperlink: None,
+            }
+        );
+        assert_eq!(
+            link,
+            &DocItem::Text {
+                text: "The filing".into(),
+                label: "paragraph".into(),
+                level: None,
+                marker: None,
+                hyperlink: Some("https://example.com/filing".into()),
+            }
+        );
+        assert_eq!(
+            after,
+            &DocItem::Text {
+                text: "after.".into(),
+                label: "paragraph".into(),
+                level: None,
+                marker: None,
+                hyperlink: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_list_style_names_its_marker() {
+        // `List Bullet` and `List Number` are the fixture's styles: its list
+        // tables name no level text, so the marker is the style's own.
+        let chars: Vec<char> = "First bullet\rSecond bullet\rNumbered one\rNumbered two\r"
+            .chars()
+            .collect();
+        let facts: Vec<u32> = vec![0; chars.len()];
+        let styles = vec![
+            StyleFacts::default(),
+            StyleFacts {
+                name: Some("List Number".into()),
+                ilfo: Some(4),
+                ilvl: Some(0),
+            },
+            StyleFacts {
+                name: Some("List Bullet".into()),
+                ilfo: Some(1),
+                ilvl: Some(0),
+            },
+        ];
+        // `First bullet\r` and `Second bullet\r` are 13 and 14 characters, so
+        // the numbered pair starts at 27.
+        let runs: Vec<PapxRun> = [(0usize, 2u32), (27usize, 1u32)]
+            .into_iter()
+            .map(|(at, istd)| PapxRun {
+                fc_start: at,
+                fc_end: usize::MAX,
+                facts: ParagraphFacts {
+                    istd: istd as u16,
+                    ..ParagraphFacts::default()
+                },
+                row: None,
+            })
+            .collect();
+        let mut facts = facts;
+        for slot in facts.iter_mut().take(27) {
+            *slot = 0;
+        }
+        for slot in facts.iter_mut().skip(27) {
+            *slot = 1;
+        }
+        let items = structure_with(&chars, &runs, &facts, &styles, &Guard::unbudgeted())
+            .expect("no budget refuses nothing");
+        let texts: Vec<(&str, Option<&str>)> = items
+            .iter()
+            .filter_map(|item| match item {
+                DocItem::Text {
+                    text,
+                    label,
+                    marker,
+                    ..
+                } if label == "list_item" => Some((text.as_str(), marker.as_deref())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            texts,
+            vec![
+                ("First bullet", Some("\u{F0B7}")),
+                ("Second bullet", Some("\u{F0B7}")),
+                ("Numbered one", Some("1.")),
+                ("Numbered two", Some("2.")),
+            ]
+        );
     }
 
     #[test]
@@ -1213,6 +1508,7 @@ mod tests {
                 istd: 0,
                 in_table: true,
                 row_end: false,
+                ..ParagraphFacts::default()
             },
             row: None,
         };
@@ -1223,6 +1519,7 @@ mod tests {
                 istd: 0,
                 in_table: true,
                 row_end: true,
+                ..ParagraphFacts::default()
             },
             row: Some(RowGrid {
                 boundaries: vec![0, 10, 30],

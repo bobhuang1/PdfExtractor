@@ -2295,3 +2295,71 @@ and two repository gates were already red.
   byte-identical to the tree. `cargo fmt --all --check` is clean. No reading
   code changed, so the corpus report, the Docling suite and the format goldens
   are untouched.
+
+### 2026-12-03
+
+- **C18 landed.** A legacy `.doc` read without LibreOffice reads its lists and its
+  links now. `DocItem::Text` gained `marker` and `hyperlink`; `ParagraphFacts`
+  reads `sprmPIlfo` (0x460B) and `sprmPIlvl` (0x260A) from a paragraph's
+  properties, and the stylesheet reads the same two from each style's first UPX.
+  The fixture's list tables name no style for a level (`PlcfLst`'s `rgistd` are
+  `0x0FFF`, `PlfLfo`'s overrides `-1`), so the marker is the style's own name —
+  `List Bullet` prints `\u{F0B7}`, `List Number` counts its place (`1.`, `2.`) —
+  which is what the fixture's native twin states in its numbering. Its link is a
+  `HYPERLINK` field and not a `0x080A` run (the character stream reads
+  `\x13 HYPERLINK "https://example.com/filing" \x01\x14The filing\x15`), so the
+  field's result is its own item with the URL. `crates/pipeline` passes both to
+  `add_labeled_item_with_link`. Tests: `a_hyperlink_field_is_its_own_item_with_the_url`
+  and `a_list_style_names_its_marker` in the doc parser (16 passed), and the
+  fallback test asserts the four `list_item`s with `\u{F0B7}`, `1.`/`2.` and the
+  link's URL. The bridge test still passes with LibreOffice present, so its
+  whole-document comparison is unchanged. The suite total moved **1,448 → 1,450**
+  for the two new doc-parser tests.
+
+### 2026-12-04 — C19: PPTX slide transitions read, the rest deferred
+
+- **A slide's transition is read.** `crates/pptx-parser` gained `Transition`
+  (`effect` from the transition's first element child that is not `sndAc`,
+  `direction` from its `dir` or `orient`, `speed` from `spd`, `advance` from
+  `advTm`) and `Slide::transition`; `crates/pipeline` writes it as one notes-layer
+  item in the ODP reader's text, `Transition: fade (speed slow, advance 2000 ms)`.
+- **Pinned by its format suite.** `test-data/make_transition_pptx.py` authors
+  `transition_deck.pptx` (the `q3_review.pptx` package with a transition on slide
+  1); `a_transition_is_a_notes_item` reads page 1's notes items — the speaker
+  notes first, then the transition — and the parser's two tests hold the effect,
+  the direction, a transition with no effect and a slide with none.
+- **The rest deferred, measured.** DOCX page size: the parser already reads
+  `w:sectPr`'s `pgSz`, but every flow document publishes no pages (38 of the 62
+  Docling references carry `"pages": {}`), and a page no block sits on is the
+  claim bug 46 removed; `w:pgMar` margins are unread. Rotation: `BoundingBox` is
+  `l, t, r, b, coord_origin` and `Provenance` is `page_no, bbox, charspan`, so
+  Docling's model has no field for a rotation angle. Both are recorded in
+  `plan.md`'s *Deferred*.
+- Checks: `pdfextractor-pptx-parser` lib 33 passed, `a_transition_is_a_notes_item`
+  1 passed, `documentation_test` 4 passed; the suite total moved
+  **1,450 → 1,453** for the parser's two tests and the CLI's one.
+
+### 2026-12-04 — C19 closed: page margins and rotation stay deferred, decided
+
+- **The decision: neither gets a field.** `w:pgMar` margins and a page's rotation
+  angle stay in `plan.md`'s *Deferred* (C19 and B6), read again when Docling's
+  model has somewhere to put them. The reason is the model itself, checked in every
+  committed reference: a page is `size` and `page_no` only, `BoundingBox` is `l, t,
+  r, b, coord_origin` and `Provenance` is `page_no, bbox, charspan`, so a margin
+  or a rotation has nowhere to go in the model the output is compared against, and
+  no reference publishes one for a format suite to pin. The size a DOCX does state
+  stays a parser fact — `w:sectPr`'s `pgSz` read into `DocxDocument`, pinned by
+  `reports_the_section_page_size` — and is not published: 38 of the 62 references,
+  every flow document, publish `"pages": {}`, so a page no block sits on is the
+  claim bug 46 removed, and an unread `w:pgMar` costs nothing while that holds.
+- **Agreement fixed.** `plan.md`'s C19 row and `B6` still said slide transitions
+  and the DOCX page size were *unread* (C19 landed the first, and the parser reads
+  the second — it is the *publication* that is missing), and the README's
+  flow-format row gave no reason for a margin or a rotation. All three now state
+  the reasons above in the same words, the C19 exit check no longer asks for a
+  field the schema refuses, and the rotation has its own README row.
+- Checks: `documentation_test` 4 passed (the counts and reference markers in
+  `plan.md` and the README are the tree's), `pdfextractor-docx-parser` lib 68 passed
+  (`reports_the_section_page_size`, `reports_a4_page_size`),
+  `flow_documents_report_no_page_and_pdfs_report_theirs` 1 passed. No code changed,
+  so no golden and no ratchet moved.

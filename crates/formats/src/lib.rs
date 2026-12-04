@@ -460,11 +460,11 @@ pub fn is_bridged(extension: &str) -> bool {
 /// The wider question, and not the same one as [`is_bridged`]: a legacy `.doc`
 /// has a reader here, so it is not bridged — and the two readers do not make the
 /// same reading of it. Writer gives the headings, the list markers, the merged
-/// tables and the pictures; the built-in reader gives the container's words, with
-/// a paragraph where a heading was, no marker on a list item, and tabs where a
-/// table was. A caller holding a reading against numbers that were measured
-/// somewhere else therefore has to know about both: what only the bridge can read
-/// at all, and what it reads another way.
+/// tables and the pictures; the built-in reader gives the container's words — a
+/// paragraph where a heading was, a list item with its style's marker, a link
+/// from a `HYPERLINK` field — but no run formatting. A caller holding a reading
+/// against numbers that were measured somewhere else therefore has to know about
+/// both: what only the bridge can read at all, and what it reads another way.
 pub fn reads_through_libreoffice(format: Format) -> bool {
     matches!(format, Format::Bridge { .. } | Format::Doc)
 }

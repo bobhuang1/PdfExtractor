@@ -9887,6 +9887,44 @@ fn a_workbook_chart_is_its_data_rather_than_a_picture() {
     );
 }
 
+/// Docling has no transition item, so a slide's transition is one notes-layer
+/// item, in the text the ODP reader writes for a slide's transition.
+#[test]
+fn a_transition_is_a_notes_item() {
+    let ws = Workspace::new("pptx-transition");
+    let fixture = repository_root().join("test-data/transition_deck.pptx");
+    let bytes =
+        std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
+    let input = ws.write("transition_deck.pptx", &bytes);
+    let output = ws.join("transition_deck.json");
+
+    run_ok(&[
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+    ]);
+
+    let doc = json_of(&output);
+    let notes: Vec<&str> = doc["texts"]
+        .as_array()
+        .expect("texts")
+        .iter()
+        .filter(|item| item["content_layer"] == "notes")
+        .filter(|item| item["prov"][0]["page_no"] == 1)
+        .map(|item| item["text"].as_str().expect("text"))
+        .collect();
+    // The slide's speaker notes come first, then its transition.
+    assert_eq!(
+        notes,
+        vec![
+            "Open with the revenue line, then the regions.\nThe board asked for the unit numbers first.",
+            "Transition: fade (speed slow, advance 2000 ms)",
+        ],
+        "the transition is not a notes item"
+    );
+}
+
 /// A deck's slides become pages, `chapter` groups and the shapes on them: the
 /// shape Docling's own PPTX backend produces, read out of the JSON the binary
 /// wrote.
@@ -14238,6 +14276,27 @@ fn a_legacy_doc_reads_its_headings_and_table_without_libreoffice() {
     labelled("Quarterly Brief", "section_header");
     labelled("Summary", "section_header");
     labelled("Supply is tight.", "paragraph");
+    // The styles of the list paragraphs are the fixture's own: `List Bullet`
+    // and `List Number`, so the marker is the style's, and a numbered list
+    // counts its place. The link is its own item, with its URL.
+    labelled("First bullet", "list_item");
+    labelled("Second bullet", "list_item");
+    labelled("Numbered one", "list_item");
+    labelled("Numbered two", "list_item");
+    let item = |words: &str| -> &serde_json::Value {
+        texts
+            .iter()
+            .find(|item| item["text"] == words)
+            .unwrap_or_else(|| panic!("no text saying {words:?}: {texts:#?}"))
+    };
+    assert_eq!(item("First bullet")["marker"], "\u{F0B7}", "{texts:#?}");
+    assert_eq!(item("Numbered one")["marker"], "1.", "{texts:#?}");
+    assert_eq!(item("Numbered two")["marker"], "2.", "{texts:#?}");
+    assert_eq!(
+        item("The filing")["hyperlink"],
+        "https://example.com/filing",
+        "{texts:#?}"
+    );
 
     let tables = doc["tables"].as_array().expect("a table list");
     assert_eq!(tables.len(), 1, "{doc:#?}");
