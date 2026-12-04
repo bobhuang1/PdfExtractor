@@ -3356,3 +3356,77 @@ measured cycle:
 Docling acceptance is unchanged (the per-document note and the C37 floor both read
 13 kept for this document, which is what the floor holds it to). Not run this
 cycle: the Docling suite again — no reading moved, so its numbers cannot move.
+
+## 2026-12-04 — C39: the fourteen remaining headings, measured and refused
+
+The reference still does not find fourteen headings: `math_batchnorm` 6,
+`tracemonkey` 5 (and 1 demoted), `drawing.docx` 3. Each was measured, and they
+have three different causes.
+
+**`math_batchnorm`'s six** are C38's: the gutter is 9.8–10.0 pt, under the
+15.3 pt between the heading's own words, and the row's cells overlap across it
+because the fonts declare no widths and every box is the 0.5 em average
+(`[72..346]` where the line ends at 301, beside a heading at `[311..544]`).
+
+**`tracemonkey`'s five are inside tables.** A run of rows is a table when one cell
+of a row is short (`MAX_CELL_CHARS` is 25) and the following rows line up — and on
+this page the short cell *is the heading*:
+
+| Our table | Rows | Cells | Heading |
+|---|---|---|---|
+| 0 | 5 | `Abstract` / `and is used for the application logic…` | `Abstract` |
+| 3 | 2 | `5.2 Register Allocation` / `called as functions…` | `5.2 Register Allocation` |
+| 4 | 4 | `The job of the trace recorder…` / `6.4 Preemption` | `6.4 Preemption` (right column) |
+| 5 | 2 | `6.6 Correctness` / `call-threaded JavaScript…` | `6.6 Correctness` |
+| 6 | 4 | `clock cycles by the number…` / `8. Related Work` | `8. Related Work` (right column) |
+
+Each of those bands is the page's two-column layout, not a grid: the row is a
+"table row" only because a heading is short beside a sentence. We build **7**
+tables on this document; Docling builds **2**, and none of its tables holds these
+strings.
+
+**`drawing.docx`'s three are inside a table cell.** Table 1's cell is
+`'Ведомости и МАЗАЙ Вкратце 13.04.2006,'` — two of the three headings joined in
+one cell — and Docling itself emits those strings *both* as cells and as section
+headers. The third, `Moody's присвоило корпоративный рейтинг «Саа1» компании Омск
+Водоканал`, is a paragraph whose words are not the reference's at all.
+
+**The cycle's rule and its measurement.** A table continues only into a row that
+is a table row itself — `is_table_row(next)` in `groupings_in`, so a row of two
+prose cells ends the run. Over the 62-document corpus **one document moved**,
+`tracemonkey`, and nothing else at all:
+
+| | kept | demoted | missing | items | tables |
+|---|---|---|---|---|---|
+| HEAD | 22 | 1 | 5 | 301 | 7 |
+| with the rule | 26 | 1 | 1 | 305 | 3 |
+
+`Abstract`, `6.4 Preemption`, `6.6 Correctness` and `8. Related Work` came back —
+but **spliced with the neighbouring column's line**, because dropping the table
+leaves the band as one leaf and the two columns' lines join:
+
+- `'Abstract and is used for the application logic of browser-based productivity'`
+- `'6.6 Correctness call-threaded JavaScript interpreter used in Apple's WebKit, and During development,'`
+- `'clock cycles by the number of bytecodes executed in the base 8. Related Work'`
+
+`5.2 Register Allocation` stayed a table: both its rows carry a short cell (the
+heading, 24 characters, and `FASTCALL on x86).`, 17), and its section number
+satisfies the two-row "carries a number" test. `6.1 Calling Compiled Traces`
+stayed demoted, as before.
+
+**Refused by the ratchet.** `the_whole_corpus_compared_worst_first` names it:
+
+    tracemonkey: form line(s) placed: 34 row(s) for 41 item(s) → 35 row(s) for 42 item(s)
+
+1 document worse, so the +4 headings are not a better reading of the page: they
+are a spliced anchor in a band whose two columns were never cut apart. The change
+was reverted; the tree is identical to `314e743`, `pdfextractor-layout` **72 lib
+passed**, `cargo fmt --all --check` clean. The Docling suite was not run — the
+ratchet refused first, and no reading was kept.
+
+**What the three causes need.** The `tracemonkey` four and the `math_batchnorm`
+six are the *same* missing thing: the two columns have to be **cut apart** at the
+gutter, which needs the standard-14 widths first (C38's order). `drawing.docx`'s
+three cannot be recovered by layout at all — their text is a table cell's, and
+Docling recovers them by splitting the cell's paragraphs into headings, a rule
+this reader does not have and should not invent from a cell.
