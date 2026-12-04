@@ -315,37 +315,57 @@ fn a_non_doc_file_is_rejected() {
     );
 }
 
-/// The pair's picture is the OfficeArt blip its character names, not a
-/// placeholder: a JPEG or a PNG with its own signature and media type.
+/// A legacy `.doc` picture is the OfficeArt blip its character names, not a
+/// placeholder, and the scan finds the blips in order: the pair's one JPEG,
+/// and the two-picture fixture's JPEG and then PNG.
 #[test]
-fn the_legacy_picture_carries_its_own_bytes_and_media_type() {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data/legacy_brief.doc");
-    let bytes = std::fs::read(&path).expect("the pair is on disk");
-    let doc = DocDocument::parse_bytes(&bytes).expect("the pair opens");
-    let images: Vec<&Option<pdfextractor_doc_parser::DocImage>> = doc
-        .items
-        .iter()
-        .filter_map(|item| match item {
-            DocItem::Picture { image } => Some(image),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(images.len(), 1, "the pair has one picture");
-    let image = images[0]
-        .as_ref()
-        .expect("the picture carries its own bytes");
+fn a_legacy_picture_carries_its_own_bytes_and_media_type() {
+    fn pictures(name: &str) -> Vec<pdfextractor_doc_parser::DocImage> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../test-data")
+            .join(name);
+        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let doc = DocDocument::parse_bytes(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
+        doc.items
+            .into_iter()
+            .filter_map(|item| match item {
+                DocItem::Picture { image } => image,
+                _ => None,
+            })
+            .collect()
+    }
+
+    let pair = pictures("legacy_brief.doc");
+    assert_eq!(pair.len(), 1, "the pair has one picture");
+    let image = &pair[0];
+    assert_eq!(image.mime, "image/jpeg", "the pair's picture is a JPEG");
     assert!(
         image.data.len() > 100,
         "the blip is {} bytes",
         image.data.len()
     );
-    match image.mime {
-        "image/jpeg" => assert!(
-            image.data.starts_with(&[0xFF, 0xD8]),
-            "a JPEG's own signature"
-        ),
-        "image/png" => assert!(image.data.starts_with(b"\x89PNG"), "a PNG's own signature"),
-        other => panic!("unexpected media type {other}"),
-    }
+    assert!(
+        image.data.starts_with(&[0xFF, 0xD8]),
+        "a JPEG's own signature"
+    );
+
+    let two = pictures("two_pictures.doc");
+    assert_eq!(two.len(), 2, "the fixture has two pictures");
+    let (first, second) = (&two[0], &two[1]);
+    assert_eq!(first.mime, "image/jpeg", "the first picture is a JPEG");
+    assert_eq!(second.mime, "image/png", "the second picture is a PNG");
+    assert!(
+        first.data.starts_with(&[0xFF, 0xD8]),
+        "the first picture keeps a JPEG's own signature"
+    );
+    assert!(
+        second.data.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "the second picture keeps a PNG's own signature"
+    );
+    assert!(
+        first.data.len() > 100 && second.data.len() > 100,
+        "the blips are {} and {} bytes",
+        first.data.len(),
+        second.data.len()
+    );
 }

@@ -66,6 +66,13 @@ what `without_calendar_values` (either copy) keeps out of the character share, s
 the ratchet cannot read the calendar or the clock. The stored results (`1/1/2000`,
 `00:00:00`) never survive a conversion; they are there so the fields are valid
 before one happens.
+
+It also writes `test-data/two_pictures.doc`, a fallback-reader fixture with no
+native twin because no bridge comparison reads it: its two pictures — a JPEG and
+then a PNG — hold the OfficeArt blip scan to each record's own media type and
+to their order, which the pair's one picture cannot. Like `stamp_fields.doc` it
+is written once and only again with `--force`, because the conversion's clock
+sits in its FIB, so a rerun that changed nothing still writes different bytes.
 """
 
 import os
@@ -86,7 +93,9 @@ HERE = Path(__file__).resolve().parent
 NATIVE = HERE / "brief.docx"
 BRIDGED = HERE / "legacy_brief.doc"
 STAMPED = HERE / "stamp_fields.doc"
+TWO_PICTURES = HERE / "two_pictures.doc"
 PICTURE = HERE / "images" / "scan.jpg"
+SECOND_PICTURE = HERE / "fax_scan.png"
 FORMATTED_NATIVE = HERE / "headline_in_formatting.docx"
 FORMATTED = HERE / "headline_in_formatting.doc"
 
@@ -198,6 +207,38 @@ def write_stamp_fixture(scratch: Path, force: bool) -> None:
 
     shutil.copyfile(convert(native, scratch), STAMPED)
     print(f"wrote {STAMPED}")
+
+
+def write_two_pictures(scratch: Path, force: bool) -> None:
+    """The `.doc` whose two pictures pin the fallback reader's blip scan.
+
+    The scan finds a picture by its record header rather than by following the
+    `sprmCPicLocation`, so only a document with two records says the k-th
+    picture takes the k-th blip and each keeps the media type its own instance
+    names — the pair's one picture cannot. It is written once and left alone,
+    like `stamp_fields.doc`: a rerun that changed nothing still writes
+    different bytes, because the conversion's clock is in the FIB, so `--force`
+    is what asks for it again.
+    """
+    if TWO_PICTURES.is_file() and not force:
+        print(
+            f"kept {TWO_PICTURES}: the conversion's clock is in its FIB, "
+            "so --force writes it"
+        )
+        return
+    document = Document()
+    document.add_paragraph(
+        "The first picture is a JPEG and the second a PNG; the reader finds "
+        "the blips by scanning the Data stream, so each has to keep its own "
+        "place and media type."
+    )
+    document.add_picture(str(PICTURE), width=Inches(1))
+    document.add_picture(str(SECOND_PICTURE), width=Inches(1))
+    native = scratch / "two_pictures.docx"
+    document.save(native)
+
+    shutil.copyfile(convert(native, scratch), TWO_PICTURES)
+    print(f"wrote {TWO_PICTURES}")
 
 
 def package_parts(path: Path) -> dict:
@@ -324,6 +365,9 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(prefix="pdfe-stamp-fields-") as scratch:
         write_stamp_fixture(Path(scratch), force)
+
+    with tempfile.TemporaryDirectory(prefix="pdfe-two-pictures-") as scratch:
+        write_two_pictures(Path(scratch), force)
 
     with tempfile.TemporaryDirectory(prefix="pdfe-formatted-headline-") as scratch:
         write_formatted_headline(Path(scratch))

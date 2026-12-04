@@ -2774,3 +2774,31 @@ first measurement.
 
 Checks for this record: `documentation_test` 4 passed, `cargo fmt --all
 --check` clean; no code changed, so no suite was re-run.
+
+### 2026-12-04 — the blip scan is pinned by a two-picture fixture
+
+The review's gap: a legacy `.doc` picture is found by scanning the Data
+stream for OfficeArt record headers, and only the pair's one picture pinned
+the scan — a scan that took one blip for both picture characters, or found
+the second before the first, would still have passed.
+
+`test-data/two_pictures.doc`, by `make_legacy_doc.py`, is that fixture: its
+Data stream's first blip is a JPEG (at 222, instance `0x46A`, type `0xF01D`,
+15,701 bytes — 15,684 after the `rgbUid` and tag), and the second is a PNG
+(at 16,154, instance `0x6E0`, type `0xF01E`, 11,537 bytes — 11,520 after).
+The scan already read them in that order, so the reader needed no change;
+the gap was the pin.
+
+`a_legacy_picture_carries_its_own_bytes_and_media_type` now reads both
+documents: the pair's one picture stays a JPEG, and the fixture's two are a
+JPEG and then a PNG, each with its own signature. The fixture has no native
+twin, like `stamp_fields.doc`, because no bridge comparison reads it; it is
+written once and only again with `--force`, the conversion's clock being in
+its FIB.
+
+The C30 row's 15,701-byte claim was the record's length rather than its
+body; the row now states the body's 15,684 and the new fixture's two bodies.
+
+Checks: `cargo test -p pdfextractor-doc-parser --locked --test
+real_doc_test` **13 passed**, `documentation_test` **4 passed**, `cargo fmt
+--all --check` clean. No code changed.
