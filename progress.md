@@ -3034,3 +3034,75 @@ own reference prints `A BSTRACT`, so the text-anchored acceptance keeps **33 of
 35** headings (1 demoted, 1 not found). No code changed; the corpus label table
 and ratchet stand at C33's reading — `section_header` **176/220 · 80.0%** and
 **11 passed** over 61 documents with no document worse.
+
+## 2026-12-04 — C34: `math_batchnorm`'s six spliced headings, measured and set aside
+
+The next measured lead named `math_batchnorm`'s six not-found reference headings
+(`2 Towards Reducing Internal Covariate Shift`, `3 Normalization via Mini-Batch
+Statistics`, `3.1 …`, `3.2 …`, `3.3 …`, `3.4 …`) and the guess that the algorithm
+column splices into them. The guess is right about the symptom and wrong about the
+cause: the reading already keeps 13 of the document's 19 reference headings, six are
+not found and none is read as body text, and the six are **reading order**, not a
+heading rule.
+
+**The cause, measured in the PDF.** Two things, and neither is a label:
+
+- The page is set in two columns **9.9 pt apart** (`pdftotext -bbox`: the left
+  column's last word ends at 301.1, the right column's first begins at 311.0). Over
+  the document's 9.96 pt body that is 1.1 em, under `RUN_GAP_EM`'s 1.5 em, so
+  `runs_of` never cuts a row and the XY-cut never finds a corridor.
+- The fonts are not embedded and declare no `/Widths` (`pdffonts`: `Times-Roman`,
+  `Times-Bold`, `Times-Italic`, all `emb no`), so every span's box is the fallback
+  estimate of `AVG_GLYPH_WIDTH` — 0.5 em per character. 686 lines of the eleven
+  pages take that path. The estimate is a fifth too wide for Times: the line
+  `not have to readjust to compensate for the change in the` ends at **301.1** in
+  glyphs and at **351.0** in our box, 40 pt into the neighbouring column.
+
+So every row of pages 2–11 reads as one line of *both* columns — `Fixed distribution
+of inputs to a sub-network would We define Internal Covariate Shift as the change in
+the …` — and a heading is spliced into the text beside it (`2 Towards Reducing
+Internal` + the left column's fragment, with `Covariate Shift` on the next row), or
+lost its second line to the algorithm's. `1 Introduction`, `4 Experiments` and
+`4.2.1` survive only because the left column happens to be empty on their rows.
+
+**What was built and measured, twice.**
+
+*Variant A* — the page's gutter read from where a quarter of the rows open a second
+run (`gutters_in`), each run marked with the gutter it was cut at, the run's box
+clipped at the gutter so the XY-cut has a corridor, and `split_at_gutter` ahead of
+`find_split` in the XY-cut. It works: heading recall for the document goes
+**13 → 19 of 19** (all six found, none demoted), and the Docling acceptance with it
+(**207 → 213 of 228**). It also over-splits: **312** items where the document has
+196 and the reference 207, and the ratchet refuses — `math_batchnorm` `differs`
+**86 → 105**, rows only ours **82 → 156**; `tracemonkey` rows only ours
+**84 → 148**. The over-split is the estimated right edge: once a column is its own
+leaf, "this line stops short while the next starts full" is decided against a
+right edge that is ±10% per line, so paragraphs break line by line.
+
+*Variant B* — the cut marked on the run and the box left honest (no clip), so a
+column's paragraph measurement keeps the edge it had. The column then never
+separates: a one-cell line whose estimated box straddles the gutter is a block the
+split will not tear, so `split_at_gutter` refuses the page. Heading recall holds at
+**13 of 19**, and the one rule that does fire — joining a wrapped heading's
+indented second line when both lines are larger than the body — is worth nothing
+here while costing `math_batchnorm` **86 → 88** `differs` and `tracemonkey`
+**139 → 140** `differs`, **84 → 86** one-sided rows.
+
+Neither variant is admissible under the standing gate (heading recall must rise,
+the ratchet must pass, no document may be worse), so **no reading changed**: both
+source files are back at `b5073f4`, the corpus JSONs are byte-identical, and the
+corpus report passes — **11 passed** over 61 documents, no document worse. The six
+headings stay in the report's missing section.
+
+**What would unblock it.** The box, not the boundary: read the standard-14 metrics
+when a font declares no `/Widths` (the standard 14 a viewer must supply metrics for),
+so a line's box ends at its glyphs. That
+turns both variants into measurements rather than estimates — the gutter cut can
+then be judged on its paragraphs instead of on box noise. It is a parser change
+with its own corpus measurement, not a finisher for this one.
+
+**Checks.** The corpus report **11 passed** (61 documents, none worse) on the
+reverted tree; the layout library **70 passed** with the first variant in place;
+`math_batchnorm` and `tracemonkey` were converted and their reference headings
+counted against Docling's JSON by the acceptance's own anchor (letters and digits
+only, formulas excluded), which is how the 13 → 19 and 22 figures above were taken.
