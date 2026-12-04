@@ -2754,3 +2754,23 @@ The plan moves to its next open item, C27: a DOCX run's own `w:b`/`w:sz` where
 no style names a heading, against `section_header` 167/220 · 75.9%, with
 `math_seq2seq` 10, `math_layernorm` 4, `math_gan` 3, `FloatingPictures.doc` 3
 and one each on `dummy`, `irs_f1040` and `tracemonkey` still missing.
+
+### 2026-12-04 — C27 was already landed; the next item is C31
+
+Checked the plan's next open item before writing code for it: C27 named a
+DOCX run's own `w:rPr` `w:b`/`w:sz` read beside its style, and that is
+exactly what C21's reader does — `count_run` asks the run's own property
+first and the paragraph's style second (`crates/docx-parser/src/parser.rs`).
+So C27 needed no code; the row is recorded as covered by C21 rather than
+measured again, and no test was added for a second reading of the same fact.
+
+What B3 still misses is a *PDF* heading by shape: the seven documents still
+short are PDFs (`math_seq2seq` 10, `math_layernorm` 4, `math_gan` 3,
+`tracemonkey` 1, `irs_f1040` 1, `dummy` 1, `FloatingPictures.doc` 3). C31 is
+the next item: read a line whose every glyph is bold and set above the body's
+size from the text state (`/Font`, `Tf`/`Tr`) and raise it under C21's gate,
+against `section_header` 167/220 · 75.9% with the missing section as the
+first measurement.
+
+Checks for this record: `documentation_test` 4 passed, `cargo fmt --all
+--check` clean; no code changed, so no suite was re-run.
