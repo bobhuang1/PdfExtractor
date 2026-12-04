@@ -2732,3 +2732,25 @@ the bridge comparison, the fallback and the budget refusal — **6 passed**; the
 corpus ratchet **11 passed**; `cargo fmt --all --check` clean. Clippy on the
 doc-parser is clean; the pipeline still refuses on the pre-existing
 eight-argument `convert_pdf`, untouched by this change.
+
+### 2026-12-04 — C17b's floor: geometry is exhausted
+
+C17b closes with a floor rather than another measurement. Four builds stand
+against the ratchet, and between them they measure every shape a reader can
+see from the page — the line's own width against its column, the lane a
+caption sits in from the blocks, the mark it opens with or the picture it
+names, and the gap below it. Each either cost documents (5, 2, 3) or changed
+no reading (0), so no further geometric variant is measured: the boundary's
+geometry is exhausted for this corpus.
+
+The 20 missing captions stay missing. Nothing in the plan claims them: they
+stay in the report's missing section (`caption` **20** of 559 reference items
+on no row of ours), which is where a consumer learns what these readers do
+not read. They are read again only when Docling's reference or the visual
+comparison names a marker the corpus has — a caption's own column, a smaller
+type, a box the figure states — and none of the four builds found one.
+
+The plan moves to its next open item, C27: a DOCX run's own `w:b`/`w:sz` where
+no style names a heading, against `section_header` 167/220 · 75.9%, with
+`math_seq2seq` 10, `math_layernorm` 4, `math_gan` 3, `FloatingPictures.doc` 3
+and one each on `dummy`, `irs_f1040` and `tracemonkey` still missing.
