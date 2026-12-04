@@ -2832,11 +2832,10 @@ and the face is not read. On the corpus that is what keeps `arxiv_attention`
 entries Docling calls headings) exactly as they were.
 
 Measured on the corpus report: `section_header` **167 → 170/220 · 77.3%**,
-ours **221 → 224** items with **169/200 · 84.5%** matched. `math_gan`'s three
-misses now read (`Acknowledgments` and its two `end for` lines);
-`tracemonkey`'s four subsections split off the body text they were merged
-with; `arxiv_attention`, `irs_f1040`, `math_layernorm` and every other
-document are byte-identical to before. The ratchet passes over 61 documents
+ours **221 → 224** items with **169/200 · 84.5%** matched. Two documents moved: `math_gan`'s three misses now read (`Acknowledgments` and
+its two `end for` lines), and `tracemonkey`'s four subsections split off the
+body text they were merged with. The other 59 — `arxiv_attention`,
+`irs_f1040`, `math_layernorm` and the rest — are byte-identical to before. The ratchet passes over 61 documents
 with no document worse.
 
 Pinned by `a_bold_line_at_the_body_size_is_a_heading_by_its_shape`,
