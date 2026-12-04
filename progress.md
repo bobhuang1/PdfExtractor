@@ -2671,3 +2671,33 @@ added), `cargo fmt --all --check` clean. `cargo clippy --no-deps` on the
 pipeline still refuses on a pre-existing lint: `convert_pdf` has eight
 arguments (`crates/pipeline/src/lib.rs:763`), untouched by this change, so the
 pipeline's clippy is reported as failing rather than claimed clean.
+
+### 2026-12-04 — C29: the fixture generator keeps an unchanged pair
+
+Running `test-data/make_legacy_doc.py` rewrote `brief.docx`,
+`legacy_brief.doc` and `stamp_fields.doc` with nothing changed. The cause is
+the clock, and it is in both halves:
+
+- `brief.docx` — the generator's own zip writer: `python-docx` stamps every
+  entry with the moment it was written, so the parts were byte-identical
+  (compared entry by entry, `docProps/core.xml` included) while 108 bytes of
+  the local headers differed (offsets 11–13 and 468–469, two entries' time).
+- `legacy_brief.doc` — LibreOffice: the conversion writes its clock into the
+  FIB, 8 bytes in two four-byte fields (offsets 2494–2497, 2506–2509).
+- `stamp_fields.doc` — LibreOffice again, and by design: the footer's `DATE`
+  and `TIME` fields are the conversion's clock, which is the whole point of
+  the fixture.
+
+So neither half could be compared by bytes. `write_pair` now saves the native
+document into a scratch directory and compares its *parts* with the committed
+pair (`package_parts`: each entry's bytes, never the header's clock), copying
+both halves only when a part differs. `stamp_fields.doc` has no twin to
+compare against, so it is written on a first run and left alone after, with
+`--force` as the way to write it again; its docstring says why.
+
+Measured: two runs in the tree left `git status` with the script alone; a
+deleted `brief.docx`/`legacy_brief.doc` came back with parts equal to the
+committed one (49,679 / 36,864 bytes); a script one paragraph longer rewrote
+the pair with `document.xml` changed; `--force` rewrote `stamp_fields.doc`
+(hash changed). `cli_test`'s `.doc` tests **6 passed** on the fixtures as
+they are.

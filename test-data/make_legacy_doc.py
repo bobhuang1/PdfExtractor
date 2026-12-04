@@ -15,6 +15,17 @@ importer and exporter the bridge itself uses.
 Needs LibreOffice (`soffice` on `PATH`, or `PDFE_SOFFICE` naming it), the same
 dependency the bridge itself has.
 
+**An unchanged pair is left untouched.** Both halves of a pair carry a clock
+that has nothing to do with its content: `python-docx` writes the zip entries
+with the moment they were written, and LibreOffice writes its own into the
+`.doc`'s FIB, so two runs that changed nothing still differ byte for byte (the
+`.docx` in its entry headers, the `.doc` in two four-byte fields). The pair is
+therefore compared by what it holds rather than by its bytes — a DOCX by its
+parts, the `.doc` by its twin — and copied only when the parts say it changed.
+`stamp_fields.doc` has no such twin: its footer holds the date and time of the
+conversion that wrote it, which is the point of the fixture, so a rerun can
+never match it and it is written on a first run or with `--force`.
+
 What the pair carries, one case per feature the DOCX reader has:
 
 * `Quarterly Brief` — a heading, read as a `section_header`.
@@ -62,6 +73,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 from docx import Document
@@ -159,8 +171,18 @@ def add_field(paragraph, instruction: str, stored: str) -> None:
     field_mark(paragraph, "end")
 
 
-def write_stamp_fixture(scratch: Path) -> None:
-    """The `.doc` whose footer is stamped by whichever conversion writes it."""
+def write_stamp_fixture(scratch: Path, force: bool) -> None:
+    """The `.doc` whose footer is stamped by whichever conversion writes it.
+
+    Its own footer is the clock the conversion wrote, and the FIB holds the same
+    clock beside it, so a rerun that changed nothing still writes different
+    bytes: the file says nothing about whether its document changed. It is
+    therefore written once and left alone, and `--force` is what asks for it
+    again — the content it carries is fixed here.
+    """
+    if STAMPED.is_file() and not force:
+        print(f"kept {STAMPED}: its footer is the conversion's clock, so --force writes it")
+        return
     document = Document()
     document.add_paragraph(
         "The footer says when this file was printed. The fields in it are refreshed "
@@ -178,7 +200,34 @@ def write_stamp_fixture(scratch: Path) -> None:
     print(f"wrote {STAMPED}")
 
 
-def write_native() -> None:
+def package_parts(path: Path) -> dict:
+    """A package's parts by name, the zip's own clock left out.
+
+    Two runs that changed nothing hold the same parts and different entry
+    headers, so the parts are what says whether the documents are the same.
+    """
+    with zipfile.ZipFile(path) as package:
+        return {name: package.read(name) for name in package.namelist()}
+
+
+def write_pair(scratch: Path, document, native: Path, twin: Path) -> None:
+    """Write `native` and its `.doc` twin, unless their parts already say it.
+
+    The native document is written into `scratch` first, so the committed pair
+    is only read: a pair whose parts are the same is left exactly as it is,
+    clock and all, rather than rewritten with a new one.
+    """
+    built = scratch / "native.docx"
+    document.save(built)
+    if native.is_file() and twin.is_file() and package_parts(built) == package_parts(native):
+        print(f"kept {native} and {twin}; their parts are unchanged")
+        return
+    shutil.copyfile(convert(built, scratch), twin)
+    shutil.copyfile(built, native)
+    print(f"wrote {native} and {twin}")
+
+
+def write_native(scratch: Path) -> None:
     document = Document()
     document.add_heading("Quarterly Brief", level=0)
     document.add_heading("Summary", level=1)
@@ -206,7 +255,7 @@ def write_native() -> None:
     document.add_paragraph("The chart below is the whole story.")
     document.add_picture(str(PICTURE), width=Inches(2))
     document.add_paragraph("Supply is tight.")
-    document.save(NATIVE)
+    write_pair(scratch, document, NATIVE, BRIDGED)
 
 
 def write_formatted_headline(scratch: Path) -> None:
@@ -235,10 +284,7 @@ def write_formatted_headline(scratch: Path) -> None:
     closing = document.add_paragraph()
     run = closing.add_run("Supply stayed tight through the quarter.")
     run.font.size = Pt(12)
-    document.save(FORMATTED_NATIVE)
-
-    shutil.copyfile(convert(FORMATTED_NATIVE, scratch), FORMATTED)
-    print(f"wrote {FORMATTED_NATIVE} and {FORMATTED}")
+    write_pair(scratch, document, FORMATTED_NATIVE, FORMATTED)
 
 
 def convert(native: Path, scratch: Path) -> Path:
@@ -271,15 +317,13 @@ def convert(native: Path, scratch: Path) -> Path:
 
 
 def main() -> None:
-    write_native()
+    force = "--force" in sys.argv[1:]
 
     with tempfile.TemporaryDirectory(prefix="pdfe-legacy-doc-") as scratch:
-        produced = convert(NATIVE, Path(scratch))
-        shutil.copyfile(produced, BRIDGED)
-    print(f"wrote {NATIVE} and {BRIDGED}")
+        write_native(Path(scratch))
 
     with tempfile.TemporaryDirectory(prefix="pdfe-stamp-fields-") as scratch:
-        write_stamp_fixture(Path(scratch))
+        write_stamp_fixture(Path(scratch), force)
 
     with tempfile.TemporaryDirectory(prefix="pdfe-formatted-headline-") as scratch:
         write_formatted_headline(Path(scratch))
