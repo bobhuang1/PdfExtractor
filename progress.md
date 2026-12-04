@@ -3287,3 +3287,72 @@ demoted budget cannot stand in for them, and where the figures come from.
 the Docling suite **44 passed** as above. No reading changes: the corpus bytes are
 untouched, and this cycle adds no test to the suite count (the floors live inside
 the comparison that was already there).
+
+## 2026-12-04 — C38: `math_batchnorm`'s six headings, measured and refused
+
+The six reference headings the document still misses are `2 Towards Reducing
+Internal Covariate Shift` (p2), `3 Normalization via Mini-Batch Statistics` (p3),
+`3.1 Training and Inference with BatchNormalized Networks` and `3.2
+Batch-Normalized Convolutional Networks` (p4), `3.3 Batch Normalization enables
+higher learning rates` and `3.4 Batch Normalization regularizes the model` (p5).
+Each was measured, and none is a label rule or a missing line of text.
+
+**What each one is.** Every one of the six shares its baseline with a line of the
+**neighbouring column**, and the page's column gap is a consistent **9.8–10.0 pt**
+(1.0 em of its 9.96 pt body):
+
+| Heading | Page | Its row, left column | Right column |
+|---|---|---|---|
+| `2 …` | 2 | `not have to readjust to compensate for the change in the` (ends 301) | `2 Towards Reducing Internal` (starts 311) |
+| `3.2 …` | 4 | `according to Alg. 1. Any layer that previously received` (ends 301) | `3.2 Batch-Normalized Convolutional Net-` (starts 311) |
+| `3.4 …` | 5 | `size m and feature maps of size p × q, we use the effec-` (ends 301) | `3.4 Batch Normalization regularizes the` (starts 311) |
+
+The gap is **narrower than the space between the heading's own words**: on
+`3 Normalization via Mini-Batch` the words sit at 182.0→197.3 and 215.6→230.9,
+15.3 pt apart. A gap threshold therefore cannot separate the columns here without
+cutting the heading into its words, whatever the threshold is set to.
+
+**Why the reader does not cut at all.** Worse than a wrong threshold, the row's
+**cells overlap**. On page 4 at y=662.2 the row is two cells — the left line
+`[72.0..346.0]` and the heading `[311.0..544.2]` — where the left line truly ends
+at **301.0**. Its fonts declare no `/Widths` (C34 measured that), so its box is the
+average of 0.5 em per character, and 58 characters at 9.96 pt come to 346 pt
+instead of 301: 45 pt too far, past the gutter and into the heading.
+`runs_of` asks whether `cell.left - previous.right >= break_at`, gets −35, and keeps
+one run — which is why C34's variant B, marking the cut on the runs, recovered
+nothing, and why the two columns read as one leaf.
+
+**The three that wrap.** `3`, `3.1` and `3.3` are long enough to wrap inside their
+column, and their second line (`Statistics` for `3`) is an item of its own: at
+x=93, indented 21 pt from the heading's 72, on a row that also carries the right
+column's formula (`BN γ,β : x1...m→ y1...m`). So the wrap is the same splice seen
+from the other side, not a second cause — a rule that joins a heading to its second
+line cannot fire while the row between them belongs to the other column.
+
+**This cycle's attempt, and its null result.** A `heading_continuation` in the
+paragraph loop — a heading's second line stays the heading when it is set at the
+heading's own size (within 0.5 pt), at its left edge (within 6 pt) and directly
+beneath it on its own leading (0.75 em), suppressing `bold_break` — was built and
+measured: `math_batchnorm` stays at **13 kept of 19, 196 items**, the whole document
+byte-identical. The rule never fires, for the reasons above. It was reverted.
+
+**What it would take.** Two changes, in this order, and both are larger than one
+measured cycle:
+
+1. **The standard-14 widths** for fonts that declare no `/Widths` — the unblocker
+   C34 named. Without it the left line's box runs 45 pt past where it ends and
+   there is no gap at the gutter to cut at; nothing downstream can see the columns
+   apart. This is a table of advance widths per face (Times, Helvetica, Courier and
+   the two symbol faces), keyed by the base font name, used only where a font
+   declares none.
+2. **A run break at the page's own gutter** — 1.0 em here, under `RUN_GAP_EM`'s 1.5
+   — because the gutter of this page is narrower than a heading's word space. That
+   is the column signal C34 measured twice: clipping the run boxes at the gutter
+   recovered all six headings (13 → 19 of 19) and over-split the page's paragraphs
+   (196 → 312 items), and the ratchet refused it.
+
+**Checks.** No reading changed: the tree is byte-identical to `3779d3f`,
+`pdfextractor-layout` **72 lib passed**, `cargo fmt --all --check` clean, and the
+Docling acceptance is unchanged (the per-document note and the C37 floor both read
+13 kept for this document, which is what the floor holds it to). Not run this
+cycle: the Docling suite again — no reading moved, so its numbers cannot move.
