@@ -1412,8 +1412,14 @@ fn paragraphs_in(
         // body (9.96 pt once the page's 0.996 scale is applied). A wrapped
         // title's second line is the same size as the first, so the title's
         // own shape is left whole.
+        // The title's size is the page's largest only when the page sets
+        // something larger than its body: on a page whose largest text is the
+        // body's own size, a bold line there is a heading, not the title.
         let title_sized = |line: &LogicalLine| {
-            page_no == 1 && line.font_size >= page_max - 0.01 && line.bbox[1] <= page_size[1] / 3.0
+            page_no == 1
+                && page_max > body_size + 0.01
+                && line.font_size >= page_max - 0.01
+                && line.bbox[1] <= page_size[1] / 3.0
         };
         let bold_heading = |line: &LogicalLine| {
             !names_headings
@@ -1502,9 +1508,13 @@ fn paragraphs_in(
             // (`arxiv_attention.pdf` carries a sideways 20 pt arXiv stamp above
             // its 17 pt title), and the year an IRS form prints in 24 pt
             // (`2025`) is a stamp too.
+            // A page whose largest text is its body has no title it can name by
+            // size: `dummy.pdf` sets its one line at one size, and a uniform
+            // page's first block is not a title merely for coming first.
             let is_title = page_no == 1
                 && !*title_taken
                 && marker.is_none()
+                && page_max > body_size + 0.01
                 && font_size >= page_max - 0.01
                 && bbox[1] <= page_height / 3.0
                 && page_max > 0.0
@@ -2550,6 +2560,56 @@ mod tests {
             got.contains(&(
                 "Table 2. A plain ruled table".to_string(),
                 "caption".to_string()
+            )),
+            "{got:?}"
+        );
+    }
+
+    /// A page can set all of its text at one size. Its largest line is then
+    /// the body itself, and a bold line in the upper third is still a heading:
+    /// the title rule has no larger text to name.
+    #[test]
+    fn a_bold_heading_on_a_uniform_size_first_page_is_read() {
+        let spans = vec![
+            span(
+                "The body of the paper is set in a regular face and runs on",
+                72.0,
+                72.0,
+                540.0,
+                84.0,
+                10.0,
+            ),
+            span(
+                "for a second line so that the body size is known.",
+                72.0,
+                86.0,
+                540.0,
+                98.0,
+                10.0,
+            ),
+            bold_span(
+                "Order embeddings and skip-thoughts",
+                72.0,
+                110.0,
+                260.0,
+                122.0,
+                10.0,
+            ),
+            span(
+                "The regular text resumes here and explains the section.",
+                72.0,
+                134.0,
+                540.0,
+                146.0,
+                10.0,
+            ),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        let got = texts(&out);
+        assert!(
+            got.contains(&(
+                "Order embeddings and skip-thoughts".to_string(),
+                "section_header".to_string()
             )),
             "{got:?}"
         );

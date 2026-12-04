@@ -2880,3 +2880,16 @@ word's first capital a size larger than the rest, so its headings read
 `A BSTRACT` and `N EURAL M ACHINE` — `pdftotext` reads the same spacing — and
 the text match, not the label, is what misses. That spacing is the first
 measurement of a future round.
+
+### 2026-12-04 — a uniform-size first page has no title to suppress
+
+The title-sized guard C31 added asked only whether a line was as large as the
+page's largest text. On a page where the body is the largest text — every line
+the same size — that is true of every line, so a bold heading in the upper
+third was never split off its paragraph. The guard now also requires the page
+to set something larger than its body, and the title rule requires it too: a
+uniform page's first block is not a title merely for coming first.
+
+Pinned by `a_bold_heading_on_a_uniform_size_first_page_is_read`; the layout
+lib is **69 passed**, the corpus report is unchanged (`section_header` 224
+ours, **170/220 · 77.3%**, no document worse) and the suite holds 1,463 tests.
