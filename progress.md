@@ -3162,3 +3162,85 @@ two sizes, joined into one `title`) and
 `a_heading_below_the_title_is_not_its_second_line` (the same shape one title's
 leading lower stays two items). `test-data/golden/README.md` records the new
 acceptance (208 of 228, 17 not found) and `math_seq2seq`'s row.
+
+## 2026-12-04 — C36: `tracemonkey`'s six headings, measured and refused
+
+`tracemonkey` was the document with the most reference headings still missing after
+C35: `Abstract`, `5.2 Register Allocation`, `6.4 Preemption`, `6.6 Correctness` and
+`8. Related Work` not found, and `6.1 Calling Compiled Traces` held as body text.
+All six have one cause, and it is not a label rule.
+
+**The cause, measured in the PDF.** The page's **span boxes are twice as wide as the
+glyphs they hold**. `pdftotext -bbox` puts the line `primarily algebraic identities
+that allow DOUBLE to be replaced` at x 66.95–293.1, a 226 pt line; our span was
+67.0–508.3, 441 pt. An instrumented trace of the content stream (a temporary print in
+`advance!`, the `TJ` kern arm and the same-line `Td` arm) says why:
+
+- The producer draws the line word by word and positions each next word with a
+  same-line `Td`. `tracemonkey` gives `Td dx=142.70` before the small-capital
+  `DOUBLE`; `line_advance += jump` added that jump **on top of** the advances already
+  counted for the words drawn, so the pen's travel was counted twice.
+- `jump = dx / font_size` is measured in the size of the run that *follows* the jump
+  (7.17 pt small capitals) while `line_advance` is kept in em of the **line's** first
+  size (8.97 pt), so that one jump alone counted 19.9 em for a 15.9 em move.
+- The box is `line_advance * line_font_size`, so a run set in a smaller face had its
+  advance counted in its own em and then multiplied by the larger line's size: the
+  small-capital words (`DOUBLE`, `INT`, `FORCESSTACK`) each came out 25% too wide.
+
+With the left column's lines reaching from 54 to 508 instead of 54 to 293, the 24 pt
+gutter (left column ends at 293.1, right starts at 317.0) is covered by our own boxes,
+no vertical band is left uncovered, and the XY-cut never splits the page. The page was
+therefore read **column-interleaved by baseline**: `5.2 Register Allocation` was read
+as the first half of a line whose second half is in the other column, and so was each
+of the others. That is why five headings were "not found" — not lost, spliced.
+
+A second, smaller cause stood behind it on page 8. The two-row table rule accepts two
+aligned rows if either cell is short and one carries a number, and page 8 sets
+`5.2 Register Allocation` (24 characters) beside `called as functions using standard
+native calling conventions` (67). That two-row "table" spanned the page from 54 to
+556.1 and blocked the column split on its own, even with the boxes right.
+
+**What the two fixes measured.** The pen is counted in points (a `Td` sets the
+position, advances add to it, and the width is the furthest the pen went), and a
+two-row grid must be short entries on *both* sides. With them:
+
+- `tracemonkey`'s reference headings go **22 kept / 1 demoted / 5 missing → 25 / 0 /
+  3** (the three left are `Abstract`, `6.4 Preemption` and `8. Related Work`, which
+  the reference writes as `RelatedWork` in one word), and the page's items go
+  **321 → 479**, with page 8 read as four left-column leaves then four right-column
+  ones instead of one interleaved leaf.
+- Corpus-wide the headings held rise by three, **207 → 210 of 228** measured with the
+  comparison's own anchor over the same 61 documents.
+- Eight of the 61 readings move: `arxiv_attention`, `dummy`, `irs_f1040`,
+  `math_batchnorm`, `math_gan`, `math_layernorm`, `math_seq2seq`, `tracemonkey`.
+
+**The ratchet refused seven documents**, so no change was kept:
+`arxiv_attention` rows that differ 97 → 112 and rows only ours 117 → 134 (and its form
+pattern 1 → 3 pictures for 14 boxes), `irs_f1040` only-ours 20 → 59 with character
+agreement 99.9% → 99.4% and placed items 359 → 352, `math_batchnorm` only-ours 82 → 86
+and theirs 68 → 70, `math_gan` only-ours 88 → 95, `math_layernorm` differs 76 → 78
+with 71 → 77 and 34 → 41, `math_seq2seq` differs 89 → 107, `tracemonkey` only-ours
+84 → 169 and placed items 41 → 35. A paragraph-merge rule for the sizes inside the
+body's band (a line opening on a 7.17 pt small capital is still 8.97 pt text) was
+measured with them and moved `tracemonkey`'s only-ours 182 → 169 without changing the
+verdict. A narrower variant — the jump made absolute, the width left in em — does not
+separate the columns at all (page 8 still reads interleaved), so it recovers nothing.
+
+All three edits (the parser width, the two-row grid, the band rule) are reverted; the
+reading is byte-identical to C35's and the corpus report passes again. What the next
+attempt needs is not the widths but the reading *around* them: with correct boxes we
+emit one item per line where Docling has a paragraph, and `irs_f1040`'s form loses
+0.5% of its characters, so the paragraph and table passes have to come with the widths.
+
+**Also found, not fixed:** with the corrected reading the report itself panicked in
+debug, `attempt to multiply with overflow` in `time_of_day` (`crates/ui/src/diff.rs`),
+on a merged chart-label run of a dozen digits (`math_layernorm`'s
+`100200300400500600700800`): the accumulator loops over the whole digit run before the
+"more than two digits" guard rejects it. No reading at `16ef44a` produces such a run,
+so the guard was reverted with the rest and is written down here instead.
+
+**Checks.** The reverted tree is byte-identical to `16ef44a`: `pdfextractor-layout`
+**72 lib passed**, `cargo fmt --all --check` clean, and the corpus report passes over
+61 documents with no document worse. The measurements above ran the report the same
+way (`cargo test -p pdfextractor-ui --test corpus_report_test -- --nocapture`), and
+the corpus byte diff over all 61 documents converted both trees (`--ocr never`).

@@ -943,11 +943,11 @@ Everything is printed on every run either way.
 | `tracemonkey.pdf` | 1 | 0 | `6.1 Calling Compiled Traces`, a heading the layout suite keeps as body text. |
 | `arxiv_attention.pdf` | 0 | 1 | The arXiv attribution stamp merged with the title above the abstract. |
 
-Every other document is at zero on both, and **208 of the 228 reference headings**
-across the 61 compared documents are held under a heading label today (0.912): **3**
+Every other document is at zero on both, and **207 of the 228 reference headings**
+across the 61 compared documents are held under a heading label today (0.908): **3**
 are read as body text (`irs_f1040`, `math_seq2seq`, `tracemonkey`, each within its
-row above) and **17** are not found at all —
-`math_batchnorm` 6, `tracemonkey` 5, `drawing.docx` 3 and one each on three more.
+row above) and **18** are not found at all —
+`math_batchnorm` 6, `tracemonkey` 5, `drawing.docx` 3 and one each on four more.
 `cjk_japanese.pdf` used to be one of the misses: its heading is set at body size in
 the body font, so no size or weight rule can see it, and it is now read from the
 title the file states about itself (`/Info /Title`). `math_seq2seq.pdf`'s 33 came
