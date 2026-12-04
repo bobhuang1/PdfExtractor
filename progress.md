@@ -2835,8 +2835,25 @@ Measured on the corpus report: `section_header` **167 → 170/220 · 77.3%**,
 ours **221 → 224** items with **169/200 · 84.5%** matched. Two documents moved: `math_gan`'s three misses now read (`Acknowledgments` and
 its two `end for` lines), and `tracemonkey`'s four subsections split off the
 body text they were merged with. The other 59 — `arxiv_attention`,
-`irs_f1040`, `math_layernorm` and the rest — are byte-identical to before. The ratchet passes over 61 documents
-with no document worse.
+`irs_f1040`, `math_layernorm` and the rest — are byte-identical to before.
+
+That last sentence is a measurement, not an inference from the ratchet, which
+only says no document got *worse*. All 61 documents were converted into one
+folder and handed to the CLI (`--ocr never`, `--parallel 4`) by the tree before
+C31 (`3898f89`) and by the C31 tree in two separate runs, and the output
+folders compared with `diff -rq`: exactly two files differ, `math_gan.json` and
+`tracemonkey.json`, and the 59 others — sidecar pictures included — match byte
+for byte. The same tree converted twice differs in nothing at all, so the
+difference is C31's and the identical files are identical rather than merely
+no worse. Inside the two, the change is the labels and the paragraphs they
+split: `math_gan` relabels 3 items (194 texts either way: `paragraph` 147 →
+144, `section_header` 11 → 14) and `tracemonkey` relabels 60 over 4 more items
+(297 → 301) as the four subsections leave the paragraphs they were merged with.
+
+The three follow-ups changed no corpus reading either: the C31 tree and HEAD
+write identical JSON for all 61 documents, so the caption rule and the
+uniform-size title guard cost nothing anywhere in the corpus. The ratchet
+passes over 61 documents with no document worse.
 
 Pinned by `a_bold_line_at_the_body_size_is_a_heading_by_its_shape`,
 `a_bold_body_size_line_is_text_when_the_document_names_its_headings`,
