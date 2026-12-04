@@ -376,6 +376,10 @@ pub struct FontDecoder {
     /// 9.2.4). Empty when the font declares none, in which case callers fall
     /// back to an average width rather than inventing exactness.
     widths: HashMap<u32, f64>,
+    /// The font's own face is bold: a heading in the TeX papers is set in
+    /// Computer Modern Bold (`CMBX`) or Nimbus Roman Medium (`Medi`), and a
+    /// form's in Helvetica Neue `Bd`/`Blk` (see `font_is_bold` in the parser).
+    bold: bool,
 }
 
 impl FontDecoder {
@@ -420,6 +424,14 @@ impl FontDecoder {
 
     pub fn has_widths(&self) -> bool {
         !self.widths.is_empty()
+    }
+
+    pub fn set_bold(&mut self, bold: bool) {
+        self.bold = bold;
+    }
+
+    pub fn is_bold(&self) -> bool {
+        self.bold
     }
 
     /// Total advance for a string of character codes, in em units.

@@ -1872,7 +1872,59 @@ impl PdfDocument {
         }
 
         decoder.set_widths(self.font_widths(font, two_byte));
+        decoder.set_bold(self.font_is_bold(font));
         decoder
+    }
+
+    /// Whether a font is a bold face.
+    ///
+    /// The descriptor's `/Flags` says so (bit 19, ForceBold) and its
+    /// `/FontWeight` (600 or more) says so too, but most of the corpus states
+    /// neither and *names* the face instead: the TeX papers set their headings
+    /// in Computer Modern Bold (`CMBX`) and Nimbus Roman Medium (`Medi`), the
+    /// form in Helvetica Neue `Bd`/`Blk` and Franklin Gothic `Demi`. A
+    /// composite font keeps both the name and the descriptor on its descendant.
+    fn font_is_bold(&self, font: &HashMap<String, PdfValue>) -> bool {
+        let mut target = font;
+        if let Some(descendant) = font
+            .get("DescendantFonts")
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first())
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_dict())
+        {
+            target = descendant;
+        }
+        if let Some(descriptor) = target
+            .get("FontDescriptor")
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_dict())
+        {
+            let flags = descriptor
+                .get("Flags")
+                .and_then(|v| self.resolve(v))
+                .and_then(|v| v.as_number())
+                .unwrap_or(0.0) as i64;
+            // Bit 19 is ForceBold (PDF 1.7, table 123).
+            if flags & (1 << 18) != 0 {
+                return true;
+            }
+            let weight = descriptor
+                .get("FontWeight")
+                .and_then(|v| self.resolve(v))
+                .and_then(|v| v.as_number())
+                .unwrap_or(0.0);
+            if weight >= 600.0 {
+                return true;
+            }
+        }
+        target
+            .get("BaseFont")
+            .or_else(|| font.get("BaseFont"))
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_name())
+            .is_some_and(bold_face)
     }
 
     /// The encoding a Type 1 font program carries itself, when the font has one
@@ -2629,6 +2681,25 @@ fn turn_box(bbox: [f64; 4], degrees: i32, width: f64, height: f64) -> [f64; 4] {
     }
 }
 
+/// Whether a font's PostScript name says its face is bold.
+///
+/// A subset name is `ABCDEF+Face`, so only the face is read. The words are
+/// the producers' own: `Bold`, `Black`, `Heavy`, `Demi` and Nimbus Roman's
+/// `Medi` name a weight, and Computer Modern's `CMBX` is its bold extended
+/// face. The one- or two-part abbreviations are segmented on everything but
+/// letters and digits, so `BdCn` is `bd` and `cn` rather than one word.
+fn bold_face(base: &str) -> bool {
+    let name = base.rsplit('+').next().unwrap_or(base).to_ascii_lowercase();
+    if ["bold", "black", "heavy", "demi", "medi", "cmbx"]
+        .iter()
+        .any(|word| name.contains(word))
+    {
+        return true;
+    }
+    name.split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|part| part.starts_with("bd") || part.starts_with("blk"))
+}
+
 /// Whether box `a` covers most of box `b`.
 ///
 /// Used to drop the rectangle a producer may stroke around an image, which is
@@ -2671,6 +2742,32 @@ mod tests {
     use flate2::Compression;
     use std::io::Write as _;
     use std::time::Duration;
+
+    /// A face is bold when its own name says so: the corpus states no weight
+    /// in the descriptor, and the names are the producers': TeX's `CMBX` and
+    /// Nimbus's `Medi`, and the form's `Bd`/`Blk`/`Demi`.
+    #[test]
+    fn a_font_name_says_whether_its_face_is_bold() {
+        for name in [
+            "ABCDEF+NimbusRomNo9L-Medi",
+            "XKSPOV+CMBX7",
+            "HelveticaNeueLTStd-BdCn",
+            "Arial-BoldMT",
+            "ITCFranklinGothicStd-Demi",
+            "HelveticaNeueLTStd-Blk",
+        ] {
+            assert!(bold_face(name), "{name} is a bold face");
+        }
+        for name in [
+            "DNRZJA+NimbusRomNo9L-Regu",
+            "DGPCYE+CMR10",
+            "HelveticaNeueLTStd-Cn",
+            "ArialMT",
+            "NimbusRomNo9L-ReguItal",
+        ] {
+            assert!(!bold_face(name), "{name} is not a bold face");
+        }
+    }
 
     /// A PNG `Up` predictor with one byte per row: every data byte is deltaed
     /// against the one before it, so a decoder that skips the predictor gets

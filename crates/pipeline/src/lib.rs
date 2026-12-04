@@ -900,6 +900,11 @@ fn convert_pdf(
     // (LibreOffice does that to the CJK fixtures), where no size or font rule
     // can see it.
     let document_title = parsed.title();
+    // A document whose outline names its headings keeps them: its own
+    // structure is what its pages are laid out around, and C21's shape rule is
+    // the fallback for one that names none (the same gate the DOCX reader
+    // applies to a style table).
+    let names_headings = !outline.is_empty();
     if let Some(title) = document_title.as_deref() {
         tracing::debug!(
             "{}: the document states its title: {:?}",
@@ -958,6 +963,7 @@ fn convert_pdf(
                 bbox: span.bbox,
                 font_size: span.font_size,
                 rotated: span.rotated,
+                bold: span.bold,
             }));
         } else if let Some(engine) = engine.as_mut() {
             // Prefer the actual placement box; fall back to the whole page for
@@ -1159,6 +1165,9 @@ fn convert_pdf(
                                 text: line.text.clone(),
                                 bbox,
                                 rotated: false,
+                                // OCR reads the pixels, not the face, so it
+                                // cannot tell a bold glyph from a regular one.
+                                bold: false,
                                 // Tesseract's line box is a little taller than the
                                 // em, so shrink it back to a font size. Only the
                                 // ratios matter, and they survive this estimate.
@@ -1229,7 +1238,10 @@ fn convert_pdf(
             &page.vertical_rules,
             page.page_no,
             &headings,
-            document_title.as_deref(),
+            pdfextractor_layout::DocumentHints {
+                title: document_title.as_deref(),
+                names_headings,
+            },
         );
         analysed.push(Analysed {
             page_no: page.page_no,
@@ -3278,6 +3290,7 @@ fn convert_image(
                     text: line.text.clone(),
                     bbox,
                     rotated: false,
+                    bold: false,
                     font_size: ((bbox[3] - bbox[1]) * 0.8).clamp(4.0, 400.0),
                 }
             })

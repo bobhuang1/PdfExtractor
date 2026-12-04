@@ -65,6 +65,9 @@ pub struct Span {
     /// The run is rotated or sheared. It then shares no baseline with the
     /// horizontal text around it, however much their boxes overlap.
     pub rotated: bool,
+    /// Every glyph in the run is bold: the font is a bold face, or its text is
+    /// stroked as well as filled.
+    pub bold: bool,
 }
 
 /// A heading the document's own outline names, for one page.
@@ -189,6 +192,8 @@ struct Row {
     /// Every span in the row was drawn rotated or sheared. Such a row is
     /// furniture — a margin stamp, a watermark — and never the document title.
     rotated: bool,
+    /// Every span in the row is bold.
+    bold: bool,
     /// The row's spans, left to right, so cell x positions are real geometry
     /// rather than a guess from character counts.
     cells: Vec<Cell>,
@@ -211,6 +216,8 @@ struct Run {
     text: String,
     /// The run is rotated or sheared, inherited from its row.
     rotated: bool,
+    /// Every glyph in the run is bold, inherited from its row.
+    bold: bool,
     /// Index of the row this run came from, so runs can be grouped into lines.
     row: usize,
 }
@@ -340,10 +347,12 @@ fn to_rows(spans: &[Span]) -> Vec<Row> {
                 })
                 .collect();
             let rotated = row.iter().all(|s| s.rotated);
+            let bold = row.iter().all(|s| s.bold);
             Row {
                 bbox,
                 font_size,
                 rotated,
+                bold,
                 cells,
             }
         })
@@ -383,6 +392,7 @@ fn finish_run(cells: &[&Cell], row: &Row, row_index: usize) -> Run {
         font_size: row.font_size,
         text: join_cells(cells, row.font_size),
         rotated: row.rotated,
+        bold: row.bold,
         row: row_index,
     }
 }
@@ -1180,6 +1190,8 @@ struct LogicalLine {
     font_size: f64,
     text: String,
     rotated: bool,
+    /// Every glyph on the line is bold.
+    bold: bool,
 }
 
 /// The words of a heading, with case, spacing and punctuation removed.
@@ -1260,6 +1272,17 @@ fn outline_split(
     None
 }
 
+/// What the document, rather than the page, says about itself.
+///
+/// `title` is the name the file states (`/Info /Title`). `names_headings` is
+/// C21's gate: a document whose own outline names its headings keeps them, and
+/// the shape rule is the fallback for a document that names none.
+#[derive(Clone, Copy, Default)]
+pub struct DocumentHints<'a> {
+    pub title: Option<&'a str>,
+    pub names_headings: bool,
+}
+
 /// Group a leaf's runs into paragraphs, then label them.
 ///
 /// `page_no`, `page_max` and `page_height` decide whether a block may be the
@@ -1272,11 +1295,13 @@ fn paragraphs_in(
     page_size: [f64; 2],
     title_taken: &mut bool,
     hints: &mut Vec<HeadingHint>,
-    document_title: Option<&str>,
+    document: DocumentHints<'_>,
 ) -> Vec<Element> {
     if runs.is_empty() {
         return Vec::new();
     }
+    let document_title = document.title;
+    let names_headings = document.names_headings;
     let mut sorted: Vec<&Run> = runs.to_vec();
     sorted.sort_by(|a, b| {
         a.row.cmp(&b.row).then(
@@ -1295,6 +1320,7 @@ fn paragraphs_in(
                 last.bbox = union_bbox([last.bbox, run.bbox].into_iter());
                 last.font_size = last.font_size.max(run.font_size);
                 last.rotated |= run.rotated;
+                last.bold &= run.bold;
                 if !last.text.ends_with(' ') && !run.text.starts_with(' ') {
                     last.text.push(' ');
                 }
@@ -1305,6 +1331,7 @@ fn paragraphs_in(
                 font_size: run.font_size,
                 text: run.text.clone(),
                 rotated: run.rotated,
+                bold: run.bold,
             }),
         }
     }
@@ -1337,12 +1364,14 @@ fn paragraphs_in(
             font_size: line.font_size,
             text: prefix,
             rotated: line.rotated,
+            bold: line.bold,
         });
         split_lines.push(LogicalLine {
             bbox: [cut, line.bbox[1], line.bbox[2], line.bbox[3]],
             font_size: line.font_size,
             text: suffix,
             rotated: line.rotated,
+            bold: line.bold,
         });
     }
     let lines = rejoin_equation_pieces(split_lines);
@@ -1377,7 +1406,25 @@ fn paragraphs_in(
         // it is two paragraphs rather than one that swallowed it.
         let starts_item = split_marker(&next.text).is_some();
         let formula_break = is_formula_line(&next.text) || is_formula_line(&prev.text);
-        if ends_paragraph || indented || size_changed || starts_item || formula_break {
+        // A line that is bold and set at or above the body's size is a heading
+        // by its shape, so it stands on its own even when its size alone would
+        // not have split it: `6.1 Order embeddings…` is 10 pt over a 10 pt
+        // body (9.96 pt once the page's 0.996 scale is applied). A wrapped
+        // title's second line is the same size as the first, so the title's
+        // own shape is left whole.
+        let title_sized = |line: &LogicalLine| {
+            page_no == 1 && line.font_size >= page_max - 0.01 && line.bbox[1] <= page_size[1] / 3.0
+        };
+        let bold_heading = |line: &LogicalLine| {
+            !names_headings
+                && line.bold
+                && line.font_size >= body_size - 0.5
+                && !title_sized(line)
+                && line.text.chars().any(char::is_alphabetic)
+        };
+        let bold_break = bold_heading(next) || bold_heading(prev);
+        if ends_paragraph || indented || size_changed || bold_break || starts_item || formula_break
+        {
             groups.push(vec![next]);
         } else {
             groups.last_mut().expect("a group").push(next);
@@ -1425,11 +1472,22 @@ fn paragraphs_in(
         let formula = group.len() == 1 && (is_formula_line(&text) || is_expression_line(&text));
         // Order matters: a numbered heading is a heading, not a list item, so
         // the size test has to come before the marker test.
+        // A heading made by its shape (C21's rule, read from the PDF's text
+        // state): every glyph is bold and the line is set at or above the
+        // body's size. The size alone only reaches 1.15 of the body, so the bold
+        // line's own size is what tells the two rules apart: `6.1 Order
+        // embeddings…` in `math_layernorm` is 10 pt over a 10 pt body.
+        // Half a point of slack: a page drawn at a 0.996 scale reports a 10 pt
+        // line as 9.96 pt, and it is still the body's size.
+        let bold_shape = !names_headings
+            && group.iter().all(|l| l.bold)
+            && font_size >= body_size - 0.5
+            && text.chars().any(char::is_alphabetic);
         let label = if formula {
             "formula"
         } else if group.iter().all(|l| l.rotated) && in_margin {
             "page_header"
-        } else if font_size > body_size * 1.15 && text.chars().count() < 200 {
+        } else if (font_size > body_size * 1.15 || bold_shape) && text.chars().count() < 200 {
             // The document title is the first block set at the page's largest
             // size, and it must not be numbered: `1.2 Method` is structure.
             // It also has to be in the upper third, set horizontally, and made
@@ -1559,6 +1617,7 @@ fn rejoin_equation_pieces(lines: Vec<LogicalLine>) -> Vec<LogicalLine> {
                     prev.bbox[3].max(line.bbox[3]),
                 ];
                 prev.font_size = font;
+                prev.bold &= line.bold;
                 continue;
             }
         }
@@ -1618,7 +1677,7 @@ pub fn analyze_page(
         vertical_rules,
         page_no,
         &[],
-        None,
+        DocumentHints::default(),
     )
 }
 
@@ -1646,7 +1705,7 @@ pub fn analyze_page_with_headings(
     vertical_rules: &[[f64; 4]],
     page_no: i32,
     headings: &[HeadingHint],
-    document_title: Option<&str>,
+    document: DocumentHints<'_>,
 ) -> Vec<Element> {
     let mut hints: Vec<HeadingHint> = headings.to_vec();
     let rows = to_rows(spans);
@@ -1788,7 +1847,7 @@ pub fn analyze_page_with_headings(
                         page_size,
                         &mut title_taken,
                         &mut hints,
-                        document_title,
+                        document,
                     ));
                     pending.clear();
                     out.push(Element::Table {
@@ -1810,7 +1869,7 @@ pub fn analyze_page_with_headings(
                         page_size,
                         &mut title_taken,
                         &mut hints,
-                        document_title,
+                        document,
                     ));
                     pending.clear();
                     for row in note_rows {
@@ -1823,7 +1882,7 @@ pub fn analyze_page_with_headings(
                             page_size,
                             &mut title_taken,
                             &mut hints,
-                            document_title,
+                            document,
                         ));
                     }
                 }
@@ -1837,7 +1896,7 @@ pub fn analyze_page_with_headings(
             page_size,
             &mut title_taken,
             &mut hints,
-            document_title,
+            document,
         ));
     }
 
@@ -1872,6 +1931,14 @@ mod tests {
             bbox: [l, t, r, b],
             font_size: size,
             rotated: false,
+            bold: false,
+        }
+    }
+
+    fn bold_span(text: &str, l: f64, t: f64, r: f64, b: f64, size: f64) -> Span {
+        Span {
+            bold: true,
+            ..span(text, l, t, r, b, size)
         }
     }
 
@@ -1881,6 +1948,7 @@ mod tests {
             bbox: [l, t, r, b],
             font_size: size,
             rotated: true,
+            bold: false,
         }
     }
 
@@ -2257,6 +2325,227 @@ mod tests {
             }
             other => panic!("expected text, got {other:?}"),
         }
+    }
+
+    /// A paper sets its subsections in the bold face at the body's size, so
+    /// nothing but the face says they are headings. `math_gan.pdf`'s
+    /// `Acknowledgments` and `tracemonkey.pdf`'s `3.2 Trace Trees` are both the
+    /// body's size; Docling calls both `section_header`.
+    #[test]
+    fn a_bold_line_at_the_body_size_is_a_heading_by_its_shape() {
+        let spans = vec![
+            span("A Paper Title", 72.0, 60.0, 300.0, 78.0, 18.0),
+            span(
+                "The body of the paper is set in a regular face and runs on",
+                72.0,
+                100.0,
+                540.0,
+                112.0,
+                10.0,
+            ),
+            span(
+                "for a second line so that the body size is known.",
+                72.0,
+                114.0,
+                540.0,
+                126.0,
+                10.0,
+            ),
+            bold_span(
+                "Order embeddings and skip-thoughts",
+                72.0,
+                140.0,
+                260.0,
+                152.0,
+                10.0,
+            ),
+            span(
+                "The regular text resumes here and explains the section.",
+                72.0,
+                160.0,
+                540.0,
+                172.0,
+                10.0,
+            ),
+            span(
+                "It runs on for a second line of the same paragraph.",
+                72.0,
+                174.0,
+                540.0,
+                186.0,
+                10.0,
+            ),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        let got = texts(&out);
+        assert_eq!(
+            got,
+            [
+                ("A Paper Title".to_string(), "title".to_string()),
+                (
+                    "The body of the paper is set in a regular face and runs on \
+                     for a second line so that the body size is known."
+                        .to_string(),
+                    "paragraph".to_string()
+                ),
+                (
+                    "Order embeddings and skip-thoughts".to_string(),
+                    "section_header".to_string()
+                ),
+                (
+                    "The regular text resumes here and explains the section. \
+                     It runs on for a second line of the same paragraph."
+                        .to_string(),
+                    "paragraph".to_string()
+                ),
+            ],
+            "the face alone is what makes the middle line a heading"
+        );
+    }
+
+    /// A page whose outline already names its headings keeps them: the shape
+    /// rule is the fallback for a document that names none (C21's gate).
+    #[test]
+    fn a_bold_body_size_line_is_text_when_the_document_names_its_headings() {
+        let spans = vec![
+            span("A Paper Title", 72.0, 60.0, 300.0, 78.0, 18.0),
+            span(
+                "The body of the paper is set in a regular face and runs on",
+                72.0,
+                100.0,
+                540.0,
+                112.0,
+                10.0,
+            ),
+            span(
+                "for a second line so that the body size is known.",
+                72.0,
+                114.0,
+                540.0,
+                126.0,
+                10.0,
+            ),
+            bold_span(
+                "Order embeddings and skip-thoughts",
+                72.0,
+                140.0,
+                260.0,
+                152.0,
+                10.0,
+            ),
+            span(
+                "The regular text resumes here and explains the section.",
+                72.0,
+                160.0,
+                540.0,
+                172.0,
+                10.0,
+            ),
+        ];
+        let out = analyze_page_with_headings(
+            &spans,
+            [612.0, 792.0],
+            &[],
+            &[],
+            &[],
+            1,
+            &[],
+            DocumentHints {
+                names_headings: true,
+                ..Default::default()
+            },
+        );
+        let got = texts(&out);
+        let heading = got
+            .iter()
+            .find(|(text, _)| text == "Order embeddings and skip-thoughts")
+            .expect("the bold line is kept");
+        assert_eq!(
+            heading.1, "paragraph",
+            "the outline names the document's headings, so the face is not read"
+        );
+    }
+
+    /// Bold body text below the body's size (a figure's label, a table's
+    /// header) is not a heading: only a line at or above the body is.
+    #[test]
+    fn a_bold_line_below_the_body_size_stays_text() {
+        let spans = vec![
+            span(
+                "The body of the paper is set in a regular face and runs on",
+                72.0,
+                100.0,
+                540.0,
+                112.0,
+                10.0,
+            ),
+            span(
+                "for a second line so that the body size is known.",
+                72.0,
+                114.0,
+                540.0,
+                126.0,
+                10.0,
+            ),
+            bold_span("Step 1: encode", 72.0, 140.0, 180.0, 150.0, 8.0),
+            span(
+                "The regular text resumes here and explains the figure.",
+                72.0,
+                158.0,
+                540.0,
+                170.0,
+                10.0,
+            ),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        let got = texts(&out);
+        assert!(
+            got.iter().all(|(_, label)| label != "section_header"),
+            "{got:?}"
+        );
+    }
+
+    /// A title wrapped onto a second line is one title: the bold second line is
+    /// the page's largest size, so the shape rule must not split it off.
+    #[test]
+    fn a_wrapped_bold_title_keeps_its_second_line() {
+        let spans = vec![
+            bold_span(
+                "Trace-based Just-in-Time Type Specialization for Dynamic",
+                72.0,
+                72.0,
+                540.0,
+                90.0,
+                18.0,
+            ),
+            bold_span("Languages", 72.0, 96.0, 150.0, 114.0, 18.0),
+            span(
+                "The body of the paper is set in a regular face and runs on",
+                72.0,
+                140.0,
+                540.0,
+                152.0,
+                10.0,
+            ),
+            span(
+                "for a second line so that the body size is known.",
+                72.0,
+                154.0,
+                540.0,
+                166.0,
+                10.0,
+            ),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        let got = texts(&out);
+        assert_eq!(
+            got[0],
+            (
+                "Trace-based Just-in-Time Type Specialization for Dynamic Languages".to_string(),
+                "title".to_string()
+            ),
+            "{got:?}"
+        );
     }
 
     #[test]

@@ -2802,3 +2802,52 @@ body; the row now states the body's 15,684 and the new fixture's two bodies.
 Checks: `cargo test -p pdfextractor-doc-parser --locked --test
 real_doc_test` **13 passed**, `documentation_test` **4 passed**, `cargo fmt
 --all --check` clean. No code changed.
+
+### 2026-12-04 — a PDF heading is read by its shape (C31)
+
+The last measurable miss B3 named was a PDF heading the page states in its
+text state: a paper sets a subsection in the bold face at the body's own size,
+so neither the size rule (1.15 of the body) nor the numbering sees it. C31 is
+C21's DOCX shape rule over the PDF: the font's own statement of weight makes
+a string bold — `/FontDescriptor` `/Flags` bit 19 (ForceBold), `/FontWeight`
+of 600 or more, or the face's name (`Medi`, `CMBX`, `Bd`/`Blk`/`Demi`, and
+the plain `bold`/`black`/`heavy` words) — and text render mode `Tr 2` counts
+as synthetic bold. A line is bold when every string shown on it is bold, after
+the right-to-left pieces and the logical lines are merged, and the merge keeps
+the flag.
+
+A bold line at or above the body's size is a `section_header` and stands on
+its own out of the paragraph beside it. "At" and not only "above": a page
+drawn at a 0.996 scale reports a 10 pt heading as 9.96 pt over a 10 pt body
+(`math_layernorm`'s `Order embeddings and skip-thoughts`), so the comparison
+carries half a point of slack. A bold second line of a first-page title stays
+the title, and a bold line below the body's size (a figure's label, a table's
+header) stays text.
+
+C21's gate is the document's: a PDF whose outline names headings keeps them,
+and the face is not read. On the corpus that is what keeps `arxiv_attention`
+(whose table headers are bold) and `math_layernorm` (whose bibliography
+entries Docling calls headings) exactly as they were.
+
+Measured on the corpus report: `section_header` **167 → 170/220 · 77.3%**,
+ours **221 → 224** items with **169/200 · 84.5%** matched. `math_gan`'s three
+misses now read (`Acknowledgments` and its two `end for` lines);
+`tracemonkey`'s four subsections split off the body text they were merged
+with; `arxiv_attention`, `irs_f1040`, `math_layernorm` and every other
+document are byte-identical to before. The ratchet passes over 61 documents
+with no document worse.
+
+Pinned by `a_bold_line_at_the_body_size_is_a_heading_by_its_shape`,
+`a_bold_body_size_line_is_text_when_the_document_names_its_headings`,
+`a_bold_line_below_the_body_size_stays_text`,
+`a_wrapped_bold_title_keeps_its_second_line` and
+`a_font_name_says_whether_its_face_is_bold`.
+
+Checks: `cargo test -p pdfextractor-layout --lib` **67 passed** and its
+`real_corpus_test` **6 passed**, `cargo test -p pdfextractor-pdf-parser`
+**81** lib tests and all **13** integration targets passed,
+`cargo test -p pdfextractor-ui --test corpus_report_test --locked --
+--nocapture` **11 passed** (61 documents, no document worse), `cargo fmt --all
+--check` clean. Clippy's `-D warnings` still stops on the pre-existing
+eight-argument lints — `paragraphs_in` and `analyze_page_with_headings` in
+layout (8/7, as at HEAD) and `convert_pdf` in the pipeline — untouched.

@@ -38,6 +38,9 @@ pub struct TextSpan {
     /// axis-aligned bounds of the rotated run, and it does not sit on the same
     /// baseline as the horizontal text around it.
     pub rotated: bool,
+    /// Every glyph in the run is bold: the font is a bold face, or the text is
+    /// drawn so that its stroke thickens it (`Tr` 2).
+    pub bold: bool,
 }
 
 /// An image XObject placed on the page.
@@ -187,6 +190,7 @@ struct GState {
     ctm: Matrix,
     font_size: f64,
     font_name: Option<String>,
+    render_mode: i64,
     leading: f64,
     tm: (f64, f64),
     tlm: (f64, f64),
@@ -370,6 +374,9 @@ impl ContentParser {
         // Text state.
         let mut font_size = 12.0_f64;
         let mut font_name: Option<String> = None;
+        // Text rendering mode: 2 fills and strokes the glyphs, which is how a
+        // producer makes a bold face it does not have.
+        let mut render_mode = 0_i64;
         let mut tm = (0.0_f64, 0.0_f64);
         let mut tlm = (0.0_f64, 0.0_f64);
         // Linear part of the text matrix (`a b c d`), which is what rotates text.
@@ -407,6 +414,8 @@ impl ContentParser {
         let mut line_origin = (0.0_f64, 0.0_f64);
         let mut line_font_size = font_size;
         let mut line_font_name: Option<String> = None;
+        // Every glyph shown on the line is bold, so far (none yet, so true).
+        let mut line_bold = true;
         // Device-space direction the pen travels along, and the glyph's own
         // `up` direction. Both come from the text matrix, so rotated text is
         // reported where it actually is.
@@ -464,6 +473,7 @@ impl ContentParser {
                             font_size: line_font_size,
                             font_name: line_font_name.clone(),
                             rotated: line_rotated,
+                            bold: line_bold,
                         },
                     ));
                 }
@@ -511,6 +521,7 @@ impl ContentParser {
                     line_font_size = font_size * scale;
                     line_rotated = full[1].abs() + full[2].abs() > 0.01 * scale;
                     line_font_name = font_name.clone();
+                    line_bold = bold_now!();
                 }
             };
         }
@@ -531,6 +542,15 @@ impl ContentParser {
                     .as_ref()
                     .or(line_font_name.as_ref())
                     .and_then(|n| self.fonts.get(n))
+            };
+        }
+
+        /// Whether the glyphs shown now are bold: the font in effect is a
+        /// bold face, or the text state strokes the glyphs as it fills them
+        /// (`Tr` 2).
+        macro_rules! bold_now {
+            () => {
+                render_mode == 2 || decoder!().is_some_and(|d| d.is_bold())
             };
         }
 
@@ -615,6 +635,10 @@ impl ContentParser {
                     clusters.insert(0, " ".to_string());
                 }
                 pending_space = false;
+                // Every character shown on the line has to be bold for the
+                // line to be: a switch to a regular face part-way through it
+                // makes the line not bold.
+                line_bold &= bold_now!();
                 // Where the run's first glyph sits: the text matrix's origin
                 // plus what the pen has travelled since the text was last
                 // positioned.
@@ -763,6 +787,7 @@ impl ContentParser {
                         ctm,
                         font_size,
                         font_name: font_name.clone(),
+                        render_mode,
                         leading,
                         tm,
                         tlm,
@@ -774,6 +799,7 @@ impl ContentParser {
                         ctm = saved.ctm;
                         font_size = saved.font_size;
                         font_name = saved.font_name;
+                        render_mode = saved.render_mode;
                         leading = saved.leading;
                         tm = saved.tm;
                         tlm = saved.tlm;
@@ -914,6 +940,14 @@ impl ContentParser {
                 "TL" => {
                     if n >= 1 {
                         leading = operands[n - 1].as_num().unwrap_or(leading);
+                    }
+                    operands.clear();
+                }
+                // Text rendering mode (PDF 1.7, 9.3.6): 2 fills and strokes
+                // the glyphs, the producer's own way of making bold text.
+                "Tr" => {
+                    if n >= 1 {
+                        render_mode = operands[n - 1].as_num().unwrap_or(0.0) as i64;
                     }
                     operands.clear();
                 }
@@ -1203,6 +1237,7 @@ fn join_right_to_left(built: Vec<(Vec<GlyphRun>, TextSpan)>) -> Vec<TextSpan> {
             ];
             last.span.font_size = last.span.font_size.max(span.font_size);
             last.span.rotated |= span.rotated;
+            last.span.bold &= span.bold;
         } else {
             pieces.push(Piece { span, runs });
         }

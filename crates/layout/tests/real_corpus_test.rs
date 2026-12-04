@@ -67,6 +67,7 @@ fn pages_of(bytes: &[u8]) -> Vec<Page> {
                     bbox: s.bbox,
                     font_size: s.font_size,
                     rotated: s.rotated,
+                    bold: s.bold,
                 })
                 .collect(),
             size: [page.width, page.height],
