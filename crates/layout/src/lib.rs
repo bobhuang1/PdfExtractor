@@ -1479,10 +1479,17 @@ fn paragraphs_in(
         // embeddings…` in `math_layernorm` is 10 pt over a 10 pt body.
         // Half a point of slack: a page drawn at a 0.996 scale reports a 10 pt
         // line as 9.96 pt, and it is still the body's size.
+        // A caption is not a heading however it is set: the ruled-table fixture
+        // sets `Table 1. …` in the bold face at the body's size, and the reader
+        // has named that line a caption since the table rule landed.
         let bold_shape = !names_headings
             && group.iter().all(|l| l.bold)
             && font_size >= body_size - 0.5
-            && text.chars().any(char::is_alphabetic);
+            && text.chars().any(char::is_alphabetic)
+            && !starts_with_word(
+                &text,
+                &["figure", "fig.", "table", "tab.", "listing", "algorithm"],
+            );
         let label = if formula {
             "formula"
         } else if group.iter().all(|l| l.rotated) && in_margin {
@@ -2501,6 +2508,49 @@ mod tests {
         let got = texts(&out);
         assert!(
             got.iter().all(|(_, label)| label != "section_header"),
+            "{got:?}"
+        );
+    }
+
+    /// A caption is a caption however it is set. `ruled_table.pdf` sets both
+    /// its table captions in the bold face at the body's size, and they must
+    /// not become headings by their shape.
+    #[test]
+    fn a_bold_caption_at_the_body_size_stays_a_caption() {
+        let spans = vec![
+            span("A Paper Title", 72.0, 60.0, 300.0, 78.0, 18.0),
+            span(
+                "The body of the paper is set in a regular face and runs on",
+                72.0,
+                100.0,
+                540.0,
+                112.0,
+                10.0,
+            ),
+            bold_span(
+                "Table 2. A plain ruled table",
+                72.0,
+                140.0,
+                300.0,
+                152.0,
+                10.0,
+            ),
+            span(
+                "The regular text resumes here and explains the table.",
+                72.0,
+                176.0,
+                540.0,
+                188.0,
+                10.0,
+            ),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        let got = texts(&out);
+        assert!(
+            got.contains(&(
+                "Table 2. A plain ruled table".to_string(),
+                "caption".to_string()
+            )),
             "{got:?}"
         );
     }

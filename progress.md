@@ -2822,7 +2822,9 @@ drawn at a 0.996 scale reports a 10 pt heading as 9.96 pt over a 10 pt body
 (`math_layernorm`'s `Order embeddings and skip-thoughts`), so the comparison
 carries half a point of slack. A bold second line of a first-page title stays
 the title, and a bold line below the body's size (a figure's label, a table's
-header) stays text.
+header) stays text, and a caption is still a caption however it is set:
+`ruled_table.pdf` sets both `Table 1. …` lines in the bold face at the body's
+size, and the shape rule must not take them from the caption rule.
 
 C21's gate is the document's: a PDF whose outline names headings keeps them,
 and the face is not read. On the corpus that is what keeps `arxiv_attention`
@@ -2840,10 +2842,13 @@ with no document worse.
 Pinned by `a_bold_line_at_the_body_size_is_a_heading_by_its_shape`,
 `a_bold_body_size_line_is_text_when_the_document_names_its_headings`,
 `a_bold_line_below_the_body_size_stays_text`,
+`a_bold_caption_at_the_body_size_stays_a_caption`,
 `a_wrapped_bold_title_keeps_its_second_line` and
-`a_font_name_says_whether_its_face_is_bold`.
+`a_font_name_says_whether_its_face_is_bold`. The caption rule was found by
+the full gate's `the_ruled_table_fixture_reads_as_the_grid_its_rules_draw`,
+which C31 had moved.
 
-Checks: `cargo test -p pdfextractor-layout --lib` **67 passed** and its
+Checks: `cargo test -p pdfextractor-layout --lib` **68 passed** and its
 `real_corpus_test` **6 passed**, `cargo test -p pdfextractor-pdf-parser`
 **81** lib tests and all **13** integration targets passed,
 `cargo test -p pdfextractor-ui --test corpus_report_test --locked --
@@ -2851,3 +2856,27 @@ Checks: `cargo test -p pdfextractor-layout --lib` **67 passed** and its
 --check` clean. Clippy's `-D warnings` still stops on the pre-existing
 eight-argument lints — `paragraphs_in` and `analyze_page_with_headings` in
 layout (8/7, as at HEAD) and `convert_pdf` in the pipeline — untouched.
+
+### 2026-12-04 — closing review: the full gate after C31
+
+`scripts/test.sh --full` over the tree with C31 landed exits 0: **104 targets,
+1,461 passed, 0 failed, 1 ignored** (`preview_cost`), no warnings, the Docling
+oracle on, the corpus gate inside it (`section_header` 170/220 · 77.3% over 61
+documents, no document worse) and `documentation_test` agreeing the suite holds
+1,462 tests.
+
+It found one regression C31 had introduced. `ruled_table.pdf` sets both its
+`Table 1. …` captions in the bold face at the body's size, and the shape rule
+took them before the caption rule could: the fixture read `title` and
+`section_header` instead of two `caption`s. Caption-opening lines are now
+excluded from the shape test (the break still stands them off the table), and
+`a_bold_caption_at_the_body_size_stays_a_caption` pins it; the corpus report is
+unchanged at 170/220 and the suite moved 1,461 → 1,462.
+
+The in-scope cycles are all landed or measured into *Deferred*, so the plan is
+closed apart from C20 (the owner's signed release) and the deferred list.
+B3's remaining PDF headings are not a heading rule: `math_seq2seq` draws each
+word's first capital a size larger than the rest, so its headings read
+`A BSTRACT` and `N EURAL M ACHINE` — `pdftotext` reads the same spacing — and
+the text match, not the label, is what misses. That spacing is the first
+measurement of a future round.
