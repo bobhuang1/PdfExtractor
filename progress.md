@@ -2585,3 +2585,16 @@ carries neither — pinned in the fallback CLI test and by the parser's
 the corpus ratchet are unchanged. Reading the emphasis back on the next pass,
 and the same facts in HTML, are the next steps: the `**Notes:**` label a note
 is written with would be read as emphasis on the note's first words.
+
+### 2026-12-04 — C17b: the gap below a caption line, inert and reverted
+
+Measured a boundary the ratchet had not seen: a line opening `Figure`/`Table`
+starts its own item when the next line begins more than its own height below
+it — a figure stands between the caption and the paragraph above it, where a
+paragraph's last line is followed by its next paragraph at the leading. The
+corpus report read exactly the baseline's `caption` **27/56** (ours 57), with
+no document better and none worse: the boundary never cuts in these
+documents, so it improves nothing and is reverted rather than shipped. The
+three earlier C17b builds stay as recorded: the boundary alone (28/56, 5
+documents worse), the lane build (28/56, 2 worse by one one-sided row each)
+and the caption's own mark or picture (3 worse).
