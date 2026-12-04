@@ -4,7 +4,7 @@ use crate::{
     is_representable_media_type, BoundingBox, CoordOrigin, DoclingDocument, Group, HtmlHead,
     ImageRef, Origin, Page, PictureClassificationMetaField, PictureClassificationPrediction,
     PictureItem, PictureMeta, Provenance, Ref, Size, TableCell, TableData, TableItem,
-    TabularChartMetaField, TextItem,
+    TabularChartMetaField, TextFormat, TextItem,
 };
 use std::collections::BTreeMap;
 
@@ -275,6 +275,7 @@ impl DocumentBuilder {
             marker: None,
             hyperlink: label.hyperlink,
             quote: false,
+            formatting: None,
         });
         if let Some(item) = self.doc.texts.get_mut(idx) {
             apply_structure(item, label.level, label.marker, label.enumerated);
@@ -367,6 +368,23 @@ impl DocumentBuilder {
             if let Some(item) = self.doc.texts.get_mut(index) {
                 item.hyperlink = Some(url);
             }
+        }
+        self
+    }
+
+    /// Set how the text item just added is set: its bold, its italic and its
+    /// size.
+    ///
+    /// The model has no field Docling publishes for it, so it is kept beside
+    /// the model and skipped when the document is written — a Docling consumer
+    /// reads the paragraph Docling itself would make. A format that says
+    /// nothing is left off entirely.
+    pub fn format_last_text(&mut self, format: TextFormat) -> &mut Self {
+        if format == TextFormat::default() {
+            return self;
+        }
+        if let Some(item) = self.doc.texts.last_mut() {
+            item.formatting = Some(format);
         }
         self
     }
@@ -866,6 +884,9 @@ impl DocumentBuilder {
             // Only a flow reader can find a quotation; every other one sets it
             // on the item it placed ([`Self::add_quotation`]).
             quote: false,
+            // A flow reader that reads a document's formatting sets it on the
+            // item it placed ([`Self::format_last_text`]).
+            formatting: None,
         });
         Ref {
             ref_path: format!("#/texts/{idx}"),

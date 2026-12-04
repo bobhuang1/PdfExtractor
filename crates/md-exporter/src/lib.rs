@@ -83,7 +83,9 @@
 //! lines can appear, so two renders of the same document are byte-identical.
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use pdfextractor_core::{DoclingDocument, Group, ImageRef, PictureItem, TableItem, TextItem};
+use pdfextractor_core::{
+    DoclingDocument, Group, ImageRef, PictureItem, TableItem, TextFormat, TextItem,
+};
 use std::path::{Path, PathBuf};
 
 /// The tree walk every non-JSON writer shares.
@@ -368,6 +370,21 @@ impl<'a> Renderer<'a> {
     }
 }
 
+/// `text` with the emphasis a paragraph's formatting asks for: `**…**` for
+/// bold, `*…*` for italic and `***…***` for both, so a run the document set
+/// apart reads apart in the Markdown.
+fn emphasized(text: String, formatting: Option<TextFormat>) -> String {
+    let Some(formatting) = formatting else {
+        return text;
+    };
+    match (formatting.bold, formatting.italic) {
+        (true, true) => format!("***{text}***"),
+        (true, false) => format!("**{text}**"),
+        (false, true) => format!("*{text}*"),
+        (false, false) => text,
+    }
+}
+
 /// The Markdown writer as a [`Visitor`]: the shared walk decides what is
 /// visited and in what order, this decides what each item becomes.
 impl Visitor for Renderer<'_> {
@@ -439,8 +456,14 @@ impl Renderer<'_> {
                 "> {}",
                 inline_linked(&item.text, item.hyperlink.as_deref())
             )),
-            // Paragraphs, captions, footnotes, references: a paragraph each.
-            _ => self.block(inline_linked(&item.text, item.hyperlink.as_deref())),
+            // Paragraphs, captions, footnotes, references: a paragraph each,
+            // with the emphasis the document set them in. A size has no
+            // Markdown of its own: it is what raises a formatted heading, and
+            // the label already says that.
+            _ => self.block(emphasized(
+                inline_linked(&item.text, item.hyperlink.as_deref()),
+                item.formatting,
+            )),
         }
     }
 

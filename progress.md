@@ -2565,3 +2565,23 @@ The brief pair's fallback test and its bridge comparison
 said, and every other `.doc` fixture and the corpus ratchet are unchanged:
 `caption` 27/56 and `section_header` 167/220 · 75.9%. The tree lists 1,457
 tests, 155 of them end-to-end in `cli_test`.
+
+### 2026-12-04 — C26: the formatting carried beside the model, and into the Markdown
+
+`sprmCFItalic` joins bold and size, so a run's emphasis is read whole from the
+`CHPX` over the piece table. The paragraph's formatting — every run bold and
+italic, the size its words are set in — rides on `DocItem::Text`, and the
+pipeline puts it on `TextItem::formatting`, skipped when the document is
+written exactly as `quote` is: Docling's text item has no field for it
+(`extra_forbidden`), so the JSON is unchanged and the fact lives beside the
+model. The Markdown writer sets a paragraph in `**…**`, `*…*` or `***…***`
+from it; a size has no Markdown, and it is what already raises a formatted
+headline.
+
+The fixture gained a bold line *at* the body's size (`Directions held.`), so
+the fallback writes `## Outlook` and `**Directions held.**` while the JSON
+carries neither — pinned in the fallback CLI test and by the parser's
+`DocFormat` assertions. The bridge comparison, the Markdown fixed points and
+the corpus ratchet are unchanged. Reading the emphasis back on the next pass,
+and the same facts in HTML, are the next steps: the `**Notes:**` label a note
+is written with would be read as emphasis on the note's first words.

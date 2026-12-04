@@ -47,6 +47,9 @@ pub enum DocItem {
         /// The URL the words point at, when they are a `HYPERLINK` field's
         /// result.
         hyperlink: Option<String>,
+        /// How the paragraph is set: every run bold and italic, and the size
+        /// its words are set in, when the character properties say.
+        formatting: DocFormat,
     },
     /// A table rebuilt from its cell marks and its row properties: a cell a
     /// merge covers is left out, its slots held by the spanning cell.
@@ -55,6 +58,17 @@ pub enum DocItem {
     /// placement requires character formatting, so the placeholder is reported
     /// without pixels rather than guessed.
     Picture,
+}
+
+/// How a paragraph is set, from its runs' character properties.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct DocFormat {
+    /// Every run of the paragraph is bold.
+    pub bold: bool,
+    /// Every run of the paragraph is italic.
+    pub italic: bool,
+    /// The size the paragraph's words are set in, in points.
+    pub size: Option<f64>,
 }
 
 /// A table read from a Word table: its grid and the cells that are the table.
@@ -183,6 +197,7 @@ impl DocDocument {
                     level: None,
                     marker: None,
                     hyperlink: None,
+                    formatting: DocFormat::default(),
                 });
             }
         }
@@ -266,7 +281,7 @@ fn structure_with(
     // of it is bold and the size its words are set in, from the CHPX run the
     // piece table puts each character in.
     let mut shape = ParagraphShape::default();
-    let mut shapes: Vec<(usize, bool, Option<f64>)> = Vec::new();
+    let mut shapes: Vec<(usize, DocFormat)> = Vec::new();
 
     for (index, &c) in chars.iter().enumerate() {
         if index.is_multiple_of(4096) {
@@ -451,6 +466,7 @@ fn commit(
             level,
             marker,
             hyperlink,
+            formatting: DocFormat::default(),
         });
     }
     text.clear();
@@ -478,10 +494,10 @@ fn commit_shaped(
     block: Block<'_>,
     picture: &mut bool,
     shape: &mut ParagraphShape,
-    shapes: &mut Vec<(usize, bool, Option<f64>)>,
+    shapes: &mut Vec<(usize, DocFormat)>,
 ) {
     let before = items.len();
-    let (bold, size) = shape.take();
+    let format = shape.take();
     commit(
         items,
         text,
@@ -492,7 +508,10 @@ fn commit_shaped(
         picture,
     );
     if items.len() > before {
-        shapes.push((before, bold, size));
+        if let Some(DocItem::Text { formatting, .. }) = items.get_mut(before) {
+            *formatting = format;
+        }
+        shapes.push((before, format));
     }
 }
 
@@ -506,6 +525,7 @@ struct ParagraphShape {
     /// Runs that carry a character of the paragraph.
     runs: usize,
     bold_runs: usize,
+    italic_runs: usize,
     /// The characters the paragraph has in each size, in half-points.
     size_chars: HashMap<u32, usize>,
 }
@@ -520,6 +540,9 @@ impl ParagraphShape {
             if facts.is_some_and(|facts| facts.bold) {
                 self.bold_runs += 1;
             }
+            if facts.is_some_and(|facts| facts.italic) {
+                self.italic_runs += 1;
+            }
         }
         if let Some(size) = facts.and_then(|facts| facts.size) {
             *self
@@ -529,17 +552,21 @@ impl ParagraphShape {
         }
     }
 
-    /// Whether every run is bold and the size its words are set in, then start
-    /// over: one paragraph's shape is not the next's.
-    fn take(&mut self) -> (bool, Option<f64>) {
-        let all_bold = self.runs > 0 && self.bold_runs == self.runs;
-        let size = self
-            .size_chars
-            .iter()
-            .max_by_key(|(_, chars)| **chars)
-            .map(|(half_points, _)| *half_points as f64 / 2.0);
+    /// Whether every run is bold and italic and the size its words are set in,
+    /// then start over: one paragraph's shape is not the next's.
+    fn take(&mut self) -> DocFormat {
+        let all = self.runs > 0;
+        let format = DocFormat {
+            bold: all && self.bold_runs == self.runs,
+            italic: all && self.italic_runs == self.runs,
+            size: self
+                .size_chars
+                .iter()
+                .max_by_key(|(_, chars)| **chars)
+                .map(|(half_points, _)| *half_points as f64 / 2.0),
+        };
         *self = ParagraphShape::default();
-        (all_bold, size)
+        format
     }
 }
 
@@ -553,7 +580,7 @@ impl ParagraphShape {
 /// boundaries the stylesheet already gets right (measured on the DOCX reader,
 /// 2026-12-03). A style the stylesheet merely *defines* is not one the
 /// document uses, so the test is the items read rather than the table.
-fn mark_headings(items: &mut [DocItem], shapes: Vec<(usize, bool, Option<f64>)>) {
+fn mark_headings(items: &mut [DocItem], shapes: Vec<(usize, DocFormat)>) {
     let named = items
         .iter()
         .any(|item| matches!(item, DocItem::Text { label, .. } if label == "section_header"));
@@ -561,8 +588,8 @@ fn mark_headings(items: &mut [DocItem], shapes: Vec<(usize, bool, Option<f64>)>)
         return;
     }
     let mut chars_by_size: HashMap<u32, usize> = HashMap::new();
-    for (index, _, size) in &shapes {
-        let Some(size) = size else { continue };
+    for (index, format) in &shapes {
+        let Some(size) = format.size else { continue };
         let chars = match items.get(*index) {
             Some(DocItem::Text { text, .. }) => text.chars().count(),
             _ => 0,
@@ -575,9 +602,9 @@ fn mark_headings(items: &mut [DocItem], shapes: Vec<(usize, bool, Option<f64>)>)
         return;
     };
     let body = *body as f64 / 2.0;
-    for (index, bold, size) in shapes {
-        let Some(size) = size else { continue };
-        if !bold || size <= body {
+    for (index, format) in shapes {
+        let Some(size) = format.size else { continue };
+        if !format.bold || size <= body {
             continue;
         }
         if let Some(DocItem::Text { label, .. }) = items.get_mut(index) {
@@ -975,6 +1002,7 @@ fn papx_runs(word: &[u8], table: &[u8], fib: &Fib, guard: &Guard<'_>) -> Result<
 #[derive(Debug, Clone, Copy, Default)]
 struct CharacterFacts {
     bold: bool,
+    italic: bool,
     size: Option<f64>,
 }
 
@@ -1049,8 +1077,8 @@ fn chpx_runs(word: &[u8], table: &[u8], fib: &Fib, guard: &Guard<'_>) -> Result<
     Ok(runs)
 }
 
-/// Read the character properties out of a CHPX grpprl: `sprmCFBold` and
-/// `sprmCHps` are the two the model can hold.
+/// Read the character properties out of a CHPX grpprl: `sprmCFBold`,
+/// `sprmCFItalic` and `sprmCHps` are the three the model can hold.
 fn character_properties(grpprl: &[u8]) -> CharacterFacts {
     let mut facts = CharacterFacts::default();
     let mut at = 0usize;
@@ -1068,9 +1096,11 @@ fn character_properties(grpprl: &[u8]) -> CharacterFacts {
             break;
         };
         match sprm {
-            // `sprmCFBold`: 1 is bold, 0 is not; 128 (`use style`) and 129
-            // (`invert style`) state nothing the stylesheet here says.
+            // `sprmCFBold` and `sprmCFItalic`: 1 is on, 0 is off; 128
+            // (`use style`) and 129 (`invert style`) state nothing the
+            // stylesheet here says.
             0x0835 => facts.bold = operand.first().is_some_and(|b| *b == 1),
+            0x0836 => facts.italic = operand.first().is_some_and(|b| *b == 1),
             // `sprmCHps`: half-points.
             0x4A43 => {
                 facts.size = le16(operand, 0)
@@ -1527,21 +1557,24 @@ mod tests {
                     label: "paragraph".into(),
                     level: None,
                     marker: None,
-                    hyperlink: None
+                    hyperlink: None,
+                    formatting: DocFormat::default(),
                 },
                 DocItem::Text {
                     text: "two".into(),
                     label: "paragraph".into(),
                     level: None,
                     marker: None,
-                    hyperlink: None
+                    hyperlink: None,
+                    formatting: DocFormat::default(),
                 },
                 DocItem::Text {
                     text: "three".into(),
                     label: "paragraph".into(),
                     level: None,
                     marker: None,
-                    hyperlink: None
+                    hyperlink: None,
+                    formatting: DocFormat::default(),
                 },
             ]
         );
@@ -1596,7 +1629,8 @@ mod tests {
                 label: "paragraph".into(),
                 level: None,
                 marker: None,
-                hyperlink: None
+                hyperlink: None,
+                formatting: DocFormat::default(),
             }
         );
         assert_eq!(items[1], DocItem::Picture);
@@ -1635,6 +1669,7 @@ mod tests {
                 level: None,
                 marker: None,
                 hyperlink: None,
+                formatting: DocFormat::default(),
             }
         );
         assert_eq!(
@@ -1645,6 +1680,7 @@ mod tests {
                 level: None,
                 marker: None,
                 hyperlink: Some("https://example.com/filing".into()),
+                formatting: DocFormat::default(),
             }
         );
         assert_eq!(
@@ -1655,6 +1691,7 @@ mod tests {
                 level: None,
                 marker: None,
                 hyperlink: None,
+                formatting: DocFormat::default(),
             }
         );
     }

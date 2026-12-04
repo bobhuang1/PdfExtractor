@@ -14365,6 +14365,30 @@ fn a_legacy_doc_reads_a_headline_by_its_formatting_without_libreoffice() {
         "paragraph",
     );
     labelled("Supply stayed tight through the quarter.", "paragraph");
+
+    // The same document in Markdown: the headline is a section at `##`, and
+    // the bold body line carries the emphasis the character properties state
+    // — the formatting reaches a writer without LibreOffice, while the Json
+    // above it carries no field for it.
+    let markdown = ws.join("headline_in_formatting.md");
+    let out = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
+        .args([
+            "-i",
+            input.to_str().unwrap(),
+            "-o",
+            markdown.to_str().unwrap(),
+            "--to",
+            "md",
+            "--ocr",
+            "never",
+        ])
+        .env("PATH", "/nonexistent")
+        .output()
+        .expect("run the CLI");
+    assert!(out.status.success(), "CLI failed: {}", stderr_of(&out));
+    let text = std::fs::read_to_string(&markdown).expect("the Markdown");
+    assert!(text.contains("## Outlook"), "{text}");
+    assert!(text.contains("**Directions held.**"), "{text}");
 }
 
 /// A legacy `.doc` is a compound file whose binary stream the built-in reader

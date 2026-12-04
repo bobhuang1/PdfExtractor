@@ -3357,6 +3357,7 @@ fn convert_doc(
                 level,
                 marker,
                 hyperlink,
+                formatting,
             } => {
                 builder.add_labeled_item_with_link(
                     text,
@@ -3366,6 +3367,14 @@ fn convert_doc(
                     enumerated(marker),
                     hyperlink.clone(),
                 );
+                // How the paragraph is set lives beside the model, which has
+                // no field Docling publishes for it: a bold, italic or sized
+                // run reaches the writers and no Docling consumer.
+                builder.format_last_text(pdfextractor_core::TextFormat {
+                    bold: formatting.bold,
+                    italic: formatting.italic,
+                    size: formatting.size,
+                });
             }
             pdfextractor_doc_parser::DocItem::Table { table } => {
                 builder.add_table_grid(&GridTable {

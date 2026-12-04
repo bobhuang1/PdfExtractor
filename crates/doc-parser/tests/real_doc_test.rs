@@ -207,6 +207,44 @@ fn a_headline_in_formatting_is_a_heading() {
         "paragraph",
     );
     labelled("Supply stayed tight through the quarter.", "paragraph");
+    // The formatting the character properties (`CHPX`) state, read over the
+    // piece table: the headline bold at 16 pt over the 12 pt body, and the
+    // bold body line at the body's own size, so it stays prose.
+    let format = |words: &str| -> pdfextractor_doc_parser::DocFormat {
+        doc.items
+            .iter()
+            .find_map(|item| match item {
+                DocItem::Text {
+                    text, formatting, ..
+                } if text == words => Some(*formatting),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no text saying {words:?}"))
+    };
+    assert_eq!(
+        format("Outlook"),
+        pdfextractor_doc_parser::DocFormat {
+            bold: true,
+            italic: false,
+            size: Some(16.0),
+        }
+    );
+    assert_eq!(
+        format("Directions held."),
+        pdfextractor_doc_parser::DocFormat {
+            bold: true,
+            italic: false,
+            size: Some(12.0),
+        }
+    );
+    assert_eq!(
+        format("Supply stayed tight through the quarter."),
+        pdfextractor_doc_parser::DocFormat {
+            bold: false,
+            italic: false,
+            size: Some(12.0),
+        }
+    );
 }
 
 /// Headers, footers and comments are separate subdocuments of the character

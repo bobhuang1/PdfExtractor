@@ -278,6 +278,18 @@ pub struct Group {
     pub label: String,
 }
 
+/// How a text item's words are set.
+///
+/// Every run of the item shares it: a paragraph that mixes bold and plain
+/// words reports nothing rather than claiming the whole of it is bold.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct TextFormat {
+    pub bold: bool,
+    pub italic: bool,
+    /// The size the words are set in, in points.
+    pub size: Option<f64>,
+}
+
 /// Text item
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -308,6 +320,14 @@ pub struct TextItem {
     /// goes nowhere.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hyperlink: Option<String>,
+    /// How the document sets these words: bold, italic and the size it is
+    /// set in, when the reader can tell.
+    ///
+    /// Docling's text item has no formatting of its own — its JSON is
+    /// `extra_forbidden` — so the fact lives beside the model, skipped when
+    /// the document is written, the way [`TextItem::quote`] does.
+    #[serde(skip)]
+    pub formatting: Option<TextFormat>,
     /// Whether the document set these words apart as a quotation.
     ///
     /// Docling has no block quote: its own readers flatten a `<blockquote>` or

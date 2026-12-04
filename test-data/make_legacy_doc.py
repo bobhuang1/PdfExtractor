@@ -214,7 +214,9 @@ def write_formatted_headline(scratch: Path) -> None:
 
     Every run of `Outlook` is bold and set at 16 pt, the body around it at
     12 pt and not bold, and no style names a heading at all — so the shape is
-    the only thing that says it is one.
+    the only thing that says it is one. `Directions held.` is bold *at* the
+    body's size, so it stays prose and its bold has to reach the writer as
+    `**Directions held.**`.
     """
     document = Document()
     body = document.add_paragraph()
@@ -226,6 +228,10 @@ def write_formatted_headline(scratch: Path) -> None:
     run = headline.add_run("Outlook")
     run.bold = True
     run.font.size = Pt(16)
+    direction = document.add_paragraph()
+    run = direction.add_run("Directions held.")
+    run.bold = True
+    run.font.size = Pt(12)
     closing = document.add_paragraph()
     run = closing.add_run("Supply stayed tight through the quarter.")
     run.font.size = Pt(12)
