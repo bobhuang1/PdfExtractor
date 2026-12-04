@@ -2598,3 +2598,29 @@ documents, so it improves nothing and is reverted rather than shipped. The
 three earlier C17b builds stay as recorded: the boundary alone (28/56, 5
 documents worse), the lane build (28/56, 2 worse by one one-sided row each)
 and the caption's own mark or picture (3 worse).
+
+### 2026-12-04 — C17b closed: four builds measured, no working signal
+
+The caption boundary the plan left open closes rather than being measured again.
+Four builds stand against the ratchet, and every one either costs corpus
+documents or changes no reading:
+
+| Build | `caption` | ours | Cost |
+|---|---|---|---|
+| Boundary alone (short line, own column) | 28/56 | 67 | 5 documents worse |
+| Lane from the blocks + sentence end above | 28/56 | 59 | 2 worse, one one-sided row each |
+| Caption's own mark / the picture it names | 28/56 | 58 | 3 worse |
+| Gap below the line | 27/56 | 57 | none — inert |
+
+So the shape has no working signal in this corpus: the builds that cut cost
+documents, and the one that costs nothing cuts nothing. A caption line here is a
+full-width, justified, short line set at the body's size — geometrically the same
+object a paragraph's last line is — so a reader cannot separate them without the
+figure's picture or the text's own cue, neither of which the corpus gives.
+
+The plan moves to its next in-scope item, C27: a DOCX run's *direct* bold and
+size (`w:rPr`'s `w:b`/`w:sz`, where the paragraph's style names no heading),
+which stands between `section_header` 167/220 and the reference's 220 with
+`math_seq2seq` 10, `math_layernorm` 4, `math_gan` 3, `FloatingPictures.doc` 3
+and one each on `dummy`, `irs_f1040` and `tracemonkey` still missing. C21's
+style-based reader is the working signal it widens.
