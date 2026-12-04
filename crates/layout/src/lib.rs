@@ -2031,16 +2031,21 @@ mod tests {
     /// that runs full width and opens the same way stays prose (`Figure 3
     /// shows…` opening a paragraph is a sentence).
     ///
-    /// Measured against the corpus ratchet on 2026-12-04 and not shipped: it
-    /// earns one caption (`caption` recall **27/56 → 28/56**, ours 57 → 67)
-    /// and reads **5 documents worse** — `tracemonkey` rows 432 → 438
-    /// (`differs` 139 → 142, `oursOnly` 84 → 89), `arxiv_attention`
-    /// 97 → 100 / 117 → 120, `math_seq2seq` 119 → 123 / 101 → 106,
-    /// `math_layernorm` 79 → 81 / 71 → 73 and `math_gan` 88 → 90 — so the
-    /// words either side of the line are not what separates a caption from the
-    /// paragraph it opens: the column it stands in is, which is C17a's lane
-    /// model. See `plan.md`'s C17b.
-    #[ignore = "measured worse on the corpus; the spec for the caption boundary"]
+    /// Builds measured against the corpus ratchet on 2026-12-04, none shipped.
+    /// The boundary alone earns one caption (`caption` recall **27/56 → 28/56**,
+    /// ours 57 → 67) and reads **5 documents worse** — `tracemonkey` rows
+    /// 432 → 438 (`differs` 139 → 142, `oursOnly` 84 → 89),
+    /// `arxiv_attention` 97 → 100 / 117 → 120, `math_seq2seq` 119 → 123 /
+    /// 101 → 106, `math_layernorm` 79 → 81 / 71 → 73 and `math_gan`
+    /// 88 → 90 — so the words either side of the line are not what separates
+    /// a caption from the paragraph it opens. The lane the caption sits in —
+    /// from the page's blocks, their heights and common left edges, before any
+    /// boundary — is the third build: it reads **28/56** (ours 57 → 59) and
+    /// **2 documents worse** by one one-sided row each (`math_layernorm` 71 →
+    /// 72, `math_seq2seq` 101 → 102), refused too; single-line lanes read
+    /// identically, and a caption's own mark (`Figure 3:`) and the picture it
+    /// names each read 3 documents worse. See `plan.md`'s C17b.
+    #[ignore = "measured worse on the corpus; the spec for the lane model"]
     #[test]
     fn a_caption_in_its_own_column_is_its_own_item() {
         let spans = vec![

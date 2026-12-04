@@ -2508,6 +2508,16 @@ and two repository gates were already red.
 
 ### 2026-12-04 — C17b measured again: the caption's own boundary, refused
 
+- Built the third reading: establish the lane a caption sits in from the page's
+  blocks — their heights and common left edges — before any boundary, so a short
+  line in a short lane with a sentence ended above it starts and ends its own
+  item. Measured with the CLI rebuilt: `caption` recall **27/56 → 28/56**, ours
+  57 → **59**, and **2 documents worse** by one one-sided row each
+  (`math_layernorm` rows only ours 71 → 72, `math_seq2seq` 101 → 102). The
+  ratchet refuses it, so it is reverted and the boundary reading stays out;
+  `a_caption_in_its_own_column_is_its_own_item` stays ignored with these
+  numbers, and `plan.md`'s C17b carries them.
+
 - **The build.** A line that opens `Figure`/`Fig.`/`Table`/`Tab.`/`Listing`/
   `Algorithm` and stops short of its column's right edge starts and ends its own
   item, so the caption does not merge with the paragraph above it or the one
