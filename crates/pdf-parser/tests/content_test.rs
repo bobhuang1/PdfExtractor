@@ -113,3 +113,67 @@ fn a_repositioning_td_is_not_a_space_but_an_overshoot_is() {
          expressed by moving the pen"
     );
 }
+
+/// One text object drawing a capital at 20 pt and then a run at 10 pt, with the
+/// second run's `Td` given in points from the same line origin. `A` advances
+/// 10 pt at 20 pt (500-unit width), so `dx` is 10 pt plus whatever gap the test
+/// is about, measured in em of the 10 pt run.
+///
+/// `math_seq2seq` writes every heading this way — a large capital, then small
+/// capitals that carry letter-spacing — and read `A BSTRACT` until the tracking
+/// between them stopped being taken for a word gap.
+fn size_change_pdf(first: &str, dx: f64) -> Vec<u8> {
+    let stream = format!("BT /F1 20 Tf 10 50 Td ({first}) Tj /F1 10 Tf {dx} 0 Td (BB) Tj ET\n");
+    // Codes 65..=97 (`A`..`a`), all 500 units: `A` and `a` advance half their
+    // size, and the second run is `BB`.
+    let widths = vec!["500"; 33].join(" ");
+    format!(
+        "%PDF-1.4\n\
+         1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+         2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n\
+         3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] \
+         /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n\
+         4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica \
+         /FirstChar 65 /LastChar 97 /Widths [{widths}] >> endobj\n\
+         5 0 obj << /Length {} >>\nstream\n{stream}endstream\nendobj\n",
+        stream.len()
+    )
+    .into_bytes()
+}
+
+#[test]
+fn tracking_after_a_larger_capital_is_not_a_space() {
+    // 10 pt of advance plus 0.5 pt: 0.05 em of the small run's size, the
+    // letter-spacing a small-caps heading carries after its first letter.
+    let doc = PdfDocument::parse(&size_change_pdf("A", 10.5)).expect("parse");
+    let pages = doc.extract();
+    assert_eq!(
+        pages[0].spans[0].text, "ABB",
+        "the jump after a capital into its small capitals is tracking, not a word gap"
+    );
+}
+
+#[test]
+fn a_word_gap_after_a_capital_at_a_size_change_is_a_space() {
+    // 0.3 em at the smaller size: the narrowest gap the corpus uses for a word
+    // after a size change, and wider than the tracking band.
+    let doc = PdfDocument::parse(&size_change_pdf("A", 13.0)).expect("parse");
+    let pages = doc.extract();
+    assert_eq!(
+        pages[0].spans[0].text, "A BB",
+        "a jump wider than the tracking band is still a word gap"
+    );
+}
+
+#[test]
+fn a_small_gap_after_a_lowercase_letter_is_a_space() {
+    // The same 0.05 em jump out of `a`: `math_batchnorm`'s `for k` and
+    // `Figure 3: For` end in a lowercase letter or punctuation, where this
+    // magnitude is the space the producer means.
+    let doc = PdfDocument::parse(&size_change_pdf("a", 10.5)).expect("parse");
+    let pages = doc.extract();
+    assert_eq!(
+        pages[0].spans[0].text, "a BB",
+        "only a jump out of a capital is read as that capital's tracking"
+    );
+}

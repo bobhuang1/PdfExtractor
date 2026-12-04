@@ -126,6 +126,24 @@ const AVG_GLYPH_WIDTH: f64 = 0.5;
 /// A `TJ` offset at or below this is a word gap (see the module docs).
 const SPACE_KERNING: f64 = -120.0;
 
+/// A same-line `Td` that changes the font size, and follows an uppercase letter,
+/// is compared against this many em instead of `TD_GAP_EM`: below it the jump is
+/// the letter-spacing of a small-caps run, not a word break.
+///
+/// `math_seq2seq` sets every heading as a large capital and then small capitals
+/// (`A BSTRACT`, `N EURAL M ACHINE`), and the producer's tracking sits between
+/// the two exactly as it does between every pair of small capitals — 0.049–0.063
+/// em across this corpus, and 0.108 em once before a closing parenthesis. The
+/// narrowest jump the same pages use for a word after a size change is 0.252 em.
+/// 0.15 em sits in the empty band between them.
+///
+/// The uppercase letter is what keeps the rule from eating real spaces. The
+/// same magnitudes appear where a word ends *before* a subscript or a smaller
+/// run — `math_batchnorm`'s `for k`, `Figure 3: For` and `batch x` all follow a
+/// lowercase letter, a digit or punctuation and are held by `TD_GAP_EM` — so
+/// only a jump out of a capital is read as the capital's own tracking.
+const SIZE_CHANGE_GAP_EM: f64 = 0.15;
+
 /// A same-line `Td` that overshoots what has been drawn since the previous
 /// repositioning by more than this many em is a gap the producer expressed by
 /// moving the pen instead of writing a space. One that lands where the glyph
@@ -410,6 +428,15 @@ impl ContentParser {
         // the two is what has been drawn since that repositioning, which is
         // what tells the next `Td` apart from a word gap (see `TD_GAP_EM`).
         let mut anchor_em = 0.0_f64;
+        // The same travel in points. An advance is counted in em of the face that
+        // drew it, so after a size change `line_advance` no longer describes the
+        // distance the pen covered; a jump can only be held against it in points.
+        let mut drawn_pt = 0.0_f64;
+        // `drawn_pt` as of the last same-line `Td`.
+        let mut anchor_pt = 0.0_f64;
+        // The size of the last string shown, which tells a jump at a size change
+        // (a large initial before small caps) from one inside a run.
+        let mut last_show_size = font_size;
         let mut line_has_real_widths = false;
         let mut line_origin = (0.0_f64, 0.0_f64);
         let mut line_font_size = font_size;
@@ -487,6 +514,9 @@ impl ContentParser {
                     // Starting a fresh line, so the pen has not travelled yet.
                     line_advance = 0.0;
                     anchor_em = 0.0;
+                    drawn_pt = 0.0;
+                    anchor_pt = 0.0;
+                    last_show_size = font_size;
                     line_has_real_widths = false;
                     // Text space -> device space: the text matrix first, then the
                     // CTM. The order matters and is the spec's (PDF 1.7, 9.4.2:
@@ -601,10 +631,13 @@ impl ContentParser {
                     Some(em) => {
                         line_advance += em;
                         pen_em += em;
+                        drawn_pt += em * font_size;
                         line_has_real_widths = true;
                     }
                     // No widths: the box and the pen both fall back to the same
-                    // average glyph width.
+                    // average glyph width. That guess is not travel the pen is
+                    // known to have made, so it is not added to `drawn_pt`
+                    // either: a `Td` after it is still read as the whole gap.
                     None => pen_em += $s.chars().count() as f64 * AVG_GLYPH_WIDTH,
                 }
             }};
@@ -644,6 +677,7 @@ impl ContentParser {
                 // positioned.
                 let run_x = show_x!() + pen_em * line_font_size * line_advance_dir.0;
                 advance!($text);
+                last_show_size = font_size;
                 line.push_str(&clusters.concat());
                 // Only a pen that travels to the right lays a line's glyphs
                 // down in visual order: one that travels left was handed the
@@ -996,13 +1030,26 @@ impl ContentParser {
                             // earns the space `show!` inserts — as does a jump
                             // that lands far short of it (see
                             // `TD_GAP_BACKWARD_EM`).
-                            let jump = if font_size.abs() > 0.0 {
-                                dx / font_size
+                            // A size of zero is malformed: the advance in points
+                            // says nothing, so the old em comparison is kept there.
+                            let (jump, gap, size_changed) = if font_size.abs() > 0.0 {
+                                let size = font_size.abs();
+                                (
+                                    dx / font_size,
+                                    (dx - (drawn_pt - anchor_pt)) / font_size,
+                                    (font_size - last_show_size).abs() > 0.01 * size,
+                                )
                             } else {
-                                0.0
+                                (0.0, -(line_advance - anchor_em), false)
                             };
-                            let gap = jump - (line_advance - anchor_em);
-                            if gap > TD_GAP_EM || gap < -TD_GAP_BACKWARD_EM {
+                            // Tracking inside an uppercase word — a capital set
+                            // larger than the small caps that follow it — is not
+                            // a word break, however far the pen jumps.
+                            let tracking = size_changed
+                                && gap >= 0.0
+                                && gap <= SIZE_CHANGE_GAP_EM
+                                && line.chars().last().is_some_and(char::is_uppercase);
+                            if !tracking && (gap > TD_GAP_EM || gap < -TD_GAP_BACKWARD_EM) {
                                 pending_space = true;
                             }
                             // The box keeps counting the move as travel, as
@@ -1010,8 +1057,10 @@ impl ContentParser {
                             // inserted, not about how wide the run is drawn.
                             if dx > 0.0 && font_size.abs() > 0.0 {
                                 line_advance += jump;
+                                drawn_pt += dx;
                             }
                             anchor_em = line_advance;
+                            anchor_pt = drawn_pt;
                         } else {
                             flush!();
                             pending_space = false;
@@ -1066,6 +1115,7 @@ impl ContentParser {
                                         pen_em -= *v / 1000.0;
                                         if line_has_real_widths || *v <= SPACE_KERNING {
                                             line_advance -= *v / 1000.0;
+                                            drawn_pt -= *v / 1000.0 * font_size;
                                         }
                                         if *v <= SPACE_KERNING {
                                             push_space!();

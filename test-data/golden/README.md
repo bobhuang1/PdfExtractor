@@ -934,7 +934,7 @@ Everything is printed on every run either way.
 | Document | Headings read as body text | Blocks merged across a boundary | Why |
 |---|---|---|---|
 | `drawing.docx` | 0 | 0 | Its headings are style ids that are bare numbers (`1`–`4`); the style table's *name* says `heading 1`–`heading 4`, and reading it recovers them. Three of the nineteen are paragraphs a table cell concatenates: their words are still held under a heading label, because the cell's item takes the label of the paragraph that ended it, but they are not headings of their own. The article titles set in bold at 13–14 pt over 12 pt body text are not headings in Docling's reading and are not labelled as ours. |
-| `math_seq2seq.pdf` | 10 | 0 | Appendix headings (`A.1 ARCHITECTURAL CHOICES`) are all-caps and lower than the headings we do find; a real gap. |
+| `math_seq2seq.pdf` | 1 | 0 | The one left is `The translation by the RNNencdec-50 is`, a caption line Docling labels a heading. The appendix headings that made this 10 are read now: the page sets them as a large capital plus small capitals, and the tracking between the two (`A.1 ARCHITECTURAL CHOICES`) was split into a space until C32. The title line is not counted here — the reference states it as one heading, and the page sets a title plus a heading, so neither block holds it whole. |
 | `math_layernorm.pdf` | 4 | 0 | Section headings inside the supplementary material, same rule as above. |
 | `math_gan.pdf` | 3 | 0 | Two are `end for` — Docling reads lines of an algorithm's pseudocode as headers, which we do not; the third (`Acknowledgments`) is ours. |
 | `FloatingPictures.doc` | 3 | 0 | LibreOffice's own style names (`Heading 1`–`Heading 3`) appear as the reference's headings; the file has no such text, which is the `.doc` caveat above. |
@@ -943,12 +943,16 @@ Everything is printed on every run either way.
 | `tracemonkey.pdf` | 1 | 0 | `6.1 Calling Compiled Traces`, a heading the layout suite keeps as body text. |
 | `arxiv_attention.pdf` | 0 | 1 | The arXiv attribution stamp merged with the title above the abstract. |
 
-Every other document is at zero on both, and 158 of the 196 reference headings
-across the corpus are held under a heading label today (0.806): the first five rows
-above are 35 of the 38 misses and the last three are the rest. `cjk_japanese.pdf`
-used to be one of the misses: its heading is set at body size in the body font, so
-no size or weight rule can see it, and it is now read from the title the file
-states about itself (`/Info /Title`).
+Every other document is at zero on both, and **202 of the 228 reference headings**
+across the 61 compared documents are held under a heading label today (0.886): **8**
+are read as body text (`dummy`, `math_layernorm` 4, `irs_f1040`, `math_seq2seq`,
+`tracemonkey`, each within its row above) and **18** are not found at all —
+`math_batchnorm` 6, `tracemonkey` 5, `drawing.docx` 3 and one each on four more.
+`cjk_japanese.pdf` used to be one of the misses: its heading is set at body size in
+the body font, so no size or weight rule can see it, and it is now read from the
+title the file states about itself (`/Info /Title`). `math_seq2seq.pdf`'s 33 came
+back the same way round — not from a label rule but from the reading, once the
+letter-spaced capitals stopped being taken for a word gap (C32).
 
 ### The footnotes
 

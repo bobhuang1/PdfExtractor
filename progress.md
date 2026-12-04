@@ -2922,3 +2922,63 @@ pass through the name path. The content reader's
 
 Checks: `cargo test -p pdfextractor-pdf-parser --lib --test content_test`
 **82 + 4 passed**; the suite holds 1,465 tests.
+
+### 2026-12-04 — a letter-spaced heading is read as small capitals (C32)
+
+`math_seq2seq` sets every heading as a large capital followed by small capitals,
+and read `A BSTRACT`, `N EURAL M ACHINE`, `1 I NTRODUCTION`. Every character was
+there, so character agreement never noticed; the reference headings could not be
+found by the Docling acceptance's text-anchored heading measure, because `A
+BSTRACT` anchors to `ABSTRACT` and the reference is `ABSTRACT`.
+
+The gap was the em arithmetic at a size switch. `line_advance` sums each glyph's
+advance in em of the face that drew it, and a `Td` was divided by the *current*
+size before the two were subtracted, so a jump that merely carried the small
+caps' letter-spacing (0.049–0.063 em) came out as 0.18–0.24 em and earned a
+space. The comparison is now in points (`drawn_pt`/`anchor_pt`), accumulated
+only where the font declares `/Widths`: the average-width fallback is a guess
+that the old code deliberately did not count as travel. A size-changing jump
+that follows an uppercase letter and lands within `SIZE_CHANGE_GAP_EM` = 0.15 em
+is the capital's own tracking. Measured on the corpus, the tracking is
+0.049–0.063 em (and one 0.108 em before a closing parenthesis), while the
+narrowest gap a producer really means as a word across a size change is
+0.252 em. The uppercase letter is the guard: `math_batchnorm`'s `for k`,
+`Figure 3: For`, `batch x`, `P.(3)` and `IEEE ,` are the same magnitudes after a
+lowercase letter, a digit or punctuation and keep their spaces. The first draft
+without that guard merged them, and the whole-corpus diff caught it before the
+ratchet did.
+
+Measured: `math_seq2seq`'s Docling heading recall **0 → 33 of 35 kept** (1 read
+as body text, `The translation by the RNNencdec-50 is`; 1 not found — the title
+line, which the page sets as a title plus a heading where the reference states
+one). Corpus-wide **202 of 228** reference headings are kept (0.886), 8 read as
+body text and 18 not found. The corpus report's label table pairs blocks by
+position rather than by words and is unchanged at `section_header` **170/220 ·
+77.3%**, so the rise is in the text-anchored measure rather than the label rate.
+
+The ratchet passes over 61 documents with no document worse, and diffing every
+document's output before and after finds exactly two changed files:
+`math_seq2seq.json` (35 texts — every heading, the title split in two, and
+`2.1 RNN ENCODER–DECODER`) and `tracemonkey.json` (4 texts: `NANOJIT ,` →
+`NANOJIT,`, `INT .` → `INT.`, `F ORCES S TACKor` → `FORCESSTACK or`,
+`JSFUNFUZZ ,` → `JSFUNFUZZ,`); `math_batchnorm.json` and the other 58 are
+byte-identical. In the ratchet `math_seq2seq` reads `same` **54 → 84** and
+`differs` **119 → 89**, and `tracemonkey` `same` **25 → 27** with `differs`
+unchanged at 139 (rows 432 → 436). The baseline was regenerated: its diff moves
+those two entries and also `math_gan` (`same` 30 → 33, `differs` 73 → 70), the
+three headings C31 had already read and the earlier ratchet runs had passed
+without writing down — every field that moved across the three documents is an
+improvement or neutral, and no document gained a `differs`, a one-sided row or
+lost a character.
+
+Pinned by `tracking_after_a_larger_capital_is_not_a_space`,
+`a_word_gap_after_a_capital_at_a_size_change_is_a_space` and
+`a_small_gap_after_a_lowercase_letter_is_a_space`;
+`LABEL_BUDGETS` tightens `math_seq2seq` **10 → 1**, and its row in
+`test-data/golden/README.md` now names the one remaining demoted heading.
+
+Checks: `cargo test -p pdfextractor-pdf-parser` **82 lib + 7 content passed**,
+the corpus report **11 passed** (61 documents, no document worse), the Docling
+acceptance **1 passed** (44 filtered, 148 s), `documentation_test` **4 passed**
+at 1,468, `cargo fmt --all --check` clean. Clippy still stops on the
+pre-existing eight-argument lints, untouched.

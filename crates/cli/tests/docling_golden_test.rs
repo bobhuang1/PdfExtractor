@@ -1648,7 +1648,7 @@ fn time_of_day(characters: &[char], start: usize) -> Option<usize> {
 /// shrink.
 const LABEL_BUDGETS: [(&str, usize, usize); 9] = [
     ("drawing", 0, 0),
-    ("math_seq2seq", 10, 0),
+    ("math_seq2seq", 1, 0),
     ("math_layernorm", 4, 0),
     ("irs_f1040", 1, 4),
     ("FloatingPictures", 3, 0),

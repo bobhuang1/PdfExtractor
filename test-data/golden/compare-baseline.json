@@ -684,9 +684,9 @@
     },
     "math_gan": {
       "rows": 218,
-      "same": 30,
+      "same": 33,
       "notation": 2,
-      "differs": 73,
+      "differs": 70,
       "contained": 14,
       "oursOnly": 88,
       "theirsOnly": 11,
@@ -714,9 +714,9 @@
     },
     "math_seq2seq": {
       "rows": 370,
-      "same": 54,
+      "same": 84,
       "notation": 7,
-      "differs": 119,
+      "differs": 89,
       "contained": 53,
       "oursOnly": 101,
       "theirsOnly": 26,
@@ -878,18 +878,18 @@
       "agreement": 1.0
     },
     "tracemonkey": {
-      "rows": 432,
-      "same": 25,
+      "rows": 436,
+      "same": 27,
       "notation": 0,
       "differs": 139,
-      "contained": 61,
+      "contained": 63,
       "oursOnly": 84,
       "theirsOnly": 89,
       "placed": 34,
       "placedItems": 41,
       "placedBoxes": 41,
       "placedPagePictures": 3,
-      "joined": 61,
+      "joined": 62,
       "agreement": 0.9907711988304093
     },
     "two_images": {
