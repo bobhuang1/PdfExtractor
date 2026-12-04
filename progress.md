@@ -2892,3 +2892,16 @@ uniform page's first block is not a title merely for coming first.
 Pinned by `a_bold_heading_on_a_uniform_size_first_page_is_read`; the layout
 lib is **69 passed**, the corpus report is unchanged (`section_header` 224
 ours, **170/220 · 77.3%**, no document worse) and the suite holds 1,463 tests.
+
+### 2026-12-04 — the other two bold paths are pinned
+
+C31's weight was pinned by the face name alone. The parser's
+`a_font_descriptor_states_its_own_boldness` now holds `/Flags` bit 19
+(ForceBold) and `/FontWeight` 700 to bold, and a regular weight with no
+ForceBold to text, all with a non-bold `ArialMT` name so neither test can
+pass through the name path. The content reader's
+`a_render_mode_that_strokes_the_glyphs_is_bold` holds `Tr 2` to bold and
+`Tr 0` back to plain text on a Helvetica run.
+
+Checks: `cargo test -p pdfextractor-pdf-parser --lib --test content_test`
+**82 + 4 passed**; the suite holds 1,465 tests.

@@ -2769,6 +2769,37 @@ mod tests {
         }
     }
 
+    /// The descriptor's own weight is the other half of the face: the corpus
+    /// states no name for some fonts, only `/Flags` bit 19 (ForceBold) or a
+    /// `/FontWeight` of 600 or more, and either has to be enough.
+    #[test]
+    fn a_font_descriptor_states_its_own_boldness() {
+        let document = document();
+        let font = |flags: i64, weight: Option<i64>| {
+            let mut descriptor = dict(&[("Flags", PdfValue::Integer(flags))]);
+            if let Some(weight) = weight {
+                descriptor.insert("FontWeight".to_string(), PdfValue::Integer(weight));
+            }
+            dict(&[
+                ("FontDescriptor", PdfValue::Dictionary(descriptor)),
+                ("BaseFont", PdfValue::Name("ABCDEF+ArialMT".to_string())),
+            ])
+        };
+
+        assert!(
+            document.font_is_bold(&font(1 << 18, None)),
+            "bit 19 is ForceBold"
+        );
+        assert!(
+            document.font_is_bold(&font(0, Some(700))),
+            "a weight of 700 is bold"
+        );
+        assert!(
+            !document.font_is_bold(&font(0, Some(500))),
+            "a regular weight and no ForceBold is not bold"
+        );
+    }
+
     /// A PNG `Up` predictor with one byte per row: every data byte is deltaed
     /// against the one before it, so a decoder that skips the predictor gets
     /// visibly wrong bytes rather than the same ones.
