@@ -2585,8 +2585,8 @@ The fixture gained a bold line *at* the body's size (`Directions held.`), so
 the fallback writes `## Outlook` and `**Directions held.**` while the JSON
 carries neither — pinned in the fallback CLI test and by the parser's
 `DocFormat` assertions. The bridge comparison, the Markdown fixed points and
-the corpus ratchet are unchanged. Reading the emphasis back on the next pass,
-and the same facts in HTML, are the next steps: the `**Notes:**` label a note
+the corpus ratchet are unchanged. Reading the emphasis back and the same facts
+in HTML landed in C28 (below), with the `**Notes:**` label a note
 is written with would be read as emphasis on the note's first words.
 
 ### 2026-12-04 — C17b: the gap below a caption line, inert and reverted
@@ -2642,3 +2642,32 @@ The suite went `1,457 → 1,455` tests (`cargo test --workspace --locked --
 ignored test left is the `preview_cost` bench (run by hand with
 `--ignored --nocapture preview_cost`). The passing
 `a_caption_beside_column_text_is_spliced_into_it` still pins today's splice.
+
+### 2026-12-04 — C28: the emphasis read back, and the same facts in HTML
+
+`sprmCFItalic`/`sprmCFBold` had reached the Markdown and stopped there: a
+paragraph written `**…**` read back as its own words, and the HTML writer
+dropped the fact. Both are closed. `read_emphasis` reads a paragraph whose
+whole words sit inside `***…***`, `**…**` or `*…*` as bold, italic or both and
+strips the marks, so the writer's output is its inverse and the Markdown round
+trip holds. Mixed emphasis (`A **middle** mark`) is left as written, because
+the model holds one format per item and claiming the whole paragraph bold would
+widen it; headings, list items, code and formulas keep their words; and a
+note's `**Notes:**` label is stripped as a label by `note_text`, so it never
+reaches a paragraph — the label the HTML writer puts in `<strong>` stays the
+label, not a formatting.
+
+Measured end to end with the CLI on a scratch Markdown file (`-o -`):
+`**Directions held.**`, `*softly spoken words*` and `***Both at once.***` came
+back byte-identical in `--to md`; `A **middle** mark, and a price of $15,750.`
+kept its marks and its dollars; `--include-notes` kept `> **Notes:** Say the
+picture…` and the HTML wrote `<aside class="notes"><p><strong>Notes:</strong>`
+with the words plain. The HTML wrote `<strong>Directions held.</strong>`,
+`<em>softly spoken words</em>` and `<strong><em>Both at once.</em></strong>`.
+
+Checks: Markdown fixed points **17 passed**, `pdfextractor-md-exporter` **130
+passed**, `documentation_test` **4 passed** (the suite stays 1,455 — no test
+added), `cargo fmt --all --check` clean. `cargo clippy --no-deps` on the
+pipeline still refuses on a pre-existing lint: `convert_pdf` has eight
+arguments (`crates/pipeline/src/lib.rs:763`), untouched by this change, so the
+pipeline's clippy is reported as failing rather than claimed clean.

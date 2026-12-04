@@ -3586,31 +3586,40 @@ fn document_from_blocks(
                 level,
                 marker,
                 hyperlink,
-            } => match groups.last() {
-                Some((group, _)) => {
-                    builder.add_labeled_item_in(
-                        text,
-                        TextLabel {
-                            label: label.clone(),
-                            level: *level,
-                            marker: marker.clone(),
-                            enumerated: enumerated(marker),
-                            hyperlink: hyperlink.clone(),
-                        },
-                        group,
-                    );
+            } => {
+                let (text, formatting) = read_emphasis(text, label);
+                match groups.last() {
+                    Some((group, _)) => {
+                        builder.add_labeled_item_in(
+                            &text,
+                            TextLabel {
+                                label: label.clone(),
+                                level: *level,
+                                marker: marker.clone(),
+                                enumerated: enumerated(marker),
+                                hyperlink: hyperlink.clone(),
+                            },
+                            group,
+                        );
+                    }
+                    None => {
+                        builder.add_labeled_item_with_link(
+                            &text,
+                            label,
+                            *level,
+                            marker.clone(),
+                            enumerated(marker),
+                            hyperlink.clone(),
+                        );
+                    }
                 }
-                None => {
-                    builder.add_labeled_item_with_link(
-                        text,
-                        label,
-                        *level,
-                        marker.clone(),
-                        enumerated(marker),
-                        hyperlink.clone(),
-                    );
+                // The formatting rides the item it was written on, beside the
+                // model, the way the quotation above does: the writer says it
+                // in `**…**`, this reads it back.
+                if let Some(formatting) = formatting {
+                    builder.format_last_text(formatting);
                 }
-            },
+            }
             pdfextractor_text_parser::Block::Note {
                 text,
                 hyperlink,
@@ -3949,6 +3958,50 @@ fn image_mimetype_for_path(path: &Path) -> Option<&'static str> {
 }
 
 /// The Markdown for an image this could not read, so the literal survives.
+/// A paragraph's whole emphasis read back from the marks the Markdown writer
+/// wrote around it: `**…**` is bold, `*…*` italic and `***…***` both.
+///
+/// The writer wraps the *whole* paragraph (C26), so only words entirely inside
+/// one pair of marks are formatted: mixed emphasis (`a **b** c`) is left as
+/// written, because the model holds one format per item and claiming the whole
+/// paragraph was bold would widen it on the next render. A heading, a list item,
+/// a code block and a formula have their own branches in the writer and keep
+/// their words; and a note's `**Notes:**` label is stripped as a label by the
+/// reader (`text-parser`'s `note_text`), so it never reaches a paragraph here.
+fn read_emphasis(text: &str, label: &str) -> (String, Option<pdfextractor_core::TextFormat>) {
+    if !matches!(label, "paragraph" | "caption" | "footnote" | "reference") {
+        return (text.to_string(), None);
+    }
+    let trimmed = text.trim();
+    let (marks, bold, italic) = if trimmed.starts_with("***") {
+        ("***", true, true)
+    } else if trimmed.starts_with("**") {
+        ("**", true, false)
+    } else if trimmed.starts_with('*') {
+        ("*", false, true)
+    } else {
+        return (text.to_string(), None);
+    };
+    let Some(inner) = trimmed
+        .strip_prefix(marks)
+        .and_then(|rest| rest.strip_suffix(marks))
+    else {
+        return (text.to_string(), None);
+    };
+    let inner = inner.trim();
+    if inner.is_empty() || inner.starts_with('*') || inner.ends_with('*') {
+        return (text.to_string(), None);
+    }
+    (
+        inner.to_string(),
+        Some(pdfextractor_core::TextFormat {
+            bold,
+            italic,
+            size: None,
+        }),
+    )
+}
+
 fn markdown_image(alt: &str, source: &str) -> String {
     format!("![{alt}]({source})")
 }

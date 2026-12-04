@@ -715,7 +715,7 @@ fn leading_number(marker: &str) -> u32 {
 /// writer.
 fn inline_html(item: &TextItem) -> String {
     let text = inline_html_text(&inline(&item.text));
-    match item
+    let text = match item
         .hyperlink
         .as_deref()
         .map(str::trim)
@@ -723,6 +723,20 @@ fn inline_html(item: &TextItem) -> String {
     {
         Some(url) => format!("<a href=\"{}\">{text}</a>", escape(url)),
         None => text,
+    };
+    // The same facts the Markdown writer states with `**…**` and `*…*`: HTML
+    // has an element for each, so a run the document set apart stays set apart
+    // here too. The notes label writes its own `<strong>Notes:</strong>` and is
+    // the model's `notes` label rather than a formatting, so it is unchanged.
+    let (bold, italic) = item
+        .formatting
+        .map(|formatting| (formatting.bold, formatting.italic))
+        .unwrap_or_default();
+    match (bold, italic) {
+        (true, true) => format!("<strong><em>{text}</em></strong>"),
+        (true, false) => format!("<strong>{text}</strong>"),
+        (false, true) => format!("<em>{text}</em>"),
+        (false, false) => text,
     }
 }
 
