@@ -37,6 +37,14 @@ Everything here is a feature the native reading and the bridged one agree on
 exactly, so the gate needs no excuse but the container's own identity and the
 directory an output names its pictures in.
 
+It also writes `test-data/headline_in_formatting.docx` and its Word 97 twin
+`test-data/headline_in_formatting.doc`, the document whose headline is a heading
+by its *formatting* rather than by any style: every run of `Outlook` is bold and
+set at 16 pt over the 12 pt body around it, and no style names it. The DOCX
+reader raises that shape to a `section_header` when its style table names no
+heading, and a `.doc` read without LibreOffice could not until the character
+properties (`CHPX`) were read.
+
 The script also writes `test-data/stamp_fields.doc`, which has no native twin
 because its native and bridged readings are meant to *differ*: its footer holds a
 `DATE` field and a `TIME` field, and every conversion rewrites both from its own
@@ -60,13 +68,15 @@ from docx import Document
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Inches
+from docx.shared import Inches, Pt
 
 HERE = Path(__file__).resolve().parent
 NATIVE = HERE / "brief.docx"
 BRIDGED = HERE / "legacy_brief.doc"
 STAMPED = HERE / "stamp_fields.doc"
 PICTURE = HERE / "images" / "scan.jpg"
+FORMATTED_NATIVE = HERE / "headline_in_formatting.docx"
+FORMATTED = HERE / "headline_in_formatting.doc"
 
 
 def soffice() -> str:
@@ -199,6 +209,32 @@ def write_native() -> None:
     document.save(NATIVE)
 
 
+def write_formatted_headline(scratch: Path) -> None:
+    """The `.doc` whose headline is a heading by its formatting alone.
+
+    Every run of `Outlook` is bold and set at 16 pt, the body around it at
+    12 pt and not bold, and no style names a heading at all — so the shape is
+    the only thing that says it is one.
+    """
+    document = Document()
+    body = document.add_paragraph()
+    run = body.add_run(
+        "The quarter closed ahead of plan: revenue held flat while costs fell."
+    )
+    run.font.size = Pt(12)
+    headline = document.add_paragraph()
+    run = headline.add_run("Outlook")
+    run.bold = True
+    run.font.size = Pt(16)
+    closing = document.add_paragraph()
+    run = closing.add_run("Supply stayed tight through the quarter.")
+    run.font.size = Pt(12)
+    document.save(FORMATTED_NATIVE)
+
+    shutil.copyfile(convert(FORMATTED_NATIVE, scratch), FORMATTED)
+    print(f"wrote {FORMATTED_NATIVE} and {FORMATTED}")
+
+
 def convert(native: Path, scratch: Path) -> Path:
     """The Word 97 file LibreOffice's exporter writes for `native`."""
     out = scratch / "out"
@@ -238,6 +274,9 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(prefix="pdfe-stamp-fields-") as scratch:
         write_stamp_fixture(Path(scratch))
+
+    with tempfile.TemporaryDirectory(prefix="pdfe-formatted-headline-") as scratch:
+        write_formatted_headline(Path(scratch))
 
 
 if __name__ == "__main__":

@@ -2540,3 +2540,28 @@ and two repository gates were already red.
   report **11 passed** with the baseline restored (61 documents at or better);
   `documentation_test` 4 passed, the suite listing **1,455** tests (an ignored
   test is still listed).
+
+### 2026-12-04 — C25: `.doc` character properties read, a formatted headline is a heading
+
+The deferred run-formatting gap is closed over the piece table. `PlcfBteChpx`
+names the FKPs a run's `CHPX` lives on, and `sprmCFBold` and `sprmCHps` are read
+there: a run's bold and the size it is set in. The piece table is what turns a
+file offset into a character position, and that was where the reading had been
+wrong: the piece's `fc` and an FKP's `fc` are in the same FC space, two to a
+character for 8-bit text, so the halved byte offset the decoder uses mapped
+nothing. A paragraph whose every run is bold and whose words are set above the
+body's size is a `section_header`, the shape the DOCX reader reads (C21), gated
+to a document that already names no heading — and the gate is the items read
+rather than the stylesheet's definitions, because a style LibreOffice writes into
+the table is not one the document uses.
+
+New fixture `headline_in_formatting.docx` / `.doc` by `make_legacy_doc.py`: a
+16 pt bold `Outlook` over 12 pt body text, no style naming a heading. Read with
+`PATH=/nonexistent` it comes out a `section_header`, pinned by
+`a_legacy_doc_reads_a_headline_by_its_formatting_without_libreoffice` in
+`cli_test` and `a_headline_in_formatting_is_a_heading` in the parser's suite.
+The brief pair's fallback test and its bridge comparison
+(`a_legacy_doc_is_read_through_libreoffice_as_a_document`) hold to what they
+said, and every other `.doc` fixture and the corpus ratchet are unchanged:
+`caption` 27/56 and `section_header` 167/220 · 75.9%. The tree lists 1,457
+tests, 155 of them end-to-end in `cli_test`.

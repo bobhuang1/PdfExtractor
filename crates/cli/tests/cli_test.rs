@@ -14322,6 +14322,51 @@ fn a_legacy_doc_reads_its_headings_and_table_without_libreoffice() {
     );
 }
 
+/// A legacy `.doc` read without LibreOffice reads a headline the document
+/// makes by its *formatting* alone: every run of `Outlook` is bold and set at
+/// 16 pt over the 12 pt body around it, and no style names a heading — so the
+/// character properties (`CHPX`), read over the piece table, are what raise it
+/// to a `section_header`, and the prose around it stays prose.
+#[test]
+fn a_legacy_doc_reads_a_headline_by_its_formatting_without_libreoffice() {
+    let ws = Workspace::new("doc-formatted-headline");
+    let source = repository_root().join("test-data/headline_in_formatting.doc");
+    let bytes = std::fs::read(&source).expect("the formatted-headline fixture");
+    let input = ws.write("headline_in_formatting.doc", &bytes);
+    let output = ws.join("headline_in_formatting.json");
+
+    let out = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
+        .args([
+            "-i",
+            input.to_str().unwrap(),
+            "-o",
+            output.to_str().unwrap(),
+            "--ocr",
+            "never",
+        ])
+        .env("PATH", "/nonexistent")
+        .output()
+        .expect("run the CLI");
+    assert!(out.status.success(), "CLI failed: {}", stderr_of(&out));
+
+    let doc = json_of(&output);
+    let texts = doc["texts"].as_array().expect("a text list");
+    let labelled = |words: &str, label: &str| {
+        assert!(
+            texts
+                .iter()
+                .any(|item| item["text"] == words && item["label"] == label),
+            "no {label} saying {words:?}: {texts:#?}"
+        );
+    };
+    labelled("Outlook", "section_header");
+    labelled(
+        "The quarter closed ahead of plan: revenue held flat while costs fell.",
+        "paragraph",
+    );
+    labelled("Supply stayed tight through the quarter.", "paragraph");
+}
+
 /// A legacy `.doc` is a compound file whose binary stream the built-in reader
 /// reads as words alone: it has no paragraph properties, so a heading is a
 /// paragraph, a list keeps no marker, and a table is tabs. LibreOffice's Writer

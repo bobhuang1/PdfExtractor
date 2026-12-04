@@ -181,6 +181,34 @@ fn footnote_text(doc: &DocDocument) -> String {
         .join("\n")
 }
 
+/// A headline the document makes by its formatting alone: every run of
+/// `Outlook` is bold and set at 16 pt over the 12 pt body around it, and no
+/// style names a heading — so the character properties (`CHPX`), read over the
+/// piece table, are what raise it, and a reading that does not read them
+/// leaves it flat as prose.
+#[test]
+fn a_headline_in_formatting_is_a_heading() {
+    let path = PathBuf::from("../../test-data/headline_in_formatting.doc");
+    let data = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let doc = DocDocument::parse_bytes(&data).expect("the formatted-headline fixture");
+    let labelled = |words: &str, label: &str| {
+        assert!(
+            doc.items.iter().any(
+                |item| matches!(item, DocItem::Text { text, label: actual, .. }
+                    if text == words && actual == label)
+            ),
+            "no {label} saying {words:?}: {:?}",
+            body_text(&doc)
+        );
+    };
+    labelled("Outlook", "section_header");
+    labelled(
+        "The quarter closed ahead of plan: revenue held flat while costs fell.",
+        "paragraph",
+    );
+    labelled("Supply stayed tight through the quarter.", "paragraph");
+}
+
 /// Headers, footers and comments are separate subdocuments of the character
 /// stream, so nothing in the body points at them and they used to vanish
 /// silently. `FloatingPictures.doc` is the fixture that has them (bug 47).

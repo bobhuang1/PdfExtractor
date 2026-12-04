@@ -19,13 +19,17 @@
 //! `HYPERLINK` field's result is an item of its own with the URL its
 //! instruction names.
 //!
-//! What is deliberately *not* done here: a character's font (`CHPX` sprms other
-//! than a link) is not read, so a run's size and face are unknown; pictures
-//! stay placeholders, and a table is rebuilt from its cell marks rather than
-//! from every property. See the crate docs.
+//! Character properties (`CHPX`) are read over the piece table: a run's bold
+//! and its size, from the FKPs `PlcfBteChpx` names. The model has nowhere to
+//! hold a face or an italic, so only what it can say is read: a paragraph
+//! whose every run is bold and whose words are set above the size the body is
+//! written in is a `section_header`, the same shape the DOCX reader reads.
+//! Pictures stay placeholders, and a table is rebuilt from its cell marks
+//! rather than from every property. See the crate docs.
 
 use anyhow::{bail, Context, Result};
 use pdfextractor_limits::Guard;
+use std::collections::HashMap;
 
 use crate::cfb::CompoundFile;
 
@@ -144,6 +148,10 @@ impl DocDocument {
         let styles = stylesheet(&table, &fib);
         let papx = papx_runs(&word, &table, &fib, &guard)?;
         let facts = facts_by_character(&papx, &pieces, fib.ccp_text);
+        // Character properties are keyed by the byte a run is stored at, so the
+        // piece table is what turns them into the position a character sits at.
+        let chpx = chpx_runs(&word, &table, &fib, &guard)?;
+        let characters = character_facts_by_position(&chpx, &pieces, fib.ccp_text);
 
         // The subdocuments that follow the body share its character stream:
         // footnotes (`ccpFtn`), then headers and footers (`ccpHdd`), then the
@@ -156,7 +164,7 @@ impl DocDocument {
             &guard,
         )?;
 
-        let mut items = structure_with(&chars, &papx, &facts, &styles, &guard)?;
+        let mut items = structure_with(&chars, &papx, &facts, &chpx, &characters, &styles, &guard)?;
         if fib.comments > 0 {
             let stories = text_in_range(
                 &word,
@@ -220,7 +228,7 @@ fn structure_checked(
     chars: &[char],
     guard: &Guard<'_>,
 ) -> pdfextractor_limits::Result<Vec<DocItem>> {
-    structure_with(chars, &[], &[], &[], guard)
+    structure_with(chars, &[], &[], &[], &[], &[], guard)
 }
 
 /// Resolve the character stream into blocks, using the paragraph properties the
@@ -236,6 +244,8 @@ fn structure_with(
     chars: &[char],
     papx: &[PapxRun],
     facts: &[u32],
+    chpx: &[ChpxRun],
+    characters: &[u32],
     styles: &[StyleFacts],
     guard: &Guard<'_>,
 ) -> pdfextractor_limits::Result<Vec<DocItem>> {
@@ -252,6 +262,11 @@ fn structure_with(
     let mut table_open = false;
     // How many paragraphs each list style has answered, for its numbering.
     let mut answered: Vec<u32> = vec![0; styles.len()];
+    // The shape each paragraph makes when no style names one: whether every run
+    // of it is bold and the size its words are set in, from the CHPX run the
+    // piece table puts each character in.
+    let mut shape = ParagraphShape::default();
+    let mut shapes: Vec<(usize, bool, Option<f64>)> = Vec::new();
 
     for (index, &c) in chars.iter().enumerate() {
         if index.is_multiple_of(4096) {
@@ -262,6 +277,19 @@ fn structure_with(
         } else {
             None
         };
+        // A character the paragraph carries counts toward its shape, unless it is
+        // a control character or part of a field's instruction.
+        if chpx.is_empty() {
+        } else if !fields.iter().any(|field| field.instruction)
+            && !matches!(
+                c,
+                PARAGRAPH | PAGE_BREAK | CELL_MARK | FIELD_BEGIN | FIELD_SEPARATOR | FIELD_END
+            )
+            && c > '\u{001F}'
+        {
+            let run = characters.get(index).copied().unwrap_or(u32::MAX);
+            shape.note(run, chpx.get(run as usize).map(|run| run.facts));
+        }
         match c {
             FIELD_BEGIN => fields.push(Field {
                 instruction: true,
@@ -275,28 +303,33 @@ fn structure_with(
                 });
                 if link.is_some() {
                     // The words before the link are their own item.
-                    commit(
+                    commit_shaped(
                         &mut items,
                         &mut text,
-                        "paragraph",
-                        None,
-                        None,
-                        None,
+                        Block {
+                            label: "paragraph",
+                            ..Block::default()
+                        },
                         &mut picture,
+                        &mut shape,
+                        &mut shapes,
                     );
                 }
             }
             FIELD_END => {
                 let link = fields.pop().and_then(|field| field.link);
                 if let Some(link) = link {
-                    commit(
+                    commit_shaped(
                         &mut items,
                         &mut text,
-                        "paragraph",
-                        None,
-                        None,
-                        Some(link),
+                        Block {
+                            label: "paragraph",
+                            hyperlink: Some(link),
+                            ..Block::default()
+                        },
                         &mut picture,
+                        &mut shape,
+                        &mut shapes,
                     );
                 }
             }
@@ -340,14 +373,18 @@ fn structure_with(
                         let (label, level) = style_label(style.and_then(|s| s.name.as_deref()));
                         (label, level, None)
                     };
-                    commit(
+                    commit_shaped(
                         &mut items,
                         &mut text,
-                        &label,
-                        level,
-                        marker,
-                        None,
+                        Block {
+                            label: &label,
+                            level,
+                            marker,
+                            ..Block::default()
+                        },
                         &mut picture,
+                        &mut shape,
+                        &mut shapes,
                     );
                 }
             }
@@ -357,6 +394,8 @@ fn structure_with(
                     rows.push((std::mem::take(&mut row), p.row.clone()));
                     table_open = true;
                     text.clear();
+                    // The row's shape is not a paragraph's.
+                    shape.take();
                 }
                 Some(p) if p.facts.in_table => {
                     row.push(collapse(&std::mem::take(&mut text)));
@@ -378,15 +417,18 @@ fn structure_with(
     if table_open {
         push_table(&mut items, &mut rows);
     }
-    commit(
+    commit_shaped(
         &mut items,
         &mut text,
-        "paragraph",
-        None,
-        None,
-        None,
+        Block {
+            label: "paragraph",
+            ..Block::default()
+        },
         &mut picture,
+        &mut shape,
+        &mut shapes,
     );
+    mark_headings(&mut items, shapes);
     Ok(items)
 }
 
@@ -416,6 +458,134 @@ fn commit(
         items.push(DocItem::Picture);
     }
     *picture = false;
+}
+
+/// What a committed paragraph is: its label, heading depth, list marker and the
+/// URL its words point at.
+#[derive(Default)]
+struct Block<'a> {
+    label: &'a str,
+    level: Option<i32>,
+    marker: Option<String>,
+    hyperlink: Option<String>,
+}
+
+/// Commit the paragraph with the shape it made, so a heading the document makes
+/// by formatting can be told from prose once the body's size is known.
+fn commit_shaped(
+    items: &mut Vec<DocItem>,
+    text: &mut String,
+    block: Block<'_>,
+    picture: &mut bool,
+    shape: &mut ParagraphShape,
+    shapes: &mut Vec<(usize, bool, Option<f64>)>,
+) {
+    let before = items.len();
+    let (bold, size) = shape.take();
+    commit(
+        items,
+        text,
+        block.label,
+        block.level,
+        block.marker,
+        block.hyperlink,
+        picture,
+    );
+    if items.len() > before {
+        shapes.push((before, bold, size));
+    }
+}
+
+/// The shape a paragraph makes without any style naming it: whether every run
+/// of it is bold and the size its words are set in. A heading made by
+/// formatting is one such paragraph set above the size the body is written in.
+#[derive(Debug, Default)]
+struct ParagraphShape {
+    /// The CHPX run the last counted character belonged to.
+    run: Option<u32>,
+    /// Runs that carry a character of the paragraph.
+    runs: usize,
+    bold_runs: usize,
+    /// The characters the paragraph has in each size, in half-points.
+    size_chars: HashMap<u32, usize>,
+}
+
+impl ParagraphShape {
+    /// Count a character the paragraph carries, in the run it is set in: a run
+    /// that is not bold makes the paragraph not bold.
+    fn note(&mut self, run: u32, facts: Option<CharacterFacts>) {
+        if self.run != Some(run) {
+            self.run = Some(run);
+            self.runs += 1;
+            if facts.is_some_and(|facts| facts.bold) {
+                self.bold_runs += 1;
+            }
+        }
+        if let Some(size) = facts.and_then(|facts| facts.size) {
+            *self
+                .size_chars
+                .entry((size * 2.0).round() as u32)
+                .or_default() += 1;
+        }
+    }
+
+    /// Whether every run is bold and the size its words are set in, then start
+    /// over: one paragraph's shape is not the next's.
+    fn take(&mut self) -> (bool, Option<f64>) {
+        let all_bold = self.runs > 0 && self.bold_runs == self.runs;
+        let size = self
+            .size_chars
+            .iter()
+            .max_by_key(|(_, chars)| **chars)
+            .map(|(half_points, _)| *half_points as f64 / 2.0);
+        *self = ParagraphShape::default();
+        (all_bold, size)
+    }
+}
+
+/// Label the paragraphs a document makes headings by *shape* rather than by
+/// style: one whose runs are all bold and whose words are set above the size
+/// the body is written in is a `section_header`, as the DOCX reader reads the
+/// same shape.
+///
+/// Only a document that already names no heading is read this way: one that
+/// names them is laid out around them, and relabelling its prose costs the
+/// boundaries the stylesheet already gets right (measured on the DOCX reader,
+/// 2026-12-03). A style the stylesheet merely *defines* is not one the
+/// document uses, so the test is the items read rather than the table.
+fn mark_headings(items: &mut [DocItem], shapes: Vec<(usize, bool, Option<f64>)>) {
+    let named = items
+        .iter()
+        .any(|item| matches!(item, DocItem::Text { label, .. } if label == "section_header"));
+    if named {
+        return;
+    }
+    let mut chars_by_size: HashMap<u32, usize> = HashMap::new();
+    for (index, _, size) in &shapes {
+        let Some(size) = size else { continue };
+        let chars = match items.get(*index) {
+            Some(DocItem::Text { text, .. }) => text.chars().count(),
+            _ => 0,
+        };
+        *chars_by_size
+            .entry((size * 2.0).round() as u32)
+            .or_default() += chars;
+    }
+    let Some((body, _)) = chars_by_size.iter().max_by_key(|(_, chars)| **chars) else {
+        return;
+    };
+    let body = *body as f64 / 2.0;
+    for (index, bold, size) in shapes {
+        let Some(size) = size else { continue };
+        if !bold || size <= body {
+            continue;
+        }
+        if let Some(DocItem::Text { label, .. }) = items.get_mut(index) {
+            if label == "paragraph" {
+                *label = "section_header".to_string();
+            }
+        }
+    }
 }
 
 /// The label and depth a paragraph style carries, by the name the stylesheet
@@ -552,6 +722,9 @@ struct Fib {
     /// Where the paragraph-property FKPs live (`PlcfBtePapx`).
     fc_papx: u32,
     lcb_papx: u32,
+    /// Where the character-property FKPs live (`PlcfBteChpx`).
+    fc_chpx: u32,
+    lcb_chpx: u32,
 }
 
 impl Fib {
@@ -591,10 +764,11 @@ impl Fib {
         };
         let ccp_text = ccp(3);
 
-        // FibRgFcLcb97 pairs: `fcPlcfandRef` 4, `fcStshf` 1, `fcPlcfbtePapx`
-        // 13, `fcClx` 33.
+        // FibRgFcLcb97 pairs: `fcPlcfandRef` 4, `fcStshf` 1,
+        // `fcPlcfbteChpx` 12, `fcPlcfbtePapx` 13, `fcClx` 33.
         const FC_PLCFANDREF_INDEX: usize = 4;
         const FC_STSHF_INDEX: usize = 1;
+        const FC_PLCFBTECHPLX_INDEX: usize = 12;
         const FC_PLCFBTEPAPX_INDEX: usize = 13;
         const FC_CLX_INDEX: usize = 33;
         if cb_rg_fc_lcb <= FC_CLX_INDEX {
@@ -622,6 +796,8 @@ impl Fib {
             lcb_stshf: le32(word, offset + FC_STSHF_INDEX * 8 + 4).unwrap_or(0),
             fc_papx: le32(word, offset + FC_PLCFBTEPAPX_INDEX * 8).unwrap_or(0),
             lcb_papx: le32(word, offset + FC_PLCFBTEPAPX_INDEX * 8 + 4).unwrap_or(0),
+            fc_chpx: le32(word, offset + FC_PLCFBTECHPLX_INDEX * 8).unwrap_or(0),
+            lcb_chpx: le32(word, offset + FC_PLCFBTECHPLX_INDEX * 8 + 4).unwrap_or(0),
         })
     }
 
@@ -794,6 +970,120 @@ fn papx_runs(word: &[u8], table: &[u8], fib: &Fib, guard: &Guard<'_>) -> Result<
     Ok(runs)
 }
 
+/// What a run's `CHPX` says that the model can hold: whether it is bold, and
+/// the size it is set in, in points.
+#[derive(Debug, Clone, Copy, Default)]
+struct CharacterFacts {
+    bold: bool,
+    size: Option<f64>,
+}
+
+/// One CHPX run: the `WordDocument` byte range it covers and its facts.
+struct ChpxRun {
+    fc_start: usize,
+    fc_end: usize,
+    facts: CharacterFacts,
+}
+
+/// Every CHPX run the document's FKPs describe.
+///
+/// `PlcfBteChpx` names the 512-byte FKP pages the character properties live
+/// on: a page holds `crun` runs, their byte ranges and one offset each into a
+/// `CHPX` — a length byte (or, when it is zero, the next byte doubled) and the
+/// grpprl the run's properties are stored in.
+fn chpx_runs(word: &[u8], table: &[u8], fib: &Fib, guard: &Guard<'_>) -> Result<Vec<ChpxRun>> {
+    if fib.lcb_chpx == 0 {
+        return Ok(Vec::new());
+    }
+    let Some(plc) = table.get(fib.fc_chpx as usize..fib.fc_chpx as usize + fib.lcb_chpx as usize)
+    else {
+        return Ok(Vec::new());
+    };
+    if plc.len() < 4 {
+        return Ok(Vec::new());
+    }
+    // `PlcBteChpx`: n+1 file offsets, then n page numbers.
+    let n = (plc.len() - 4) / 8;
+    let mut runs = Vec::new();
+    for index in 0..n {
+        if index.is_multiple_of(64) {
+            guard.check("reading a legacy Word character property")?;
+        }
+        let page = (le32(plc, 4 * (n + 1) + 4 * index).unwrap_or(0) & 0x003F_FFFF) as usize;
+        let Some(fkp) = word.get(page * 512..page * 512 + 512) else {
+            continue;
+        };
+        let crun = fkp[511] as usize;
+        if crun == 0 || crun > 101 {
+            continue;
+        }
+        for k in 0..crun {
+            let (Some(fc_start), Some(fc_end)) = (le32(fkp, 4 * k), le32(fkp, 4 * (k + 1))) else {
+                continue;
+            };
+            let Some(&offset) = fkp.get(4 * (crun + 1) + k) else {
+                continue;
+            };
+            let at = offset as usize * 2;
+            let Some(&first) = fkp.get(at) else {
+                continue;
+            };
+            let (length, start) = if first == 0 {
+                (fkp.get(at + 1).copied().unwrap_or(0) as usize * 2, at + 2)
+            } else {
+                (first as usize, at + 1)
+            };
+            let Some(grpprl) = fkp.get(start..start + length) else {
+                continue;
+            };
+            if fc_end as usize <= fc_start as usize {
+                continue;
+            }
+            runs.push(ChpxRun {
+                fc_start: fc_start as usize,
+                fc_end: fc_end as usize,
+                facts: character_properties(grpprl),
+            });
+        }
+    }
+    Ok(runs)
+}
+
+/// Read the character properties out of a CHPX grpprl: `sprmCFBold` and
+/// `sprmCHps` are the two the model can hold.
+fn character_properties(grpprl: &[u8]) -> CharacterFacts {
+    let mut facts = CharacterFacts::default();
+    let mut at = 0usize;
+    while at + 2 <= grpprl.len() {
+        let sprm = le16(grpprl, at).unwrap_or(0);
+        let spra = (sprm >> 13) & 7;
+        let (length, header) = match spra {
+            6 => (grpprl.get(at + 2).copied().unwrap_or(0) as usize, 3),
+            0 | 1 => (1, 2),
+            2 | 4 | 5 => (2, 2),
+            3 => (4, 2),
+            _ => (3, 2),
+        };
+        let Some(operand) = grpprl.get(at + header..at + header + length) else {
+            break;
+        };
+        match sprm {
+            // `sprmCFBold`: 1 is bold, 0 is not; 128 (`use style`) and 129
+            // (`invert style`) state nothing the stylesheet here says.
+            0x0835 => facts.bold = operand.first().is_some_and(|b| *b == 1),
+            // `sprmCHps`: half-points.
+            0x4A43 => {
+                facts.size = le16(operand, 0)
+                    .filter(|half| *half > 0)
+                    .map(|half| half as f64 / 2.0);
+            }
+            _ => {}
+        }
+        at += header + length;
+    }
+    facts
+}
+
 /// Read the paragraph properties out of a PAPX grpprl: its style index, the two
 /// table flags, and the row's cell layout when the mark ends a row.
 fn paragraph_properties(grpprl: &[u8]) -> (ParagraphFacts, Option<RowGrid>) {
@@ -855,24 +1145,25 @@ fn row_grid(operand: &[u8]) -> Option<RowGrid> {
     Some(RowGrid { boundaries, flags })
 }
 
-/// Which PAPX run covers each character position. Positions no run describes
-/// keep `u32::MAX`.
-fn facts_by_character(runs: &[PapxRun], pieces: &[Piece], ccp: u32) -> Vec<u32> {
+/// Which of the runs whose `WordDocument` byte ranges are `ranges` covers each
+/// character position. Positions no run describes keep `u32::MAX`.
+fn runs_by_character(ranges: &[(usize, usize)], pieces: &[Piece], ccp: u32) -> Vec<u32> {
     let mut by_character = vec![u32::MAX; ccp as usize];
-    if runs.is_empty() {
+    if ranges.is_empty() {
         return by_character;
     }
-    for (index, run) in runs.iter().enumerate() {
+    for (index, &(fc_start, fc_end)) in ranges.iter().enumerate() {
         for piece in pieces {
-            let width = if piece.compressed { 1 } else { 2 };
-            let piece_end = piece.fc + piece.ccp as usize * width;
-            let start = run.fc_start.max(piece.fc);
-            let end = run.fc_end.min(piece_end);
+            // A run's range and a piece's start are both in the FC space, two
+            // to a character for 8-bit text, so they are compared there.
+            let piece_end = piece.fc_fc + piece.ccp as usize * 2;
+            let start = fc_start.max(piece.fc_fc);
+            let end = fc_end.min(piece_end);
             if end <= start {
                 continue;
             }
-            let cp_start = piece.cp as usize + (start - piece.fc) / width;
-            let cp_end = piece.cp as usize + (end - piece.fc) / width;
+            let cp_start = piece.cp as usize + (start - piece.fc_fc) / 2;
+            let cp_end = piece.cp as usize + (end - piece.fc_fc) / 2;
             let length = by_character.len();
             for slot in by_character
                 .iter_mut()
@@ -884,6 +1175,19 @@ fn facts_by_character(runs: &[PapxRun], pieces: &[Piece], ccp: u32) -> Vec<u32> 
         }
     }
     by_character
+}
+
+/// Which PAPX run covers each character position.
+fn facts_by_character(runs: &[PapxRun], pieces: &[Piece], ccp: u32) -> Vec<u32> {
+    let ranges: Vec<(usize, usize)> = runs.iter().map(|run| (run.fc_start, run.fc_end)).collect();
+    runs_by_character(&ranges, pieces, ccp)
+}
+
+/// Which CHPX run covers each character position: the piece table turns the
+/// file offsets a run's FKP covers into the positions it sits at.
+fn character_facts_by_position(runs: &[ChpxRun], pieces: &[Piece], ccp: u32) -> Vec<u32> {
+    let ranges: Vec<(usize, usize)> = runs.iter().map(|run| (run.fc_start, run.fc_end)).collect();
+    runs_by_character(&ranges, pieces, ccp)
 }
 
 /// Assemble the rows' cells into one grid: a row's cell widths come from its
@@ -967,6 +1271,10 @@ struct Piece {
     cp: u32,
     /// Byte offset of the run in the `WordDocument` stream.
     fc: usize,
+    /// The run's file offset in the FC space the piece table and the FKPs
+    /// share: 8-bit text takes two of those per character, so its start is the
+    /// stored offset, not the halved byte offset the run is decoded at.
+    fc_fc: usize,
     /// Number of character positions the run covers.
     ccp: u32,
     compressed: bool,
@@ -1047,11 +1355,12 @@ fn piece_table(table: &[u8], fib: &Fib) -> Result<Vec<Piece>> {
         let pcd = &plc[pcd_base + 8 * k..pcd_base + 8 * (k + 1)];
         let fc = le32(pcd, 2).unwrap_or(0);
         let compressed = fc & 0x4000_0000 != 0;
-        let fc = (fc & 0x3FFF_FFFF) as usize;
+        let fc_fc = (fc & 0x3FFF_FFFF) as usize;
         pieces.push(Piece {
             cp: cps[k],
             // In the compressed form the stored byte offset is doubled.
-            fc: if compressed { fc / 2 } else { fc },
+            fc: if compressed { fc_fc / 2 } else { fc_fc },
+            fc_fc,
             ccp: cps[k + 1].saturating_sub(cps[k]),
             compressed,
         });
@@ -1392,8 +1701,16 @@ mod tests {
         for slot in facts.iter_mut().skip(27) {
             *slot = 1;
         }
-        let items = structure_with(&chars, &runs, &facts, &styles, &Guard::unbudgeted())
-            .expect("no budget refuses nothing");
+        let items = structure_with(
+            &chars,
+            &runs,
+            &facts,
+            &[],
+            &[],
+            &styles,
+            &Guard::unbudgeted(),
+        )
+        .expect("no budget refuses nothing");
         let texts: Vec<(&str, Option<&str>)> = items
             .iter()
             .filter_map(|item| match item {
@@ -1530,7 +1847,7 @@ mod tests {
         // One entry per position: both cell marks and the words are in the
         // cell's run; the row's end is the run that ends the row.
         let facts = vec![0, 0, 0, 0, 1, u32::MAX, u32::MAX];
-        let items = structure_with(&chars, &runs, &facts, &[], &Guard::unbudgeted())
+        let items = structure_with(&chars, &runs, &facts, &[], &[], &[], &Guard::unbudgeted())
             .expect("no budget refuses nothing");
         let [DocItem::Table { table }, DocItem::Text { text, label, .. }] = items.as_slice() else {
             panic!("expected a table and a paragraph, got {items:#?}");
