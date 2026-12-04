@@ -3020,3 +3020,17 @@ Checks: `pdfextractor-layout` **70 lib passed**, the corpus report **11 passed**
 tightened budgets and the oracle on (426 s), the Markdown goldens **17 passed** and
 the format goldens **11 passed** after regeneration, `documentation_test` **4
 passed** at 1,469, and `cargo fmt --all --check` clean.
+
+## 2026-12-04 — the letter-spaced-capitals lead: already closed by C32
+
+The next measured lead named `math_seq2seq`'s `A BSTRACT` / `N EURAL` as a
+text-spacing defect. It was taken by C32 (`1130099`) and is not open: the reading
+emits `ABSTRACT` and `NEURAL MACHINE TRANSLATION`, no document among the 61
+readings contains `A BSTRACT` or `N EURAL` (the corpus JSONs were searched, not
+sampled), and `tracking_after_a_larger_capital_is_not_a_space` passes. The
+document's remaining reference-heading miss is not spacing: the page sets its
+title as a title plus a heading where Docling states one heading, and Docling's
+own reference prints `A BSTRACT`, so the text-anchored acceptance keeps **33 of
+35** headings (1 demoted, 1 not found). No code changed; the corpus label table
+and ratchet stand at C33's reading — `section_header` **176/220 · 80.0%** and
+**11 passed** over 61 documents with no document worse.
