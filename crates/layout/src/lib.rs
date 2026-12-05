@@ -148,6 +148,25 @@ const MAX_CELL_CHARS: usize = 25;
 /// How far a column's left edge may wander and still count as one column.
 const COLUMN_TOLERANCE: f64 = 6.0;
 
+/// How closely a hanging indent's continuation lines have to repeat one left edge
+/// to be that entry's continuations rather than a ragged block.
+const HANGING_INDENT_TOLERANCE: f64 = 1.0;
+
+/// How far in from a leaf's own left edge an entry's first line may stand and
+/// still begin that entry.
+///
+/// Six tenths of an em: an entry numbered `[10]` stands a hair left of one
+/// numbered `[1]`, and a paragraph's first line is indented a full em or more.
+const HANGING_INDENT_BASE: f64 = 0.6;
+
+/// How much of the page's width a line has to run across to be a line that wrapped.
+///
+/// A continuation line exists because the line above it ran out of room at its
+/// column's edge, and that line is a line of prose: even the narrow column of a
+/// two-column page is more than a quarter of the page. A short label standing in a
+/// column stopped where its words ended, so nothing wrapped off it.
+const WRAPPED_LINE_SHARE: f64 = 0.25;
+
 /// How thick a rule has to be to mark a table's header row.
 ///
 /// A grid's hairlines are half a point to a point; the rule a table sets under
@@ -1596,6 +1615,47 @@ pub struct DocumentHints<'a> {
     pub names_headings: bool,
 }
 
+/// The edge a leaf's continuation lines are set at, when the leaf **is one entry
+/// set with a hanging indent**: the entry starts at the leaf's own left edge and
+/// every line under it stands a little in from it, at one x.
+///
+/// The shape is the leaf's own, which is what tells it from a **first-line
+/// indent**: an indented paragraph's first line is the farthest left its own leaf
+/// goes, so nothing under it is in from *it*, while a hanging entry's continuation
+/// is. And it is what keeps a **run** of entries out: a line back at the leaf's
+/// edge is a second entry, and where a leaf holds several the gaps between them
+/// are not there to be read, so the leaf stays as it was. Read the wrong way round,
+/// a bibliography's continuation is taken for a paragraph's opening and a
+/// multi-line entry comes apart into its lines.
+fn hanging_edge(lines: &[LogicalLine], left: f64) -> Option<f64> {
+    let first = lines.first()?;
+    // The entry has to *start* at the leaf's edge: a leaf whose first line is
+    // already in from its own edge is a paragraph indented on its first line. Half
+    // an em of slack, because an entry numbered `[10]` stands a hair left of one
+    // numbered `[1]`.
+    if first.bbox[0] - left > HANGING_INDENT_BASE * first.font_size {
+        return None;
+    }
+    let mut edge: Option<f64> = None;
+    for line in &lines[1..] {
+        let indent = line.bbox[0] - left;
+        // A line back at the edge begins another entry, and a line set anywhere
+        // else belongs to the page rather than to this entry — a second column's
+        // line begins out here. Neither is this leaf's shape.
+        if indent < HANGING_INDENT_BASE * line.font_size || indent >= 4.0 * line.font_size {
+            return None;
+        }
+        match edge {
+            // One x repeated is the entry's continuation; a second indent under it
+            // is a nested block, and nothing here reads one.
+            Some(at) if (line.bbox[0] - at).abs() > HANGING_INDENT_TOLERANCE => return None,
+            Some(_) => {}
+            None => edge = Some(line.bbox[0]),
+        }
+    }
+    edge
+}
+
 /// Group a leaf's runs into paragraphs, then label them.
 ///
 /// `page_no`, `page_max` and `page_height` decide whether a block may be the
@@ -1712,6 +1772,7 @@ fn paragraphs_in(
         .iter()
         .map(|l| l.bbox[0])
         .fold(f64::INFINITY, f64::min);
+    let hanging = hanging_edge(&lines, leaf_left);
     let full_width =
         |line: &LogicalLine| line.bbox[2] >= leaf_right - 1.5 * line.font_size.max(4.0);
     // The title's size is the page's largest only when the page sets something
@@ -1738,16 +1799,28 @@ fn paragraphs_in(
     let mut groups: Vec<Vec<&LogicalLine>> = vec![vec![&lines[0]]];
     for pair in lines.windows(2) {
         let (prev, next) = (&pair[0], &pair[1]);
+        let indent = next.bbox[0] - leaf_left;
+        // A hanging indent's continuation line is set in from the entry's first
+        // line, so that indent is the entry going on rather than a paragraph
+        // break; the next entry begins at the edge the first line stands on, and
+        // the break belongs there instead. Only a line that *wrapped* has a
+        // continuation, which is what keeps two short labels in a column apart:
+        // a label that ran out of room reaches the edge of its column, and one
+        // that simply stopped does not.
+        let continues_an_entry = hanging.is_some_and(|edge| {
+            (next.bbox[0] - edge).abs() <= HANGING_INDENT_TOLERANCE
+                && prev.bbox[2] - prev.bbox[0] >= page_size[0] * WRAPPED_LINE_SHARE
+        });
         // A paragraph ends where a line stops short *and the next one starts
         // full* — that is the only reliable signal in both justified and ragged
         // text. A short line followed by another short line is just the end of
-        // the leaf.
-        let ends_paragraph = !full_width(prev) && full_width(next);
+        // the leaf, and an entry's continuation is not an end at all: see above.
+        let ends_paragraph = !continues_an_entry && !full_width(prev) && full_width(next);
         // A first-line indent is small and deliberate. A large shift in the left
         // edge is a centred line or a different column, and those must not be
         // read as a paragraph of their own.
-        let indent = next.bbox[0] - leaf_left;
-        let indented = indent > 0.5 * prev.font_size && indent < 4.0 * prev.font_size;
+        let indented =
+            !continues_an_entry && indent > 0.5 * prev.font_size && indent < 4.0 * prev.font_size;
         let size_changed = (next.font_size - prev.font_size).abs() > 0.5;
         // Every bullet or number is its own item, and so is every display
         // equation: a formula stands on its own, and the prose on either side of
@@ -2778,6 +2851,47 @@ mod tests {
         assert_eq!(
             got[1].0,
             "a new paragraph starts indented here and continues flush to the margin"
+        );
+    }
+
+    #[test]
+    fn a_bibliography_entry_keeps_its_continuation() {
+        // One entry set with a hanging indent: the lines under the entry's first
+        // line start a little in from its own left edge, so they are the entry
+        // going on rather than a paragraph of their own. Docling reads the three
+        // lines as one `list_item`.
+        let spans = vec![
+            span(
+                "Bengio, Y., Simard, P., and Frasconi, P. (1994). Learning long-term",
+                72.0,
+                100.0,
+                540.0,
+                112.0,
+                10.0,
+            ),
+            span(
+                "dependencies with gradient descent is difficult. IEEE Transactions",
+                82.0,
+                113.0,
+                540.0,
+                125.0,
+                10.0,
+            ),
+            span(
+                "on Neural Networks, 5(2), 157\u{2013}166.",
+                82.0,
+                126.0,
+                300.0,
+                138.0,
+                10.0,
+            ),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        let got = texts(&out);
+        assert_eq!(got.len(), 1, "expected one entry, got {got:?}");
+        assert_eq!(
+            got[0].0,
+            "Bengio, Y., Simard, P., and Frasconi, P. (1994). Learning long-term dependencies with gradient descent is difficult. IEEE Transactions on Neural Networks, 5(2), 157\u{2013}166."
         );
     }
 

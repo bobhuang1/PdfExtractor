@@ -4489,3 +4489,49 @@ mode (`pdfextractor-cli --test compare_mode_test`) **17 passed**; the corpus rat
 passes with the documented counts updated (the workspace suite 1,471 → 1,488 as it stands). `Line` in the corpus test
 and the two `Numbers` literals in the compare-mode test gained the field, so the tests that build their own numbers
 carry the real value rather than a default. The Docling acceptance was **not** re-run: no reading changed.
+
+## C57 — a bibliography entry is kept whole, one entry to a leaf (2026-12-05)
+
+**Why.** C56 measured the item boundary by counting, and the count said it was the largest share of
+`rows only ours`: 225 of 649 (35%), `arxiv_attention` 54 of its 117 and `math_seq2seq` 50 of its 100 the
+most. C51's `common_left` and C52's diagnosis had both named the same boundary from the other side — a
+bibliography entry the reference holds as one item and we hold as several blocks — so the reading that
+joins an entry's lines was tried next, from the leaf's own geometry.
+
+**What was built.** `hanging_edge` reads a leaf as **one entry set with a hanging indent**: its first line
+starts at the leaf's own left edge (within 0.6 em, because an entry numbered `[10]` stands a hair left of one
+numbered `[1]`) and every line under it is set a little in from that edge — 0.6 em to 4 em — at one x
+(±1 pt). `paragraphs_in` then joins those continuation lines into the entry, breaks where a line starts back
+at the leaf's edge, and reads neither `indented` nor `ends_paragraph` inside such a leaf. The gap is what a
+label's own words are not: `irs_f1040.pdf` page 2's `You were a dual-status alien` stops where its words
+ended and did not wrap, so `WRAPPED_LINE_SHARE` (a quarter of the page) keeps it a label of its own.
+
+**What was refused first, and why.** The leaf that holds several entries was tried on the way (a plurality of
+indented lines, then a single base line): it cost `math_layernorm`'s `differs` 76 → 77 and reading order
+85.134% → 85.125% over 198 matched blocks, and `math_gan`'s order 93.662% → 93.645% over 111 — one or two
+inverted pairs apiece, the arithmetic the alignment re-pairs when a block's boundaries move (C52's finding).
+The narrowed rule refuses those leaves outright (`hanging_edge` returns `None`), so they are read exactly as
+they were.
+
+**The measurement.** Baseline regenerated: **14 insertions / 14 deletions** over four documents, no document
+worse, ratchet **16 passed** with the update and **16 passed** against it (117 s). Over the corpus
+**649 → 553** `rows only ours`, of which **225 → 157** are a piece of one reference item:
+
+| document | rows only ours | of those, a piece of one reference item |
+|---|---|---|
+| `arxiv_attention` | 117 → 67 | 54 → 20 |
+| `math_seq2seq` | 100 → 59 | 50 → 18 |
+| `math_batchnorm` | 73 → 69 | 20 → 17 |
+| `basicapi` | 2 → 1 | 0 → 1 |
+
+`arxiv_attention` rows 287 → 279 (`differs` 97 → 95), `math_seq2seq` 369 → 327 (`contained` 53 → 52),
+`math_batchnorm` 263 → 259; corpus `differs` 757 → 755 on the same `contained` 315 and `theirsOnly` 520, and
+the order score holds over **1695** matched blocks (1687), where no document is refused. The headings hold
+**221 of 234** across 61 documents. Two reference pages now read item for item: `math_seq2seq` page 10's 19
+items against Docling's 19 (ours was 43) and page 11's 17 against 17 (41); `arxiv_attention` page 10's 17
+against 15 and page 11's 21 against 21.
+
+**Checks.** `cargo fmt --all --check` clean; `pdfextractor-layout` **77 passed** (76 + `a_bibliography_entry_keeps_its_continuation`);
+the corpus ratchet **16 passed** with `CORPUS_BASELINE=update` and **16 passed** against the written baseline (113 s);
+the compare mode **17 passed**; `documentation_test` passes with the documented suite count 1,488 → 1,489;
+and the Docling acceptance (`DOCLING_PY=…/pdfextractor-docling/bin/python`) **44 passed**, 0 failed.
