@@ -26,6 +26,15 @@
 //! the update below — and the diff of the baseline file is then the argument for
 //! it, in front of the reviewer who reads the baseline beside the change.
 //!
+//! A second file beside it remembers the corpus's **headings**, one count per document:
+//! how many of the reference's heading items the reading met with a heading label. That is
+//! the figure the Docling suite holds its own documents to (`HEADING_FLOORS`), over every
+//! document the corpus has a reference for — a document whose count falls below the file
+//! fails this test, so "no document lost a heading" is this one command rather than a
+//! script kept beside the run. It is rewritten with `HEADING_BASELINE=update`, on its own:
+//! a row trade and a heading count are different arguments, and neither rewrites the
+//! other's file.
+//!
 //! Run it with `--nocapture` to see the table:
 //!
 //! ```text
@@ -52,6 +61,7 @@
 use pdfextractor_formats::{detect, libreoffice, reads_through_libreoffice, Format};
 use pdfextractor_ui::diff;
 use pdfextractor_ui::gate;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -77,6 +87,27 @@ const BASELINE_NOTE: &str = "The Compare mode's numbers per document, as measure
      items, or a form line placed as more rows (or drawn as more page pictures) for the same items fails \
      the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the \
      argument. See test-data/golden/README.md.";
+
+/// The environment variable that rewrites the heading baseline instead of checking it.
+/// Separate from [`BASELINE_UPDATE`] on purpose: accepting a row trade says nothing about
+/// the headings, and a heading count that rose is not a row trade to accept.
+const HEADING_UPDATE: &str = "HEADING_BASELINE";
+
+/// The repository's heading counts, beside the row baseline and the references.
+const HEADING_BASELINE_FILE: &str = "heading-baseline.json";
+
+/// The labels both readings use for a heading: a section's title, and the document's own.
+const HEADING_LABELS: [&str; 2] = ["section_header", "title"];
+
+/// What a reader who opens the heading baseline should know before changing it.
+const HEADING_NOTE: &str =
+    "The reference's headings each document's reading holds, as measured by \
+     crates/ui/tests/corpus_report_test.rs over test-data/real with --ocr never. `kept` is the \
+     number of the reference's heading items whose words one of our heading items carries (letters \
+     and digits only, three or more of them); `theirs` is how many the reference wrote. A document \
+     whose kept count falls below this file fails the test, so no change may lose a heading \
+     anywhere in the corpus. Regenerate deliberately with HEADING_BASELINE=update and let the diff \
+     of this file be the argument. See test-data/golden/README.md.";
 
 fn repository_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -473,6 +504,246 @@ fn ratchet(
     worse
 }
 
+/// One document's heading count: the reference's headings the reading holds, and how
+/// many the reference wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Headings {
+    /// The reference's `section_header` items standing on a row with a `section_header`
+    /// item of ours — the same `theirsAgreed` the panel's label table shows.
+    kept: usize,
+    /// The reference's `section_header` items in all: what `kept` is a count of.
+    theirs: usize,
+}
+
+/// A heading's words, as the anchor rule compares them: letters and digits only, folded
+/// to lower case, so a heading's spacing, its dots and its `$…$` are not part of it.
+///
+/// A heading whose key is shorter than three characters is not counted: `2` and `3.1` are
+/// section numbers, and their words are contained in almost any block of ours, which
+/// would count a heading as held wherever the number appeared.
+fn heading_key(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
+impl Headings {
+    /// What this document's comparison says about its headings: of the reference's heading
+    /// items, the ones whose words one of our heading items carries.
+    ///
+    /// Not the label score's `theirsAgreed`, which counts a heading as held when our block
+    /// on that row is *labelled* a heading: a heading spliced into the paragraph beside it
+    /// is on such a row with `section_header` on it, and the words it was spliced over are
+    /// exactly what is missing. Nor scoped to one row: a heading of ours and the
+    /// reference's can land in different rows — a form's heading inside one of its lines,
+    /// ours on its own — and the question is whether the words are held at all. This is the
+    /// anchor rule the plan's cycles quote, read off the panel's own rows.
+    fn of(report: &diff::Report) -> Headings {
+        let heading = |label: &str| HEADING_LABELS.contains(&label);
+        let mut ours: Vec<String> = Vec::new();
+        let mut theirs: Vec<String> = Vec::new();
+        for row in &report.rows {
+            for block in row.ours.iter().filter(|block| heading(&block.label)) {
+                ours.push(heading_key(&block.text));
+            }
+            for block in row.theirs.iter().filter(|block| heading(&block.label)) {
+                let key = heading_key(&block.text);
+                if key.chars().count() >= 3 {
+                    theirs.push(key);
+                }
+            }
+        }
+        let kept = theirs
+            .iter()
+            .filter(|key| ours.iter().any(|have| have.contains(key.as_str())))
+            .count();
+        Headings {
+            kept,
+            theirs: theirs.len(),
+        }
+    }
+}
+
+/// The heading counts the repository remembers, in the shape of [`diff::Memory`].
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadingMemory {
+    note: String,
+    measured: diff::Measurement,
+    documents: BTreeMap<String, Headings>,
+}
+
+/// Where the heading counts live: beside the row baseline, in the repository.
+fn heading_baseline_path() -> PathBuf {
+    repository_root()
+        .join("test-data/golden")
+        .join(HEADING_BASELINE_FILE)
+}
+
+/// The heading counts the repository remembers, or a failure that says how to write them.
+fn read_heading_baseline(path: &Path) -> HeadingMemory {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|error| {
+        panic!(
+            "no heading baseline at {} ({error}).\n\
+             Create it from a run you have looked at: {HEADING_UPDATE}=update cargo test -p \
+             pdfextractor-ui --test corpus_report_test",
+            path.display()
+        )
+    });
+    serde_json::from_str(&text).unwrap_or_else(|error| {
+        panic!(
+            "{} is not the heading baseline this test writes: {error}",
+            path.display()
+        )
+    })
+}
+
+/// Every document whose reading now holds fewer of the reference's headings than the
+/// baseline remembers, in the words a reader needs: the count now, the count it was, what
+/// the count is out of.
+///
+/// A heading that rose is not a fall and needs no acceptance: the file is a floor, and a
+/// document that starts holding a heading it used to lose has nothing to answer for.
+fn heading_falls(now: &BTreeMap<String, Headings>, baseline: &HeadingMemory) -> Vec<String> {
+    let mut falls = Vec::new();
+    for (name, was) in &baseline.documents {
+        let Some(have) = now.get(name) else {
+            continue;
+        };
+        if have.kept < was.kept {
+            falls.push(format!(
+                "{name}: headings held {} → {} of the reference's {}",
+                was.kept, have.kept, have.theirs
+            ));
+        }
+    }
+    falls
+}
+
+/// Hold this run's heading counts against the numbers the repository remembers, or rewrite
+/// them.
+///
+/// Returns every complaint — a document that lost a heading, one the file does not have
+/// yet, one whose reference now writes a different number of headings — so the caller can
+/// fail once with all of them. The documents this machine could not measure keep what the
+/// file remembers, exactly as the row baseline keeps an unbridged document's numbers.
+fn heading_ratchet(
+    counted: &BTreeMap<String, Headings>,
+    baseline: Option<&HeadingMemory>,
+    update: bool,
+    unmeasured: &[String],
+) -> Vec<String> {
+    let path = heading_baseline_path();
+    let now = counted.clone();
+
+    if update {
+        let mut documents = now.clone();
+        if !unmeasured.is_empty() {
+            if let Some(previous) = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|text| serde_json::from_str::<HeadingMemory>(&text).ok())
+            {
+                for name in unmeasured {
+                    if let Some(headings) = previous.documents.get(name) {
+                        documents.entry(name.clone()).or_insert(*headings);
+                    }
+                }
+            }
+        }
+        let baseline = HeadingMemory {
+            note: HEADING_NOTE.to_string(),
+            measured: measurement(),
+            documents,
+        };
+        let json = serde_json::to_string_pretty(&baseline).expect("the baseline serialises");
+        std::fs::write(&path, format!("{json}\n")).expect("write the heading baseline");
+        println!();
+        println!(
+            "The heading baseline at {} was rewritten from this run: {} document(s), {} of {} \
+             heading(s) held.\n\
+             It is now what \"no document lost a heading\" means — read its diff, and justify it.",
+            path.display(),
+            now.len(),
+            now.values().map(|have| have.kept).sum::<usize>(),
+            now.values().map(|have| have.theirs).sum::<usize>()
+        );
+        return Vec::new();
+    }
+
+    let baseline = baseline.expect("the heading baseline was read before the run");
+    let mut complaints = Vec::new();
+    if baseline.measured != measurement() {
+        complaints.push(format!(
+            "{HEADING_BASELINE_FILE}: measured as {:?}, but this run measures {:?} — accept the \
+             file's own measurement or regenerate it with {HEADING_UPDATE}=update",
+            baseline.measured,
+            measurement()
+        ));
+    }
+    for (name, have) in &now {
+        match baseline.documents.get(name) {
+            None => complaints.push(format!(
+                "{name}: not in the heading baseline (a new document: {HEADING_UPDATE}=update to \
+                 add it)"
+            )),
+            Some(was) if was.theirs != have.theirs => complaints.push(format!(
+                "{name}: the reference writes {} heading(s), the baseline remembers {} — the \
+                 reference changed, and the count was measured against another one \
+                 ({HEADING_UPDATE}=update)",
+                have.theirs, was.theirs
+            )),
+            Some(_) => {}
+        }
+    }
+    for name in baseline.documents.keys() {
+        if !now.contains_key(name) && !unmeasured.contains(name) {
+            complaints.push(format!(
+                "{name}: in the heading baseline, but this run compared no such document"
+            ));
+        }
+    }
+
+    let mut falls = heading_falls(&now, baseline);
+    println!();
+    if falls.is_empty() && complaints.is_empty() {
+        println!(
+            "Every document holds at least the headings the baseline remembers ({} of the \
+             reference's {}, {} document(s)).",
+            now.values().map(|have| have.kept).sum::<usize>(),
+            now.values().map(|have| have.theirs).sum::<usize>(),
+            now.len()
+        );
+        return Vec::new();
+    }
+    if !falls.is_empty() {
+        println!(
+            "{} document(s) now hold *fewer* headings than the baseline at {}:",
+            falls.len(),
+            path.display()
+        );
+        for line in &falls {
+            println!("    {line}");
+        }
+        println!(
+            "Fix the reading, or accept the trade deliberately: {HEADING_UPDATE}=update cargo \
+             test -p pdfextractor-ui --test corpus_report_test"
+        );
+    }
+    if !complaints.is_empty() {
+        println!(
+            "{} problem(s) with the heading baseline itself:",
+            complaints.len()
+        );
+        for line in &complaints {
+            println!("    {line}");
+        }
+    }
+    falls.extend(complaints);
+    falls
+}
+
 /// The documents a reference can be held against, by file stem: the corpus, and
 /// the fixtures beside it. A format is held to a real Docling conversion before
 /// it joins the corpus (`inventory.xlsx`, the XLSX parser's workbook, lives in
@@ -829,6 +1100,7 @@ fn the_whole_corpus_compared_worst_first() {
     let baseline = (!update).then(|| read_baseline(&baseline_path()));
     let session = gate::Session::with_memory(&golden, baseline.clone(), measurement());
     let mut lines = Vec::new();
+    let mut counted: BTreeMap<String, Headings> = BTreeMap::new();
     let mut missing = Vec::new();
     let mut skipped = Vec::new();
     for (stem, reference) in references() {
@@ -867,6 +1139,7 @@ fn the_whole_corpus_compared_worst_first() {
             "{stem} could not be compared: {:?}",
             report.problem
         );
+        counted.insert(stem.clone(), Headings::of(&report));
         lines.push(Line::of(&stem, &report));
     }
 
@@ -1274,10 +1547,69 @@ fn the_whole_corpus_compared_worst_first() {
         );
     }
 
-    // And the ratchet: what this run measured may not be worse, document for
-    // document, than what the repository remembers. This is the only judgement this
-    // test makes about the readings, and it is a relative one — the golden suite is
-    // still the authority on whether they are good enough.
+    // The headings, worst first: the corpus-wide count the heading baseline remembers,
+    // and the documents holding the least of what their reference wrote. The count is
+    // read from the same per-label scores the table above adds up, so a document's
+    // number here and its label line are one measurement.
+    let mut counts: Vec<(&str, Headings)> = counted
+        .iter()
+        .map(|(name, headings)| (name.as_str(), *headings))
+        .collect();
+    let missing_share = |headings: &Headings| {
+        if headings.theirs == 0 {
+            0.0
+        } else {
+            (headings.theirs - headings.kept) as f64 / headings.theirs as f64
+        }
+    };
+    counts.sort_by(|one, other| {
+        missing_share(&other.1)
+            .partial_cmp(&missing_share(&one.1))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(one.0.cmp(other.0))
+    });
+    let heading_kept: usize = counts.iter().map(|(_, headings)| headings.kept).sum();
+    let heading_theirs: usize = counts.iter().map(|(_, headings)| headings.theirs).sum();
+    println!();
+    println!("Headings — the reference's heading items we met with a heading label");
+    println!(
+        "    {heading_kept} of {heading_theirs} across {} document(s); the ones holding the least:",
+        counts.len()
+    );
+    for (name, headings) in counts
+        .iter()
+        .filter(|(_, headings)| headings.kept < headings.theirs)
+        .take(5)
+    {
+        println!("    {:<32} {} of {}", name, headings.kept, headings.theirs);
+    }
+
+    // And the two ratchets: what this run measured may not be worse, document for
+    // document, than what the repository remembers — the rows in one file, and the
+    // headings in the other. This is the only judgement this test makes about the
+    // readings, and it is a relative one: the golden suite is still the authority on
+    // whether they are good enough.
+    let mut unmeasured = unbridged.clone();
+    unmeasured.extend(skipped.iter().cloned());
+    let heading_update = matches!(std::env::var(HEADING_UPDATE).as_deref(), Ok("update"));
+    let heading_baseline =
+        (!heading_update).then(|| read_heading_baseline(&heading_baseline_path()));
+    let lost = heading_ratchet(
+        &counted,
+        heading_baseline.as_ref(),
+        heading_update,
+        &unmeasured,
+    );
+    assert!(
+        lost.is_empty(),
+        "the corpus holds fewer headings than {} remembers in {} place(s), listed above.\n\
+         A document whose count of the reference's headings falls is a heading lost — fix the \
+         reading, or accept the trade deliberately with `{HEADING_UPDATE}=update cargo test -p \
+         pdfextractor-ui --test corpus_report_test` and let the diff of {HEADING_BASELINE_FILE} be \
+         the argument.",
+        HEADING_BASELINE_FILE,
+        lost.len()
+    );
     let regressions = ratchet(&lines, baseline.as_ref(), update, &unbridged);
     assert!(
         regressions.is_empty(),
@@ -1443,5 +1775,114 @@ mod placed_rows {
         let mut fewer = line(500, 25, 327);
         fewer.placed_page_pictures = 1;
         assert!(fewer.worse_than(&was).is_empty());
+    }
+}
+
+/// The heading floor's own rules, on a file small enough to hold in the hand.
+///
+/// The corpus run can only say *that* no document lost a heading; these say what "lost"
+/// means for the one number the file remembers, so a rule that never bites — or one that
+/// bites on every run — is caught here rather than after four minutes of conversion.
+mod heading_floor {
+    use super::*;
+
+    fn memory(documents: &[(&str, usize, usize)]) -> HeadingMemory {
+        HeadingMemory {
+            note: String::new(),
+            measured: measurement(),
+            documents: documents
+                .iter()
+                .map(|(name, kept, theirs)| {
+                    (
+                        name.to_string(),
+                        Headings {
+                            kept: *kept,
+                            theirs: *theirs,
+                        },
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    fn now(documents: &[(&str, usize, usize)]) -> BTreeMap<String, Headings> {
+        memory(documents).documents
+    }
+
+    #[test]
+    fn a_document_that_holds_one_heading_fewer_is_a_fall() {
+        let falls = heading_falls(
+            &now(&[("math_batchnorm", 12, 19)]),
+            &memory(&[("math_batchnorm", 13, 19)]),
+        );
+        assert_eq!(falls.len(), 1, "{falls:?}");
+        assert!(
+            falls[0].starts_with("math_batchnorm: headings held 13 → 12 of the reference's 19"),
+            "{}",
+            falls[0]
+        );
+    }
+
+    #[test]
+    fn holding_the_same_headings_or_more_is_not_a_fall() {
+        assert!(heading_falls(
+            &now(&[("irs_f1040", 6, 8)]),
+            &memory(&[("irs_f1040", 6, 8)])
+        )
+        .is_empty());
+        // A document that starts holding headings it used to lose is what the floor
+        // exists to allow: C43 measured 12 of 19 becoming 18 of 19, and a floor is a
+        // minimum, not an equality.
+        assert!(heading_falls(
+            &now(&[("math_batchnorm", 18, 19)]),
+            &memory(&[("math_batchnorm", 13, 19)])
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn a_document_the_run_did_not_measure_keeps_its_entry() {
+        // An image without OCR and a bridge-only format are in the baseline and not in
+        // this run; their remembered counts are not a fall against a run that never read
+        // them, which is why the caller names them as unmeasured.
+        let falls = heading_falls(
+            &now(&[("dummy", 1, 1)]),
+            &memory(&[("dummy", 1, 1), ("invoice_scan", 0, 0), ("irs_f1040", 6, 8)]),
+        );
+        assert!(falls.is_empty(), "{falls:?}");
+    }
+
+    #[test]
+    fn a_heading_is_its_words_and_nothing_else() {
+        // Case, spacing, punctuation and notation are not the heading: the page's kerning
+        // and a small-caps setting change them without changing the words.
+        assert_eq!(
+            heading_key("3.1 Training and Inference with Batch-"),
+            "31trainingandinferencewithbatch"
+        );
+        assert_eq!(
+            heading_key("Training b y Reducing"),
+            heading_key("Training by Reducing")
+        );
+        assert_eq!(heading_key("$2$ Towards Reducing"), "2towardsreducing");
+        // A section number on its own is not a heading to anchor on.
+        assert!(heading_key("2").chars().count() < 3);
+        assert!(heading_key("3.1").chars().count() < 3);
+    }
+
+    #[test]
+    fn a_document_whose_reference_writes_no_headings_is_held_to_none() {
+        // `two_images` has pictures and no headings: 0 of 0 must not read as a fall, and
+        // must not read as a regression when a heading appears either.
+        assert!(heading_falls(
+            &now(&[("two_images", 0, 0)]),
+            &memory(&[("two_images", 0, 0)])
+        )
+        .is_empty());
+        assert!(heading_falls(
+            &now(&[("two_images", 1, 1)]),
+            &memory(&[("two_images", 0, 0)])
+        )
+        .is_empty());
     }
 }

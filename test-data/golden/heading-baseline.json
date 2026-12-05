@@ -1,0 +1,255 @@
+{
+  "note": "The reference's headings each document's reading holds, as measured by crates/ui/tests/corpus_report_test.rs over test-data/real with --ocr never. `kept` is the number of the reference's heading items whose words one of our heading items carries (letters and digits only, three or more of them); `theirs` is how many the reference wrote. A document whose kept count falls below this file fails the test, so no change may lose a heading anywhere in the corpus. Regenerate deliberately with HEADING_BASELINE=update and let the diff of this file be the argument. See test-data/golden/README.md.",
+  "measured": {
+    "by": "crates/ui/tests/corpus_report_test.rs",
+    "corpus": "test-data/real",
+    "ocr": "never",
+    "settings": {}
+  },
+  "documents": {
+    "EquationAsScientificNumbering": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "EquationWithAboveAndBelowCaption": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "FloatingPictures": {
+      "kept": 3,
+      "theirs": 3
+    },
+    "README": {
+      "kept": 7,
+      "theirs": 7
+    },
+    "VariousPictures": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "annotations_calc": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "arxiv_attention": {
+      "kept": 29,
+      "theirs": 30
+    },
+    "basicapi": {
+      "kept": 3,
+      "theirs": 3
+    },
+    "booleans_calc": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "brief_odt": {
+      "kept": 3,
+      "theirs": 3
+    },
+    "calibre_demo": {
+      "kept": 17,
+      "theirs": 17
+    },
+    "chart_cross_sheet_calc": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "chart_sheet_calc": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "chart_types_impress": {
+      "kept": 1,
+      "theirs": 1
+    },
+    "chartex": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "cjk_chinese": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "cjk_japanese": {
+      "kept": 1,
+      "theirs": 1
+    },
+    "drawing": {
+      "kept": 15,
+      "theirs": 18
+    },
+    "dummy": {
+      "kept": 1,
+      "theirs": 1
+    },
+    "equation": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "filler_rows_calc": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "filler_rows_over_cap_calc": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "floatingtbl_with_formula": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "headerPic": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "header_footer_odt": {
+      "kept": 1,
+      "theirs": 1
+    },
+    "inventory": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "inventory_calc": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "irs_f1040": {
+      "kept": 6,
+      "theirs": 6
+    },
+    "late_header": {
+      "kept": 2,
+      "theirs": 2
+    },
+    "late_merged_header": {
+      "kept": 2,
+      "theirs": 2
+    },
+    "master_animations_impress": {
+      "kept": 0,
+      "theirs": 1
+    },
+    "math-accents": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "math-bold-italic": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "math-escaping": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "math-lim": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "math-literal": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "math-matrix": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "math-mso2k7": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "math-nary": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "math-overstrike": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "math-placeholders": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "math-rad": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "math-subscripts": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "math-vertical_stacks": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "math_batchnorm": {
+      "kept": 13,
+      "theirs": 19
+    },
+    "math_gan": {
+      "kept": 15,
+      "theirs": 16
+    },
+    "math_layernorm": {
+      "kept": 29,
+      "theirs": 29
+    },
+    "math_seq2seq": {
+      "kept": 34,
+      "theirs": 35
+    },
+    "mathtype": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "merged_table": {
+      "kept": 3,
+      "theirs": 3
+    },
+    "nested_table": {
+      "kept": 1,
+      "theirs": 1
+    },
+    "notes_odt": {
+      "kept": 1,
+      "theirs": 1
+    },
+    "q3_review": {
+      "kept": 3,
+      "theirs": 3
+    },
+    "q3_review_impress": {
+      "kept": 3,
+      "theirs": 3
+    },
+    "rtl_arabic": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "rtl_hebrew": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "shapes-with-text": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "testPictures": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "tracemonkey": {
+      "kept": 22,
+      "theirs": 28
+    },
+    "two_images": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "worksheet_pictures_calc": {
+      "kept": 0,
+      "theirs": 0
+    }
+  }
+}

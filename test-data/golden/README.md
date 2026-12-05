@@ -185,6 +185,26 @@ else, because no other count in the file can tell a form answered as *text* inst
 a form lost; a reading change of that kind is argued for like every other deliberate
 trade, by regenerating the baseline and reading its diff.
 
+The **headings** are ratcheted too, in a second file beside it (`heading-baseline.json`),
+because a heading can be lost without any row above moving: a heading spliced into the
+paragraph beside it is the same words on both sides and passes every count of rows. For each
+document the file remembers two numbers read off the panel's own rows — `kept`, how many of
+the reference's headings have their words carried by a heading item of ours (letters and
+digits only, three or more of them, so a section number on its own is not a heading), and
+`theirs`, how many headings the reference wrote — and a document whose `kept` falls fails the
+test naming both counts (`math_batchnorm: headings held 13 → 12 of the reference's 19`). It
+is the rule the corpus's cycles quote for heading recall, and the same one the Docling
+suite's `HEADING_FLOORS` holds its own documents to, so "no document lost a heading" is one
+command over the whole corpus rather than a script beside it. Rising is not a fall: the file
+is a floor, which is what lets a change that recovers a heading pass on its own. A document
+this machine cannot measure — an image without OCR, a bridge-only format — keeps what the
+file remembers, as it does in the row baseline. It is regenerated on its own, when the
+count is the thing being accepted:
+
+```bash
+HEADING_BASELINE=update cargo test -p pdfextractor-ui --test corpus_report_test
+```
+
 The **window**, the **corpus report** and the **command line** hold a reading to this
 same ratchet: it lives in the library (`crates/ui/src/diff.rs` and `gate.rs` —
 `Numbers`, `Memory`, `Report::hold_to_floor` and the one `Session` all three run their

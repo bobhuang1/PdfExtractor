@@ -3753,3 +3753,46 @@ rule's. Reverted; the tree is at `HEAD` (`39521f6`).
 **Checks.** `cargo fmt --all --check` clean; `pdfextractor-layout` **73 passed** on each of the
 measured builds; the corpus ratchet **refused** (10 passed, 1 failed) with the two documents above;
 nothing was committed but this record.
+
+### 2026-12-05 — C44: the corpus's heading count, committed as a ratchet
+
+C42's gain and C43's measurement were both judged by a script kept beside the run: count the
+reference's headings a reading holds, document by document, and compare. `HEADING_FLOORS` in
+the Docling suite pins the same figure, but for 23 documents and only under that suite; a cycle
+that lost a heading in any other document had nothing to fail against. This cycle commits the
+count, one entry per document, and holds every run to it.
+
+**The file.** `test-data/golden/heading-baseline.json`, in the shape of `compare-baseline.json`:
+a note, the `measured` block the row file already carries (`--ocr never`), and one entry per
+document with two numbers — `kept`, the reference's heading items whose words one of our heading
+items carries, and `theirs`, how many the reference wrote. The words are letters and digits only,
+folded to lower case, three or more of them, which is the anchor rule the cycles quote: `2` on
+its own is a section number, not a heading, and `Training b y Reducing` is the same heading as
+`Training by Reducing`. The count is read off the comparison's own rows, so the number in the
+file and the label line in the report are one measurement.
+
+**The gate.** A document whose `kept` falls below the file fails the corpus test and names itself
+and both counts:
+
+    math_batchnorm: headings held 14 → 13 of the reference's 19
+
+A rise is not a fall — the file is a floor, which is what lets C43's kind of gain pass on its
+own — and a document whose reference now writes a different number of headings is a complaint
+about the file rather than a fall, since the count would then be measured against a different
+reference. A document this machine cannot measure (an image without OCR, a format only the bridge
+reads) keeps what the file remembers, exactly as the row baseline keeps an unbridged document's
+numbers. `HEADING_BASELINE=update` rewrites the file and does not touch `compare-baseline.json`:
+accepting a row trade and accepting a heading count are different arguments, and the diff of each
+file is the argument for its own.
+
+**The measurement at `HEAD`** (`39521f6`, converted with `--ocr never`): **215 of 234** headings
+held across 61 documents, with the documents that matter to recent cycles reading the same as the
+plan quotes — `math_batchnorm` 13 of 19, `irs_f1040` 6 of 6, `math_layernorm` 29 of 29,
+`math_seq2seq` 34 of 35, `README` 7 of 7. The report now prints the corpus-wide figure and the
+five documents holding the least before the row table's ratchet runs.
+
+**Checks.** `cargo test -p pdfextractor-ui --test corpus_report_test -- --nocapture` passes
+(16 tests, 111 s); with `math_batchnorm`'s remembered count raised from 13 to 14 the same command
+fails naming `headings held 14 → 13 of the reference's 19`, so the ratchet bites; the
+`heading_floor` unit tests (5) pass, covering a fall, a rise, an unmeasured document and a
+reference with no headings; `cargo fmt --all --check` clean. No push.
