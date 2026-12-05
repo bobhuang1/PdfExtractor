@@ -3430,3 +3430,14 @@ gutter, which needs the standard-14 widths first (C38's order). `drawing.docx`'s
 three cannot be recovered by layout at all — their text is a table cell's, and
 Docling recovers them by splitting the cell's paragraphs into headings, a rule
 this reader does not have and should not invent from a cell.
+
+### 2026-12-05 — the uniform-size heading, pinned on both rules
+
+`7c6e590` guarded two places: the paragraph-splitting `title_sized` and the
+label's `is_title`. Its test covered only the label, because the heading in that
+fixture also stood far enough below the body to make a leaf of its own. The new
+test sets the same bold 10 pt heading on the body's own leading under a
+full-width line, where no size, indent, full-width or gap rule can split it: only
+the bold shape can, and removing the `page_max > body_size` guard leaves the
+heading in the paragraph above. `pdfextractor-layout` 73 passed; no reading
+changed.

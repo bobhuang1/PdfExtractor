@@ -2709,6 +2709,58 @@ mod tests {
         );
     }
 
+    /// The same page, with the heading set on the body's own leading: nothing
+    /// else can split it off. No size change, no indent, the line above it is
+    /// full width and the gap is too small to make a leaf of its own — so the
+    /// bold shape is the only rule left, and on a uniform page it must still
+    /// fire.
+    #[test]
+    fn a_bold_heading_on_a_uniform_size_page_splits_off_its_paragraph() {
+        let spans = vec![
+            span(
+                "The body of the paper is set in a regular face and runs on",
+                72.0,
+                72.0,
+                540.0,
+                84.0,
+                10.0,
+            ),
+            span(
+                "for a second line so that the body size is known.",
+                72.0,
+                86.0,
+                540.0,
+                98.0,
+                10.0,
+            ),
+            bold_span(
+                "Order embeddings and skip-thoughts",
+                72.0,
+                104.0,
+                260.0,
+                116.0,
+                10.0,
+            ),
+            span(
+                "The regular text resumes here and explains the section.",
+                72.0,
+                122.0,
+                540.0,
+                134.0,
+                10.0,
+            ),
+        ];
+        let out = analyze(&spans, [612.0, 792.0], &[]);
+        let got = texts(&out);
+        assert!(
+            got.contains(&(
+                "Order embeddings and skip-thoughts".to_string(),
+                "section_header".to_string()
+            )),
+            "the bold heading stayed in the paragraph before it: {got:?}"
+        );
+    }
+
     /// A title wrapped onto a second line is one title: the bold second line is
     /// the page's largest size, so the shape rule must not split it off.
     #[test]
