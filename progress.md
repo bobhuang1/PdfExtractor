@@ -3967,3 +3967,72 @@ reason (`plan.md` says 1,471 tests, `--list` lists 1,479), untouched here.
 **Left open.** `tracemonkey`'s `contained` 63 → 48 is the other face of the cut: the reference's items that used to sit
 inside one of ours are now our items inside them. That is the mirror verdict C46's record named — a block of ours lying
 wholly inside one item of the reference's — and it is the next cycle's question, not this one's.
+
+## C48 — the page-level column model, rebuilt on the band, measured and refused (2026-12-05)
+
+C45 built the page model on C44's band and was refused by `rows only ours` on five documents. C47 then found the
+band again, and this cycle rebuilt the model on the machinery C47 landed — the same band, the same `Run.cut`, the
+same paragraphing — to ask the question C45 could not answer: does reading each column as its own flow reach
+`math_batchnorm`'s headings *without* the tear that refused the row-level split?
+
+**What the model is.** `crosses_the_band` cuts *every* row whose cell boundary falls inside the band, not only the
+rows with a heading on one side. A page with a band stops being a set of XY-cut leaves and becomes one leaf: its
+blocks are partitioned into left, right and spanning, and each column is handed to `paragraphs_in` as a flow of its
+own — a column's lines share the column's own left and right edges, which is the whole point. Spanning blocks (a
+title's lines, a full-width figure) are kept whole and placed by their own y: the ones above the columns first,
+the ones between the two column flows between them, the ones below last.
+
+**Three things it took to make the model mean something**, each found by measuring rather than by reading:
+
+* *A flow is not "consecutive runs".* The first version grouped consecutive `Run` blocks, and since the left and
+  right runs of a page alternate down the page, that merged both columns back into one flow: **526 items**, one per
+  line, left and right alternating. Each column has to start a flow of its own.
+* *The XY-cut has to go on such a page.* With every crossing row cut, the XY-cut's vertical splits fall between
+  single runs (one leaf per row pair), so the paragraphing never sees a column's lines together — 526 items again,
+  and 531 with one group and a single flow. The page is one leaf or the columns are never read as columns.
+* *A form's heading is not at the page's band.* `irs_f1040` sets `City, town, or` to 304, then `State` at 335, `ZIP
+  code` at 400 and `Presidential Election Campaign` at 473, while the page's band is at **314.8–335.2**: C47's
+  `heading_across` was the only thing cutting that row, and a heading set at the body's size (not larger) beside a
+  plain line is not what it looks for. `heading_beside` cuts a row whose one side is a heading end to end — wholly
+  bold, at the body's size or larger — and whose other side has no bold in it at all, when the space between them is
+  wider than a word space (0.4 em). A bold label opening a sentence is 3 pt from its text and is left alone.
+* *A heading beside a line is not its continuation.* Inside a flow, `paragraphs_in` merged every run sharing a
+  baseline, so the row's right side read `State ZIP code Presidential Election Campaign` as one paragraph. A bold
+  run at the body's size or larger set more than 1.5 em past the run before it starts its own line.
+
+**The reading.** All six of `math_batchnorm`'s reference headings are one `section_header` each — the row-level
+split's goal — and they are whole *and* the column beside them is a paragraph: page 3's `vector, and X be the set of
+these inputs over the training` opens a nine-line left-column paragraph instead of being nine items, which is what
+C45 could not do.
+
+| reading | `math_batchnorm` headings | `math_batchnorm` items | corpus headings | `irs_f1040` headings |
+|---|---|---|---|---|
+| `HEAD` (C47) | 19 of 19 | 210 | 221 of 234 | 6 of 6 |
+| page model | **19 of 19** | **305** | **221 of 234** | **6 of 6** |
+
+**The row ratchet refuses it — harder than it refused C45.** Six documents worse, against C45's five:
+
+    irs_f1040:      rows only ours 23 → 27, placed 29 → 30 rows for 359 → 365 items
+    math_batchnorm: rows only ours 73 → 153, rows that differ 98 → 109
+    math_gan:       reading order 93.7% → 93.6%
+    math_layernorm: rows only ours 72 → 75
+    math_seq2seq:   rows that differ 89 → 92, reading order 94.4% → 91.6%
+    tracemonkey:    rows only ours 84 → 199, rows that differ 139 → 157
+
+Read as a column, the paragraph rule's question — does this line fill its leaf? — becomes *does it fill its column*,
+and in a two-column paper almost no last line does, so paragraphs end one line early; and an equation set in
+mid-column breaks the flow on both sides of it. Our items go **210 → 305** on `math_batchnorm` (a reference of 207),
+**292 → 517** on `tracemonkey`, **304 → 308** on `math_layernorm`, **194 → 185** on `math_gan` and **150 → 133** on
+`irs_f1040`. Read as one page, the model also loses what the XY-cut kept apart — a heading in its own box, a figure's
+caption, a table's note — which is where `math_seq2seq`'s reading order goes: its two-column pages interleave the
+columns' floats.
+
+The residue is the one C45 named, sharper now that the columns themselves are right: **the paragraph rule assumes a
+leaf is a page.** Handing a column over as its own flow changes the edges the rule reads but not the rule, and a
+column needs a different test — one that knows the column's lines are ragged *because* the column is narrow, and that
+an equation between two sentences does not end the paragraph. That is the next cycle's question, not this one's.
+
+**Checks.** `cargo fmt --all --check` clean; the tree is reverted (`git checkout -- crates/layout/src/lib.rs`), so
+`HEAD`'s reading is what a checkout gives; `pdfextractor-layout` **76 passed** and the corpus ratchet **16 passed**
+(114 s) on the reverted tree — the same numbers C47 committed. The Docling acceptance was **not** re-run: nothing
+landed, and its 44 of 44 at `HEAD` (C47) is the state the tree is in.
