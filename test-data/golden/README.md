@@ -214,7 +214,8 @@ fell (`below the floor · form item(s) placed: 654 → 327 item(s) in 25 row(s)`
 CLI's `--compare test-data/golden/docling` exits non-zero naming the same document and
 the same count, so a fallen panel fails a build and not only a window. The floor applies
 whatever the run was measured with; the other rules — `differs`, the one-sided rows, the
-character agreement, the rates — apply when the run's settings match this file's
+character agreement, the reading order (from ten block pairs up), the rates — apply when
+the run's settings match this file's
 `measured` block, which is what keeps the window's default `--ocr auto` from firing
 against a baseline measured with OCR off. The panel says which of the two happened, per
 document: a line reading `Held to the memory: …` names the rules that applied and the

@@ -287,6 +287,8 @@ fn a_memory_no_reading_can_meet(stem: &str) -> Memory {
                 placed_page_pictures: 0,
                 joined: 0,
                 agreement: 2.0,
+                order: 1.0,
+                order_pairs: 0,
             },
         )]),
     }
@@ -310,6 +312,8 @@ fn dummy_as_read() -> Numbers {
         placed_page_pictures: 0,
         joined: 0,
         agreement: 1.0,
+        order: 1.0,
+        order_pairs: 0,
     }
 }
 

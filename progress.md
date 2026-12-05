@@ -3853,3 +3853,44 @@ per author in the reference) will still be the second question.
 (page numbers, footnotes, characters, pictures, boxes, order); the corpus ratchet **refused** (15 passed, 1 failed)
 with the four documents above; the Docling suite was not run, because the row ratchet refused first. Reverted; the
 tree is at `HEAD` (`0b94453`), and this record is the only change.
+
+## C46 — the ratchet measures reading order (2026-12-05)
+
+**Why.** C45's page-level column model was refused by the row ratchet, and the numbers that refused it were the ones
+blind to what it fixes. Measured from the two readings' own JSON, compared with `diff::compare_documents` against
+`test-data/golden/docling` (a scratch probe over the saved outputs, deleted after the measurement):
+
+| document | reading | rows | oursOnly | theirsOnly | agreement | order |
+|---|---|---|---|---|---|---|
+| `math_batchnorm` | `HEAD` | 264 | 74 | 46 | 1.0000 | 0.9414 (105 pairs) |
+| `math_batchnorm` | model | 378 | 192 | 23 | 1.0000 | **0.9696** (129) |
+| `tracemonkey` | `HEAD` | 436 | 84 | 89 | 0.9908 | 0.8441 (168) |
+| `tracemonkey` | model | 551 | 168 | 29 | **0.9947** | **0.9553** (193) |
+| `irs_f1040` | `HEAD` | 212 | 20 | 24 | 0.9987 | 0.9683 (101) |
+| `irs_f1040` | model | 210 | 15 | 25 | 0.9987 | 0.9729 (104) |
+| `math_seq2seq` | both | 369 | 100 | 26 | 0.9995 | 0.9435 (193) |
+
+So the model holds more of the reference's text (character agreement up), answers more of its items
+(`theirsOnly` 89 → 29 on `tracemonkey`, 46 → 23 on `math_batchnorm`) and puts the blocks both readings have in the
+reference's order far more often — and it is refused because its paragraphs are finer than Docling's, which only
+`rows only ours` can see. The gate had nothing to say about the reading order it was arguing about.
+
+**What landed.** `diff::Numbers` carries `order` (the share, `serde(default)` 1.0) and `order_pairs` (the pairs it is
+a share of) beside `agreement`; `Numbers::worse_than` refuses a fall of the share once **both** readings have
+`ORDER_PAIRS_TO_HOLD` (10) pairs or more, with the sentence `reading order 95.5% → 84.4% over 168 block pair(s)`.
+Ten is the corpus table's own `MIN_ROWS_TO_RANK` line: two matched blocks score 0 or 100 and say nothing about a
+reading. The baseline's note, `test-data/golden/README.md`'s list of the rules, and the panel/`--compare` gate pick the
+rule up from the same function, so the three cannot drift.
+
+**The baseline diff.** Two keys per document, and `irs_f1040` recorded at C42's reading — `same` 27 → 28 and
+`differs` 83 → 82, an improvement C42 did not have to write down because the ratchet only refuses rises. No other
+value moved; the twelve re-written lines are the note and the `agreement` lines that gained a comma.
+
+**Checks.** `cargo fmt --all --check` clean; the corpus ratchet **16 passed** over 61 documents with
+`CORPUS_BASELINE=update` (115 s) and **16 passed** against the file it wrote (113 s), headings included; `pdfextractor-ui`
+**125 passed** with the new `a_reading_order_that_falls_is_a_regression_and_one_that_rises_is_not`; the compare mode
+**17 passed**. `documentation_test`'s `documented_test_counts_match_the_test_list` still fails on this machine for its
+pre-existing reason (`plan.md` says 1,471 tests, `--list` lists 1,479 — 1,480 with this cycle's test), untouched here.
+
+**Not landed.** C45's model. The next cycle's question is its mirror verdict: a block of ours lying wholly inside one
+item of the reference's is the same words cut the other way, and those are the 168 rows `tracemonkey` is refused on.

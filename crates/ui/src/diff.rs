@@ -217,6 +217,17 @@ const MAX_TEXT: usize = 300;
 /// the exact `f64`, and this only keeps a round-trip from being read as a regression.
 const AGREEMENT_EPSILON: f64 = 1e-9;
 
+/// The pairs of blocks both readings need before a document's reading order is held to a
+/// figure. A document of two matched blocks is either 100% or 0% in order, which says
+/// nothing about the reading and everything about the document's size, and the corpus
+/// report already ranks such a document below its tables for the same reason.
+pub const ORDER_PAIRS_TO_HOLD: usize = 10;
+
+/// How far the reading order may fall before it is a fall. The score is a ratio of two
+/// counts, so a pair that moved shows as one over the pairs compared — far above this,
+/// and arithmetic dust far below it.
+const ORDER_EPSILON: f64 = 1e-6;
+
 /// Samples kept of a [`MissingLabel`]'s text, and characters of each: enough to name the
 /// kind of item that is missing (a caption's opening words, a form's checkbox) without
 /// sending the whole item a second time — its row already carries the text.
@@ -1082,6 +1093,12 @@ fn document_name(input: &str) -> Option<String> {
 /// reduces each document to the same numbers to hold it against that file. One reduction,
 /// one rule ([`Numbers::worse_than`]) and one floor ([`Numbers::below_placed_floor`]) is the
 /// only way the panel and the ratchet can be guaranteed to mean the same thing.
+/// The share a document with no order to disagree about scores — what a memory written
+/// before the reading order was remembered says.
+fn agreed_order() -> f64 {
+    1.0
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Numbers {
@@ -1108,6 +1125,16 @@ pub struct Numbers {
     /// Share of the reference's alphanumeric characters our reading also holds — the
     /// golden suite's own figure, so the two cannot drift apart.
     pub agreement: f64,
+    /// Share of the blocks both readings have that they put in the same relative order
+    /// ([`Summary::order`]). A document with fewer than two matched blocks has no order to
+    /// disagree about and scores 1, so the share means nothing without the pair count.
+    #[serde(default = "agreed_order")]
+    pub order: f64,
+    /// The block pairs the share above is a share of. Held to a figure only from
+    /// [`ORDER_PAIRS_TO_HOLD`] up, and counted rather than inferred because 1.0 is both
+    /// "every pair in order" and "there was nothing to order".
+    #[serde(default)]
+    pub order_pairs: usize,
 }
 
 impl Numbers {
@@ -1143,6 +1170,8 @@ impl Numbers {
             placed_page_pictures: report.placed_pages.len(),
             joined: summary.paired_by_position,
             agreement: summary.text_agreement,
+            order: summary.order.score,
+            order_pairs: summary.order.pairs,
         }
     }
 
@@ -1153,7 +1182,14 @@ impl Numbers {
     /// it), `ours_only` (a block only we read) and `theirs_only` (a row only the
     /// reference has, which is text we did not read). `agreement` — the golden
     /// suite's own figure, the share of the reference's characters we hold — may
-    /// only rise.
+    /// only rise, and so may the **reading order**, the share of the blocks both
+    /// readings have that they put in the same relative order: the two blocks are
+    /// both read and both agree about their words, and the one thing this ratchet
+    /// could not see before is which of them came first. The order is held only where
+    /// both readings have [`ORDER_PAIRS_TO_HOLD`] pairs or more to compare — a document
+    /// of two blocks scores 0 or 100 and says nothing — and a fall is named with the
+    /// pairs it was measured over, so a score that moved because the pairing changed is
+    /// read as the change it is and argued for in the baseline's diff like any other.
     ///
     /// Nothing else is ratcheted, and that is on purpose: `same`, `contained`,
     /// `notation` and `joined` may move either way while those hold, because a
@@ -1197,6 +1233,21 @@ impl Numbers {
                 "character agreement {:.1}% → {:.1}%",
                 was.agreement * 100.0,
                 self.agreement * 100.0
+            ));
+        }
+        // The reading order, held where there is enough of it to measure: the blocks
+        // both readings have, in the order each reading put them. Text agreement can be
+        // perfect and the order wrong — a page read column by column has every word and
+        // the wrong sequence — so the share is ratcheted beside it.
+        if self.order_pairs >= ORDER_PAIRS_TO_HOLD
+            && was.order_pairs >= ORDER_PAIRS_TO_HOLD
+            && self.order < was.order - ORDER_EPSILON
+        {
+            worse.push(format!(
+                "reading order {:.1}% → {:.1}% over {} block pair(s)",
+                was.order * 100.0,
+                self.order * 100.0,
+                self.order_pairs
             ));
         }
         if self.placed_items * was.placed < was.placed_items * self.placed {
@@ -6240,7 +6291,37 @@ mod tests {
             placed_page_pictures: 2,
             joined: 0,
             agreement: 1.0,
+            order: 1.0,
+            order_pairs: 0,
         }
+    }
+
+    #[test]
+    fn a_reading_order_that_falls_is_a_regression_and_one_that_rises_is_not() {
+        // `tracemonkey`'s two readings of the same page set: read column by column the
+        // blocks are 84.4% in order and read down the page in rows 95.5%, and every other
+        // count in the ratchet can be blind to it — the words are the same either way.
+        let mut rows_read = remembered(40, 30);
+        rows_read.order = 0.844;
+        rows_read.order_pairs = 168;
+        let mut columns_read = rows_read.clone();
+        columns_read.order = 0.955;
+        assert_eq!(columns_read.worse_than(&rows_read), Vec::<String>::new());
+        let worse = rows_read.worse_than(&columns_read);
+        assert_eq!(worse.len(), 1, "{worse:?}");
+        assert!(
+            worse[0].starts_with("reading order 95.5% → 84.4% over 168 block pair(s)"),
+            "{}",
+            worse[0]
+        );
+        // A document with too few pairs to measure is not held: 0.5 over four pairs is a
+        // document of two blocks either way, and its share says nothing about the reading.
+        let mut short = remembered(4, 3);
+        short.order = 0.5;
+        short.order_pairs = ORDER_PAIRS_TO_HOLD - 1;
+        let mut shorter = short.clone();
+        shorter.order = 0.25;
+        assert_eq!(shorter.worse_than(&short), Vec::<String>::new());
     }
 
     /// A memory that remembers one document.

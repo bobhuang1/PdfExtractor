@@ -83,9 +83,9 @@ const BASELINE_UPDATE: &str = "CORPUS_BASELINE";
 /// What a reader who opens the baseline file should know before changing it.
 const BASELINE_NOTE: &str = "The Compare mode's numbers per document, as measured by crates/ui/tests/\
      corpus_report_test.rs over test-data/real with --ocr never. No document may get worse than this file: \
-     more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, fewer of the reference's placed \
-     items, or a form line placed as more rows (or drawn as more page pictures) for the same items fails \
-     the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the \
+     more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, a lower reading order over ten \
+     or more block pairs, fewer of the reference's placed items, or a form line placed as more rows (or \
+     drawn as more page pictures) for the same items fails the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the \
      argument. See test-data/golden/README.md.";
 
 /// The environment variable that rewrites the heading baseline instead of checking it.
@@ -307,6 +307,8 @@ impl Line {
             placed_page_pictures: self.placed_page_pictures,
             joined: self.joined,
             agreement: self.agreement,
+            order: self.order,
+            order_pairs: self.order_pairs,
         }
     }
 
@@ -1654,6 +1656,8 @@ mod placed_rows {
             placed_page_pictures: if placed == 0 { 0 } else { 2 },
             joined: 0,
             agreement: 1.0,
+            order: 1.0,
+            order_pairs: 0,
         }
     }
 
