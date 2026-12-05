@@ -2919,6 +2919,92 @@ mod tests {
         assert_eq!(got[1].1, "section_header", "{got:?}");
     }
 
+    /// One page whose heading runs onto a second line, the second line placed where
+    /// the caller says: `irs_f1040`'s `Presidential Election Campaign` is set bold on
+    /// two lines at one left edge, and the body below it is a regular face.
+    fn wrapped_heading(heading: &str, under: &str, under_left: f64) -> Vec<Span> {
+        vec![
+            bold_span(heading, 72.0, 100.0, 300.0, 112.0, 10.0),
+            bold_span(under, under_left, 114.0, 260.0, 126.0, 10.0),
+            span(
+                "The body of the paper is set in a regular face and runs on",
+                72.0,
+                140.0,
+                540.0,
+                152.0,
+                10.0,
+            ),
+            span(
+                "for a second line so that the body size is known.",
+                72.0,
+                154.0,
+                540.0,
+                166.0,
+                10.0,
+            ),
+        ]
+    }
+
+    /// A wrapped bold heading is one heading: the bold line under it, at the heading's
+    /// own left edge, is the heading's second line rather than a heading of its own.
+    /// Two lines that only look alike stay apart — a **numbered** line is a heading of
+    /// its own (`4.1 Activations over time` under `4 Experiments`), and a line set at
+    /// another left edge begins another item.
+    #[test]
+    fn a_wrapped_bold_heading_joins_only_the_line_set_under_it() {
+        let joined = analyze(
+            &wrapped_heading("Filing Status", "Head of household", 72.0),
+            [612.0, 792.0],
+            &[],
+        );
+        assert_eq!(
+            texts(&joined)[0],
+            (
+                "Filing Status Head of household".to_string(),
+                "section_header".to_string()
+            ),
+            "{:?}",
+            texts(&joined)
+        );
+
+        let numbered = analyze(
+            &wrapped_heading("4 Experiments", "4.1 Activations over time", 72.0),
+            [612.0, 792.0],
+            &[],
+        );
+        assert_eq!(
+            texts(&numbered)[0].0,
+            "4 Experiments",
+            "{:?}",
+            texts(&numbered)
+        );
+        assert_eq!(
+            texts(&numbered)[1].0,
+            "Activations over time",
+            "{:?}",
+            texts(&numbered)
+        );
+        match &numbered[1] {
+            // The number is the line's own marker, taken off its text: a numbered line
+            // begins an item of its own.
+            Element::Text { marker, .. } => assert_eq!(marker.as_deref(), Some("4.1")),
+            other => panic!("expected text, got {other:?}"),
+        }
+
+        let apart = analyze(
+            &wrapped_heading("Income", "Wages, salaries, and tips", 112.0),
+            [612.0, 792.0],
+            &[],
+        );
+        assert_eq!(texts(&apart)[0].0, "Income", "{:?}", texts(&apart));
+        assert_eq!(
+            texts(&apart)[1].0,
+            "Wages, salaries, and tips",
+            "{:?}",
+            texts(&apart)
+        );
+    }
+
     #[test]
     fn heading_depth_counts_parts_not_digits() {
         assert_eq!(heading_level(Some("3.1")), 2);

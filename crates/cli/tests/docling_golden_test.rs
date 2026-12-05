@@ -1680,7 +1680,10 @@ const LABEL_BUDGETS: [(&str, usize, usize); 9] = [
 /// that starts keeping headings is not a regression, and one that stops is.
 ///
 /// The figures may only rise. C35's split title is the reason `math_seq2seq` reads
-/// 34 and not 33: the floor is what keeps that gain from going quietly back.
+/// 34 and not 33: the floor is what keeps that gain from going quietly back, and C42's
+/// wrapped heading is why `irs_f1040` reads 6 and not 5 — `Presidential Election
+/// Campaign` is bold over a second line set at its own left edge, and the layout rule
+/// that joins the two is pinned by `a_wrapped_bold_heading_joins_only_the_line_set_under_it`.
 const HEADING_FLOORS: [(&str, usize); 23] = [
     ("FloatingPictures", 3),
     ("arxiv_attention", 29),
@@ -1692,7 +1695,7 @@ const HEADING_FLOORS: [(&str, usize); 23] = [
     ("drawing", 15),
     ("dummy", 1),
     ("header_footer_odt", 1),
-    ("irs_f1040", 5),
+    ("irs_f1040", 6),
     ("late_header", 2),
     ("late_merged_header", 2),
     ("math_batchnorm", 13),
