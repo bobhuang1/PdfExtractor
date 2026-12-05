@@ -1686,7 +1686,9 @@ const LABEL_BUDGETS: [(&str, usize, usize); 9] = [
 /// that joins the two is pinned by `a_wrapped_bold_heading_joins_only_the_line_set_under_it`,
 /// and C47's gutter join is why `math_batchnorm` reads **19 of 19** and not 13: six section
 /// headings set in bold across a 9.8 pt gutter were spliced into the column beside them, and
-/// each is one `section_header` now.
+/// each is one `section_header` now. C59's table guard is why `tracemonkey` reads **27** and
+/// not 22: the grids built over its two columns held five section headings and its abstract
+/// as cells, and they are read as the page's columns now.
 const HEADING_FLOORS: [(&str, usize); 23] = [
     ("FloatingPictures", 3),
     ("arxiv_attention", 29),
@@ -1710,7 +1712,7 @@ const HEADING_FLOORS: [(&str, usize); 23] = [
     ("notes_odt", 1),
     ("q3_review", 3),
     ("q3_review_impress", 3),
-    ("tracemonkey", 22),
+    ("tracemonkey", 27),
 ];
 
 /// The floor on character agreement, per stem, where the global 0.85 cannot be

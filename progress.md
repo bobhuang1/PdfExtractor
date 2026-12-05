@@ -4596,3 +4596,65 @@ the table and page-1 paragraph work, not this rule, and the row refuses the cycl
 refused (`15 passed / 1 failed`, 113 s), naming the two documents above; the tree was reverted to `HEAD` (`1e965c5`)
 with `git checkout -- crates/layout/src/lib.rs`, the CLI rebuilt from it, and the ratchet then read **16 passed**
 (117 s). The Docling acceptance was **not** run — the ratchet refused first. No push.
+
+## C59 — a grid the page's own gutter runs through is the page's two columns (2026-12-05)
+
+**Why.** C58 closed the body-size heading rule and named what its six misses actually are: four of
+`tracemonkey`'s are cells of the false tables C39 found over its two-column band, and one (`Abstract`) is the
+abstract's own grid. C39 refused dropping those tables because dropping one leaves the band’s rows as leaves and
+the two columns’ lines then splice (`6.6 Correctness call-threaded JavaScript interpreter …`). C47 has since landed
+the page's gutter and the `run.cut` flag that keeps a cut row's runs apart in the paragraphing, so the same question
+can be asked again with a real answer behind it.
+
+**What was built.** `reads_as_columns` reads a `Rows::Table` grouping as the page's two columns when every one of
+its rows carries a cell on each side of the page's own gutter and nothing crossing it; the cells must also be
+*lines*, at least half of them longer than `PROSE_CELL_CHARS` (30 characters). That second half is what a first
+build without it lacked: the band alone refused `math_batchnorm`'s network table (page 11) and `math_layernorm`'s
+figure numbers (page 8), whose own column boundary happens to stand at the page's gutter, and cost them rows only
+ours 69 → 80 and 72 → 79 with `math_layernorm`'s order 85.134% → 82.755% over 205 blocks. `runs_of` takes the cut as
+a parameter now (`two_columns`), and a refused grid's rows are cut at the band with `run.cut` set, so `paragraphs_in`
+reads them as two columns' lines and two flows instead of one `Table` block. Pinned by
+`a_grid_the_pages_gutter_runs_through_is_two_columns_not_a_table`: a page of two columns whose crossing rows pair a
+section heading with the neighbouring column's line — no table comes out, `Related Work` is a `section_header` of
+its own, and the column beside it keeps its text.
+
+**The measurement.**
+
+| reading | headings | tables on `tracemonkey` | document(s) refused |
+|---|---|---|---|
+| `HEAD` (C58) | 221 of 234 | 7 | — |
+| the band alone | 226 of 234 | 0 | **3** (`math_batchnorm`, `math_layernorm`, `tracemonkey`) |
+| the band and the lines | 226 of 234 | 1 | 0 after the accepted delta |
+| `HEAD` again, corpus diff | — | — | only `tracemonkey.json` differs |
+
+`tracemonkey` alone moves, and its reading where B1 and B3 are short:
+
+    HEAD  [table]          'Abstract | and is used for the application logic …'   (the abstract, as 2 cells a row)
+    C59   [section_header] 'Abstract'
+    C59   [paragraph]      'Dynamic languages such as JavaScript are more difficult to com- …'
+
+    HEAD  [table]          '6.4 Preemption | The job of the trace recorder is to emit LIR …'
+    C59   [section_header] 'Preemption'          (the section number is the marker, as for every heading)
+    C59   [paragraph]      'The job of the trace recorder is to emit LIR with identical semantics …'
+
+**The accepted delta**, on the C41 route, 13 insertions and 13 deletions in one document:
+
+    rows 435 → 447, same 33 → 39, differs 139 → 144, contained 48 → 44,
+    oursOnly 84 → 96 (insideOurs 15 → 25), theirsOnly 87 → 79,
+    placed 44 rows / 51 items → 45 / 52, order 84.924% → 85.174% over 173 → 182 pairs,
+    agreement 0.9907711988 unchanged
+
+Read together: six more rows read the same, eight fewer reference items we read nothing for, four fewer of our
+blocks lying inside one of the reference's, and the reading order up a quarter of a point. The cost is twelve more
+one-sided rows, ten of them the finer boundary C56 exists to name — our paragraphs where the reference holds one
+block — which is the class C45 and C48 were refused on and the class this row buys a heading for. Corpus totals
+move from rows 3130 / same 830 / differs 755 / contained 315 / oursOnly 553 (157 pieces) / theirsOnly 520 to
+3142 / 836 / 760 / 311 / 565 (167) / 512, headings 221 → 226. `HEADING_BASELINE` rises with it, `tracemonkey`
+22 → 27, and so does `HEADING_FLOORS`.
+
+**Checks.** `cargo fmt --all --check` clean; `pdfextractor-layout` **78 passed** (77 + the new test); the corpus
+ratchet **16 passed** with `CORPUS_BASELINE=update` (13 insertions / 13 deletions, one document, and the one that
+was worse holds the accepted delta) and **16 passed** against the written baseline (118 s); the heading memory
+written with `HEADING_BASELINE=update` (**226**); the compare mode **17 passed**; `documentation_test` **4 passed**
+at the documented 1,490; the Docling acceptance (`DOCLING_PY=…/pdfextractor-docling/bin/python`) **44 passed**.
+No push.

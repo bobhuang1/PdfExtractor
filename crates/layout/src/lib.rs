@@ -597,14 +597,22 @@ fn heading_across(row: &Row, band: Gutter, body_size: f64) -> bool {
 /// appears. A column gutter lives here: the neighbouring column's line shares
 /// this baseline, so nothing between rows can detect it.
 ///
-/// The gutter is also cut for on its own account, and only on a row a heading is set
-/// across ([`heading_across`]): the heading is then one run on its side of the band, and
-/// [`join_wrapped_headings`] joins its second line to it.
-fn runs_of(row: &Row, row_index: usize, gutter: Option<Gutter>, body_size: f64) -> Vec<Run> {
+/// The gutter is also cut for on its own account: on a row a heading is set across
+/// ([`heading_across`]), and on every row of a grid the page's own gutter says is its two
+/// columns ([`reads_as_columns`], passed as `two_columns`). The first makes the heading one
+/// run on its side of the band, and [`join_wrapped_headings`] joins its second line to it;
+/// the second reads the two columns' lines apart, which is what a "table" of them is not.
+fn runs_of(
+    row: &Row,
+    row_index: usize,
+    gutter: Option<Gutter>,
+    body_size: f64,
+    two_columns: bool,
+) -> Vec<Run> {
     let mut runs: Vec<Run> = Vec::new();
     let mut current: Vec<&Cell> = Vec::new();
     let break_at = RUN_GAP_EM * row.font_size;
-    let cut_at_gutter = gutter.filter(|band| heading_across(row, *band, body_size));
+    let cut_at_gutter = gutter.filter(|band| two_columns || heading_across(row, *band, body_size));
     for cell in &row.cells {
         let far_enough = current
             .last()
@@ -633,6 +641,49 @@ fn runs_of(row: &Row, row_index: usize, gutter: Option<Gutter>, body_size: f64) 
         }
     }
     runs
+}
+
+/// The length past which a cell is a line of prose rather than an entry of a table: a
+/// table's columns hold numbers, labels and short phrases, and a page's columns hold lines.
+const PROSE_CELL_CHARS: usize = 30;
+
+/// Is this run of rows a table, or the page's two columns read across?
+///
+/// A table sets its cells inside one column of the page, or spans the page with cells that
+/// reach across the gutter between the columns. A page set in two columns puts a cell on
+/// each side of its own gutter on *every* row of a band and nothing crossing it, and that is
+/// what the grid was found from: the page's columns are the table's columns.
+///
+/// The band alone is not enough — a table's own column boundary can stand at the page's
+/// gutter (`math_batchnorm`'s network table does, on a page whose prose is two columns) —
+/// so the cells have to be *lines* as well: at least half of them longer than
+/// [`PROSE_CELL_CHARS`]. A real table's cells are entries, and its grid is kept.
+/// `tracemonkey` builds seven such grids over its prose — its abstract's two columns and
+/// four sections whose heading stands beside the neighbouring column's line.
+fn reads_as_columns(rows: &[Row], band: Gutter) -> bool {
+    let mut cells = 0usize;
+    let mut long = 0usize;
+    for row in rows {
+        let mut left = false;
+        let mut right = false;
+        for cell in &row.cells {
+            match band.side([cell.left, row.bbox[1], cell.right, row.bbox[3]]) {
+                Some(true) => left = true,
+                Some(false) => right = true,
+                // A cell that reaches across the band is the table's own — a header, a
+                // merged row — and a table with one is a table.
+                None => return false,
+            }
+            if !cell.text.trim().is_empty() {
+                cells += 1;
+                long += usize::from(cell.text.chars().count() > PROSE_CELL_CHARS);
+            }
+        }
+        if !(left && right) {
+            return false;
+        }
+    }
+    2 * long >= cells
 }
 
 /// Join a heading's second line to its first across the other column's line.
@@ -2221,6 +2272,28 @@ pub fn analyze_page_with_headings(
     let mut index = 0;
     while index < rows.len() {
         if let Some((range, kind)) = groupings.iter().find(|(r, _)| r.start == index) {
+            // A grid the page's own gutter runs through is not a table but the page's two
+            // columns, and its rows are cut at the band and read left column then right.
+            if *kind == Rows::Table
+                && gutter.is_some_and(|band| reads_as_columns(&rows[range.clone()], band))
+            {
+                for offset in 0..range.len() {
+                    for run in runs_of(
+                        &rows[range.start + offset],
+                        range.start + offset,
+                        gutter,
+                        body_size,
+                        true,
+                    ) {
+                        blocks.push(Block {
+                            bbox: run.bbox,
+                            kind: BlockKind::Run(run),
+                        });
+                    }
+                }
+                index = range.end;
+                continue;
+            }
             let bbox = union_bbox(rows[range.clone()].iter().map(|r| r.bbox));
             let block = match kind {
                 Rows::Table => {
@@ -2241,7 +2314,7 @@ pub fn analyze_page_with_headings(
                             .iter()
                             .enumerate()
                             .map(|(offset, row)| {
-                                runs_of(row, range.start + offset, None, body_size)
+                                runs_of(row, range.start + offset, None, body_size, false)
                             })
                             .collect(),
                     ),
@@ -2250,7 +2323,7 @@ pub fn analyze_page_with_headings(
             blocks.push(block);
             index = range.end;
         } else {
-            for run in runs_of(&rows[index], index, gutter, body_size) {
+            for run in runs_of(&rows[index], index, gutter, body_size, false) {
                 blocks.push(Block {
                     bbox: run.bbox,
                     kind: BlockKind::Run(run),
@@ -2544,6 +2617,96 @@ mod tests {
             line[0].0.contains("right column's line"),
             "the row is one line: {:?}",
             line[0]
+        );
+    }
+
+    #[test]
+    fn a_grid_the_pages_gutter_runs_through_is_two_columns_not_a_table() {
+        // `tracemonkey`'s page 12: a section heading stands beside the neighbouring
+        // column's line, and every row of the band has a cell on each side of the page's
+        // own gutter, so the grid `is_table_row` finds is the page's two columns. Read as
+        // a table the heading is a cell and never an item; cut at the band it is one.
+        let mut spans = Vec::new();
+        let mut top = 300.0;
+        for _ in 0..12 {
+            spans.push(span(
+                "the left column's body line runs on to its edge",
+                54.0,
+                top,
+                293.0,
+                top + 10.0,
+                10.0,
+            ));
+            spans.push(span(
+                "the right column's body line runs on to its edge",
+                317.0,
+                top,
+                556.0,
+                top + 10.0,
+                10.0,
+            ));
+            top += 12.0;
+        }
+        for (left, right) in [
+            (
+                "clock cycles by the number of bytecodes executed in the base",
+                None,
+            ),
+            (
+                "interpreter shows that on average, a bytecode executes in about",
+                Some("Trace optimization for dynamic languages. The closest area of"),
+            ),
+            (
+                "35 cycles. Native traces take about 9 cycles per bytecode, a 3.9x",
+                Some("related work is on applying trace optimization to type-specialize"),
+            ),
+            (
+                "speedup over the interpreter.",
+                Some("dynamic languages. Existing work shares the idea of generating"),
+            ),
+        ] {
+            spans.push(span(left, 54.0, top, 293.0, top + 10.0, 10.0));
+            match right {
+                None => spans.push(bold_span(
+                    "8. Related Work",
+                    317.0,
+                    top,
+                    401.4,
+                    top + 10.0,
+                    10.0,
+                )),
+                Some(text) => spans.push(span(text, 317.0, top, 556.0, top + 10.0, 10.0)),
+            }
+            top += 10.0;
+        }
+        let elements = analyze(&spans, [612.0, 792.0], &[]);
+        assert!(
+            !kinds(&elements).contains(&"table"),
+            "the grid is the page's columns: {:?}",
+            kinds(&elements)
+        );
+        let heading = texts(&elements)
+            .into_iter()
+            .find(|(text, _)| text.contains("Related Work"))
+            .expect("the heading is read");
+        // The section number is the heading's marker, read as one and stripped, as every
+        // numbered heading's is.
+        assert_eq!(
+            heading,
+            ("Related Work".to_string(), "section_header".to_string())
+        );
+        assert!(
+            !heading.0.contains("clock cycles"),
+            "the heading does not hold the column beside it: {:?}",
+            heading
+        );
+        // The column beside it is still its own text.
+        assert!(
+            texts(&elements)
+                .iter()
+                .any(|(text, _)| text.contains("clock cycles")),
+            "{:?}",
+            texts(&elements)
         );
     }
 
