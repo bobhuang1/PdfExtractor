@@ -151,6 +151,9 @@ struct Line {
     /// of our blocks: Docling cuts a paragraph into lines where we keep it whole.
     contained: usize,
     ours_only: usize,
+    /// Of the rows only ours, the ones whose words stand wholly inside one item of the
+    /// reference's: the boundary in another place rather than words we did not read.
+    inside_ours: usize,
     theirs_only: usize,
     /// Of those, the rows whose reference item has no letters or digits in it at
     /// all (Docling writes an item per rule and per dotted line on a form) *and* was
@@ -213,6 +216,7 @@ impl Line {
             differs: numbers.differs,
             contained: numbers.contained,
             ours_only: numbers.ours_only,
+            inside_ours: numbers.inside_ours,
             theirs_only: numbers.theirs_only,
             theirs_only_without_letters: report
                 .rows
@@ -300,6 +304,7 @@ impl Line {
             differs: self.differs,
             contained: self.contained,
             ours_only: self.ours_only,
+            inside_ours: self.inside_ours,
             theirs_only: self.theirs_only,
             placed: self.placed,
             placed_items: self.placed_items,
@@ -1649,6 +1654,7 @@ mod placed_rows {
             differs: 0,
             contained: 0,
             ours_only: 0,
+            inside_ours: 0,
             theirs_only: 0,
             placed,
             placed_items,

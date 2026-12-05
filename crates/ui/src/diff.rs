@@ -1112,6 +1112,41 @@ fn agreed_order() -> f64 {
     1.0
 }
 
+/// Of the rows only ours, how many hold words that stand wholly inside one item of the
+/// reference's — even one already paired with another row.
+///
+/// The *boundary*, not the reading. C50 measured 83 of 289 such rows by hand on three
+/// documents: the reference holds a bibliography entry as one 149-character item and we hold
+/// pieces of it as three blocks, which is the same words with the item's edge in another
+/// place. Nothing here is a verdict — the row is still only ours — but a refusal can say
+/// whether its cost is a boundary to move or words the reference has none of, which are
+/// argued differently.
+///
+/// A piece has to be longer than a label (twelve characters): `i3` or `(a)` lies inside
+/// almost any item, and C50 counted those apart.
+fn pieces_of_reference_items(rows: &[Row]) -> usize {
+    fn anchor(text: &str) -> String {
+        text.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(|c| c.to_lowercase())
+            .collect()
+    }
+    let reference: Vec<String> = rows
+        .iter()
+        .flat_map(|row| row.theirs.iter())
+        .map(|block| anchor(&block.text))
+        .collect();
+    rows.iter()
+        .filter(|row| row.verdict == Verdict::OursOnly)
+        .filter(|row| {
+            row.ours.first().is_some_and(|block| {
+                let piece = anchor(&block.text);
+                piece.chars().count() > 12 && reference.iter().any(|item| item.contains(&piece))
+            })
+        })
+        .count()
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Numbers {
@@ -1121,6 +1156,12 @@ pub struct Numbers {
     pub differs: usize,
     pub contained: usize,
     pub ours_only: usize,
+    /// Of the rows only ours, the ones whose words stand wholly inside one item of the
+    /// reference's ([`pieces_of_reference_items`]): the boundary in another place rather
+    /// than words we read and the reference has none of. Reported with the refusal, never
+    /// ratcheted — it is a share of `ours_only`, which is.
+    #[serde(default)]
+    pub inside_ours: usize,
     pub theirs_only: usize,
     /// Rows that stand for a *place* rather than for a comparison: the reference's items
     /// with no letters in them at all that our reading has no block for. Counted apart
@@ -1167,6 +1208,7 @@ impl Numbers {
             differs: summary.differs,
             contained: summary.contained,
             ours_only: summary.ours_only,
+            inside_ours: pieces_of_reference_items(&report.rows),
             theirs_only: summary.theirs_only,
             placed: summary.placed,
             placed_items: report
@@ -1233,14 +1275,32 @@ impl Numbers {
     /// above is not a substitute for it.
     pub fn worse_than(&self, was: &Numbers) -> Vec<String> {
         let mut worse = Vec::new();
-        let mut count = |name: &str, now: usize, before: usize| {
+        // The list is handed in rather than captured: the `ours only` line below is longer
+        // than the counter's own, and the order of the lines is the document's order.
+        let count = |worse: &mut Vec<String>, name: &str, now: usize, before: usize| {
             if now > before {
                 worse.push(format!("{name} {before} → {now}"));
             }
         };
-        count("rows that differ", self.differs, was.differs);
-        count("rows only ours", self.ours_only, was.ours_only);
-        count("rows only the reference", self.theirs_only, was.theirs_only);
+        count(&mut worse, "rows that differ", self.differs, was.differs);
+        if self.ours_only > was.ours_only {
+            // Say what the extra rows are, when they are the boundary: a run of `ours_only`
+            // that is a piece of one reference item is not words the reference lacks.
+            let mut line = format!("rows only ours {} → {}", was.ours_only, self.ours_only);
+            if self.inside_ours > 0 {
+                line.push_str(&format!(
+                    ", {} of them a piece of one item of the reference's",
+                    self.inside_ours
+                ));
+            }
+            worse.push(line);
+        }
+        count(
+            &mut worse,
+            "rows only the reference",
+            self.theirs_only,
+            was.theirs_only,
+        );
         if self.agreement < was.agreement - AGREEMENT_EPSILON {
             worse.push(format!(
                 "character agreement {:.1}% → {:.1}%",
@@ -6298,6 +6358,7 @@ mod tests {
             differs: 0,
             contained: 0,
             ours_only: 0,
+            inside_ours: 0,
             theirs_only: 0,
             placed: lines,
             placed_items: items,
@@ -6308,6 +6369,64 @@ mod tests {
             order: 1.0,
             order_pairs: 0,
         }
+    }
+
+    #[test]
+    fn a_row_only_ours_that_lies_inside_a_reference_item_is_counted_apart() {
+        // C50's 83 rows: the reference holds the entry whole and we hold a piece of it as a
+        // block of our own, so the row is only ours by the boundary and not the words.
+        let ours = blocks(&document(&[text(
+            "paragraph",
+            "the middle of the bibliography entry we read on its own",
+        )]));
+        let reference = blocks(&document(&[text(
+            "text",
+            "Author, Title, Venue, 1998. the middle of the bibliography entry we read on its own",
+        )]));
+        let rows = vec![row_for(&ours, &[]), row_for(&[], &reference)];
+        assert_eq!(pieces_of_reference_items(&rows), 1);
+
+        // Words the reference has none of are the other thing, and are not counted here.
+        let ours = blocks(&document(&[text(
+            "paragraph",
+            "a sentence the reference never wrote anywhere in its own reading",
+        )]));
+        let reference = blocks(&document(&[text("text", "something else entirely")]));
+        let rows = vec![row_for(&ours, &[]), row_for(&[], &reference)];
+        assert_eq!(pieces_of_reference_items(&rows), 0);
+    }
+
+    #[test]
+    fn a_label_that_lies_inside_a_reference_item_is_not_a_piece_of_it() {
+        // `i3` and `(a)` lie inside almost any item; C50 counted labels of twelve characters
+        // or fewer apart from the pieces, and so does this.
+        let ours = blocks(&document(&[text("paragraph", "(a)")]));
+        let reference = blocks(&document(&[text("text", "Figure 3 (a) and (b) show it")]));
+        let rows = vec![row_for(&ours, &[]), row_for(&[], &reference)];
+        assert_eq!(pieces_of_reference_items(&rows), 0);
+    }
+
+    #[test]
+    fn a_refusal_of_rows_only_ours_says_how_many_are_a_piece_of_a_reference_item() {
+        // The message C53's precision change is a sibling of: the count is right and does
+        // not say what it is made of.
+        let was = remembered(1, 1);
+        let mut now = remembered(1, 1);
+        assert!(now.worse_than(&was).is_empty());
+
+        now.ours_only = 85;
+        now.inside_ours = 82;
+        let message = now.worse_than(&was);
+        assert_eq!(message.len(), 1, "{message:?}");
+        assert!(
+            message[0].contains(
+                "rows only ours 0 → 85, 82 of them a piece of one item of the reference's"
+            ),
+            "{message:?}"
+        );
+
+        now.inside_ours = 0;
+        assert_eq!(now.worse_than(&was), vec!["rows only ours 0 → 85"]);
     }
 
     #[test]
