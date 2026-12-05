@@ -4389,3 +4389,57 @@ and cutting cannot reduce it. `math_gan`'s page 7 grid is a table with merged ce
 **refused, 15 passed / 1 failed** (115 s) with headings 221 of 234; the tree was reverted to `HEAD` (`c2b3dd0`), the
 CLI rebuilt, and the ratchet read **16 passed**. The Docling acceptance was **not** run: the row ratchet refused first.
 No push.
+
+## C55 — the page-7 grid grouped, measured and refused (2026-12-05)
+
+**Why.** C54 refused a *cut* for the table on `math_gan`'s page 7 and named the reason: the reference holds the grid
+as one table, so cutting its cells apart makes more items, not fewer. The direction left open was the opposite one —
+group the cells into a band — and that is this cycle.
+
+**What was built.** `layout_table` does not ask a row to hold the same cells as the row above (`continues_table`'s
+test, which a layout table fails by design: it merges a cell across two columns in one row and splits it in the next).
+It asks where the cells start: a band of at least three contiguous rows, at least two of them holding three or more
+cells (a two-column page can set a stray third cell, but not rows of them), at least three column edges within
+`COLUMN_TOLERANCE`, and every row's cells landing on an edge of their own. The band stops at any row
+`reads_as_a_heading` calls a heading, so a heading inside it keeps the label it had. `groupings_in` tries it before
+`is_table_row`, and takes `body_size` for that test. Tests: `a_grid_of_three_columns_with_no_rule_is_a_table` (three
+and four cells a row, ragged, one table) and `two_columns_of_prose_are_not_a_grid`.
+
+**The measurement.**
+
+| reading | headings | refused documents | the reading |
+|---|---|---|---|
+| `HEAD` (C54) | 221 of 234 | — | — |
+| the grid grouping | 220 of 234 | heading gate: 1; rows: **3** | `math_gan` page 7 37 → 19 items, scrambled; `math_batchnorm` page 3 loses a heading |
+| reverted | 221 of 234 | — | — |
+
+`pdfextractor-layout` passes **78** with the change. What the two readings show:
+
+    HEAD  [paragraph]     'Model'
+    HEAD  [paragraph]     'Inception'
+    HEAD  [paragraph]     'BN-Baseline BN-x5 BN-x30 BN-x5-Sigmoid'
+    HEAD  [section_header] '13.3 · 106 72.7%'
+
+    C55   [paragraph]     'Inception 2.1 · 106 73.0% BN-x5'
+    C55   [section_header] '2.7 · 106 74.8% BN-x30'
+    C55   [paragraph]     '0.5 BN−x5 BN−x30'
+
+and on page 3, the heading's first line is inside a band, leaving `[section_header] 'Statistics'` alone.
+
+**Why the guard is not the fix.** `reads_as_a_heading` asks for bold cells at the body's size or above. The page-3
+heading row of `math_batchnorm` grouped anyway: the bold arrives on the run, not on the cell the test reads, so this
+guard cannot stand in for the heading test the reading already applies. Widening it would start refusing the bold
+header rows real tables have.
+
+**What the shape actually is.** The band is real on both pages — page 7 of `math_gan` is a layout table, and page 7 of
+`math_batchnorm` is a table set beside a figure's axis — but the *rows* are not: they reach the grouping already
+fragmented by the XY-cut, so one band's cells belong to a table, a plot's label column and a caption. Folding them
+into a table glues a figure's label to a table's cell, which is worse than reading them separately. A grid needs its
+rows first, and the rows are the page model's work — the conclusion C54 reached from the cut side, arrived at again
+from the grouping side. The item count falling 37 → 19 is not a gain; it is one object's cells being read as
+another's.
+
+**Checks.** `cargo fmt --all --check` clean; `pdfextractor-layout` **78 passed** with the change; the corpus report
+refused (`15 passed / 1 failed`, 115 s), the heading gate naming `math_batchnorm` 19 → 18 of the reference's 19, and
+with the heading gate opened for the measurement the row ratchet refused three documents; the tree was reverted to
+`HEAD` (`c2b3dd0`), the CLI rebuilt, and the ratchet read **16 passed**. The Docling acceptance was **not** run. No push.
