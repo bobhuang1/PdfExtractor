@@ -4338,3 +4338,54 @@ passed**; `cargo fmt --all --check` clean; the corpus ratchet with C51 in the tr
 **Left for a later cycle.** Character agreement has the same shape — printed to one decimal, refused at a 1e-9
 tolerance — so it can refuse a sub-tenth fall and render it as `99.9% → 99.9%`. It was not changed here because the
 request was the reading-order line.
+
+## C54 — C50's cut rule for the code box, measured and refused (2026-12-05)
+
+**Why.** C50 read the `rows only ours` surplus and named two forms of the item boundary: 83 rows where the reference
+holds an item whole and we hold it in pieces, and 112 where two things the page set side by side are glued into one
+row. C51 then showed the paragraph rule was the bulk of the page model's cost but not the boundary itself. This cycle
+took the second form as a cut rule on its own: the code box beside the prose, the table cell grid, and the figure
+labels — without a page-level column model.
+
+**What was built.** `looks_like_code` reads a side of a row as a program when it carries a statement terminator or a
+brace pair and at least two of `= + < > !` — a sentence that quotes one `x = f(y);` has one terminator and one
+operator, so it does not qualify. `code_across` applies it to the two sides of a row at the page's gutter, and
+`runs_of` cuts such a row into two runs exactly where it cuts a heading: the run carries `cut`, so `paragraphs_in`'s
+`across_the_band` will not join the code box back to the prose. Pinned by `a_code_box_beside_the_prose_is_two_items`
+and `a_sentence_that_quotes_a_line_of_code_is_not_code`.
+
+**The measurement.**
+
+| reading | headings | refused documents | the cost |
+|---|---|---|---|
+| `HEAD` (C53) | 221 of 234 | — | — |
+| the cut rule | 221 of 234 | 2 | `math_batchnorm` rows only ours 73 → 74; `tracemonkey` differs 139 → 140, only ours 84 → 85, placed 51 → 44 items in 37 rows |
+| reverted | 221 of 234 | — | — |
+
+`pdfextractor-layout` passes **78 tests** with the rule in the tree. Read off the two readings, the two documents' cost
+is the rule firing where there is no code at all:
+
+* `math_batchnorm`'s page 2 sets `x = u + b, X = {x1...N} is the set of values…`: braces and an `=` inside a sentence.
+* `tracemonkey`'s page 10 figure is set in an encoded font — `7<>;.?:2/>9<F.A897#3*4$56#` — and its marks read as
+  operators.
+
+**Why narrowing is not the fix.** On the rows the rule was built for, `tracemonkey`'s page 2, the cut is made and the
+splice survives:
+
+    Hence, recording and compiling a trace speculates that the path and 1 for (var i = 2; i < 100; ++i) {
+
+is still one item. The prose line sits at y 718 and the code box at y 719, so they do not share a baseline: they reach
+the paragraphing as two *sequential lines of one leaf*, on either side of the gutter, and a cut at the gutter cannot
+separate two lines — `paragraphs_in` joins them as a paragraph's continuation. That is the page model's work, and it
+is the conclusion C43 and C48 each reached from the other direction.
+
+**The other two shapes, inspected and not cut.** C50's figure labels (`i1`…`i7`, `Trace 1`, `Boolean`) are already
+separate items in our reading; the reference holds them inside a picture, so their surplus is a containment question
+and cutting cannot reduce it. `math_gan`'s page 7 grid is a table with merged cells and two baselines per visual row
+(`y 134.5` and `y 139.5`); a cut makes it *more* items where the reference holds one table, so it wants grid grouping
+— column edges found across the band, cells placed in them — which is a cycle of its own.
+
+**Checks.** `cargo fmt --all --check` clean; `pdfextractor-layout` **78 passed** with the change; the corpus report
+**refused, 15 passed / 1 failed** (115 s) with headings 221 of 234; the tree was reverted to `HEAD` (`c2b3dd0`), the
+CLI rebuilt, and the ratchet read **16 passed**. The Docling acceptance was **not** run: the row ratchet refused first.
+No push.
