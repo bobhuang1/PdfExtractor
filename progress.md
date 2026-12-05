@@ -4766,3 +4766,32 @@ list is the same thing the reference does, and the remaining gap would be copied
 **Checks.** The print was removed and the tree is byte-identical to `fe3b334`; `cargo build --workspace` 0 warnings;
 `cargo fmt --all --check` clean; `documentation_test` 4 passed. No reading changed, so the earlier full gate (exit 0,
 104 targets, 1,489 passed, 1 ignored, corpus ratchet and Docling oracle inside it) stands over the same tree. No push.
+
+## C63 — the last reachable heading, and the trade it costs (2026-12-05)
+
+**The rule.** C62 showed the row is already cut and the loss is the line builder: `runs_of` splits the row at a
+23.9 pt gap, and `paragraphs_in` joined the two runs straight back, because runs on one baseline are one visual line
+unless a page band says their sides are two columns — and page 8 has no band (its top is one column, so the band
+search's coverage and `crossings` tests both fail). The line builder now keeps a cut the row already has when the
+later run is a **numbered** bold phrase set at the body's size: `split_marker`'s marker read by `is_section_number`
+(`6.1`, not `1.`). Nothing about where rows are cut changes, so the rule cannot reach the one-sided rows C58's rule
+cost; and the number is an independent signal, so an unnumbered bold label beside a column's line is left exactly as
+it was.
+
+**The measurement.** The whole corpus converted by both trees: one file different, `tracemonkey`. The heading is now
+one `section_header` — `6.1 Calling Compiled Traces`, `317.0..432.2`, 8.97 pt bold, no longer spliced into
+"…emits native 6.1 Calling Compiled Traces machine instruction(s)…" — and the reference holds exactly that item.
+Headings on that document **27 → 28 of 28** (corpus **226 → 227 of 234**), `same` 39 → 40.
+
+**The trade, accepted deliberately.** Rows 447 → 449 and one more one-sided row (97, one of them a piece of one
+reference item): the heading's own row matches the reference's heading, and the sentence fragment left beside it is
+a row the reference keeps inside its paragraph. The order score moves the right way and barely: **85.17394% →
+85.17985%** over 182 → 183 pairs. That is C59's route (C41's before it): the ratchet fails on the accepted reading,
+the baseline is rewritten, and the diff of `compare-baseline.json` is the argument — four numbers up in a document
+where the reference's own item is now met, one row coarser.
+
+**Checks.** `pdfextractor-layout` **79 passed**, the new one being
+`a_numbered_heading_beside_a_column_line_is_not_spliced_into_it`; `cargo fmt --all --check` clean; the corpus ratchet
+**16 passed** against the written baseline after `CORPUS_BASELINE=update`; `HEADING_BASELINE=update` raises
+`tracemonkey`'s memory to **28**, `HEADING_FLOORS` its floor to **28**; `compare_mode_test` **17 passed**;
+`documentation_test` **4 passed** at the plan's new 1,491; the Docling acceptance **44 passed**. No push.

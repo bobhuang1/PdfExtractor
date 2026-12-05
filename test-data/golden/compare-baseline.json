@@ -1052,22 +1052,22 @@
       "orderPairs": 16
     },
     "tracemonkey": {
-      "rows": 447,
-      "same": 39,
+      "rows": 449,
+      "same": 40,
       "notation": 0,
       "differs": 144,
       "contained": 44,
-      "oursOnly": 96,
+      "oursOnly": 97,
       "insideOurs": 25,
       "theirsOnly": 79,
       "placed": 45,
       "placedItems": 52,
       "placedBoxes": 52,
       "placedPagePictures": 3,
-      "joined": 57,
+      "joined": 58,
       "agreement": 0.9907711988304093,
-      "order": 0.8517394208001943,
-      "orderPairs": 182
+      "order": 0.8517984747492944,
+      "orderPairs": 183
     },
     "two_images": {
       "rows": 6,

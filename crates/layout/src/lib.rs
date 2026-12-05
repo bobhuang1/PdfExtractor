@@ -1733,10 +1733,27 @@ fn paragraphs_in(
                     && run.left() >= band.left - GUTTER_TOLERANCE
             })
     };
+    // A change of face across a gap wide enough that [`runs_of`] cut the row there is
+    // two things on one baseline, not one line whose words stand far apart. `tracemonkey`
+    // sets `6.1 Calling Compiled Traces` 23.9 pt past the left column's line, well past
+    // the row's own 1.5 em break (13.5 pt), and joining the two splices a heading into
+    // the middle of the sentence it stands beside; the cut the row already has is what
+    // the line must keep rather than undo.
+    let two_faces = |last: [f64; 4], last_bold: bool, run: &Run| {
+        run.bold
+            && !last_bold
+            && run.font_size >= body_size - 0.5
+            && run.left() - last[2] >= RUN_GAP_EM * run.font_size
+            && split_marker(&run.text).is_some_and(|(marker, _)| is_section_number(&marker))
+    };
     let mut lines: Vec<LogicalLine> = Vec::new();
     for run in sorted {
         match lines.last_mut() {
-            Some(last) if last.bbox[1] == run.top() && !across_the_band(last.bbox, run) => {
+            Some(last)
+                if last.bbox[1] == run.top()
+                    && !across_the_band(last.bbox, run)
+                    && !two_faces(last.bbox, last.bold, run) =>
+            {
                 last.bbox = union_bbox([last.bbox, run.bbox].into_iter());
                 last.font_size = last.font_size.max(run.font_size);
                 last.rotated |= run.rotated;
@@ -2692,6 +2709,66 @@ mod tests {
                 .any(|(text, _)| text.contains("clock cycles")),
             "{:?}",
             texts(&elements)
+        );
+    }
+
+    #[test]
+    fn a_numbered_heading_beside_a_column_line_is_not_spliced_into_it() {
+        // `tracemonkey`'s page 8: its top is one column and its bottom two, so the band
+        // search finds no gutter there, and the only thing keeping the heading's words out
+        // of the line beside it is the cut `runs_of` makes at the 1.5 em break (23.9 pt on
+        // the page). The line builder must keep that cut rather than join the two back.
+        let mut spans = Vec::new();
+        let mut top = 60.0;
+        for _ in 0..4 {
+            spans.push(span(
+                "a full-width line of the page's top, crossing where a gutter would stand",
+                54.0,
+                top,
+                556.0,
+                top + 10.0,
+                10.0,
+            ));
+            top += 10.0;
+        }
+        for (left, heading) in [
+            ("the left column's line runs on to its edge", None),
+            (
+                "nanojit's code generator emits native",
+                Some("6.1 Calling Compiled Traces"),
+            ),
+            ("compiled traces are stored in a cache", None),
+        ] {
+            spans.push(span(left, 54.0, top, 293.0, top + 10.0, 10.0));
+            match heading {
+                None => spans.push(span(
+                    "the right column's line runs on",
+                    317.0,
+                    top,
+                    556.0,
+                    top + 10.0,
+                    10.0,
+                )),
+                Some(text) => spans.push(bold_span(text, 317.0, top, 432.2, top + 10.0, 10.0)),
+            }
+            top += 10.0;
+        }
+        let elements = analyze(&spans, [612.0, 792.0], &[]);
+        let read = texts(&elements);
+        let heading = read
+            .iter()
+            .find(|(text, _)| text.contains("Calling Compiled"))
+            .unwrap_or_else(|| panic!("the heading is read: {read:?}"));
+        assert_eq!(heading.1, "section_header", "{heading:?}");
+        assert!(
+            !heading.0.contains("emits native"),
+            "the heading holds the column beside it: {heading:?}"
+        );
+        assert!(
+            !read
+                .iter()
+                .any(|(text, _)| text.contains("emits native") && text.contains("Calling")),
+            "one item holds both: {read:?}"
         );
     }
 

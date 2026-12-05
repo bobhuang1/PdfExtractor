@@ -1688,7 +1688,10 @@ const LABEL_BUDGETS: [(&str, usize, usize); 9] = [
 /// headings set in bold across a 9.8 pt gutter were spliced into the column beside them, and
 /// each is one `section_header` now. C59's table guard is why `tracemonkey` reads **27** and
 /// not 22: the grids built over its two columns held five section headings and its abstract
-/// as cells, and they are read as the page's columns now.
+/// as cells, and they are read as the page's columns now. C63's line guard is why it reads
+/// **28** and not 27: `6.1 Calling Compiled Traces` stands 23.9 pt past the left column's
+/// line on a page `page_gutter` finds no band on, and the row's own cut is what keeps the
+/// heading's words out of the sentence beside it.
 const HEADING_FLOORS: [(&str, usize); 23] = [
     ("FloatingPictures", 3),
     ("arxiv_attention", 29),
@@ -1712,7 +1715,7 @@ const HEADING_FLOORS: [(&str, usize); 23] = [
     ("notes_odt", 1),
     ("q3_review", 3),
     ("q3_review_impress", 3),
-    ("tracemonkey", 27),
+    ("tracemonkey", 28),
 ];
 
 /// The floor on character agreement, per stem, where the global 0.85 cannot be
