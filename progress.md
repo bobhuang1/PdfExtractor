@@ -4182,3 +4182,59 @@ it is `reference`, its lines are the same size and its left edge is fixed.
 committed Docling references. `pdfextractor-layout` and the corpus ratchet were not re-run: nothing landed, and this
 cycle is a reading of the ratchet's own numbers (`arxiv_attention` 117, `math_gan` 88, `tracemonkey` 84 rows only
 ours, which is what `compare-baseline.json` holds for them).
+
+## C51 — the paragraph rule made column-aware, measured and refused (2026-12-05)
+
+C45, C48 and C49 each refused the page-level column model on `rows only ours`, and each named the same residue: the
+paragraph rule asks "does this line fill its leaf?" of a column's lines, and a leaf is not a page. C50 then read the
+surplus and found two-thirds of it the item boundary in two directions. This cycle changed the rule instead of the
+model, on the two shapes those records named, and asked whether the column reading can land without the row cost.
+
+**What was built.** Three changes, all inside `paragraphs_in`, none of them a new grouping:
+
+* *Fullness is measured against the line's own column.* `column_edge` reads the page's existing gutter (`page_gutter`,
+  C47) and compares a line left of the band with the left column's prose edge and a line right of it with the right
+  column's, where before every line was compared with the widest line of the leaf. A leaf that holds both columns
+  therefore had one "full" width — the page's text — so no line of the left column could ever be full. The edges are
+  read off prose only, so an equation set past the column does not move them either.
+* *The left margin is the edge most of a group's lines start at*, not the leftmost one (`common_left`), so one hanging
+  indent, outdented marker or centred display no longer makes the rest of the block read as indented.
+* *An equation inside a column does not break the flow.* `in_flow` is a formula line standing wholly on one side of
+  the gutter; `formula_break` and `ends_paragraph` both leave it where it is, so the prose above and below it stay one
+  paragraph. On the page reading these equations were never seen on their own — each shared its baseline with the
+  other column's line and was merged into it — which is what C48 recorded as "an equation in mid-column breaks the
+  flow on both sides".
+
+**The measurement.**
+
+| reading | headings | documents refused | the cost |
+|---|---|---|---|
+| `HEAD` (C50) | 221 of 234 | — | — |
+| both rules | 221 of 234 | 5 | `math_batchnorm` theirsOnly 45 → 47; `math_gan` order 93.7% → 93.5% (84 pairs); `math_seq2seq` 94.4% → 94.3% (193); `irs_f1040` 96.8% → 96.8% (97); `tracemonkey` theirsOnly 87 → 90, order 84.9% → 84.9% (167), placed 51 → 48 items in 41 rows |
+| fill half only | 221 of 234 | 4 | the same four, `math_batchnorm` not among them |
+
+`pdfextractor-layout` passes **77 tests** with the change in the tree, including the new
+`an_equation_set_inside_a_column_does_not_break_its_flow`; no document loses a heading; and **no document is refused
+on `rows only ours`** — the number C45, C48 and C49 each paid 152, 170 and 192 rows on. Measured apart, the equation
+half alone accounts for `math_batchnorm`'s two rows only the reference and for nothing else, so each half is refused
+on its own rather than one hiding the other.
+
+**Why it was refused rather than taken as an update.** The heading count does not move: 221 of 234 before and after,
+where C47's deliberate update was argued with six headings on the document the rule was built for. What the change
+gives up is four to five rows of the reference's answer, and C46's rule is that a fall in reading order is a
+regression and not a trade. There is nothing on the other side of the argument to weigh against them.
+
+**What this says about a fourth attempt at the model.** The paragraph rule *was* the bulk of the measured cost: the
++80/+200 `rows only ours` of C45, C48 and C49 do not appear, and the entire regression is 1–3 rows per document
+instead of 152 and 170. But the direction has changed — with columns read on their own edges, our paragraphs are now
+slightly *coarser* than Docling's where they used to be 2–3× finer, so three of `tracemonkey`'s blocks and two of
+`math_batchnorm`'s go unanswered. That is a different question from the one the three refusals asked, and a much
+cheaper one: it is per-document and small enough to name line by line, which is what a fourth attempt would have to
+answer — whether these boundaries are right and the reference's wrong, or the reverse — rather than whether the
+paragraph rule can survive being handed a column.
+
+**Checks.** `cargo fmt --all --check` clean; `pdfextractor-layout` **77 passed** with the change in the tree; the
+corpus report **refused, 15 passed / 1 failed**, in both measurements (114 s and 113 s, headings 221 of 234 in both);
+the tree was reverted to `HEAD` (`a15d9d6`) and `cargo build -p pdfextractor-cli` re-run before the ratchet was read
+again, because the corpus test measures the built CLI rather than the library. The Docling acceptance was **not**
+run: the row ratchet refused first. No push.
