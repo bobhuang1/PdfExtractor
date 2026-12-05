@@ -4726,3 +4726,43 @@ failure messages name.
 `md_golden_test` **17 passed** (from 16 / 1); `scripts/test.sh --full` **exit 0** over the tree with
 `DOCLING_PY` set — **104 targets, 1,489 passed, 0 failed, 1 ignored** (the `preview_cost` bench), **zero warnings**,
 the corpus ratchet and the Docling oracle inside it — which is the gate the plan's health line claims. No push.
+
+## C62 — the two largest remaining gaps, measured to their step (2026-12-05)
+
+**Why.** With B1/B2/B3 closed to their residues and the gates green, the next measurable questions are the label
+table's worst row (`list_item`, 116 of 301) and B3's one remaining heading (`tracemonkey`'s `6.1 Calling Compiled
+Traces`, the floor's 27 of 28). Both were measured before any code was written; neither turned out to be a reading
+to change.
+
+**`tracemonkey` `6.1` — the row is not the problem.** A temporary print in `runs_of` (removed before committing)
+showed the row at y 571.1..581.7 holding exactly two cells: `54.0..293.1`, 8.97 pt, not bold — "the backward filter
+pipeline, nanojit's code generator emits native" — and **`317.0..432.2`, 8.97 pt, bold, "6.1 Calling Compiled
+Traces"**. The 23.9 pt gap is well past the 1.5 em break (13.5 pt), so the row *is* cut and the heading is already a
+run of its own; `heading_across` was never needed here, and C58's rule — which changed whether the row is cut — could
+not have gained it, which is what its measurement said.
+
+The loss is one step later. The page's prose is one column at the top and two at the bottom, so the band search
+finds no gutter (`paired` and coverage both fail), and the paragraph builder therefore has no columns to keep
+apart: item 171 spans **t 562.8..604.0** and reads "After a LIR instruction is successfully read (“pulled”) from the
+backward filter pipeline, nanojit’s code generator emits native **6.1 Calling Compiled Traces** machine
+instruction(s) for it. Compiled traces are stored in a trace cache…" — the left column's line, the heading's run and
+the right column's paragraph, merged in y order. The reference has it as `section_header`, exactly as we label a
+heading of that shape; the words are all present, in the wrong order, which is why the text ratchet (a character
+multiset) cannot see it.
+
+The fix is page-level column tracking on a page whose band is not found — the lane model C43/C45/C48 refused (five
+documents worse; then two worse by one one-sided row each). Nothing about the row cut or the label changes it, so it
+is recorded here and not retried.
+
+**`list_item` 116/301 — the reference's own labels.** Per document, the whole gap is six PDFs: `arxiv_attention`
+43 → 3, `irs_f1040` 34 → 2, `math_layernorm` 32 → 2, `math_seq2seq` 29 → 0, `math_gan` 41 → 13, `tracemonkey` 39 → 22,
+`math_batchnorm` 17 → 5. Reading them, they are **bibliographies** (43 of `arxiv_attention`'s are its reference
+entries, 29 of `math_seq2seq`'s the same), a **form's field labels** (`irs_f1040`: "First name", "SSN", "1 a Total
+amount…", "z Add lines 1a through 1h"), and a few table rows. Docling calls a hanging-indent entry a list item
+because of its indent, not because of a marker; none of these lines starts with one. Every flow format agrees
+exactly — `FloatingPictures` 16/16, `q3_review` and `q3_review_impress` 6/6, `brief_odt` 4/4 — so what we detect as a
+list is the same thing the reference does, and the remaining gap would be copied, not read (C33's rule).
+
+**Checks.** The print was removed and the tree is byte-identical to `fe3b334`; `cargo build --workspace` 0 warnings;
+`cargo fmt --all --check` clean; `documentation_test` 4 passed. No reading changed, so the earlier full gate (exit 0,
+104 targets, 1,489 passed, 1 ignored, corpus ratchet and Docling oracle inside it) stands over the same tree. No push.
