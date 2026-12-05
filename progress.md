@@ -4797,3 +4797,33 @@ where the reference's own item is now met, one row coarser.
 `documentation_test` **4 passed** at the plan's new 1,491; the Docling acceptance **44 passed**; and
 `scripts/test.sh --full` **exit 0** over the changed tree — **104 targets, 1,490 passed, 0 failed, 1 ignored** (the
 `preview_cost` bench), **zero warnings** — so the plan's gate covers this reading and not only the earlier one. No push.
+
+## C64 — the tables we build and the reference does not: two rules measured, both refused (2026-12-05)
+
+**The measurement.** `tables` blocks corpus-wide: **90** ours to the reference's **78**, and the excess is one
+document's grid geometry rather than a rule that generalises. Per document the worst are `arxiv_attention` **12** to
+its 4, `irs_f1040` **8** to its 0, `drawing` 12 to 7, `math_batchnorm` 6 to 3 and `math_layernorm` 6 to 3. The tax
+form's eight are the form's own grid, which Docling models as `form_items` rather than a table — a taxonomy
+difference, and the reason `irs_f1040`'s label table has no `table` row at all.
+
+**Build 1 — join grids that meet.** `continues_table` follows a band by every row's cells landing on the *first*
+row's own lefts and having its cell count, so a header row that merges a column ends the band and the rows under it
+start a second "table". A post-pass joining consecutive `Rows::Table` ranges when they are contiguous, within 3 em and
+start on the same edge took `arxiv_attention` from 12 tables to 11 — and the merged grid **lost five rows**
+(`GNMT + RL [38] 24.6 39.92 2.3 · 10`, `ConvS2S [9] …`, `MoE [32] …` and their two parameter cells: 20 cells to 12),
+because the fragments are separated by a row `is_table_row` rejects and the grid builder needs its band's rows
+contiguous. A merge that puts a hole in the band silently drops the rows that were the reason to merge.
+
+**Build 2 — a band through a merged row.** Allowing the band to continue through a row with fewer cells, each of its
+cells starting where one of the first row's does (what `continues_ruled` already permits for ruled tables), went the
+other way: `arxiv_attention` read **32** tables with the page's prose inside them (74 cells → 344, and the document's
+text items changed). Its cell boxes are estimates — the page's fonts declare no `/Widths`, and a single cell's box
+reaches 697.6 over a 482 pt-wide table — so a permissive band cannot tell a merged cell from the sentence beside it.
+
+**Refused, both reverted.** The residue is the table count itself, recorded here rather than chased: the ruled-table
+path (`F2`) already allows merged cells because the page draws the boundaries, and the unruled path needs reliable
+boxes to do the same, which is the font-metrics question C34/C41 measured from the other side.
+
+**Checks.** `cargo fmt --all --check` clean; `cargo build --workspace` **0 warnings**; the tree is byte-identical to
+`18c0e4c` (`arxiv_attention` back to 12 tables and the same texts), so the corpus ratchet (**16 passed**) and the full
+gate (**exit 0**, 104 targets, 1,490 passed, 1 ignored) stand over it. No push.
