@@ -3622,3 +3622,80 @@ read as body text, 4 of Docling's 19 equation regions read as formula items.
 rewritten baseline; the Docling acceptance **44 passed**. Corpus conversion of the 61
 documents exited 0. The heading totals were measured with the anchor script the corpus
 test uses: 207 kept / 3 demoted / 18 not found, the same as `HEAD`.
+
+### 2026-12-05 — C42: a wrapped bold heading is one heading
+
+C40 and C41 left a finding rather than a fix: with the columns cut apart, `math_batchnorm`'s six missing
+headings read correctly, each as two adjacent `section_header` items, and the anchor never matched.
+This cycle asked the narrow question — does joining a bold heading's own second line raise heading
+recall? — and answered it with a measurement.
+
+**The rule.** `paragraphs_in` keeps a bold, heading-sized line together with the bold line directly
+under it when
+
+* it starts at the heading's own left edge, or up to three em in from it (a display block's second line
+  is not always flush),
+* the second line does not run past the first one's right edge — the shape a wrapped line has,
+* the gap between them is within the heading's own leading (and a small overlap is allowed: the boxes of
+  two lines set on the same leading touch or cross by a point or two),
+* it is not numbered (`4.1 Activations over time` under `4 Experiments` is a heading of its own),
+* and the first line is not the document title (`title_sized`).
+
+Two supporting changes came with it. **A run's boldness is now its own cells'**, not its row's: a heading
+set beside another column's body text shares its baseline with non-bold cells and was being reported
+un-bold, which is exactly the flag this rule reads. And the heading-shape test (`heading_shaped`) is
+separate from `bold_heading`, which the outline gate turns off: a document whose outline names its
+headings still sets them in bold over two lines, and the join is about the shape, not the labels.
+
+**What it changes.** One document: `irs_f1040`, at the same 151 items.
+
+| reading | kept | demoted | not found |
+|---|---|---|---|
+| `HEAD` (C41) | 207 | 3 | 18 |
+| this cycle | **208** | **2** | 18 |
+
+`Presidential Election Campaign` was read as body text — a demotion — and is now a `section_header`.
+That is the one heading the corpus gains, and no document loses one. The ratchet passes **11 of 11**.
+
+**What it does not change.** `math_batchnorm` stays at 13 of 19 (210 items). Without the columns cut,
+its two heading halves arrive with the other column's text spliced into them —
+`…not have to readjust to compensate for the change in the 2 Towards Reducing Internal distr…` — so
+there is no clean pair to join. The join cannot act before the cut exists.
+
+**The columns, rebuilt and refused.** To measure the setting the finding described, C39's page-gutter
+cut was rebuilt on top of this join: the widest blank band that both columns' text runs down, runs
+split at it, straddling runs clipped to it, and a forced first split at the page's own level. It does
+work on the headings:
+
+| reading | batchnorm kept | batchnorm items | corpus kept / demoted / missing |
+|---|---|---|---|
+| `HEAD` | 13 | 210 | 207 / 3 / 18 |
+| cut + join | **17** | 305 | 213 / 1 / 14 |
+
+The two still missing are `3.1 Training and Inference with Batchnorm Networks` (its first line is drawn
+in the same run as the algorithm box's `12: end for`) and `3.2 Batch-Normalized Convolutional Networks`
+(its page's gutter is not detected — the full-width boxes cross more than half the page's prose rows).
+
+The ratchet refuses all of it — six documents worse, on every row measure:
+
+    irs_f1040: rows that differ 83 → 91, rows only ours 20 → 29, rows only the reference 24 → 26,
+               form line(s) placed: 29 row(s) for 359 item(s) → 49 row(s) for 494 item(s)
+    math_batchnorm: rows that differ 102 → 108, rows only ours 74 → 155
+    math_gan: rows that differ 70 → 71, rows only ours 88 → 101
+    math_layernorm: rows only ours 71 → 75, rows only the reference 34 → 35
+    math_seq2seq: rows that differ 89 → 102, rows only ours 100 → 133, form item(s) placed: 12 → 10
+    tracemonkey: rows that differ 139 → 143, rows only ours 84 → 176, form item(s) placed: 41 → 23
+
+The cause is structural, and it is the reason the cut cannot be landed as a repair: clipping every run
+that straddles the gutter also cuts the lines that **legitimately** span both columns — the abstract,
+the algorithm boxes, the equations — and each of them becomes a left-column block whose text no longer
+lines up with the reference. "Rows only ours" doubling is that: text the reference pairs with one block,
+split into pieces that pair with nothing. Reverted. A column split that keeps spanning blocks whole is a
+different change from this one, and it is not a one-line rule.
+
+**Checks.** `cargo fmt --all --check` clean; `pdfextractor-layout` **73 passed**; the corpus ratchet
+**11 passed** against the unchanged baseline; the Docling acceptance **44 passed** in 317.46 s; corpus
+conversion of the 61 documents exit 0. The heading totals were measured with the anchor script the
+corpus test uses, over the same 61 readings. `HEADING_FLOORS` was left at `irs_f1040`'s 5: the passing
+Docling run prints its per-document lines only on failure, so its own count for the document was not
+read, and a floor is a minimum.

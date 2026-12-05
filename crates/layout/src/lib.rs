@@ -182,6 +182,10 @@ struct Cell {
     left: f64,
     right: f64,
     text: String,
+    /// Every glyph of this cell is bold. A row is not bold or not as a whole: a
+    /// heading set beside another column's body text shares its baseline with
+    /// non-bold cells, and the run it forms is still bold.
+    bold: bool,
 }
 
 /// A baseline band: every span that shares a line on the page.
@@ -344,6 +348,7 @@ fn to_rows(spans: &[Span]) -> Vec<Row> {
                     left: s.bbox[0],
                     right: s.bbox[2],
                     text: s.text.trim().to_string(),
+                    bold: s.bold,
                 })
                 .collect();
             let rotated = row.iter().all(|s| s.rotated);
@@ -392,7 +397,7 @@ fn finish_run(cells: &[&Cell], row: &Row, row_index: usize) -> Run {
         font_size: row.font_size,
         text: join_cells(cells, row.font_size),
         rotated: row.rotated,
-        bold: row.bold,
+        bold: cells.iter().all(|cell| cell.bold),
         row: row_index,
     }
 }
@@ -1390,6 +1395,26 @@ fn paragraphs_in(
         .fold(f64::INFINITY, f64::min);
     let full_width =
         |line: &LogicalLine| line.bbox[2] >= leaf_right - 1.5 * line.font_size.max(4.0);
+    // The title's size is the page's largest only when the page sets something
+    // larger than its body: on a page whose largest text is the body's own size,
+    // a bold line there is a heading, not the title.
+    let title_sized = |line: &LogicalLine| {
+        page_no == 1
+            && page_max > body_size + 0.01
+            && line.font_size >= page_max - 0.01
+            && line.bbox[1] <= page_size[1] / 3.0
+    };
+    // A bold line set at or above the body's size. Whether the document's own
+    // outline names its headings does not change the shape: `math_batchnorm.pdf`
+    // has an outline, and its wrapped headings are still set in bold over two
+    // lines.
+    let heading_shaped = |line: &LogicalLine| {
+        line.bold
+            && line.font_size >= body_size - 0.5
+            && !title_sized(line)
+            && line.text.chars().any(char::is_alphabetic)
+    };
+    let bold_heading = |line: &LogicalLine| !names_headings && heading_shaped(line);
 
     let mut groups: Vec<Vec<&LogicalLine>> = vec![vec![&lines[0]]];
     for pair in lines.windows(2) {
@@ -1416,23 +1441,26 @@ fn paragraphs_in(
         // body (9.96 pt once the page's 0.996 scale is applied). A wrapped
         // title's second line is the same size as the first, so the title's
         // own shape is left whole.
-        // The title's size is the page's largest only when the page sets
-        // something larger than its body: on a page whose largest text is the
-        // body's own size, a bold line there is a heading, not the title.
-        let title_sized = |line: &LogicalLine| {
-            page_no == 1
-                && page_max > body_size + 0.01
-                && line.font_size >= page_max - 0.01
-                && line.bbox[1] <= page_size[1] / 3.0
-        };
-        let bold_heading = |line: &LogicalLine| {
-            !names_headings
-                && line.bold
-                && line.font_size >= body_size - 0.5
-                && !title_sized(line)
-                && line.text.chars().any(char::is_alphabetic)
-        };
-        let bold_break = bold_heading(next) || bold_heading(prev);
+        let bold_break = bold_heading(prev) || bold_heading(next);
+        // A heading that wrapped is one heading, not two: its second line is set
+        // in the same face and size, starts at the heading's left edge or a
+        // little in from it, and does not run past the line it continues — which
+        // is the shape a wrapped line has. `irs_f1040.pdf` sets its section
+        // heading over two lines, and the reference's heading is the two
+        // together, so the anchor is only ever found in a joined item.
+        let indent = next.bbox[0] - prev.bbox[0];
+        let bold_continuation = heading_shaped(prev)
+            && next.bold
+            && (next.font_size - prev.font_size).abs() <= 0.5
+            && indent >= -COLUMN_TOLERANCE
+            && indent <= 3.0 * prev.font_size
+            && next.bbox[1] >= prev.bbox[3] - 2.5
+            && next.bbox[1] - prev.bbox[3] <= 0.75 * prev.font_size
+            && next.bbox[2] <= prev.bbox[2] + 0.5 * prev.font_size
+            // A numbered line is a heading of its own (`4.1 Activations over
+            // time` under `4 Experiments`), never the tail of the one above.
+            && split_marker(&next.text).is_none()
+            && next.text.chars().any(char::is_alphabetic);
         // A title can take a second line a step smaller than its first:
         // `math_seq2seq.pdf` sets `NEURAL MACHINE TRANSLATION` over `BY JOINTLY
         // LEARNING TO ALIGN AND TRANSLATE`, both in the same small capitals, and
@@ -1448,7 +1476,11 @@ fn paragraphs_in(
             // Set on the title's own leading, not a heading below it.
             && next.bbox[1] - prev.bbox[3] <= 0.75 * prev.font_size;
         let line_break = ends_paragraph || indented || size_changed;
-        if (line_break && !title_continuation) || bold_break || starts_item || formula_break {
+        if (line_break && !title_continuation && !bold_continuation)
+            || (bold_break && !bold_continuation)
+            || starts_item
+            || formula_break
+        {
             groups.push(vec![next]);
         } else {
             groups.last_mut().expect("a group").push(next);
