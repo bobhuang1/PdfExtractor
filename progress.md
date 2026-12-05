@@ -4658,3 +4658,40 @@ was worse holds the accepted delta) and **16 passed** against the written baseli
 written with `HEADING_BASELINE=update` (**226**); the compare mode **17 passed**; `documentation_test` **4 passed**
 at the documented 1,490; the Docling acceptance (`DOCLING_PY=…/pdfextractor-docling/bin/python`) **44 passed**.
 No push.
+
+## C60 — the plan's claims against the tree: zero warnings, and the status rows brought up to the measurements (2026-12-05)
+
+**Why.** The plan's finishing criteria say every count in `plan.md`, `progress.md`, the README and
+`documentation_test` must match the tree. Two claims did not: the health line said the workspace builds with *zero
+warnings* while it built with five (`Row.bold` never read and `Gutter::reaches` never used in layout, and a dead
+`last_show_size` store in the content-stream parser's `begin_line!`), and the status rows still carried the figures
+of the rounds that opened them — B1 at 432 `tracemonkey` rows and 84.1%, B2 at 27/56 captions, B3 at 158/196
+headings — where C47, C57 and C59 have since moved them. Workstreams 4 and 5 (PDF tables and spans, formula
+regions) were still unmarked although F2 and F3 landed them on 2026-12-02.
+
+**What was removed.** Three dead pieces, nothing else: `Row.bold` (every span in a row is bold; `finish_run` reads
+the run's own cells, which is C42's rule) with the computation that filled it, `Gutter::reaches` (its caller went
+with C58's revert) and the `last_show_size = font_size` store in `begin_line!`, which the first `show` overwrites
+before any read — the parser's own warning says so. `cargo build --workspace` now prints **0** warnings.
+
+**The measurements the rows now quote** (the C59 tree, from the corpus report and its label table):
+
+| | measured | the row said |
+|---|---|---|
+| `tracemonkey` (B1) | 447 rows · same 39 · differs 144 · only ours 96 · order **85.174%** of 182 blocks | 432 · 25 · 139 · 84 · 84.1% |
+| captions (B2) | recall **30/56**, **18** unanswered, ours 59, precision 30/47 · 63.8% | 27/56, 20 unanswered |
+| headings (B3) | **226 of 234** held, label table `section_header` **186/220 · 84.5%** | 158/196 · 0.806, `section_header` 167/220 |
+
+The residue B3 names, read off the references rather than guessed: `tracemonkey`'s `6.1 Calling Compiled Traces`
+is spliced on a page whose gutter `page_gutter` does not find (the bandless cut C43, C45 and C48 refused);
+`math_gan`'s is a **table row of digits** Docling labels a heading; `arxiv_attention`'s is the same two labels in
+the other order (`Attention Visualizations` / `Input-Input Layer5`); `master_animations_impress`'s is the slide's
+own `draw:name` (`page2`), which is not text in the file; and `drawing.docx`'s three are two strings Docling emits
+both as a table cell and as a `section_header`, and one whose words the reference holds differently. Nothing in
+that list is a reading this layout can find.
+
+**Checks.** `cargo fmt --all --check` clean; `cargo build --workspace` **0 warnings** (from 5); the parser's own
+suites passed (**84** in the lib, then 7, 1, 20, 1, 5, 4, 9, 1 and 2 across its targets); `pdfextractor-layout`
+**78 passed**; the corpus ratchet
+**16 passed** against the written baseline (no reading changes — the removals are dead code); `documentation_test`
+**4 passed** at the documented 1,490. No push.

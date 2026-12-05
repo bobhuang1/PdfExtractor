@@ -219,8 +219,6 @@ struct Row {
     /// Every span in the row was drawn rotated or sheared. Such a row is
     /// furniture — a margin stamp, a watermark — and never the document title.
     rotated: bool,
-    /// Every span in the row is bold.
-    bold: bool,
     /// The row's spans, left to right, so cell x positions are real geometry
     /// rather than a guess from character counts.
     cells: Vec<Cell>,
@@ -381,12 +379,10 @@ fn to_rows(spans: &[Span]) -> Vec<Row> {
                 })
                 .collect();
             let rotated = row.iter().all(|s| s.rotated);
-            let bold = row.iter().all(|s| s.bold);
             Row {
                 bbox,
                 font_size,
                 rotated,
-                bold,
                 cells,
             }
         })
@@ -419,17 +415,6 @@ impl Gutter {
             Some(false)
         } else {
             None
-        }
-    }
-
-    /// Does this box end at the band from its own side? A heading set beside the other
-    /// column's line runs up to the gutter, which is what says its next line is the wrap
-    /// and not the paragraph below it.
-    fn reaches(&self, bbox: [f64; 4], on_left: bool) -> bool {
-        if on_left {
-            bbox[2] >= self.left - GUTTER_TOLERANCE
-        } else {
-            bbox[0] <= self.right + GUTTER_TOLERANCE
         }
     }
 }

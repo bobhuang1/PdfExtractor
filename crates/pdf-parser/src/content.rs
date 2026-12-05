@@ -525,7 +525,8 @@ impl ContentParser {
                     anchor_em = 0.0;
                     drawn_pt = 0.0;
                     anchor_pt = 0.0;
-                    last_show_size = font_size;
+                    // `last_show_size` is left as it is: a fresh line has shown nothing,
+                    // and the first show sets it before anything reads it.
                     line_has_real_widths = false;
                     // Text space -> device space: the text matrix first, then the
                     // CTM. The order matters and is the spec's (PDF 1.7, 9.4.2:
