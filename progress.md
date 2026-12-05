@@ -3699,3 +3699,57 @@ conversion of the 61 documents exit 0. The heading totals were measured with the
 corpus test uses, over the same 61 readings. `HEADING_FLOORS` was left at `irs_f1040`'s 5: the passing
 Docling run prints its per-document lines only on failure, so its own count for the document was not
 read, and a floor is a minimum.
+
+### 2026-12-05 — C43: a wrapped heading across the gutter, measured and refused
+
+C42 could not reach `math_batchnorm`'s six because their two halves arrive spliced with the other
+column's text. This cycle asked the narrower question the finding pointed at: with **no** page cut, can
+the heading's two lines still be joined across the gutter, and does the ratchet allow it?
+
+**The rule measured.** A band in the middle of the page, at least 5 pt wide, with the page's own prose
+running down both sides of it for a quarter of its height and no more than half its rows crossing it —
+`math_batchnorm`'s own band is 9.8–10.0 pt at x 304.96–311.04 on page 2. A row that crosses the band is
+cut into runs only where a **bold, body-sized or larger** cell sits on one side of it *and* the two sides
+are set at different sizes; the heading's second line is then joined to the first by walking past the
+lines that lie wholly on the far side of the band. Nothing else is cut: the abstract, the algorithm boxes
+and the equations that span both columns stay in one run, which is what C42's clip got wrong.
+
+**The measurement.** All six reference headings now read as one item each:
+
+    '2 Towards Reducing Internal Covariate Shift'
+    '3 Normalization via Mini-Batch Statistics'
+    '3.1 Training and Inference with Batch- Normalized Networks'
+    '3.2 Batch-Normalized Convolutional Net- works'
+    '3.3 Batch Normalization enables higher learning rates'
+    '3.4 Batch Normalization regularizes the model'
+
+| reading | heading anchors held | batchnorm items |
+|---|---|---|
+| `HEAD` (C42) | 12 of 19 | 210 |
+| gutter band + heading split + join | **18 of 19** | **208** |
+
+The one still missing is the title, whose reference spelling is split by the page's own kerning
+(`Training b y Reducing`), not a heading the paragraphing can reach.
+
+**The ratchet refuses it, by one row in each of two documents:**
+
+    math_layernorm: rows only ours 71 → 72
+    tracemonkey: rows that differ 139 → 140, form line(s) placed: 34 row(s) for 41 item(s) → 44 row(s) for 51 item(s)
+
+Three variants were measured before the refusal was recorded. Splitting **every** row that crosses the
+gutter — the version that re-reads the page column by column — fragments the blocks that legitimately
+span both columns and is refused on four documents: `math_batchnorm` rows that differ 102 → 104 and only
+ours 74 → 115, `math_layernorm` only ours 71 → 90, `math_seq2seq` only ours 100 → 113, `tracemonkey`
+rows that differ 139 → 156 with only ours 84 → 176 and placed rows 34 → 27. Restricting the split to
+heading rows of a different size, and then putting back any heading that never wrapped (its joined line
+is one row tall, not two), kept all six and still refused the same two documents.
+
+The residue is not the heading rule: `math_layernorm`'s page 1 is a three-column author grid that the
+reference holds as one block per author, and `tracemonkey`'s separated headings are ones its reference
+does not have (C36's finding). Both are the page-level column model's business — a split that keeps
+spanning blocks and gridded blocks whole, and places them between the two column flows — not a paragraph
+rule's. Reverted; the tree is at `HEAD` (`39521f6`).
+
+**Checks.** `cargo fmt --all --check` clean; `pdfextractor-layout` **73 passed** on each of the
+measured builds; the corpus ratchet **refused** (10 passed, 1 failed) with the two documents above;
+nothing was committed but this record.
