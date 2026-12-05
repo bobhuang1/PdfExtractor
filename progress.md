@@ -4794,4 +4794,6 @@ where the reference's own item is now met, one row coarser.
 `a_numbered_heading_beside_a_column_line_is_not_spliced_into_it`; `cargo fmt --all --check` clean; the corpus ratchet
 **16 passed** against the written baseline after `CORPUS_BASELINE=update`; `HEADING_BASELINE=update` raises
 `tracemonkey`'s memory to **28**, `HEADING_FLOORS` its floor to **28**; `compare_mode_test` **17 passed**;
-`documentation_test` **4 passed** at the plan's new 1,491; the Docling acceptance **44 passed**. No push.
+`documentation_test` **4 passed** at the plan's new 1,491; the Docling acceptance **44 passed**; and
+`scripts/test.sh --full` **exit 0** over the changed tree — **104 targets, 1,490 passed, 0 failed, 1 ignored** (the
+`preview_cost` bench), **zero warnings** — so the plan's gate covers this reading and not only the earlier one. No push.
