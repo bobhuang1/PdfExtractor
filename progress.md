@@ -4297,3 +4297,44 @@ by the modal margin, and both of those are visible in this table without any col
 **Checks.** The throwaway example was removed; the tree is at `HEAD` (`6318ef5`); `cargo build -p pdfextractor-cli`
 was re-run so the binary is the reverted source; `git status` clean. No ratchet was re-run and nothing landed: the
 numbers are the two builds' readings of the same commit against the committed Docling references. No push.
+
+## C53 — the reading-order refusal names the order it refuses (2026-12-05)
+
+**Why.** C51 was refused on `irs_f1040` with `reading order 96.8% → 96.8% over 97 block pair(s)` — a refusal whose
+message named no change, and therefore one no reader could see, check or argue with. The score is a ratio of agreeing
+comparisons to *all* pairs of matched blocks, so a real reordering costs a few thousandths of a point, far below the
+one decimal the message printed.
+
+**What landed.** `Numbers::worse_than` prints the share to three decimals and names the count for what it is:
+
+    irs_f1040:      reading order 96.832% → 96.778% over 97 matched block(s)
+    math_gan:       reading order 93.662% → 93.517% over 84 matched block(s)
+    math_seq2seq:   reading order 94.354% → 94.322% over 193 matched block(s)
+    tracemonkey:    reading order 84.924% → 84.886% over 167 matched block(s)
+
+The tolerance is one digit of what the message prints: `ORDER_DECIMALS` is 3, `ORDER_EPSILON` is `1e-5` (0.001 points),
+and `the_order_tolerance_is_the_digit_the_message_prints` holds the two together so they cannot drift. A fall below
+that digit is a difference the message would render as the same two numbers, so it is not a refusal — the smallest
+change the score can express is one comparison (0.005 points on `math_seq2seq`), which is above the digit on every
+document of the corpus. `a_fall_the_message_would_print_as_the_same_number_is_not_a_regression` pins both sides: a
+0.0005-point fall passes, a 0.03-point fall refuses and its message reads `96.840% → 96.810%`.
+
+The count is also renamed. `order_pairs` is the number of matched **blocks** the share is computed over (`Order::pairs`
+is `pairs.len()`), and the comparisons are that count choose two; the old wording called the count "block pair(s)",
+which understates the denominator by a factor of the block count — and is what let C52 divide by the wrong number.
+
+**Measured.** With C51 re-applied the ratchet still refuses the same five documents, now naming every fall:
+`irs_f1040` 0.054 points, `math_gan` 0.145, `math_seq2seq` 0.032, `tracemonkey` 0.038 — five or six comparisons of
+3,486 and 18,528 — so the tolerance suppresses nothing real. The same numbers correct C52: its "the order dips are
+arithmetic, not order" paragraph divided one point by the block count instead of by the comparisons, and its verdict
+there should read that each dip is a small real reordering. The rest of C52 stands: the equations and the bibliography
+are the blocks C51 folds, and those are ours.
+
+**Checks.** `pdfextractor-ui --lib` **127 passed** (125 before, plus the two new tests); the compare mode **17
+passed**; `cargo fmt --all --check` clean; the corpus ratchet with C51 in the tree **refused, 15 passed / 1 failed**
+(113 s) and printed the four order lines above; the reverted tree's ratchet **16 passed** with no order line printed.
+`git status` clean at `HEAD` plus this cycle's `diff.rs` and records. No push.
+
+**Left for a later cycle.** Character agreement has the same shape — printed to one decimal, refused at a 1e-9
+tolerance — so it can refuse a sub-tenth fall and render it as `99.9% → 99.9%`. It was not changed here because the
+request was the reading-order line.

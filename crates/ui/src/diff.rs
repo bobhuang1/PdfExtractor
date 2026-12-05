@@ -223,10 +223,23 @@ const AGREEMENT_EPSILON: f64 = 1e-9;
 /// report already ranks such a document below its tables for the same reason.
 pub const ORDER_PAIRS_TO_HOLD: usize = 10;
 
-/// How far the reading order may fall before it is a fall. The score is a ratio of two
-/// counts, so a pair that moved shows as one over the pairs compared — far above this,
-/// and arithmetic dust far below it.
-const ORDER_EPSILON: f64 = 1e-6;
+/// The decimals the reading order is printed with in a regression message.
+///
+/// Three, not one: the score is a ratio of pair agreements to *all* the pairs of matched
+/// blocks, so a document of 168 blocks is scored over 14,028 comparisons and a block that
+/// moves costs a few thousandths of a point. `irs_f1040` under C51 printed
+/// `96.8% → 96.8%` while the ratchet refused it — the refusal named no change a reader
+/// could see, let alone argue with.
+const ORDER_DECIMALS: usize = 3;
+
+/// How far the reading order may fall before it is a fall: one digit at [`ORDER_DECIMALS`].
+///
+/// A smaller difference is one the message renders as the same two numbers, so refusing on
+/// it would be a refusal with no change in it. The smallest change the score can express is
+/// one comparison — 0.005 points on `math_seq2seq`'s 193 matched blocks, 0.029 on
+/// `math_gan`'s 84 — so a real reordering still refuses; only a document of a thousand
+/// blocks or more could move by less than this digit in one comparison.
+const ORDER_EPSILON: f64 = 1e-5;
 
 /// Samples kept of a [`MissingLabel`]'s text, and characters of each: enough to name the
 /// kind of item that is missing (a caption's opening words, a form's checkbox) without
@@ -1244,10 +1257,11 @@ impl Numbers {
             && self.order < was.order - ORDER_EPSILON
         {
             worse.push(format!(
-                "reading order {:.1}% → {:.1}% over {} block pair(s)",
+                "reading order {:.prec$}% → {:.prec$}% over {} matched block(s)",
                 was.order * 100.0,
                 self.order * 100.0,
-                self.order_pairs
+                self.order_pairs,
+                prec = ORDER_DECIMALS
             ));
         }
         if self.placed_items * was.placed < was.placed_items * self.placed {
@@ -6310,7 +6324,7 @@ mod tests {
         let worse = rows_read.worse_than(&columns_read);
         assert_eq!(worse.len(), 1, "{worse:?}");
         assert!(
-            worse[0].starts_with("reading order 95.5% → 84.4% over 168 block pair(s)"),
+            worse[0].starts_with("reading order 95.500% → 84.400% over 168 matched block(s)"),
             "{}",
             worse[0]
         );
@@ -6322,6 +6336,37 @@ mod tests {
         let mut shorter = short.clone();
         shorter.order = 0.25;
         assert_eq!(shorter.worse_than(&short), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_fall_the_message_would_print_as_the_same_number_is_not_a_regression() {
+        // `irs_f1040` under C51 fell by less than the one-decimal rendering could show, and
+        // the ratchet refused a row that read `96.8% → 96.8%`. The tolerance is one digit of
+        // what the message prints, so a refusal always names two different numbers.
+        let mut was = remembered(40, 30);
+        was.order = 0.968_4;
+        was.order_pairs = 97;
+        let mut dust = was.clone();
+        dust.order = 0.968_395; // 0.000005 = 0.0005 point, under one printed digit
+        assert_eq!(dust.worse_than(&was), Vec::<String>::new());
+        let mut moved = was.clone();
+        moved.order = 0.968_1; // 0.0003 = 0.03 point, a digit the message prints
+        let worse = moved.worse_than(&was);
+        assert_eq!(worse.len(), 1, "{worse:?}");
+        assert!(
+            worse[0].contains("96.840% → 96.810%"),
+            "the refused fall is named: {}",
+            worse[0]
+        );
+    }
+
+    #[test]
+    fn the_order_tolerance_is_the_digit_the_message_prints() {
+        let printed = 10f64.powi(-(ORDER_DECIMALS as i32)) / 100.0;
+        assert!(
+            (ORDER_EPSILON - printed).abs() <= printed * 1e-12,
+            "{ORDER_EPSILON} is not the digit {printed}"
+        );
     }
 
     /// A memory that remembers one document.
