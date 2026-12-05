@@ -467,13 +467,13 @@
       "orderPairs": 4
     },
     "irs_f1040": {
-      "rows": 212,
-      "same": 28,
+      "rows": 210,
+      "same": 30,
       "notation": 0,
-      "differs": 82,
-      "contained": 29,
+      "differs": 78,
+      "contained": 30,
       "oursOnly": 20,
-      "theirsOnly": 24,
+      "theirsOnly": 23,
       "placed": 29,
       "placedItems": 359,
       "placedBoxes": 359,
@@ -756,21 +756,21 @@
       "orderPairs": 4
     },
     "math_batchnorm": {
-      "rows": 264,
-      "same": 23,
+      "rows": 263,
+      "same": 33,
       "notation": 4,
-      "differs": 102,
-      "contained": 15,
-      "oursOnly": 74,
-      "theirsOnly": 46,
+      "differs": 98,
+      "contained": 10,
+      "oursOnly": 73,
+      "theirsOnly": 45,
       "placed": 0,
       "placedItems": 0,
       "placedBoxes": 0,
       "placedPagePictures": 0,
-      "joined": 31,
+      "joined": 33,
       "agreement": 0.9999715407820593,
-      "order": 0.9413919413919414,
-      "orderPairs": 105
+      "order": 0.9437864887406172,
+      "orderPairs": 110
     },
     "math_gan": {
       "rows": 218,
@@ -790,21 +790,21 @@
       "orderPairs": 112
     },
     "math_layernorm": {
-      "rows": 352,
+      "rows": 353,
       "same": 85,
       "notation": 20,
       "differs": 76,
       "contained": 66,
-      "oursOnly": 71,
+      "oursOnly": 72,
       "theirsOnly": 34,
       "placed": 0,
       "placedItems": 0,
       "placedBoxes": 0,
       "placedPagePictures": 0,
-      "joined": 23,
+      "joined": 22,
       "agreement": 0.9997733903634252,
-      "order": 0.8438657936145373,
-      "orderPairs": 199
+      "order": 0.851341551849166,
+      "orderPairs": 197
     },
     "math_seq2seq": {
       "rows": 369,
@@ -994,21 +994,21 @@
       "orderPairs": 16
     },
     "tracemonkey": {
-      "rows": 436,
-      "same": 27,
+      "rows": 435,
+      "same": 33,
       "notation": 0,
       "differs": 139,
-      "contained": 63,
+      "contained": 48,
       "oursOnly": 84,
-      "theirsOnly": 89,
-      "placed": 34,
-      "placedItems": 41,
-      "placedBoxes": 41,
+      "theirsOnly": 87,
+      "placed": 44,
+      "placedItems": 51,
+      "placedBoxes": 51,
       "placedPagePictures": 3,
-      "joined": 62,
+      "joined": 54,
       "agreement": 0.9907711988304093,
-      "order": 0.8440975192472199,
-      "orderPairs": 168
+      "order": 0.8492404893130797,
+      "orderPairs": 173
     },
     "two_images": {
       "rows": 6,

@@ -1683,7 +1683,10 @@ const LABEL_BUDGETS: [(&str, usize, usize); 9] = [
 /// 34 and not 33: the floor is what keeps that gain from going quietly back, and C42's
 /// wrapped heading is why `irs_f1040` reads 6 and not 5 — `Presidential Election
 /// Campaign` is bold over a second line set at its own left edge, and the layout rule
-/// that joins the two is pinned by `a_wrapped_bold_heading_joins_only_the_line_set_under_it`.
+/// that joins the two is pinned by `a_wrapped_bold_heading_joins_only_the_line_set_under_it`,
+/// and C47's gutter join is why `math_batchnorm` reads **19 of 19** and not 13: six section
+/// headings set in bold across a 9.8 pt gutter were spliced into the column beside them, and
+/// each is one `section_header` now.
 const HEADING_FLOORS: [(&str, usize); 23] = [
     ("FloatingPictures", 3),
     ("arxiv_attention", 29),
@@ -1698,7 +1701,7 @@ const HEADING_FLOORS: [(&str, usize); 23] = [
     ("irs_f1040", 6),
     ("late_header", 2),
     ("late_merged_header", 2),
-    ("math_batchnorm", 13),
+    ("math_batchnorm", 19),
     ("math_gan", 15),
     ("math_layernorm", 29),
     ("math_seq2seq", 34),

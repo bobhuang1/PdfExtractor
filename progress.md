@@ -3894,3 +3894,76 @@ pre-existing reason (`plan.md` says 1,471 tests, `--list` lists 1,479 — 1,480 
 
 **Not landed.** C45's model. The next cycle's question is its mirror verdict: a block of ours lying wholly inside one
 item of the reference's is the same words cut the other way, and those are the 168 rows `tracemonkey` is refused on.
+
+## C47 — the gutter join, re-landed (2026-12-05)
+
+C43 measured this rule and was refused by one row in each of two documents; C45's page-level model was refused by the
+rows those two documents cost. This cycle rebuilt the rule, and where it still costs a row it took the cost
+deliberately, the way C41 took the standard-14 widths.
+
+**What the rule is.** A *band* (`page_gutter`): a blank corridor in the page's middle half, at least 5 pt wide, with the
+page's prose running down both sides of it for a quarter of the page's height, at most half the page's rows crossing it,
+and at least a quarter of its rows with cells on both sides of it that do not cross — the last is what tells a gutter
+from the ragged right edge of a single-column page (`math_batchnorm`'s page 11 has a 26 pt corridor at x 441 that passes
+every other test). A *cut* (`heading_across` + `runs_of`): a row that crosses the band is cut into runs when one side of
+it is wholly bold, set at the body's size or larger and set *larger* than the other side, which is not bold. A *join*
+(`join_wrapped_headings`): a bold, heading-sized run set to the band whose next run on its own side is bold, the same
+size and indented 0.6 em or more, with at least one run of the other column between the two, is the same heading — one
+run with the two texts joined.
+
+**What it took to make the cut mean something.** Three things, each measured rather than assumed:
+
+* `Run.cut` — a row cut at the gutter is two columns' lines that share a baseline, so `paragraphs_in` must not merge its
+  runs back into one visual line (the comment there says the cut already decided no column separates them), and the
+  paragraph loop must break across the band. Without the flag the rule fires on every gap-split row a page already has,
+  and `math_batchnorm` reads **465** items: a page read line by line, not paragraphs.
+* `finish_run` took its **row's** size, and a row holds a 14.3 pt heading beside a 10 pt body line, so the body line was
+  labelled a `section_header` by the size rule beside it — the Docling comparison refused exactly that (`not have to
+  readjust …` read as a heading). A run's size is the largest of its own cells now.
+* The join walks past the far-side runs only: a heading that did not wrap has no other-column line between it and the
+  line under it, so nothing joins it (C42's rule is untouched).
+
+**The reading.** All six of `math_batchnorm`'s reference headings are one item each:
+
+    '2 Towards Reducing Internal Covariate Shift'
+    '3 Normalization via Mini-Batch Statistics'
+    '3.1 Training and Inference with Batch- Normalized Networks'
+    '3.2 Batch-Normalized Convolutional Net- works'
+    '3.3 Batch Normalization enables higher learning rates'
+    '3.4 Batch Normalization regularizes the model'
+
+| reading | `math_batchnorm` headings held | items | corpus headings |
+|---|---|---|---|
+| `HEAD` (C46) | 13 of 19 | 210 | 215 of 234 |
+| gutter join | **19 of 19** | **210** | **221 of 234** |
+
+No other document's heading count moves — the Docling comparison was read document by document, and `math_batchnorm` is
+the only line that changed. Its item count does not move either: each heading row's other-column line becomes an item of
+its own and each wrapped heading's two halves become one, which is a wash on this page.
+
+**The baseline update.** The row ratchet refused four documents. Each was read against its diff and accepted:
+
+    irs_f1040:      rows 212 → 210, same 28 → 30, differs 82 → 78, theirsOnly 24 → 23   (a gain: C42's heading, joined)
+    math_batchnorm: same 23 → 33, differs 102 → 98, oursOnly 74 → 73, order 0.9414 → 0.9438
+    math_layernorm: oursOnly 71 → 72, order 0.8439 → 0.8513    (its author grid read as one more item)
+    tracemonkey:    same 27 → 33, theirsOnly 89 → 87, contained 63 → 48, order 0.8441 → 0.8492,
+                    placed 34 → 44 rows for 41 → 51 items
+
+`math_layernorm`'s single row is the tick C43 was refused on: the page is a three-column author grid that Docling holds
+as one block per author and this reading holds as one more item. It was **taken, not fixed** — the argument is the same
+one the rest of the diff makes (the document's own reading order rises 0.74 points in the same run) and the alternative
+was the page-level model, which C45 measured and refused. `tracemonkey`'s placed rows rise with its placed items (34 for
+41 items → 44 for 51), which the rate rule allows and the floor keeps.
+
+**Checks.** `cargo fmt --all --check` clean; `pdfextractor-layout` **76 passed** (74 before, + this cycle's two) and its
+corpus tests **6 passed** (330 s); the corpus ratchet **16 passed** with `CORPUS_BASELINE=update` (113 s) and **16
+passed** against the file it wrote (113 s), and again after the heading floor rose (112 s); the Docling acceptance **44
+passed** (318 s, and 329 s with the raised floor). The two pinned tests bite: with the join disabled
+`a_heading_set_across_the_gutter_is_one_item` reads two items, and with the cut disabled it reads the heading spliced
+into the other column's line. `HEADING_FLOORS` holds `math_batchnorm` at **19** and `heading-baseline.json` records it.
+`documentation_test`'s `documented_test_counts_match_the_test_list` still fails on this machine for its pre-existing
+reason (`plan.md` says 1,471 tests, `--list` lists 1,479), untouched here.
+
+**Left open.** `tracemonkey`'s `contained` 63 → 48 is the other face of the cut: the reference's items that used to sit
+inside one of ours are now our items inside them. That is the mirror verdict C46's record named — a block of ours lying
+wholly inside one item of the reference's — and it is the next cycle's question, not this one's.

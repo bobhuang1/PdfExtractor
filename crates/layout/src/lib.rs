@@ -182,6 +182,10 @@ struct Cell {
     left: f64,
     right: f64,
     text: String,
+    /// The size this cell's own span is set in. A row's size is the largest of its
+    /// cells', which is the wrong answer for the one question the size is asked across
+    /// a gutter: which of the two columns is the heading.
+    size: f64,
     /// Every glyph of this cell is bold. A row is not bold or not as a whole: a
     /// heading set beside another column's body text shares its baseline with
     /// non-bold cells, and the run it forms is still bold.
@@ -224,6 +228,11 @@ struct Run {
     bold: bool,
     /// Index of the row this run came from, so runs can be grouped into lines.
     row: usize,
+    /// This run came from a row [`runs_of`] cut at the page's gutter, so it is one
+    /// column's line rather than half of a visual line. Only a cut row is read that way:
+    /// an ordinary gap between a line's words is not a column, and treating it as one
+    /// fragments every paragraph on the page.
+    cut: bool,
 }
 
 impl Run {
@@ -348,6 +357,7 @@ fn to_rows(spans: &[Span]) -> Vec<Row> {
                     left: s.bbox[0],
                     right: s.bbox[2],
                     text: s.text.trim().to_string(),
+                    size: s.font_size,
                     bold: s.bold,
                 })
                 .collect();
@@ -364,41 +374,333 @@ fn to_rows(spans: &[Span]) -> Vec<Row> {
         .collect()
 }
 
+/// The narrowest band the page's two columns may share: anything narrower is the space
+/// between two words of one line.
+const GUTTER_MIN_WIDTH: f64 = 5.0;
+
+/// How far a box may stand from the band and still be on its side.
+const GUTTER_TOLERANCE: f64 = 0.5;
+
+/// The blank band a page's columns share: everything left of `left` is the left column,
+/// everything right of `right` the right one.
+#[derive(Debug, Clone, Copy)]
+struct Gutter {
+    left: f64,
+    right: f64,
+}
+
+impl Gutter {
+    /// Which column a box belongs to: `Some(true)` on the left, `Some(false)` on the
+    /// right, `None` for one that reaches across the band — a title, an abstract, an
+    /// algorithm box. Such a box is not cut: it is one thing, placed by its own y.
+    fn side(&self, bbox: [f64; 4]) -> Option<bool> {
+        if bbox[2] <= self.right + GUTTER_TOLERANCE {
+            Some(true)
+        } else if bbox[0] >= self.left - GUTTER_TOLERANCE {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
+    /// Does this box end at the band from its own side? A heading set beside the other
+    /// column's line runs up to the gutter, which is what says its next line is the wrap
+    /// and not the paragraph below it.
+    fn reaches(&self, bbox: [f64; 4], on_left: bool) -> bool {
+        if on_left {
+            bbox[2] >= self.left - GUTTER_TOLERANCE
+        } else {
+            bbox[0] <= self.right + GUTTER_TOLERANCE
+        }
+    }
+}
+
+/// The page's column gutter, if it has one.
+///
+/// A band in the middle of the page, at least [`GUTTER_MIN_WIDTH`] wide, with the page's
+/// own prose running down both sides of it for a quarter of its height and at most half its
+/// rows reaching across. The rows that do reach across — a title, an abstract, an algorithm
+/// box — are why this is not a place to cut the page: they are one thing each. It is a
+/// place to cut a *row*, which is what [`runs_of`] does with it.
+fn page_gutter(
+    rows: &[Row],
+    groupings: &[(Range<usize>, Rows)],
+    page_size: [f64; 2],
+) -> Option<Gutter> {
+    if rows.len() < 8 {
+        return None;
+    }
+    let top = rows.iter().map(|r| r.bbox[1]).fold(f64::INFINITY, f64::min);
+    let bottom = rows
+        .iter()
+        .map(|r| r.bbox[3])
+        .fold(f64::NEG_INFINITY, f64::max);
+    let height = bottom - top;
+    if height <= 0.0 {
+        return None;
+    }
+    // A table's own columns are boundaries in the page's middle too; the gutter is a
+    // boundary the page's *prose* shares, so the table's rows are left out of the
+    // question.
+    let in_a_table = |index: usize| {
+        groupings
+            .iter()
+            .any(|(range, kind)| *kind == Rows::Table && range.contains(&index))
+    };
+    let prose: Vec<&Row> = rows
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !in_a_table(*index))
+        .map(|(_, row)| row)
+        .collect();
+    if prose.len() < 8 {
+        return None;
+    }
+    let extent = |side: &[&Row]| {
+        let top = side.iter().map(|r| r.bbox[1]).fold(f64::INFINITY, f64::min);
+        let bottom = side
+            .iter()
+            .map(|r| r.bbox[3])
+            .fold(f64::NEG_INFINITY, f64::max);
+        (bottom - top).max(0.0)
+    };
+    // The gutter is the middle of the page's widest blank band: the x whose nearest piece of
+    // text on either side is furthest away. A cell that reaches across the candidate x is a
+    // full-width span, counted rather than allowed to win the search, since its box overlaps
+    // the band by construction.
+    let mut best: Option<(f64, usize, Gutter)> = None;
+    let mut at = page_size[0] * 0.25;
+    let end = page_size[0] * 0.75;
+    while at <= end {
+        let mut nearest = f64::INFINITY;
+        let mut crossings = 0usize;
+        let mut left: Vec<&Row> = Vec::new();
+        let mut right: Vec<&Row> = Vec::new();
+        for row in &prose {
+            let mut crossing = false;
+            let mut on_the_left = false;
+            let mut on_the_right = false;
+            for cell in &row.cells {
+                if cell.left < at - 0.5 && cell.right > at + 0.5 {
+                    crossing = true;
+                } else if cell.right <= at {
+                    nearest = nearest.min(at - cell.right);
+                    on_the_left = true;
+                } else {
+                    nearest = nearest.min(cell.left - at);
+                    on_the_right = true;
+                }
+            }
+            if crossing {
+                crossings += 1;
+            }
+            if !crossing && on_the_left {
+                left.push(row);
+            }
+            if !crossing && on_the_right {
+                right.push(row);
+            }
+        }
+        // A gutter is a band the page's *rows* share: the left column's line and the right
+        // column's line stand on the same baselines down the page. A ragged right edge that
+        // leaves a blank corridor at one x has text on its left in every row, so nothing is
+        // flushed against both of its sides, and `paired` is what tells the two apart.
+        let paired = left
+            .iter()
+            .filter(|row| right.iter().any(|other| other.top() == row.top()))
+            .count();
+        if nearest.is_finite()
+            && nearest * 2.0 >= GUTTER_MIN_WIDTH
+            && crossings * 2 <= prose.len()
+            && paired * 4 >= prose.len()
+            && extent(&left) >= COLUMN_COVERAGE * height
+            && extent(&right) >= COLUMN_COVERAGE * height
+        {
+            let better = match best {
+                None => true,
+                Some((widest, fewest, _)) => {
+                    nearest > widest + 0.05 || (nearest > widest - 0.05 && crossings < fewest)
+                }
+            };
+            if better {
+                best = Some((
+                    nearest,
+                    crossings,
+                    Gutter {
+                        left: at - nearest,
+                        right: at + nearest,
+                    },
+                ));
+            }
+        }
+        at += 0.5;
+    }
+    best.map(|(_, _, band)| band)
+}
+
+/// Is this row set unevenly across the gutter, with a heading on one side of it?
+///
+/// A heading beside the other column's line is bold and set at the body's size or larger,
+/// and the two sides of the row are set at different sizes. The space between the heading's
+/// own words can be wider than the gutter (`math_batchnorm` sets them 1.5 em apart across a
+/// 1.0 em gutter), so nothing about the gap can decide this: the bold cell and the size
+/// are what say the two sides are two things.
+fn heading_across(row: &Row, band: Gutter, body_size: f64) -> bool {
+    // A side is "all bold" or it is not: a bold word inside a sentence is not a heading,
+    // and a heading set beside the other column's line is bold end to end.
+    let mut left: Option<(f64, bool)> = None;
+    let mut right: Option<(f64, bool)> = None;
+    for cell in &row.cells {
+        // The side is where the cell *starts*: a box that reaches past the band is a cell
+        // of the column it began in, not a box that spans the page.
+        let side = if cell.left < band.left - GUTTER_TOLERANCE {
+            &mut left
+        } else {
+            &mut right
+        };
+        *side = Some(match *side {
+            None => (cell.size, cell.bold),
+            Some((size, bold)) => (size.max(cell.size), bold && cell.bold),
+        });
+    }
+    let (Some(left), Some(right)) = (left, right) else {
+        return false;
+    };
+    let left_is_a_heading = left.1 && left.0 >= body_size - 0.5;
+    let right_is_a_heading = right.1 && right.0 >= body_size - 0.5;
+    // The heading's side is set larger than the other column's line, and the other
+    // column's line is not bold at all: that is the two sides being two things.
+    (left_is_a_heading && left.0 > right.0 + 0.5 && !right.1)
+        || (right_is_a_heading && right.0 > left.0 + 0.5 && !left.1)
+}
+
 /// Cut a row into runs wherever a gap that only a layout boundary produces
 /// appears. A column gutter lives here: the neighbouring column's line shares
 /// this baseline, so nothing between rows can detect it.
-fn runs_of(row: &Row, row_index: usize) -> Vec<Run> {
+///
+/// The gutter is also cut for on its own account, and only on a row a heading is set
+/// across ([`heading_across`]): the heading is then one run on its side of the band, and
+/// [`join_wrapped_headings`] joins its second line to it.
+fn runs_of(row: &Row, row_index: usize, gutter: Option<Gutter>, body_size: f64) -> Vec<Run> {
     let mut runs: Vec<Run> = Vec::new();
     let mut current: Vec<&Cell> = Vec::new();
     let break_at = RUN_GAP_EM * row.font_size;
+    let cut_at_gutter = gutter.filter(|band| heading_across(row, *band, body_size));
     for cell in &row.cells {
         let far_enough = current
             .last()
             .is_some_and(|previous| cell.left - previous.right >= break_at);
-        if far_enough {
-            runs.push(finish_run(&current, row, row_index));
+        // The cut is placed by where the cells *start*, not by where the last one ends: the
+        // fonts these pages are set in declare no widths, so a box can reach past the gutter
+        // into the other column (C38's finding) and a gap test would never fire.
+        let at_the_gutter = cut_at_gutter.is_some_and(|band| {
+            current.last().is_some_and(|previous| {
+                cell.left >= band.left - GUTTER_TOLERANCE
+                    && previous.left < band.left - GUTTER_TOLERANCE
+            })
+        });
+        if far_enough || at_the_gutter {
+            runs.push(finish_run(&current, row, row_index, false));
             current.clear();
         }
         current.push(cell);
     }
     if !current.is_empty() {
-        runs.push(finish_run(&current, row, row_index));
+        runs.push(finish_run(&current, row, row_index, false));
+    }
+    if cut_at_gutter.is_some() {
+        for run in &mut runs {
+            run.cut = true;
+        }
     }
     runs
 }
 
-fn finish_run(cells: &[&Cell], row: &Row, row_index: usize) -> Run {
+/// Join a heading's second line to its first across the other column's line.
+///
+/// A heading that wraps has its two lines in one column, with the neighbouring column's
+/// lines on the same baselines, so the second line reaches the paragraphing as a run of its
+/// own with a run of the other column standing between the two. Walking past those is what
+/// makes the heading one item: the words are the same either way, and one `section_header`
+/// is what the page means.
+fn join_wrapped_headings(blocks: &mut Vec<Block>, gutter: Gutter, body_size: f64) {
+    let run = |block: &Block| match &block.kind {
+        BlockKind::Run(run) => Some(run.clone()),
+        _ => None,
+    };
+    let mut index = 0;
+    while index < blocks.len() {
+        let Some(head) = run(&blocks[index]) else {
+            index += 1;
+            continue;
+        };
+        if !head.bold || head.font_size < body_size - 0.5 {
+            index += 1;
+            continue;
+        }
+        let Some(on_left) = gutter.side(head.bbox) else {
+            index += 1;
+            continue;
+        };
+        // The heading wrapped: the other column's line stands between its two halves, and
+        // that is the only thing that makes this a join and not two headings one above the
+        // other. A heading that did not wrap has no far-side line between it and the line
+        // under it, so nothing here touches it.
+        let mut at = index + 1;
+        while at < blocks.len() {
+            match run(&blocks[at]) {
+                Some(other) if gutter.side(other.bbox) == Some(!on_left) => at += 1,
+                _ => break,
+            }
+        }
+        // The second line is usually indented a little, and a marker on it would make it
+        // a heading of its own, so the words and the side are what decide, not the edge.
+        let joined = at > index + 1
+            && blocks.get(at).and_then(run).is_some_and(|next| {
+                next.bold
+                    && (next.font_size - head.font_size).abs() <= 0.5
+                    && next.left() - head.left() >= 0.6 * body_size
+                    && gutter.side(next.bbox) == Some(on_left)
+                    && !next.text.trim_end().ends_with('.')
+            });
+        if !joined {
+            index += 1;
+            continue;
+        }
+        let next = run(&blocks[at]).expect("checked");
+        let bbox = union_bbox([head.bbox, next.bbox].into_iter());
+        let mut merged = head;
+        merged.text = format!("{} {}", merged.text.trim_end(), next.text.trim_start());
+        merged.bbox = bbox;
+        blocks[index] = Block {
+            bbox: merged.bbox,
+            kind: BlockKind::Run(merged),
+        };
+        blocks.remove(at);
+        index += 1;
+    }
+}
+
+fn finish_run(cells: &[&Cell], row: &Row, row_index: usize, cut: bool) -> Run {
     Run {
         bbox: union_bbox(
             cells
                 .iter()
                 .map(|c| [c.left, row.bbox[1], c.right, row.bbox[3]]),
         ),
-        font_size: row.font_size,
+        // The run's own size, not the row's: a row cut at the gutter holds a heading and
+        // the other column's body line, and the row's size is the largest of the two. A
+        // run that carried the row's size would read the body line as a heading.
+        font_size: cells
+            .iter()
+            .map(|c| c.size)
+            .fold(0.0_f64, f64::max)
+            .max(1.0),
         text: join_cells(cells, row.font_size),
         rotated: row.rotated,
         bold: cells.iter().all(|cell| cell.bold),
         row: row_index,
+        cut,
     }
 }
 
@@ -1197,6 +1499,8 @@ struct LogicalLine {
     rotated: bool,
     /// Every glyph on the line is bold.
     bold: bool,
+    /// One of the runs this line is made of came from a row cut at the page's gutter.
+    cut: bool,
 }
 
 /// The words of a heading, with case, spacing and punctuation removed.
@@ -1302,6 +1606,7 @@ fn paragraphs_in(
     page_no: i32,
     page_max: f64,
     page_size: [f64; 2],
+    gutter: Option<Gutter>,
     title_taken: &mut bool,
     hints: &mut Vec<HeadingHint>,
     document: DocumentHints<'_>,
@@ -1321,15 +1626,26 @@ fn paragraphs_in(
     });
 
     // Runs that share a row are one visual line even when a gutter-looking gap
-    // sits between them: the cut already decided that no column separates them.
+    // sits between them: the cut already decided that no column separates them — unless
+    // it *is* the page's gutter, which [`runs_of`] cuts for a heading set across it. Two
+    // runs on either side of that band are two columns' lines that share a baseline, not
+    // one line, and joining them is what splices a heading into the column beside it.
+    let across_the_band = |last: [f64; 4], run: &Run| {
+        run.cut
+            && gutter.is_some_and(|band| {
+                last[2] <= band.right + GUTTER_TOLERANCE
+                    && run.left() >= band.left - GUTTER_TOLERANCE
+            })
+    };
     let mut lines: Vec<LogicalLine> = Vec::new();
     for run in sorted {
         match lines.last_mut() {
-            Some(last) if last.bbox[1] == run.top() => {
+            Some(last) if last.bbox[1] == run.top() && !across_the_band(last.bbox, run) => {
                 last.bbox = union_bbox([last.bbox, run.bbox].into_iter());
                 last.font_size = last.font_size.max(run.font_size);
                 last.rotated |= run.rotated;
                 last.bold &= run.bold;
+                last.cut |= run.cut;
                 if !last.text.ends_with(' ') && !run.text.starts_with(' ') {
                     last.text.push(' ');
                 }
@@ -1341,6 +1657,7 @@ fn paragraphs_in(
                 text: run.text.clone(),
                 rotated: run.rotated,
                 bold: run.bold,
+                cut: run.cut,
             }),
         }
     }
@@ -1374,6 +1691,7 @@ fn paragraphs_in(
             text: prefix,
             rotated: line.rotated,
             bold: line.bold,
+            cut: line.cut,
         });
         split_lines.push(LogicalLine {
             bbox: [cut, line.bbox[1], line.bbox[2], line.bbox[3]],
@@ -1381,6 +1699,7 @@ fn paragraphs_in(
             text: suffix,
             rotated: line.rotated,
             bold: line.bold,
+            cut: line.cut,
         });
     }
     let lines = rejoin_equation_pieces(split_lines);
@@ -1435,6 +1754,16 @@ fn paragraphs_in(
         // it is two paragraphs rather than one that swallowed it.
         let starts_item = split_marker(&next.text).is_some();
         let formula_break = is_formula_line(&next.text) || is_formula_line(&prev.text);
+        // Two lines on either side of the page's gutter are two columns' lines, not one
+        // paragraph. The cut in [`runs_of`] leaves them on one baseline; joining them is
+        // what splices a heading into the column set beside it.
+        let other_column = (prev.cut || next.cut)
+            && gutter.is_some_and(|band| {
+                matches!(
+                    (band.side(prev.bbox), band.side(next.bbox)),
+                    (Some(left), Some(right)) if left != right
+                )
+            });
         // A line that is bold and set at or above the body's size is a heading
         // by its shape, so it stands on its own even when its size alone would
         // not have split it: `6.1 Order embeddings…` is 10 pt over a 10 pt
@@ -1480,6 +1809,7 @@ fn paragraphs_in(
             || (bold_break && !bold_continuation)
             || starts_item
             || formula_break
+            || other_column
         {
             groups.push(vec![next]);
         } else {
@@ -1813,6 +2143,7 @@ pub fn analyze_page_with_headings(
 
     // Tables first: their columns must not be torn apart by the XY-cut.
     let groupings = groupings_in(&rows, rules, vertical_rules, page_size);
+    let gutter = page_gutter(&rows, &groupings, page_size);
     let mut blocks: Vec<Block> = Vec::new();
     let mut index = 0;
     while index < rows.len() {
@@ -1836,7 +2167,9 @@ pub fn analyze_page_with_headings(
                         rows[range.clone()]
                             .iter()
                             .enumerate()
-                            .map(|(offset, row)| runs_of(row, range.start + offset))
+                            .map(|(offset, row)| {
+                                runs_of(row, range.start + offset, None, body_size)
+                            })
                             .collect(),
                     ),
                 },
@@ -1844,7 +2177,7 @@ pub fn analyze_page_with_headings(
             blocks.push(block);
             index = range.end;
         } else {
-            for run in runs_of(&rows[index], index) {
+            for run in runs_of(&rows[index], index, gutter, body_size) {
                 blocks.push(Block {
                     bbox: run.bbox,
                     kind: BlockKind::Run(run),
@@ -1852,6 +2185,10 @@ pub fn analyze_page_with_headings(
             }
             index += 1;
         }
+    }
+
+    if let Some(band) = gutter {
+        join_wrapped_headings(&mut blocks, band, body_size);
     }
 
     let min_x_gap = body_size.max(9.0);
@@ -1917,6 +2254,7 @@ pub fn analyze_page_with_headings(
                         page_no,
                         page_max,
                         page_size,
+                        gutter,
                         &mut title_taken,
                         &mut hints,
                         document,
@@ -1939,6 +2277,7 @@ pub fn analyze_page_with_headings(
                         page_no,
                         page_max,
                         page_size,
+                        gutter,
                         &mut title_taken,
                         &mut hints,
                         document,
@@ -1952,6 +2291,7 @@ pub fn analyze_page_with_headings(
                             page_no,
                             page_max,
                             page_size,
+                            None,
                             &mut title_taken,
                             &mut hints,
                             document,
@@ -1966,6 +2306,7 @@ pub fn analyze_page_with_headings(
             page_no,
             page_max,
             page_size,
+            gutter,
             &mut title_taken,
             &mut hints,
             document,
@@ -2022,6 +2363,115 @@ mod tests {
             rotated: true,
             bold: false,
         }
+    }
+
+    /// A page of two columns 9 pt apart: `body` lines on each side, and then `crossing`
+    /// rows set across the gutter, given as `(left text, left indent, left size, bold)`.
+    fn gutter_page(crossing: &[(&str, f64, f64, bool, &str)]) -> Vec<Span> {
+        let mut spans = Vec::new();
+        // Below the title's third of the page, so the heading is read as a heading and the
+        // page has no title to name.
+        let mut top = 300.0;
+        for _ in 0..12 {
+            spans.push(span(
+                "the left column's body line runs on",
+                72.0,
+                top,
+                300.0,
+                top + 10.0,
+                10.0,
+            ));
+            spans.push(span(
+                "the right column's body line runs too",
+                313.0,
+                top,
+                540.0,
+                top + 10.0,
+                10.0,
+            ));
+            top += 12.0;
+        }
+        for (left, indent, size, bold, right) in crossing {
+            let box_top = top;
+            let cell = |text: &str, l: f64, r: f64, size: f64, bold: bool| {
+                let bbox = [l, box_top, r, box_top + size];
+                if bold {
+                    bold_span(text, bbox[0], bbox[1], bbox[2], bbox[3], size)
+                } else {
+                    span(text, bbox[0], bbox[1], bbox[2], bbox[3], size)
+                }
+            };
+            spans.push(cell(left, 72.0 + indent, 300.0, *size, *bold));
+            spans.push(cell(right, 313.0, 540.0, 10.0, false));
+            top += *size + 2.0;
+        }
+        spans
+    }
+
+    #[test]
+    fn a_heading_set_across_the_gutter_is_one_item() {
+        // `math_batchnorm`'s `3 Normalization via Mini-Batch Statistics`: the heading is
+        // bold and set larger than the line of the other column it shares its baseline
+        // with, and its second line is indented under it. The gutter is 9 pt wide and the
+        // heading's own words are further apart than that, so only the bold cell and the
+        // sizes can say the row is two things.
+        let spans = gutter_page(&[
+            (
+                "3 Normalization via Mini-Batch",
+                0.0,
+                12.0,
+                true,
+                "a line of the other column stands here",
+            ),
+            (
+                "Statistics",
+                21.0,
+                12.0,
+                true,
+                "and another line of that column here",
+            ),
+        ]);
+        let elements = analyze(&spans, [612.0, 792.0], &[]);
+        let headings: Vec<(String, String)> = texts(&elements)
+            .into_iter()
+            .filter(|(text, _)| text.contains("Normalization"))
+            .collect();
+        assert_eq!(headings.len(), 1, "{:?}", texts(&elements));
+        assert_eq!(headings[0].1, "section_header");
+        assert_eq!(headings[0].0, "3 Normalization via Mini-Batch Statistics");
+        // ...and the column beside it is still its own text, not part of the heading.
+        assert!(
+            texts(&elements)
+                .iter()
+                .any(|(text, _)| text.contains("other column")),
+            "{:?}",
+            texts(&elements)
+        );
+    }
+
+    #[test]
+    fn a_bold_line_level_with_the_column_beside_it_is_not_cut() {
+        // A bold line at the size of the column beside it is a sentence with bold in it or a
+        // heading set in the body's face; the row is one line, as it was before the gutter
+        // was read at all. A cut here is what fragments a page (C38's measurement).
+        let spans = gutter_page(&[(
+            "a bold phrase inside the body line",
+            0.0,
+            10.0,
+            true,
+            "the right column's line on the same baseline",
+        )]);
+        let elements = analyze(&spans, [612.0, 792.0], &[]);
+        let line: Vec<(String, String)> = texts(&elements)
+            .into_iter()
+            .filter(|(text, _)| text.contains("bold phrase"))
+            .collect();
+        assert_eq!(line.len(), 1, "{:?}", texts(&elements));
+        assert!(
+            line[0].0.contains("right column's line"),
+            "the row is one line: {:?}",
+            line[0]
+        );
     }
 
     fn texts(elements: &[Element]) -> Vec<(String, String)> {
