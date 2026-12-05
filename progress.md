@@ -4109,3 +4109,76 @@ re-run: nothing landed. One thing the checks taught: the corpus report measures
 `target/debug/pdfextractor-cli`, so a revert needs `cargo build -p pdfextractor-cli` before the ratchet is read again
 — the first post-revert run measured the model's own binary (222 headings, six documents worse) while the source was
 already `HEAD`'s, and the run after the rebuild read 221 with the ratchet's 16 passing.
+
+## C50 — what "rows only ours" actually are, on three documents (2026-12-05)
+
+C45, C48 and C49 were each refused on `rows only ours`, and each time the number was argued rather than read. This
+cycle read it: every row our reading has and the reference has not, on `arxiv_attention`, `math_gan` and
+`tracemonkey`, by label, by page and by what its words are — before any fix, so that the next cycle fixes the cause
+that is biggest rather than the one that is nearest.
+
+**How it was read.** `diff::compare_documents(ours, reference)` returns the rows, so a throwaway example
+(`cargo run --example ours_only`) printed each `Verdict::OursOnly` row with its label, page, length and text; the
+reference is `test-data/golden/docling/<document>.json` and ours is the CLI's JSON, which is what the corpus report
+compares. Each row was then sorted by its words against the reference's own items:
+
+* **a piece of a reference item, verbatim** — the row's text is inside one reference item's text, so we split it;
+* **the reference's words, but no single item holds them** — every word (80% or more) is in the reference's
+  vocabulary and no one item holds the row's words: we cut the item at a place the reference did not, or glued two
+  of its items into one row (29 rows hold *another* reference item's opening in the middle of the row, which is a
+  glue beyond doubt);
+* **a label or a number** — twelve characters or fewer;
+* **words the reference does not hold at all** — the reference has nothing with these words;
+* **an equation the reference holds as a formula** — `=`, `·`, `−`, `∑`.
+
+**The three documents, 289 rows only ours at `HEAD`:**
+
+| document | rows only ours | piece of an item | cut or glued | label or number | not in the reference | equation |
+|---|---|---|---|---|---|---|
+| `arxiv_attention` | 117 | 47 | 34 | 17 | 13 | 6 |
+| `math_gan` | 88 | 20 | 26 | 20 | 18 | 4 |
+| `tracemonkey` | 84 | 16 | 52 | 16 | 0 | 0 |
+| **all three** | **289** | **83** | **112** | **53** | **31** | **10** |
+
+**The biggest systematic cause: the item boundary — 195 of 289 rows (67%) hold the reference's own words and are
+one-sided only because the boundary between items falls elsewhere.** No text is missing and nothing is misread in
+those rows. It appears in two directions, and each document shows one more sharply than the others:
+
+* **`arxiv_attention` — we split where the reference has one item (81 of 117).** Pages 11 and 12 alone give 48 rows:
+  the bibliography. The reference holds one entry as one 149-character item
+  (`Dzmitry Bahdanau, Kyunghyun Cho, and Yoshua Bengio. Neural machine translation by jointly learning to align and
+  translate. CoRR, abs/1409.0473, 2014.`); we hold it as three rows, so the entry's second and third lines are rows
+  only ours — `machine translation. CoRR, abs/1406.1078, 2014.`, `preprint arXiv:1610.02357, 2016.` and one per
+  entry on both pages. Page 9's 15 rows are the same shape in a table's cells, page 5's 14 the same in a caption's
+  wrap, and page 1's 9 are the author block: the reference holds each name as its own item, we hold four names glued
+  into one row (`Ashish Vaswani∗ Noam Shazeer∗ Niki Parmar∗ Jakob Uszkoreit∗`) and the rest one per row.
+* **`tracemonkey` — we glue where the reference has two items (52 of 84, 62%).** Pages 8, 11, 14 and 2 give 36 rows
+  of prose joined to the next region's text on the same baseline: `Every compiled trace contains all the guards
+  (checks) required4 for (var k = i + i; i < 100; k += i)` is a body line glued to the code box beside it, and
+  `Function inlining. LIR traces can cross function boundariestrace activation record` is two regions' lines welded
+  at a word (`boundaries`+`trace`). Page 7's 16 short rows are the trace-tree diagram's labels (`i1` … `i7`,
+  `Outer Tree`, `(a) (b)`), which the reference does not emit as items at all.
+* **`math_gan` — both, on one page (46 of 88).** Page 7 gives 30 rows: a model-comparison table read cell by cell and
+  glued across cells (`discriminator with and power of the generator. reconstruction Helvetica. generation Learned
+  MCMC-based` is four cells of two rows in one row of ours), and page 3's 14 rows are Figure 1's labels and caption
+  merged with its equation (`minmaxV (D, G) = Ex∼pdata(x)[log D (x)] + …` as a paragraph). Pages 8 and 9 are
+  bibliography continuations again.
+
+The remaining third is small and of different kinds: 53 rows are labels and numbers twelve characters or fewer (the
+trace-tree diagram's `i1`…`i7`, `(a) (b) (c) (d)`, `(no image)` pictures, table figures), 31 rows hold words the
+reference does not have at all (`math_gan`'s comparison table's cells, `arxiv_attention`'s table on page 9), and 10
+are equations the reference writes as formula items.
+
+**What this names for the next cycle.** Not "read more text": two-thirds of the surplus is the paragraph and item
+boundary, and the two forms want opposite fixes — a *wrap rule* for items the reference holds whole and we hold a
+line at a time (bibliographies, abstracts, captions in narrow columns — the `arxiv_attention` shape, 83 rows
+verbatim), and a *cut rule* at the boundaries a page draws between two things that share a baseline (a code or figure
+box beside the prose, a table's cell grid, a figure's labels — the `tracemonkey` and `math_gan` shape, 112 rows).
+The bibliography alone is 48 rows on one document's two pages, and it is the cheapest: the reference's own label for
+it is `reference`, its lines are the same size and its left edge is fixed.
+
+**Checks.** No source change was kept: the throwaway example was removed after the run, the tree is at `HEAD`
+(`f07bb85`) with `git status` clean, and the numbers are read from the CLI build of that commit against the
+committed Docling references. `pdfextractor-layout` and the corpus ratchet were not re-run: nothing landed, and this
+cycle is a reading of the ratchet's own numbers (`arxiv_attention` 117, `math_gan` 88, `tracemonkey` 84 rows only
+ours, which is what `compare-baseline.json` holds for them).
