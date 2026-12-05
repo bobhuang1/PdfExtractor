@@ -3441,3 +3441,55 @@ full-width line, where no size, indent, full-width or gap rule can split it: onl
 the bold shape can, and removing the `page_max > body_size` guard leaves the
 heading in the paragraph above. `pdfextractor-layout` 73 passed; no reading
 changed.
+
+### 2026-12-05 — C34's over-split, tested with a Times-like average
+
+C34 named the standard-14 widths as the unblocker and recorded the over-split as *the
+estimated right edge*: "once a column is its own leaf, 'this line stops short while
+the next starts full' is decided against a right edge that is ±10 % per line, so
+paragraphs break line by line." Before building a width table, that claim was tested
+with an average instead.
+
+**What was built (and reverted).** Three temporary pieces: `PDFE_AVG_GLYPH` overrode
+`AVG_GLYPH_WIDTH` for fonts with no `/Widths`; `page_gutter` found the x where a
+quarter of the rows open a later cell (`311.0` on pages 2–9 of `math_batchnorm`);
+and `runs_of` cut a run where a cell opens at that x, with the XY-cut forced through
+the gutter at the top of the page. A `PDFE_NO_GUTTER` switch kept the baseline
+readable from the same binary. All three were removed afterwards.
+
+**Measured** (`math_batchnorm`, `--ocr never`, the acceptance's own anchor):
+
+| fallback average | items | paragraph items | kept | missing |
+|---|---|---|---|---|
+| none (HEAD) | 196 | 147 | 13 | 6 |
+| 0.50 em, gutter cut | 325 | 244 | 13 | 6 |
+| 0.45 em, gutter cut | 332 | 249 | 13 | 6 |
+| 0.40 em, gutter cut | 366 | 283 | 13 | 6 |
+
+0.45 em is the Times-Roman average over its lowercase and space; 0.40 em is what this
+document's glyphs actually average (`pdftotext -bbox`: a 229 pt line of 58 characters
+at 9.96 pt).
+
+**What it says.** The over-split does **not** come from the width estimate. Moving the
+estimate to Times' average, and then to the document's own, makes the reading *worse*
+(325 → 332 → 366 items), so C34's reading of its own numbers was wrong: the boxes are
+why the gutter could not be *seen* (at 0.5 em a line's box ends 40 pt past it), not why
+the page over-splits once it is cut. The fragments at 0.40 em are formula and algorithm
+rows (`m ∂ Θ .`, `ℓ = F2(x, Θ2).`), short lines and headings — the cut's own work. And
+an average cannot fix a per-line box at all: a 10 % deviation on a 500 pt line is 50 pt,
+ten times `full_width`'s tolerance, so only per-glyph widths could ever make those
+decisions exact.
+
+**Caveat, stated plainly.** This kernel is a re-build, not C34's code (which was never
+committed): it gives 325 items where C34 recorded 312, and it does not recover the six
+headings where C34's variant A did (13 → 19). The comparison between averages was made
+inside one kernel, so it answers the question it was asked, and reproduces C34's
+direction — the cut fragments the document badly — without reproducing its exact
+figures. The six headings now read *correctly* and in two pieces (`2 Towards Reducing
+Internal` / `Covariate Shift`), so the remaining defect for them is that a wrapped bold
+heading is still split in two, not reading order.
+
+**Checks.** The tree is back at `HEAD` (both files restored, `git status` clean),
+`pdfextractor-layout` **73 passed**, and no corpus reading changed — the experiment was
+run against `math_batchnorm` alone, so the corpus report and the Docling acceptance
+were not re-run.
