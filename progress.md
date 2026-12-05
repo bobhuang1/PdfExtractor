@@ -4535,3 +4535,64 @@ against 15 and page 11's 21 against 21.
 the corpus ratchet **16 passed** with `CORPUS_BASELINE=update` and **16 passed** against the written baseline (113 s);
 the compare mode **17 passed**; `documentation_test` passes with the documented suite count 1,488 → 1,489;
 and the Docling acceptance (`DOCLING_PY=…/pdfextractor-docling/bin/python`) **44 passed**, 0 failed.
+
+## C58 — the heading the page sets at the body's size, measured and refused (2026-12-05)
+
+**Why.** The heading floor's largest remaining gap is `tracemonkey`'s six — **22 of 28** of the reference's
+headings, with `drawing.docx` 15 of 18 and one each on `math_seq2seq`, `math_gan`, `arxiv_attention` and
+`master_animations_impress` behind it. Read off the page before anything was built, each of the six is a bold
+heading set at the **body's own size**, sharing its baseline (within 4–5 pt) with the other column's line:
+`Abstract` at 54..94.8 beside a right-column line at 317..556, `6.2 Trace Stitching` at 54..132.5 beside the same,
+`8. Related Work` at 317..401.4 beside a left-column line at 54..293. `heading_across` asked the two sides of the
+row to be set at different sizes (C47's rule, which `math_batchnorm`'s larger headings need), so none of these rows
+was cut and each heading read as one line with the column beside it.
+
+**What was built.** A second way for `heading_across` to say the two sides are two things: the bold side is wholly
+bold at the body's size and **stops short of its column's edge**, where the line beside it runs on to the gutter —
+`left.2 < band.left - GUTTER_TOLERANCE` on the left, mirrored on the right. The guard C47 set is untouched: a bold
+phrase that fills its column reaches the gutter and is not cut (`a_bold_line_level_with_the_column_beside_it_is_not_cut`,
+which still passes). Pinned by `a_heading_at_the_body_size_is_cut_from_the_column_beside_it`: a page of two columns
+whose crossing row is `6.2 Trace Stitching` at 54..132.5 beside `In some cases achieving this equivalence is
+difficult` at 317..556 — the heading comes out a `section_header` of its own and does not hold the other column.
+
+**The measurement.**
+
+| reading | headings | refused documents | the reading |
+|---|---|---|---|
+| `HEAD` (C57) | 221 of 234 | — | `tracemonkey` 292 items, `math_batchnorm` 206 |
+| the body-size cut | 221 of 234 | rows: **2** | `tracemonkey` 297, `math_batchnorm` 207 |
+| reverted | 221 of 234 | — | — |
+
+    the corpus report:
+    math_batchnorm: rows only ours 69 → 70, 18 of them a piece of one item of the reference's,
+                    reading order 94.379% → 94.349% over 111 matched block(s)
+    tracemonkey:    rows only ours 84 → 85, 15 of them a piece of one item of the reference's
+
+Four rows split cleanly — `tracemonkey`'s `6.2 Trace Stitching`, `4.1 Nesting Algorithm` and `5.1 Optimizations`,
+and `math_batchnorm`'s `4.2.2 Single-Network Classification`:
+
+    HEAD  [section_header] '6.2 Trace Stitching In some cases achieving this equivalence is difficult since Spi- …'
+    C58   [section_header] '6.2 Trace Stitching'
+    C58   [paragraph]      'In some cases achieving this equivalence is difficult since Spi- …'
+
+    HEAD  [section_header] '4.1 Nesting Algorithm the call, and side exit if the property does not hold. …'
+    C58   [section_header] '4.1 Nesting Algorithm'
+    C58   [paragraph]      'the call, and side exit if the property does not hold. …'
+
+None of the six misses moved, and one defect came with the four splits: a stray one-letter `section_header` (`T`) on
+`tracemonkey` page 7, a bold single glyph short of its column's edge.
+
+**Why the six stay.** Four of the six — `5.2 Register Allocation`, `6.4 Preemption`, `6.6 Correctness` and
+`8. Related Work` — never reach the text at all: the strings are absent from the reading, because they are cells of
+the false tables C39 found over the page's two-column band, and `runs_of` cuts a row, not a table's rows. `Abstract`
+is inside page 1's merged paragraph and `6.1 Calling Compiled Traces` inside a body line, and neither row is one
+`heading_across` sees whole. So the clause fires only on headings the reference already holds — the four clean splits
+were headings whose text was spliced with a neighbour, which is a better line but not a heading gained — and the
+ratchet's one-row cost on each of two documents is charged for a paragraph the reference keeps merged. The six are
+the table and page-1 paragraph work, not this rule, and the row refuses the cycle as it stands.
+
+**Checks.** `cargo fmt --all --check` clean; `pdfextractor-layout` **78 passed** with the change (one new test,
+`a_heading_at_the_body_size_is_cut_from_the_column_beside_it`) and **77 passed** after the revert; the corpus report
+refused (`15 passed / 1 failed`, 113 s), naming the two documents above; the tree was reverted to `HEAD` (`1e965c5`)
+with `git checkout -- crates/layout/src/lib.rs`, the CLI rebuilt from it, and the ratchet then read **16 passed**
+(117 s). The Docling acceptance was **not** run — the ratchet refused first. No push.
