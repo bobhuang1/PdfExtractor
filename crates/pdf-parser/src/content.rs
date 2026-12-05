@@ -456,8 +456,17 @@ impl ContentParser {
                 if !line.trim().is_empty() {
                     let width = if line_has_real_widths {
                         line_advance * line_font_size
+                    } else if let Some(em) = line_font_name
+                        .as_ref()
+                        .and_then(|name| self.fonts.get(name))
+                        .and_then(|decoder| decoder.standard_width(&line))
+                    {
+                        // No `/Widths`, but the face is one of the standard 14:
+                        // the box ends at its glyphs instead of after a count of
+                        // them.
+                        em * line_font_size
                     } else {
-                        // No `/Widths`: fall back to an average glyph width.
+                        // No `/Widths` and no table: an average glyph width.
                         line.chars().count() as f64 * line_font_size * AVG_GLYPH_WIDTH
                     };
                     // The run is a parallelogram: the baseline direction times

@@ -10,6 +10,7 @@ pub mod images;
 pub mod lexer;
 pub mod objects;
 pub mod parser;
+pub mod standard14;
 
 pub use content::{ContentParser, TextSpan};
 pub use images::PageImage;

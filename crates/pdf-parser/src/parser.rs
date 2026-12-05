@@ -1796,6 +1796,31 @@ impl PdfDocument {
         out
     }
 
+    /// The font's own `/BaseFont` name, with any subset prefix left on it.
+    ///
+    /// A composite font keeps the name on its descendant, as it keeps the
+    /// descriptor and the widths; the simple font's own dictionary sometimes
+    /// names only the family.
+    fn font_base_name(&self, font: &HashMap<String, PdfValue>) -> Option<String> {
+        let mut target = font;
+        if let Some(descendant) = font
+            .get("DescendantFonts")
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first())
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_dict())
+        {
+            target = descendant;
+        }
+        target
+            .get("BaseFont")
+            .or_else(|| font.get("BaseFont"))
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_name())
+            .map(str::to_string)
+    }
+
     fn build_font_decoder(&self, font: &HashMap<String, PdfValue>) -> FontDecoder {
         let subtype = font
             .get("Subtype")
@@ -1871,6 +1896,9 @@ impl PdfDocument {
             }
         }
 
+        if let Some(name) = self.font_base_name(font) {
+            decoder.set_base_name(name);
+        }
         decoder.set_widths(self.font_widths(font, two_byte));
         decoder.set_bold(self.font_is_bold(font));
         decoder

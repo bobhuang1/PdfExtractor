@@ -668,18 +668,18 @@
       "agreement": 1.0
     },
     "math_batchnorm": {
-      "rows": 272,
-      "same": 18,
-      "notation": 3,
-      "differs": 86,
+      "rows": 264,
+      "same": 23,
+      "notation": 4,
+      "differs": 102,
       "contained": 15,
-      "oursOnly": 82,
-      "theirsOnly": 68,
+      "oursOnly": 74,
+      "theirsOnly": 46,
       "placed": 0,
       "placedItems": 0,
       "placedBoxes": 0,
       "placedPagePictures": 0,
-      "joined": 16,
+      "joined": 31,
       "agreement": 0.9999715407820593
     },
     "math_gan": {
@@ -713,12 +713,12 @@
       "agreement": 0.9997733903634252
     },
     "math_seq2seq": {
-      "rows": 370,
+      "rows": 369,
       "same": 84,
       "notation": 7,
       "differs": 89,
       "contained": 53,
-      "oursOnly": 101,
+      "oursOnly": 100,
       "theirsOnly": 26,
       "placed": 10,
       "placedItems": 12,

@@ -1106,9 +1106,15 @@ The comparison is about what the reference saw, so it does not force us to
   into it (a radical above, a sum's limits below), so an equation painted in several
   vertical pieces is one item, not several. Only a numbered heading that carries its display
   is split from it; a sentence that reaches an equation stays one paragraph, because
+  `math_batchnorm.pdf` carries one more now that its font is measured: with an average
+  glyph width the box of `z = g (W u + b)` overlapped the sentence beside it and the
+  equation was spliced into `unaffected by the scale of ... its parameters`, so the
+  reading held three equations and a broken sentence, where it now holds four and the
+  sentence whole. That is the one formula count a change has moved since F3, and
+  `FORMULA_COUNTS` records it.
   measured over the corpus the wider split moved rows from the reference's side to ours
   without reading more text. `math_layernorm.pdf` pairs 20 notation rows for its 22 items
-  (it had 30 when each piece was an item). The nine PDFs read **39**
+  (it had 30 when each piece was an item). The nine PDFs read **40**
   formulas; `docling_golden_test`'s `FORMULA_COUNTS` holds the per-document numbers, and
   the round's deltas are accepted in `compare-baseline.json`'s `note`, not hidden here.
 

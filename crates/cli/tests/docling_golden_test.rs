@@ -1801,7 +1801,12 @@ const FOOTNOTE_BUDGETS: [(&str, usize, usize); 5] = [
 /// this reading finds, and a later change that moves one must say so here.
 const FORMULA_COUNTS: [(&str, usize); 9] = [
     ("arxiv_attention", 2),
-    ("math_batchnorm", 3),
+    // 4 since the standard 14's advances gave `z = g (W u + b)` a box of its
+    // own: with an average glyph width its box overlapped the sentence beside
+    // it, and the equation was spliced into "unaffected by the scale of its
+    // parameters" as `the scale of z = g (W u + b) its parameters`. The
+    // sentence now reads whole, and the equation is one item instead of none.
+    ("math_batchnorm", 4),
     ("math_gan", 2),
     ("math_layernorm", 22),
     ("math_seq2seq", 10),

@@ -3554,3 +3554,71 @@ passed** with the change in place; corpus conversion of the 61 documents (exit 0
 corpus report ran the whole ratchet (11 tests, 1 failure, the line above). The Docling
 acceptance was not run: the ratchet refused first, and nothing was kept. The tree is back
 at `HEAD` (`git status` clean, `standard14.rs` removed).
+
+### 2026-12-05 — C41: the standard 14's advances, landed, with the baseline update taken
+
+C40 measured the advances and left the decision to the owner: the panel got better,
+the ratchet's one-directional `differs` refused it. The owner took the trade, so this
+cycle lands the code, rewrites the baseline from a run, and runs the acceptance on top.
+
+**The code.** `crates/pdf-parser/src/standard14.rs`: the URW base-35 advances (metric-
+compatible with Adobe's Times and Helvetica to the unit) for eight faces, plus Courier at
+600, over the codes 32..=126. `FontDecoder::standard_width` answers only for a simple
+font with no `/Widths` of its own and only for printable ASCII; the face comes from
+`/BaseFont` with the subset prefix dropped and the style read off the name; the flush in
+`content.rs` uses the sum for the **box**, while the pen's travel and the `Td` reading
+stay as they were (C36's finding is not reopened). Narrow and condensed cuts, faces
+outside the fourteen, and non-ASCII text keep the average.
+
+**What it changes.** 6 of 61 documents; heading totals identical to `HEAD` — **207 kept,
+3 demoted, 18 not found**:
+
+| document | items | tables | kept headings |
+|---|---|---|---|
+| `math_batchnorm` | 196 → 210 | 6 → 6 | 13 → 13 |
+| `arxiv_attention` | 284 → 284 | 12 → 12 | 29 → 29 |
+| `basicapi` | 9 → 9 | 0 → 0 | 3 → 3 |
+| `math_gan` | 194 → 194 | 1 → 1 | 15 → 15 |
+| `math_layernorm` | 303 → 303 | 6 → 6 | 29 → 29 |
+| `math_seq2seq` | 320 → 320 | 2 → 2 | 34 → 34 |
+
+`math_batchnorm` gains a **fourth real equation**. With an average glyph width the box of
+`z = g (W u + b)` reached into the sentence beside it, and the reading held
+`...unaffected by the scale of z = g (W u + b) its parameters...` as one paragraph. With
+its own advances the equation has its own box: it is a `formula` item, and the sentence
+reads `...unaffected by the scale of its parameters`. That is one equation more and one
+sentence repaired, which is why the Docling suite's exact formula count had to move.
+
+**The baseline, rewritten deliberately.**
+
+    CORPUS_BASELINE=update cargo test -p pdfextractor-ui --test corpus_report_test
+
+The diff is nine lines in two documents:
+
+| document | rows | same | notation | differs | ours only | theirs only | joined |
+|---|---|---|---|---|---|---|---|
+| `math_batchnorm` | 272 → 264 | 18 → 23 | 3 → 4 | 86 → 102 | 82 → 74 | 68 → 46 | 16 → 31 |
+| `math_seq2seq` | 370 → 369 | 84 | 7 | 89 | 101 → 100 | 26 | 26 |
+
+The sixteen new `differs` are rows that used to be one-sided and now pair up: the
+one-sided rows fell by 30 across the two counts, five more rows agree outright, and the
+document reports **1.000** text agreement in the Docling run, the figure the panel rounds
+to 100.0%. Nothing else in the baseline moved.
+
+**The acceptance, and the pin it moved.** The first Docling run failed one test:
+
+    math_batchnorm: 4 formula item(s), the count held is 3
+
+`FORMULA_COUNTS` is exact by design, and the fourth formula is the equation above, so
+the pin moves to 4 with the reason written beside it. The rerun after that:
+
+    test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 333.77s
+
+with `math_batchnorm` at 11/11 pages, text agreement **1.000**, 13 headings kept and 0
+read as body text, 4 of Docling's 19 equation regions read as formula items.
+
+**Checks.** `cargo fmt --all --check` clean; `pdfextractor-pdf-parser` **84 passed**
+(including the two new `standard14` tests); the corpus ratchet **11 passed** against the
+rewritten baseline; the Docling acceptance **44 passed**. Corpus conversion of the 61
+documents exited 0. The heading totals were measured with the anchor script the corpus
+test uses: 207 kept / 3 demoted / 18 not found, the same as `HEAD`.

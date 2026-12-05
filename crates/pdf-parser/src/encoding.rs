@@ -376,6 +376,10 @@ pub struct FontDecoder {
     /// 9.2.4). Empty when the font declares none, in which case callers fall
     /// back to an average width rather than inventing exactness.
     widths: HashMap<u32, f64>,
+    /// The face's own name, from `/BaseFont`. A font that declares no widths
+    /// is measured against the standard 14's advances when this names one of
+    /// them (see [`crate::standard14`]).
+    base_name: Option<String>,
     /// The font's own face is bold: a heading in the TeX papers is set in
     /// Computer Modern Bold (`CMBX`) or Nimbus Roman Medium (`Medi`), and a
     /// form's in Helvetica Neue `Bd`/`Blk` (see `font_is_bold` in the parser).
@@ -424,6 +428,25 @@ impl FontDecoder {
 
     pub fn has_widths(&self) -> bool {
         !self.widths.is_empty()
+    }
+
+    /// Record the face's own name, so a font that declares no `/Widths` can be
+    /// measured against the standard 14's advances.
+    pub fn set_base_name(&mut self, name: String) {
+        self.base_name = Some(name);
+    }
+
+    /// The advance for `text` from the standard 14 table, in em.
+    ///
+    /// `None` when the font declares widths of its own — those are the truth —
+    /// when it is composite (its codes are not the simple font's), when the
+    /// face is not one of the standard 14, or when the text holds a character
+    /// outside printable ASCII, which the table does not cover.
+    pub fn standard_width(&self, text: &str) -> Option<f64> {
+        if self.two_byte || !self.widths.is_empty() {
+            return None;
+        }
+        crate::standard14::line_width(self.base_name.as_deref()?, text, 1.0)
     }
 
     pub fn set_bold(&mut self, bold: bool) {
