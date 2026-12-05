@@ -3796,3 +3796,60 @@ five documents holding the least before the row table's ratchet runs.
 fails naming `headings held 14 → 13 of the reference's 19`, so the ratchet bites; the
 `heading_floor` unit tests (5) pass, covering a fall, a rise, an unmeasured document and a
 reference with no headings; `cargo fmt --all --check` clean. No push.
+
+### 2026-12-05 — C45: the page-level column model, measured and refused
+
+C42–C44 left `math_batchnorm`'s six headings unreachable because their two halves arrive spliced with the other
+column's text, and C43's narrower join was refused by one row in each of two documents. This cycle built the model
+both records pointed at: the page read as **bands**, not as a paragraph rule.
+
+**What was built.** A band in the middle of the page is a column gutter only where the page's own rows say so: at
+least a quarter of the text height on each side of it, at most half the rows crossing it, at least a quarter of the
+rows standing on both sides, and each side opening at one left edge for half its lines. That last test is what
+keeps `tracemonkey`'s figure pages out (its figure's labels open at 330, 335, 337, 425 — items 583 → 477 without
+it) and `math_layernorm`'s centred equations from making a band. The page is then read as a sequence of bands: the
+left column's blocks down the page, then the right column's, with every block that reaches across the band kept
+whole and placed by its own y — the abstract, the algorithm boxes, a full-width caption. A run of such spanning
+blocks is one group, not one each, so a title's or a caption's lines can still be joined into the paragraph they
+are. A row is cut at the band only where the two pieces together fill half the page, so a figure's label at the far
+edge is not torn from the line beside it. A page's masthead and its foot line are read across the page — they stand
+in the margin and clear of the body, or their cells stand more than half a page apart — which is what lets
+`irs_f1040`'s `Form 1040 (2025) · Tax and Credits · Page 2` stay one row and its small print one line. A heading set
+bold at the right of a form line is its own item even though it shares the baseline with the line's label, which is
+how `Presidential Election Campaign` is held. And a note's marker is not a form's line number: `5a Pensions and
+annuities` is a digit, one letter and then the text, where `1https://…` is note 1 — without that rule the two lines
+of the return read as notes (26 against the corpus's 23).
+
+**The measurement.**
+
+| reading | `math_batchnorm` headings | corpus headings | `math_batchnorm` items |
+|---|---|---|---|
+| `HEAD` (C44) | 13 of 19 | 215 of 234 | 210 |
+| the column model | **19 of 19** | **222 of 234** | 347 |
+
+`irs_f1040` holds 6 of 6 and `math_seq2seq` 34 of 35, and no document falls below its heading baseline.
+
+**The ratchet refuses it, on rows:**
+
+    math_batchnorm: rows that differ 102 → 115, rows only ours 74 → 192
+    tracemonkey:    rows that differ 139 → 159, rows only ours 84 → 168
+    math_layernorm: rows only ours 71 → 72
+    math_seq2seq:   rows that differ 89 → 92
+
+Read as a column, a leaf's right edge is the column's, so `paragraphs_in` reads a short line followed by a full one
+as a paragraph's end — which is right for a page and wrong for a column, where the next line may open the next
+paragraph of the same column. The reading is finer than the reference's: 347 items against 207, and an item the
+reference does not have on a row of its own is a row only we have. Two wider variants were measured first and
+refused harder — splitting every blank wide enough to hold a word (only ours 74 → 232 and 84 → 254) — and one
+narrower, with no line split at all, keeps `HEAD`'s merging and loses `math_batchnorm`'s `2 Towards Reducing…`
+(18 of 19) and `irs_f1040`'s `Presidential Election Campaign` (5 of 6).
+
+**The residue** is not the model's band or its grouping but the paragraph rule's assumption that a leaf is a page:
+`full_width`, the title's zone and the indent test all read the leaf's own edges. Landing the model needs the
+column leaf to carry its column's width and its column's left edge, and `math_layernorm`'s author grid (one block
+per author in the reference) will still be the second question.
+
+**Checks.** `cargo fmt --all --check` clean; `pdfextractor-layout` **73 passed** and its corpus tests **6 passed**
+(page numbers, footnotes, characters, pictures, boxes, order); the corpus ratchet **refused** (15 passed, 1 failed)
+with the four documents above; the Docling suite was not run, because the row ratchet refused first. Reverted; the
+tree is at `HEAD` (`0b94453`), and this record is the only change.
