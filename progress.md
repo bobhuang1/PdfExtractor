@@ -4036,3 +4036,76 @@ an equation between two sentences does not end the paragraph. That is the next c
 `HEAD`'s reading is what a checkout gives; `pdfextractor-layout` **76 passed** and the corpus ratchet **16 passed**
 (114 s) on the reverted tree — the same numbers C47 committed. The Docling acceptance was **not** re-run: nothing
 landed, and its 44 of 44 at `HEAD` (C47) is the state the tree is in.
+
+## C49 — the page-level column model without a cut, measured and refused (2026-12-05)
+
+C45 and C48 both refused a page model that cut rows at the band: the cuts reached `math_batchnorm`'s headings but tore
+the abstract and the algorithm boxes with them. This cycle took the other shape — **split the page into left, right
+and spanning blocks and cut nothing** — and measured the question C43 raised: does the heading ratchet hold 18 of 19
+(or 19 of 19) on `math_batchnorm` when the join comes from the columns rather than from a cut?
+
+**What the model is.** `column_groups` takes the page's own blocks and puts each on the side its box stands (`side`
+— wholly left of the band, wholly right, or `None` for one that reaches across), then reads the page as: the spanning
+blocks above the columns, the left column, the spanning blocks between the two flows, the right column, the spanning
+blocks below. Each column is one group handed to `paragraphs_in`, so a column's lines are read on the column's own
+left and right edges. Nothing is cut: a title's lines, the abstract and an algorithm box are one block each and are
+placed by their own y. The only cut left is C47's `heading_across`, which cuts a row only where a heading is set
+across the band, and `join_wrapped_headings`, which joins that heading's second line back across the other column's
+line.
+
+**Two guards the measurement forced**, both carried over from C48:
+
+* `heading_across` did not cut `irs_f1040`'s form row, so `Presidential Election Campaign` was lost (6 → 5 of 6). A
+  form sets its heading at the body's size, 5 pt past `ZIP code`, so the size rule says nothing: the row is also cut
+  when its **right** side is a wholly bold box at the body's size, its left side has no bold at all, and more than a
+  word space stands between them. Scoping it to the right side is what C38's rule needs — a bold line *inside* the
+  left column is a sentence with bold in it, and `a_bold_line_level_with_the_column_beside_it_is_not_cut` refused the
+  wider version of the rule in the same run.
+* Inside a flow, `paragraphs_in` merged every run sharing a baseline, so the same row still read `State ZIP code
+  Presidential Election Campaign`. A bold body-size run set more than 1.5 em past the run before it starts its own
+  line.
+
+**The reading.** The heading ratchet passes, with a rise and no loss:
+
+| reading | corpus headings | `math_batchnorm` | `irs_f1040` | `tracemonkey` |
+|---|---|---|---|---|
+| `HEAD` (C47) | 221 of 234 | 19 of 19 | 6 of 6 | 22 of 28 |
+| column model | **222 of 234** | **19 of 19** | **6 of 6** | **23 of 28** |
+
+And nothing is torn to get there: `math_batchnorm`'s abstract and its algorithm lines are whole blocks, which is the
+thing the row cut could not promise.
+
+**The row ratchet refuses it — six documents, the same pattern as C45 and C48.**
+
+    irs_f1040:      rows only ours 23 → 27, placed 29 → 30 rows for 359 → 365 items
+    math_batchnorm: rows only ours 73 → 152, rows that differ 98 → 116
+    math_gan:       reading order 93.7% → 93.6%
+    math_layernorm: rows only ours 72 → 74
+    math_seq2seq:   rows that differ 89 → 93, only ours 100 → 104, reading order 94.4% → 86.9%,
+                    placed 12 → 11 items in 8 rows
+    tracemonkey:    rows only ours 84 → 170, rows that differ 139 → 161, placed 51 → 42 items in 35 rows
+
+Our items: `math_batchnorm` 210 → 305, `tracemonkey` 292 → 490, `math_layernorm` 304 → 309, `math_seq2seq` 320 →
+333, `math_gan` 194 → 185, `irs_f1040` 150 → 133 — against references of 207 and 292.
+
+The mechanism is the one C45 and C48 named, now isolated: read on a column's edges, the paragraph rule's "does this
+line fill its leaf?" asks whether a last line fills a *column*, which almost none do, and an equation set in
+mid-column breaks the flow on both sides. Removing the row cuts does not help that at all, because the cuts were
+never the thing that made the paragraphs — the edges were.
+
+**Why it was refused rather than taken as a deliberate update.** C47 took an update for four documents because the
+heading gain was six headings on the document the rule was built for. Here the gain is **one** heading, and it is on
+`tracemonkey`, the document that pays the most for it (84 → 170 rows only ours, 292 → 490 items). `math_seq2seq`'s
+reading order falls 7.5 points, and C46's rule is that a fall in reading order is a regression, not a trade to be
+argued. The heading ratchet passing with a rise is what makes this a real measurement rather than a failure — but the
+row ratchet is the one that keeps the reading honest, and it refuses.
+
+**Checks.** With the model in the tree: `pdfextractor-layout` **76 passed** (its two gutter tests green, with the
+right-side scope of the form rule); the corpus report **222 of 234** headings with the heading ratchet passing and the
+row ratchet naming six documents; `HEADING_BASELINE=update CORPUS_BASELINE=update` confirmed the one rise
+(`tracemonkey` 22 → 23) and both baseline files were restored. The tree is reverted to `HEAD` (`5f23cf1`), where
+`pdfextractor-layout` **76 passed** and the corpus ratchet **16 passed** (112 s). The Docling acceptance was **not**
+re-run: nothing landed. One thing the checks taught: the corpus report measures
+`target/debug/pdfextractor-cli`, so a revert needs `cargo build -p pdfextractor-cli` before the ratchet is read again
+— the first post-revert run measured the model's own binary (222 headings, six documents worse) while the source was
+already `HEAD`'s, and the run after the rebuild read 221 with the ratchet's 16 passing.
