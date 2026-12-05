@@ -4238,3 +4238,62 @@ corpus report **refused, 15 passed / 1 failed**, in both measurements (114 s and
 the tree was reverted to `HEAD` (`a15d9d6`) and `cargo build -p pdfextractor-cli` re-run before the ratchet was read
 again, because the corpus test measures the built CLI rather than the library. The Docling acceptance was **not**
 run: the row ratchet refused first. No push.
+
+## C52 — the C51 regression read block by block (2026-12-05)
+
+**Why.** C51 made the paragraph rule column-aware, removed the `rows only ours` cost the page model had been refused
+on three times, and was itself refused on five documents by one to three net rows and three order dips of 0.1 to 0.2
+points. Before a fourth attempt at the page model, the question those numbers could not answer is whether the
+boundaries they charge are ours to fix or the reference's to concede.
+
+**How it was read.** Two readings of the same five documents — the `HEAD` build and the C51 build — through
+`compare_documents` against the committed Docling references, by a throwaway example (deleted after the run). For each
+document it printed every reference block `HEAD` answered and C51 does not, the row that answered it at `HEAD`, where
+its words now live in C51's reading, and every reference run folded into one of our blocks whose count grew.
+
+**The blocks.**
+
+| document | `theirsOnly` | blocks that changed side | what they are |
+|---|---|---|---|
+| `math_batchnorm` | 45 → 47 | 26 lost, 24 gained | 16 display equations (`p1` 4, `p3` 6, `p4` 3, `p5` 3), 9 bibliography entries (`p9`), 1 prose block (`p3`) |
+| `tracemonkey` | 87 → 90 | 15 lost, 12 gained | 9 bibliography entries (`p14`), 5 prose blocks (`p6`, `p11`, `p12`), 1 figure label and 1 picture (`p7`) |
+| `math_gan` | 11 → 11 | 4 lost, 4 gained | 3 equations (`p4`), 1 bibliography entry (`p9`) |
+| `math_seq2seq` | 26 → 26 | 12 lost, 12 gained | 12 display equations (`p2` 1, `p3` 3, `p13` 6, `p14` 2) |
+| `irs_f1040` | 23 → 23 | 0 lost | none — folds only |
+
+**Whose boundary.** Ours, in the two shapes C51 introduced, and the ratchet's own comparison is the witness:
+
+* *The equations.* At `HEAD` every one of those reference formula items was answered by a `formula` item of ours; under
+  C51 the same items are unanswered because `in_flow` folded the equation into the paragraph beside it. A display
+  equation set between two lines of a paragraph is still an item, and folding it makes our text item *coarser* than the
+  reference's — the opposite error to C45's and C48's, and the reason the cost changed side rather than disappearing.
+* *The bibliography.* `common_left` takes the edge most of a group's lines start at. In a hanging-indent bibliography
+  most lines are continuations, so the modal edge is the *continuation* edge, every first line reads outdented and no
+  line reads indented — so adjacent entries join, two and three to an item. That is the 48-row shape C50 named as the
+  cheapest place to start, and the rule written for it made it worse.
+
+What is neither ours nor the page's is churn: `tracemonkey`'s five prose blocks sit inside paragraphs that splice two
+columns line by line (`… {iFor example, the program might exit at i55, iand record a branch7 …`), which `HEAD` does
+too. There the loss is a pairing that moved when C51 changed where the splice breaks, not a boundary C51 broke.
+
+**Where the reference is the artefact.** `irs_f1040` lost nothing, and its whole regression is folds: thirteen `.` as
+thirteen text items, three and four repeated `Full-time student` checkboxes, and a table one cell at a time, all of
+which our paragraph or table holds. `math_seq2seq`'s `p6` folds eight single-word items (`agreement`, `signed`,
+`noted`, …) and `tracemonkey`'s `p6` folds seven figure labels (`Trace 1`, `Trace 2`, `Boolean`) into prose. Those are
+the reference's itemisation rather than the page's — though ours is not right either where a figure's labels end up in
+a sentence instead of with the picture.
+
+**The order dips are arithmetic, not order.** One inverted pair costs 1.19 points over `math_gan`'s 84 pairs and 0.52
+over `math_seq2seq`'s 193, while the falls are 0.2 and 0.1; `irs_f1040` lost no block and its `theirsOnly` and
+`oursOnly` are unchanged over 97 pairs. A fall smaller than one pair cannot be a pair that went the wrong way — the
+share moved because the set of blocks that pair changed, which is what a merge does.
+
+**What it settles.** C51's two rules are falsified separately and for different reasons: the equation rule by the
+formula items it stops answering, the modal-left rule by the bibliography it was meant to join. Neither is the page
+model's problem, and the fourth attempt is not what the numbers are waiting for — what they are waiting for is a
+boundary rule that keeps a display equation an item and joins a bibliography entry by its hanging indent rather than
+by the modal margin, and both of those are visible in this table without any column model at all.
+
+**Checks.** The throwaway example was removed; the tree is at `HEAD` (`6318ef5`); `cargo build -p pdfextractor-cli`
+was re-run so the binary is the reverted source; `git status` clean. No ratchet was re-run and nothing landed: the
+numbers are the two builds' readings of the same commit against the committed Docling references. No push.
