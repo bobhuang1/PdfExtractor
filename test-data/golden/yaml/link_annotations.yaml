@@ -40,7 +40,7 @@ texts:
       b: 492.0
       coord_origin: TOPLEFT
       l: 72.0
-      r: 205.0
+      r: 190.286
       t: 478.0
     charspan:
     - 0
@@ -59,7 +59,7 @@ texts:
       b: 392.0
       coord_origin: TOPLEFT
       l: 72.0
-      r: 138.0
+      r: 142.716
       t: 380.0
     charspan:
     - 0

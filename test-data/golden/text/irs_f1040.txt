@@ -322,9 +322,7 @@ Phone no.
 
 Preparer’s name
 
-Email address
-
-Preparer’s signature
+Email address Preparer’s signature
 
 Self-employed
 

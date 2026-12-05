@@ -4695,3 +4695,34 @@ suites passed (**84** in the lib, then 7, 1, 20, 1, 5, 4, 9, 1 and 2 across its 
 **78 passed**; the corpus ratchet
 **16 passed** against the written baseline (no reading changes — the removals are dead code); `documentation_test`
 **4 passed** at the documented 1,490. No push.
+
+## C61 — the formats and Markdown gates were red since C41, C42 and C47; the goldens are regenerated (2026-12-05)
+
+**Why.** C60 ran the plan's own gate (`scripts/test.sh --full`) for the first time since the label rounds, and it came
+back **exit 101**: `formats_golden_test` failed on `hello.yaml` and the `hello.*` siblings, and once those were
+regenerated it failed again on `irs_f1040`'s five renderings, and `md_golden_test` on `irs_f1040`'s Markdown. The
+suite the plan's health line claims has been red since the golden files were last written (`d1c3dd7`, C23): the
+cycles after it changed readings and nothing regenerated the files that record them.
+
+**What the diff is, exactly** (six files, **+40 / −70** lines, all of it the cycles' own readings):
+
+* **C40/C41's standard-14 advances**, on two fixtures whose fonts declare no `/Widths`, so a box that was the
+  0.5 em estimate is now the face's own: `hello.pdf`'s `r` **166.0 → 162.004**, `link_annotations.pdf`'s
+  **205.0 → 190.286** and **138.0 → 142.716**. Nothing else in either file moves.
+* **C42's wrapped heading**: `Presidential Election Campaign` is a `section_header` now, so
+  `## Presidential Election Campaign` in the Markdown and `<h2>…</h2>` in the HTML.
+* **C47's run-own-size rule**, which is what stops a form's label being labelled by the heading beside it:
+  `1a Total amount from Form(s) W-2 …`, `Preparer’s name`, `Preparer’s signature`, `Date`, `PTIN` and `Check if:`
+  read as `paragraph` now instead of `section_header`, and the two labels on one line that the form sets side by
+  side — `Email address` and `Preparer’s signature` — are **one paragraph**, which is the one item the document
+  loses (151 → 150).
+
+No text is lost beyond that merge, and the document's corpus figures are unchanged: `irs_f1040` is byte-identical
+in the corpus JSON, so nothing here is a new reading — the files had simply stopped recording the old one.
+Regenerated with the suites' own switches, `UPDATE_GOLDEN_FORMATS=1` and `UPDATE_GOLDEN_MD=1`, which is what their
+failure messages name.
+
+**Checks.** `formats_golden_test` **11 passed** after the regeneration (from 9 passed / 2 failed);
+`md_golden_test` **17 passed** (from 16 / 1); `scripts/test.sh --full` **exit 0** over the tree with
+`DOCLING_PY` set — **104 targets, 1,489 passed, 0 failed, 1 ignored** (the `preview_cost` bench), **zero warnings**,
+the corpus ratchet and the Docling oracle inside it — which is the gate the plan's health line claims. No push.
