@@ -3493,3 +3493,64 @@ heading is still split in two, not reading order.
 `pdfextractor-layout` **73 passed**, and no corpus reading changed — the experiment was
 run against `math_batchnorm` alone, so the corpus report and the Docling acceptance
 were not re-run.
+
+### 2026-12-05 — C40: the standard 14's advances, built, measured and refused
+
+C34 named the unblocker and C39's cheap test said an average cannot be it: only per-glyph
+advances make a span's box end at its glyphs. So the advances were built.
+
+**What was built.** `crates/pdf-parser/src/standard14.rs`: the URW base-35 AFMs
+(`NimbusRoman`, `NimbusSans` — metric-compatible with Adobe's standard 14), eight
+proportional faces for the codes 32..=126 plus Courier at 600 for every glyph. The face
+is found from `/BaseFont` with the subset prefix dropped and the style read off the name
+(`NimbusRomNo9L-Regu`, `Arial-BoldMT`, `Times-Italic`); `FontDecoder::standard_width`
+answers `None` whenever the font declares widths of its own or the line holds a
+character outside ASCII, and the caller keeps its average. Only the **box** width uses
+the table; the pen's travel and the `Td` reading are untouched, so C36's finding is not
+reopened.
+
+**The byte diff.** 6 of the 61 documents change at all:
+
+| document | items | kept headings |
+|---|---|---|
+| `math_batchnorm` | 196 → 210 | 13 → 13 (6 not found) |
+| `arxiv_attention` | 284 → 284 | 29 → 29 |
+| `basicapi` | 9 → 9 | 3 → 3 |
+| `math_gan` | 194 → 194 | 15 → 15 |
+| `math_layernorm` | 303 → 303 | 29 → 29 |
+| `math_seq2seq` | 320 → 320 | 34 → 34 |
+
+**No document loses a heading:** 207 kept before and after, 3 demoted, 18 not found.
+
+**The ratchet refuses it, on one line.**
+
+    math_batchnorm: rows that differ 86 → 102
+
+The same document's other numbers move the other way in the same run: rows 272 → 264,
+`same` 18 → 23, rows only ours 82 → 74, character agreement 99.997% → 100.0%. The sixteen
+new `differs` are rows that used to be one-sided and now pair up and disagree — the
+ratchet counts `differs` in one direction, and this is the trade it says may be accepted
+on purpose with the baseline diff as the argument. That is a decision for the owner, so
+the change is reverted and the trade recorded.
+
+**Re-trying the column split with the widths in place.** C39's gutter cut, rebuilt on the
+metrics instead of the average:
+
+| reading | items | kept | missing |
+|---|---|---|---|
+| HEAD | 196 | 13 | 6 |
+| metrics only | 210 | 13 | 6 |
+| metrics + gutter cut | 342 | 13 | 6 |
+| gutter cut, 0.5 em average (C39) | 325 | 13 | 6 |
+
+So the widths do not unblock the split either: the page fragments further and the six
+headings stay out. They now read *correctly* — `2 Towards Reducing Internal` and
+`Covariate Shift` are two adjacent `section_header` items — which means the defect that
+keeps them unfound is that **a wrapped bold heading is still cut in two**. That is the
+next lead, and it is a layout rule, not a metrics one.
+
+**Checks.** `pdfextractor-pdf-parser` **82 passed** and `pdfextractor-layout` **73
+passed** with the change in place; corpus conversion of the 61 documents (exit 0); the
+corpus report ran the whole ratchet (11 tests, 1 failure, the line above). The Docling
+acceptance was not run: the ratchet refused first, and nothing was kept. The tree is back
+at `HEAD` (`git status` clean, `standard14.rs` removed).
