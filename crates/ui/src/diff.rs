@@ -1677,7 +1677,7 @@ pub fn compare_documents(ours: &Value, reference: &Value) -> (Vec<Row>, Summary,
     // the rows: a row a fold or a joining changed still stands for the same two blocks, and
     // the order question is about where those blocks stood in each reading.
     let order = matched_order(&ours_blocks, &theirs_blocks, &pairs);
-    let (rows, joined_by_position) = pair_by_place(fold_contained(rows));
+    let (rows, joined_by_position) = pair_by_place(fold_contained(pair_identical_tables(rows)));
     // Last, so that it speaks only for what nothing else claimed: an item with no
     // letters in it is answered by the words, by the fold or by the boxes where any of
     // them can, and is *placed* only where none of them can.
@@ -2666,6 +2666,75 @@ fn pair_by_place(rows: Vec<Row>) -> (Vec<Row>, usize) {
         }
     }
     (out, count)
+}
+
+/// Pair the tables that stand alone on both sides with the same grid.
+///
+/// Docling's body tree does not always reach the tables it publishes: `calibre_demo`'s
+/// body names three texts, its groups reach 57 items, and five of its six tables are
+/// named nowhere. [`blocks`] appends what the tree did not reach after everything it
+/// did, in array order — texts first, then tables — so those tables stand at the very
+/// end of the reference's order while ours stand beside the paragraph that introduces
+/// them. The alignment may not cross, so it cannot bring the two together, and the
+/// comparison reported six tables read and six missed on a document whose grids are
+/// identical. Two blocks of kind table carrying the same words are that table, and
+/// nothing else claims either: pair them where they stand.
+fn pair_identical_tables(rows: Vec<Row>) -> Vec<Row> {
+    let mut alone_ours: Vec<(usize, String)> = Vec::new();
+    let mut alone_theirs: Vec<(usize, String)> = Vec::new();
+    for (index, row) in rows.iter().enumerate() {
+        match (row.ours.as_slice(), row.theirs.as_slice()) {
+            ([block], []) if block.kind == Kind::Table => {
+                let text = Key::of(block).text;
+                if !text.is_empty() {
+                    alone_ours.push((index, text));
+                }
+            }
+            ([], [block]) if block.kind == Kind::Table => {
+                let text = Key::of(block).text;
+                if !text.is_empty() {
+                    alone_theirs.push((index, text));
+                }
+            }
+            _ => {}
+        }
+    }
+    if alone_ours.is_empty() || alone_theirs.is_empty() {
+        return rows;
+    }
+    // Each table of ours takes the first table of the reference's with its words,
+    // in order, so a document that repeats a grid pairs it with the one beside it.
+    let mut joined: Vec<(usize, Row)> = Vec::new();
+    let mut spent = vec![false; rows.len()];
+    for (ours_at, text) in &alone_ours {
+        let Some(position) = alone_theirs.iter().position(|(_, other)| other == text) else {
+            continue;
+        };
+        let (theirs_at, _) = alone_theirs.remove(position);
+        joined.push((
+            (*ours_at).min(theirs_at),
+            row_for(&rows[*ours_at].ours, &rows[theirs_at].theirs),
+        ));
+        spent[*ours_at] = true;
+        spent[theirs_at] = true;
+    }
+    if joined.is_empty() {
+        return rows;
+    }
+    joined.sort_by_key(|(at, _)| *at);
+    let mut joined = joined.into_iter().peekable();
+    let mut out = Vec::with_capacity(rows.len());
+    for (index, row) in rows.into_iter().enumerate() {
+        while matches!(joined.peek(), Some((at, _)) if *at == index) {
+            if let Some((_, row)) = joined.next() {
+                out.push(row);
+            }
+        }
+        if !spent[index] {
+            out.push(row);
+        }
+    }
+    out
 }
 
 /// Place the reference's items that carry nothing to compare and that nothing of ours
@@ -3890,6 +3959,35 @@ mod tests {
             vec![Kind::Text, Kind::Table, Kind::Text]
         );
         assert_eq!(blocks[1].text, "x");
+    }
+
+    #[test]
+    fn a_table_the_reference_tree_leaves_out_pairs_with_its_grid() {
+        // Docling publishes `calibre_demo`'s six grids and its body tree names none of
+        // them, so they are appended after every paragraph of the reference and the
+        // alignment, which may not cross, never reaches the table read in place. The
+        // same words are the same table whatever order the tree put it in.
+        let ours = blocks(&document(&[
+            table(&[&["a", "b"], &["c", "d"]]),
+            text("paragraph", "end"),
+        ]));
+        let theirs = blocks(&document(&[
+            text("text", "end"),
+            table(&[&["a", "b"], &["c", "d"]]),
+        ]));
+        let rows = vec![row_for(&ours[..1], &[]), row_for(&[], &theirs[1..2])];
+        let paired = pair_identical_tables(rows);
+        assert_eq!(paired.len(), 1, "{paired:#?}");
+        assert_eq!(paired[0].verdict, Verdict::Same, "{paired:#?}");
+    }
+
+    #[test]
+    fn two_different_tables_left_alone_stay_one_row_each() {
+        let ours = blocks(&document(&[table(&[&["a", "b"]])]));
+        let theirs = blocks(&document(&[table(&[&["a", "c"]])]));
+        let rows = vec![row_for(&ours[..1], &[]), row_for(&[], &theirs[..1])];
+        let paired = pair_identical_tables(rows);
+        assert_eq!(paired.len(), 2, "{paired:#?}");
     }
 
     #[test]

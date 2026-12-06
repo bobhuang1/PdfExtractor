@@ -5132,3 +5132,45 @@ measured before on the same boundary.
 `git diff --stat` empty against `55f531b`, so the accepted tree is the one the baselines were recorded on.
 `cargo fmt --all --check` clean, `documentation_test` **4 passed**. Docs only in this commit — no source file is
 changed from the accepted tree. No push.
+
+## C73 — the table row, and the half of it that was the comparison's own (2026-12-06)
+
+**Why.** `table` was the last row of the label table nobody had taken apart: the reference writes **77** tables over the
+corpus, we emit **90**, **48** were answered — precision **48/66 · 72.7%**, recall **48/77 · 62.3%**, the worst recall
+after `list_item`. C72 had just taken `formula` apart by the same method, so this row went the same way.
+
+**What the rows say.** Over the 37 documents of `test-data/real`, **34** reference tables stand on a row, **16** on no
+row of ours, and **40** of our own tables on a row with no reference table. The missing sixteen were not a reading at
+all. `calibre_demo` publishes six grids and its body tree names **three texts**; its groups reach 57 items, and **one**
+of the six tables is referenced anywhere in the tree. `blocks()` appends what the tree never reached after everything it
+did, in array order — every text, then every table — so the reference's tables stand at the very end of its order while
+ours stand beside the paragraph that introduces them. The alignment may not cross, so it cannot reach across those
+hundred-odd blocks, and it reported the same six grids twice: five of them with **identical text** in both readings
+(`ITEM | NEEDED / Books | 1 / Pens | 3 / …`), one row "only ours" and one "only the reference" for the same table.
+
+**What was built.** A pass after the alignment, `pair_identical_tables`: two blocks of kind `table` that stand alone on
+either side, carrying the same normalised words, are that table whatever order a producer put it in. Each table of ours
+takes the first unclaimed table of the reference's with its words, in order, so a document that repeats a grid pairs it
+with the one beside it; both sides must have carried words, and a table whose row already holds a counterpart is never
+touched. The joined row is the comparator's own `row_for`, so it carries the usual verdict and can say `Same` when the
+cells and the label agree.
+
+**What it measured.** `table` **48 → 58 of 77** answered, precision **48/66 → 58/73 · 79.5%**, recall **62.3% →
+75.3%**; the 37-document census goes **16 → 8** reference tables on no row and **40 → 32** of ours on a row without one.
+`text` moves with the join — **1630 → 1639** ours, **2586** answered, recall **2176/2919** unchanged, precision
+**1051/1222 → 1054/1225** — and nothing else does: `list_item` 70/301, `caption` 30/56, `formula` 73/132,
+`section_header` 187/220, headings **227 of 234**.
+
+**What is left, and it is a reading.** The eight still missing are every one of them a PDF table our reader takes for a
+paragraph or a picture: `arxiv_attention` p6 (the layer-complexity table), `math_batchnorm` p7 (steps to accuracy),
+`math_gan` p7 (graphical vs undirected models), `math_layernorm` p4 and p8 (weight-matrix and SICK tables),
+`math_seq2seq` p15 (source sentences) and `tracemonkey` p8 and p12 (tag and loop tables). The other side of the row is
+the 32 tables of ours with no reference table on the row — `irs_f1040`'s form lines, `math_layernorm`'s number grids,
+`math_batchnorm`'s architecture rows, `drawing`'s empty grids — which is the reader splitting a table the reference kept
+as one item. That split is the next cycle's question on this row, not this one's.
+
+**Checks.** Corpus report with the pass in place: **16 passed, 0 failed** — 61 documents, 227 of 234 headings, the label
+table and census above — so the ratchet and the heading baseline both stand without an update. `cargo test
+-p pdfextractor-ui --lib`: **132 passed**, including the two new tests (a grid the reference tree leaves out pairs with
+its own words; two different grids left alone stay two rows). `cargo fmt --all --check` clean; `documentation_test`
+**4 passed**. No push.
