@@ -4853,4 +4853,5 @@ rewritten deliberately and its diff is exactly those two numbers.
 `a_compound_hyphen_keeps_its_hyphen_and_a_soft_one_drops_it`; `cargo fmt --all --check` clean; `cargo build
 --workspace` **0 warnings**; the corpus ratchet **16 passed** against the written baseline; `formats_golden_test`
 **11**, `md_golden_test` **17**, `documentation_test` **4** at the plan's new 1,492; the Docling acceptance **44
-passed**. No push.
+passed**; and `scripts/test.sh --full` **exit 0** over the changed tree — **104 targets, 1,491 passed, 0 failed, 1 ignored**
+(the `preview_cost` bench), **zero warnings**. No push.
