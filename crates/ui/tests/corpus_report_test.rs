@@ -1412,41 +1412,54 @@ fn the_whole_corpus_compared_worst_first() {
     // an empty item beside a picture, a rule, a dotted line — so the group says how many
     // of its items are like that. Without the split the biggest row of the census reads as
     // text we did not read when there was nothing in it to read.
-    let mut gone: BTreeMap<&str, (usize, usize, Vec<String>)> = BTreeMap::new();
+    #[derive(Default)]
+    struct Census {
+        items: usize,
+        letterless: usize,
+        samples: Vec<String>,
+    }
+    let mut gone: BTreeMap<&str, Census> = BTreeMap::new();
     for line in &lines {
         for group in &line.missing {
             let entry = gone.entry(group.label.as_str()).or_default();
-            entry.0 += group.items;
-            entry.1 += group.letterless;
-            if entry.2.len() < 2 {
+            entry.items += group.items;
+            entry.letterless += group.letterless;
+            if entry.samples.len() < 2 {
                 entry
-                    .2
-                    .extend(group.samples.iter().take(2 - entry.2.len()).cloned());
+                    .samples
+                    .extend(group.samples.iter().take(2 - entry.samples.len()).cloned());
             }
         }
     }
-    let mut gone: Vec<(&str, (usize, usize, Vec<String>))> = gone.into_iter().collect();
-    gone.sort_by(|one, other| other.1 .0.cmp(&one.1 .0).then_with(|| one.0.cmp(other.0)));
+    let mut gone: Vec<(&str, Census)> = gone.into_iter().collect();
+    gone.sort_by(|one, other| {
+        other
+            .1
+            .items
+            .cmp(&one.1.items)
+            .then_with(|| one.0.cmp(other.0))
+    });
     println!();
     if gone.is_empty() {
         println!("No reference item stands on a row with no block of ours at all.");
     } else {
-        let items: usize = gone.iter().map(|(_, (items, _, _))| *items).sum();
+        let items: usize = gone.iter().map(|(_, census)| census.items).sum();
         println!(
             "Reference items no row answers at all — what a reading emits nothing for ({items} item(s))"
         );
-        for (label, (items, letterless, samples)) in &gone {
-            let bare = if *letterless > 0 {
-                format!(", {letterless} with no letters")
+        for (label, census) in &gone {
+            let bare = if census.letterless > 0 {
+                format!(", {} with no letters", census.letterless)
             } else {
                 String::new()
             };
             println!(
                 "    {:<26} {:>4} item(s){}{}",
                 label,
-                items,
+                census.items,
                 bare,
-                samples
+                census
+                    .samples
                     .first()
                     .map(|sample| format!(" · e.g. \"{sample}\""))
                     .unwrap_or_default()

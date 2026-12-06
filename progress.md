@@ -5593,3 +5593,32 @@ grid rule both measured a cost larger than the win.
 label or verdict changed. `documentation_test` **4 passed** and `cargo fmt --all --check` clean.
 The classification read the converted corpus and both JSONs offline; no reading was touched. No
 push.
+
+## C83 — the closing gate over the tree C82 left (2026-12-06)
+
+**Why.** The plan closes with the release gate over a finished tree: format, the lint gate with
+`-D warnings`, and the full workspace suite, which carries the corpus ratchet and
+`documentation_test` inside it. C77 ran it last, before C78–C82; C82 changed code and added a test,
+so the gate was run again on that tree rather than taken on trust.
+
+**What the lint gate found.** One finding, and it was C82's own: the corpus report's census map held
+a `(usize, usize, Vec<String>)` tuple, which `clippy::type_complexity` refuses at `-D warnings`. The
+fix names the row instead of allowing the lint — `struct Census { items, letterless, samples }`,
+`#[derive(Default)]`, filled and sorted by field — so the finding is gone by structure and the
+report prints what it printed before. `cargo clippy --workspace --all-targets -- -D warnings` then
+exits 0 with no finding at all, and `cargo fmt --all --check` is clean.
+
+**The full suite — 52 minutes, no CI.** `scripts/test.sh --full` is `cargo test --workspace --locked`
+and nothing else; no workflow was dispatched, re-run or depended on. It exits 0 with **104 targets,
+1,495 passed, 0 failed, 1 ignored** (the `preview_cost` bench), no compiler warning, the Docling
+oracle on and the Works bridge test skipping by name because `PDFE_WORKS_SAMPLES` is not set. That
+is two tests more than C77's gate, both C82's: the census test and the count `documentation_test`
+holds. The slow part is unchanged — the photo and OCR targets each run the CLI over
+`test-data/photo` and take ten minutes at 90% CPU, and the corpus report's 16 tests run inside this
+same gate, printing every ratchet line as before (`text` **1639**, `table` **90 · 58/77 · 75.3%**,
+headings **227 of 234**).
+
+**What is left.** Nothing in the plan's scope: C0–C83 are landed or measured into *Deferred*, and
+what remains is the owner's — pushing the branch, code signing, the macOS run and the release tag,
+all named under *Blocked*. The counts in *Where the project stands* now say 1,495 and C0–C83, and
+`documentation_test` was re-run after those edits in this same change.
