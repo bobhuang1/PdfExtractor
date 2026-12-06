@@ -801,9 +801,9 @@
     },
     "math_batchnorm": {
       "rows": 259,
-      "same": 33,
+      "same": 34,
       "notation": 4,
-      "differs": 98,
+      "differs": 97,
       "contained": 10,
       "oursOnly": 69,
       "insideOurs": 17,

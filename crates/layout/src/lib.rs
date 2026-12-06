@@ -307,7 +307,17 @@ fn join_cells(cells: &[&Cell], font_size: f64) -> String {
     let mut previous_right: Option<f64> = None;
     for cell in cells {
         if let Some(right) = previous_right {
-            if cell.left - right > 0.2 * font_size && !text.ends_with(' ') {
+            // A cell break after a compound's own hyphen is the word's break, not two
+            // words: `Batch-` + `Normalized` is `Batch-Normalized`, and the gap the page
+            // leaves there is wide enough that joining with a space read `Batch- Normalized`
+            // (`math_batchnorm`'s section heading).
+            let compound = text.ends_with('-')
+                && cell
+                    .text
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_uppercase() || c.is_ascii_digit());
+            if cell.left - right > 0.2 * font_size && !text.ends_with(' ') && !compound {
                 text.push(' ');
             }
         }
@@ -724,8 +734,10 @@ fn join_wrapped_headings(blocks: &mut Vec<Block>, gutter: Gutter, body_size: f64
         }
         let next = run(&blocks[at]).expect("checked");
         let bbox = union_bbox([head.bbox, next.bbox].into_iter());
-        let mut merged = head;
-        merged.text = format!("{} {}", merged.text.trim_end(), next.text.trim_start());
+        let mut merged = head.clone();
+        merged.text = String::new();
+        continue_text(&mut merged.text, head.text.trim_end());
+        continue_text(&mut merged.text, next.text.trim_start());
         merged.bbox = bbox;
         blocks[index] = Block {
             bbox: merged.bbox,
@@ -1522,6 +1534,38 @@ fn starts_with_word(text: &str, words: &[&str]) -> bool {
 }
 
 /// Join a paragraph's lines, undoing end-of-line hyphenation.
+/// Continue `out` with `text`, deciding what stands between them.
+///
+/// A hyphen at the end of `out` is the line's own break, not the word's, when the next
+/// word starts in lowercase — `hyphen-` + `ation` is `hyphenation`. A compound's own
+/// hyphen continues with a capital or a digit and keeps it, with no space: `Batch-` +
+/// `Normalized` is `Batch-Normalized`, which is what `math_batchnorm`'s section heading
+/// is set as, over two lines and as one item.
+fn continue_text(out: &mut String, text: &str) {
+    if out.is_empty() {
+        out.push_str(text);
+        return;
+    }
+    if out.ends_with('-') {
+        match text.chars().next() {
+            Some(c) if c.is_lowercase() => {
+                out.pop();
+                out.push_str(text);
+                return;
+            }
+            Some(c) if c.is_uppercase() || c.is_ascii_digit() => {
+                out.push_str(text);
+                return;
+            }
+            _ => {}
+        }
+    }
+    if !out.ends_with(' ') && !text.starts_with(' ') {
+        out.push(' ');
+    }
+    out.push_str(text);
+}
+
 fn join_lines(lines: &[String]) -> String {
     let mut out = String::new();
     for line in lines {
@@ -1533,15 +1577,7 @@ fn join_lines(lines: &[String]) -> String {
             out.push_str(text);
             continue;
         }
-        // `hyphen-` + `ation` -> `hyphenation`; only when the continuation is
-        // lowercase, so `well-Known` style compounds are left alone.
-        if out.ends_with('-') && text.chars().next().is_some_and(|c| c.is_lowercase()) {
-            out.pop();
-            out.push_str(text);
-        } else {
-            out.push(' ');
-            out.push_str(text);
-        }
+        continue_text(&mut out, text);
     }
     out
 }
@@ -2829,6 +2865,28 @@ mod tests {
             }
             other => panic!("expected text, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_compound_hyphen_keeps_its_hyphen_and_a_soft_one_drops_it() {
+        // `math_batchnorm` sets `3.1 Training and Inference with Batch-` over `Normalized
+        // Networks`: the hyphen is the compound's own, and joining with a space read
+        // `Batch- Normalized`. The line that ends `Net-` over `works` is a soft break.
+        assert_eq!(
+            join_lines(&[
+                "3.1 Training and Inference with Batch-".to_string(),
+                "Normalized Networks".to_string()
+            ]),
+            "3.1 Training and Inference with Batch-Normalized Networks"
+        );
+        assert_eq!(
+            join_lines(&["Convolutional Net-".to_string(), "works".to_string()]),
+            "Convolutional Networks"
+        );
+        assert_eq!(
+            join_lines(&["a well".to_string(), "Known phrase".to_string()]),
+            "a well Known phrase"
+        );
     }
 
     #[test]

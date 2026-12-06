@@ -4827,3 +4827,30 @@ boxes to do the same, which is the font-metrics question C34/C41 measured from t
 **Checks.** `cargo fmt --all --check` clean; `cargo build --workspace` **0 warnings**; the tree is byte-identical to
 `18c0e4c` (`arxiv_attention` back to 12 tables and the same texts), so the corpus ratchet (**16 passed**) and the full
 gate (**exit 0**, 104 targets, 1,490 passed, 1 ignored) stand over it. No push.
+
+## C65 — a compound's hyphen is not a line's break (2026-12-05)
+
+**Where it came from.** Measuring the heading precision (the 47 of our `section_header` blocks the reference does
+not answer with the same label) split them into 32 whose text differs, 6 the reference labels something else and 9 it
+has no item for. The 32 are mostly text boundaries, and one of them was a defect: `math_batchnorm`'s
+`3.1 Training and Inference with Batch- Normalized Networks` — the page sets the heading as `… with Batch-` over
+`Normalized Networks`, and the join put a space between the hyphen and the capital, where the reference has
+`Batch-Normalized`. The same rule read `Convolutional Net- works` for a line that ends `Net-` over `works`.
+
+**The rule.** `continue_text` decides what stands between two pieces and both joins use it — `join_lines` and the
+wrapped-heading join, which had its own `format!("{} {}")`: a hyphen at the end of the first piece takes **no space**
+before a capital or a digit, because that hyphen is the compound's own (`Batch-` + `Normalized`), and is **dropped**
+before a lowercase continuation, because that one is the line's break (`hyphen-` + `ation`). Anything else gets one
+space, as before.
+
+**The measurement.** Four documents' text items change: `arxiv_attention`, `math_batchnorm`, `math_seq2seq`, and
+`tracemonkey` (whose item count moved at C63). The corpus is one row better on the document the defect was found on:
+`math_batchnorm` **`same` 33 → 34, `differs` 98 → 97**, its rows, one-sided rows and reading order unchanged, and
+the label table's `section_header` recall **187/220 · 85.0%** with precision **186/208 · 89.4%**. The baseline is
+rewritten deliberately and its diff is exactly those two numbers.
+
+**Checks.** `pdfextractor-layout` **80 passed**, the new one being
+`a_compound_hyphen_keeps_its_hyphen_and_a_soft_one_drops_it`; `cargo fmt --all --check` clean; `cargo build
+--workspace` **0 warnings**; the corpus ratchet **16 passed** against the written baseline; `formats_golden_test`
+**11**, `md_golden_test` **17**, `documentation_test` **4** at the plan's new 1,492; the Docling acceptance **44
+passed**. No push.
