@@ -5248,3 +5248,52 @@ detector, not a looser threshold.
 Reverted, the tree is byte-identical to `5fd847b` — `git status` clean, `git diff --stat` empty — so C73's report
 (**16 passed**) and C74's numbers stand over it. `cargo fmt --all --check` clean, `documentation_test` **4 passed**.
 No push.
+
+## C76 — the cycle rows' present-tense figures, audited against the tree (2026-12-06)
+
+**Why.** C71 audited B1–B3 and *Deferred* but left the cycle rows alone, on the argument that they record what was
+measured when they were written. That is right for a figure tied to a named build; it is not right for a row that says
+what the **tree** measures now. `C17b` is the clean example: "**The 20 missing captions stay missing** … they stay
+counted in the report's missing section (`caption` **20** of **559**)" — the report counts **18** of **503** today.
+Same idiom as C71, one layer down.
+
+**The policy applied.** A figure that names its build or says "measured then" stays as written (C17a's 1,220 rows,
+C33's 117 → 119, C44's "at `HEAD` 215 of 234", C56's 84 → 85, C63's 226 → 227, C71's own record of its run). A sentence
+that states the tree's, the report's or the baseline's **current** content, or speaks in the present about them, gets
+today's number or becomes past tense.
+
+**Twelve statements in nine rows, fixed.**
+
+- **C17b** — the missing captions: "**20** when this was written, **18** today", and the census is `caption` **18** of
+  **503**, not 20 of 559.
+- **C37** — `HEADING_FLOORS` "now holds … 23 documents, **220** headings today (**207** when this was written)": the file
+  has grown by C40–C65's headings (verified by parsing the array: 23 entries, sum 220).
+- **C43** — `math_batchnorm` "held 18 of the reference's 19" … "**19 of 19** today, C65's compound hyphen".
+- **C46** — the `irs_f1040` order share: the page-model build's **0.973** was not kept; the baseline records **0.968**,
+  `math_seq2seq` at **0.9435**.
+- **C60** — "the status rows **now** quote" became "**then** quoted", with C71's re-audit beside it (B1 **449 rows · 40
+  `same` · 144 `differs` · 97 only ours · 85.2% of 183**; B3 **227 of 234**).
+- **C62** — "*`list_item` recall 116/301*" was the `ours` column in the recall position; it now says **116 of the
+  reference's 301**, the `ours` column, corrected by C70 and **117** today.
+- **C69** — the census is **503** items with **19** tables, not 512 with 28; C73's pairing took nine off, and the
+  sentence says so.
+- **C24** — "four unanswered boxes **are** three defects" → "**were**": one box is unanswered today and four disagreed.
+- **C66** — the 47-block tally is "at this measurement", with its parts in the past tense, since two more
+  `section_header` disagreements have accrued since.
+
+**Checked and left true.** The label table exactly as C70–C75 state it (`list_item` 117/301/275; `caption` 59/56/38 with
+precision 30/47; `formula` 73/132; `text` 2176/2919; `table` 90/77/58; `section_header` 235/220/204 with 186/208 and
+187/220; `picture` 86/111; `page_footer` 60/70); C68's whole block (`tracemonkey` 449 rows, agreement 99.1%, order
+85.2% of 183, `section_header` 27/28 and 26/27, **79** items on no row, **61** documents, `caption` 30/56, `text`
+2176/2919), confirmed against `--compare` and the baseline; C65's 187/220 and 186/208; the **38 of 62** references with
+`"pages": {}`; the document facts C16, C18, C21, C31, C32, C34, C35, C38, C41, C42, C47–C49, C54, C57 and C59 state;
+and every historical measurement that names its build.
+
+**Checks.** Each figure was re-read from the accepted tree's corpus report (`/tmp/c73-report.txt`: **exit 0**, 61
+documents, 227 of 234 headings, the label table and the 503-item census), from
+`test-data/golden/compare-baseline.json` (`tracemonkey` 449/40/144/97, agreement 0.9908, order 0.8518 over 183;
+`irs_f1040` 0.9683; `math_seq2seq` 0.9435), from the `HEADING_FLOORS` array (23 entries, sum 220), and from `--compare`
+on `tracemonkey` (27/28, 26/27, 79 items on no row) and `irs_f1040` (`checkbox_unselected` 47/51 and 39/54, **1** on no
+row) — `--compare` exports its JSON beside the input, so the two files it wrote in `test-data/real` were removed again
+(they are gitignored, and `documentation_test` counts that directory's files, which is how they were caught). Docs only — no source file touched, `git status` clean against `701cbc4`, so C73's report and
+`pdfextractor-ui`'s **132 passed** stand over the tree. `documentation_test` **4 passed**. No push.
