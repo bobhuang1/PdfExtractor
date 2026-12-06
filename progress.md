@@ -5346,6 +5346,70 @@ nothing differently.
 **Also recorded.** `--compare` exports its JSON beside the input: two such files landed in
 `test-data/real/` during C76's audit (gitignored, so `git status` stayed clean) and
 `documentation_test`, which counts that directory's files, caught them. Removed; the fixture
-tree is back to 37.
+tree is back to 37. **Fixed after this record:** a comparison run is now refused without `-o`,
+so it cannot write beside the corpus it reads (commit `639292e`).
 
 Local only, no push.
+
+## C78 — the rules that bracket a table, and the columns inside the span (2026-12-06)
+
+**Why.** C75 ended on a detector, not a threshold: "A column boundary is not where a cell's text
+starts … it needs the rules the page draws (the horizontal pair above and below the run) or the
+gaps between the columns. That is the next cycle's starting point." This cycle built the rules
+half.
+
+**What the page draws.** Our own rows and the page's published rules, printed from a temporary
+dump (removed with the cycle):
+
+- `arxiv_attention` p6 draws **three** rules, all spanning 118.6–493.4, at y 113.2, 138.6 and
+  186.9. Between the outer two stand rows 3–8 — the header (`Layer Type Complexity per Layer …`,
+  then `Operations`) and the four data rows — every one of them beginning its first cell at 125.
+- `math_layernorm` p8 draws **four**, all 111.0–498.7, at 320.3, 335.3, 350.2 and 384.9. Rows 38–42
+  stand between the outer pair, all beginning at 117.
+- `tracemonkey` p12 draws **two**, at 82.2 (65.4–544.7) and 352.5 (54.0–556.1). Rows 1–26 stand
+  between them, all beginning at 71; the header row 0 stands *above* the first rule and is left as
+  text.
+- `math_batchnorm` p7 draws **one**, at 154.4 across 87.3–301.8 — the left column's chart box. Its
+  table is in the right column, x 329–533, with no rule near it. The fourth booktabs table is still
+  out of reach, and that is a fact about the page, not a threshold to loosen.
+
+**The rule.** `bracketed_runs` pairs the page's horizontal rules whose ends agree — within 5% of
+the narrower width, at least 90% of it shared, which admits `tracemonkey`'s top rule ending 11 pt
+inside its bottom one and rejects a footnote separator crossing a table's rule — and which stand
+outside the page's furniture bands. Every row whose centre stands between the pair and inside its
+width belongs to it, provided the rows are contiguous, sit at the page's row pitch (3 em between
+boxes), and — the test applied to the **outermost** pair beginning at a row — mostly (three in
+four) begin on the first column's edge. The outermost is what keeps an algorithm's caption from
+becoming a table when the listing under it is refused.
+
+**What it found, and what it cost.** `table` ours **90 → 94**; the reference's tables answered
+**58 → 62 of 77** — recall **75.3% → 80.5%**, precision **62/78 · 79.5%** (unchanged). `text`
+falls as the tables rise (**2176 → 2136** of 2919, ours **1639 → 1628**), `caption` loses one
+(**59 → 58**), `section_header` is unchanged at 235, headings stay **227 of 234**. The ratchet
+refused it in three places: `arxiv_attention` rows that differ **95 → 96**, `math_layernorm`
+**76 → 78**, and `tracemonkey` reading order **85.180% → 85.036%** over 183 matched blocks.
+
+**The guards, measured.** Without the margin rule, `basicapi` p1's own border — rules at 19.5 and
+813.5 of 842 pt, bracketing the title `Table Of Content` and two contents lines whose lefts are
+238, 45 and 61 — is a table, and the title is lost (**0 → 1**). Without the outermost and alignment
+tests, `math_gan` p4's algorithm box — rules at 82.3, 115.6 and 340.7 across 108–504, 21 rows
+beginning at 108, 108, 108, 118, 128, 138 … — is a table, and its two `end for` lines stop being
+headings (**1 → 3** tables, headings **224 of 234** against the baseline's 227). With both guards,
+headings are back to 227 and the ratchet's three regressions are all that is left.
+
+**What this says about the detector.** A bracketed run is a table, but the reading still has **one
+cell per row**: these producers emit a row as a single span (`3d-cube 25 27 29 3 0 1.1 1.1 1.2
+2.20x`, `Method SICK(r ) SICK(ρ) …`), so the columns live inside the string and the comparison has
+no cells to line up against the reference's. The next cycle's work is therefore inside the span —
+the gaps between its fields, read from the words' own positions — measured on these same three
+pages, not another rule about which rows are a block.
+
+**Checks.** The corpus report with the detector and the CLI rebuilt: **15 passed, 1 failed**, the
+ratchet naming the three documents above (61 documents, 227 of 234 headings). Reverted,
+`git status` clean and the same report **16 passed, 0 failed** with the baseline's own numbers
+(`table` **90 · 58/77 · 75.3%**, headings **227 of 234**), so the ratchet and heading baseline
+stand over the committed tree. `documentation_test` **4 passed** after this record. One trap worth
+writing down: `corpus_report_test` converts with `target/debug/pdfextractor-cli`, which
+`cargo test -p pdfextractor-ui` does not build — a run of new layout code needs
+`cargo build -p pdfextractor-cli` first, and one measurement here read the previous binary before
+that was noticed. No source kept, no push.
