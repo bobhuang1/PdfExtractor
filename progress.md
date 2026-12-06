@@ -5517,3 +5517,36 @@ three documents (61 documents, 227 of 234 headings); the two-row variant the sam
 `git status` clean and the tree byte-identical to `5fb4d9a`: the corpus report **16 passed, 0 failed** with the baseline's
 own numbers (`table` **90 · 58/77 · 75.3%**, headings **227 of 234**), `cargo fmt --all --check` clean, and
 `documentation_test` **4 passed** after this record. No source kept, no push.
+
+## C81 — the vector-region tables, and the figures a grid rule takes with them (2026-12-06)
+
+**Why.** C74 opened the table row's second half and measured its naive reach: four reference tables — `math_gan` p7,
+`math_layernorm` p4, `math_seq2seq` p15 and `tracemonkey` p8 — stand as pictures of ours that carry no image, and
+reading every no-image picture that holds text as a table reclassified nineteen figure regions to win those four. C74
+concluded that the next attempt needed a sharper rule and named the other half as still open. This cycle measured that
+sharper rule before building it: not "this region holds text" but "the text inside this region is laid out as cells".
+
+**The rule measured.** For each no-image picture in the converted corpus, the words `pdftotext -bbox` places inside its
+box, on the picture's page. Rows are words whose baselines agree within 2 pt. Cells within a row are split at blanks of
+at least one em (the region's median word height). A **column boundary** is an x the rows' blanks cover in most rows —
+a table's columns are blank bands its rows share, which stays true when the cells are centred, the reason C75 found
+that shared cell lefts do not work. A region reads as a grid when at least three rows carry cells and the region holds
+two boundaries shared by three rows in four (strict), or one boundary shared by three rows in five (loose).
+
+**What the corpus holds.** 38 no-image pictures; 35 have words inside their box; 12 of those 35 overlap a reference
+table. Strict, 16 regions read as grids — 8 over a reference table, 8 over none — and only **two** of C74's four are
+among them: `math_layernorm` p4 (five boundaries, all five rows agreeing) and `tracemonkey` p8. `math_gan` p7 fails at
+the share: 34 rows, 27 with cells, and its best shared band covers 67% of them. The three `math_seq2seq` p15 boxes hold
+six rows each and share exactly one band, the source|target rule, at 100% — one boundary, not two.
+
+**Why it is not built.** Loose catches all four and the other eight tables already read, but flags 25 of the 35
+regions, 13 of them no table at all. At the share that finds the four, two figure regions are claimed for every table
+won, and the rule would replace a picture and its paragraph with a table — the false claims are readings lost, not
+labels. The four tables cannot be told from the figures by the blanks inside the region, so the table row's last half
+is geometry-exhausted the way the caption boundary was in C17b, and the four stay counted in the report's missing
+section. Recorded, refused before building; no source file touched.
+
+**Checks.** The probe reads `/tmp/c70` and `pdftotext -bbox`, both read-only. The tree is byte-identical to `39ffb4b`;
+the accepted corpus report stands over it — **16 passed, 0 failed**, 61 documents, `table` **90 · 58/77 · 75.3%**,
+headings **227 of 234**. `documentation_test` **4 passed** after this record and `cargo fmt --all --check` clean. No
+source kept, no push.
