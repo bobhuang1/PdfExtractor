@@ -5465,3 +5465,55 @@ measurement, beside C73's 77 in the label table), and the Workstreams table's da
 order 0.8518 over 183; `irs_f1040` 0.9683; `math_seq2seq` 0.9435). Docs only: no source file was touched, so C73's
 report and `pdfextractor-ui`'s **132 passed** stand over the tree. `documentation_test` **4 passed** after the edits;
 `cargo fmt --all --check` clean. No push.
+
+## C80 — the columns inside the span, and the three rows they still cost (2026-12-06)
+
+**Why.** C78 found the booktabs tables from the pair of rules bracketing their rows, and the ratchet refused them because
+the producers set each row as one span: the table arrived with one column per row, and a comparison cannot line one
+column up with the reference's four. C75 had already measured that the columns cannot be recovered from cell lefts — the
+first column is centred, so its left moves with the word in it — and C78 named the next step as the columns *inside* the
+span, the gaps between fields, measured on the same three pages. This cycle took that step.
+
+**What was built.** The parser now records the blanks a run holds. A same-line `Td` that opens a blank at least an em
+wide, or a `TJ` whose kern moves the pen at least an em, appends a `RunGap` to the `TextSpan`: the byte offset where the
+blank opens and the fractions of the run's own width where the text on either side of it ends and starts, measured from
+where the pen really was and not from a count of glyphs. A rotated run carries none, and neither does a right-to-left
+line: its text is put back into reading order, so the drawn text's byte offsets are not the reading order's — the first
+build panicked on `rtl_arabic` and `rtl_hebrew` for exactly that reason, and the gaps are now dropped where the letters
+move.
+
+The gap crosses the pipeline as `SpanGap` on `Span` and changes nothing about how a line is read: `to_rows` builds each
+row's `entries` — its spans split at the blanks — beside `cells`, one per span, and the page's runs, headings, columns
+and paragraphing are all read from `cells` as before. Only a table the rules bracket reads the entries.
+
+`bracketed_runs` is the detector C78 built, rebuilt on those entries. It pairs the page's horizontal rules that stand
+outside its furniture bands and are at least 15% of the page wide when the two agree at both ends (within 5% of the
+narrower width and with 90% shared), and takes the rows whose centres stand between them and over them: contiguous, at
+one pitch, at least three of them, and with three in four opening a cell on the first column's edge. The outermost pair
+wins, so a mid-rule cannot read half a table; the page's own vertical rules still win where they place a row, so a ruled
+table keeps its grid. A wrapped header line — a row with no entries of its own, standing close under the row above and
+inside its width — is folded into the cell whose span holds it, which is what turns `Sequential` over `Operations` into
+one cell.
+
+**What it reads.** `arxiv_attention` p6's complexity table is now a four-column table with the reference's own header
+(`Layer Type · Complexity per Layer · Sequential Operations · Maximum Path Length`) and its four rows — the structure
+C78 could not produce at any cell left — and `math_layernorm` p8's Table 3, `tracemonkey` p12's SunSpider table and one
+more are tables too. `basicapi`'s border is not a table (the pair it draws is a box, not two rules agreeing over rows) and
+`math_gan`'s algorithm box keeps its single table, so C78's two guards hold without their margin and outermost tests.
+
+`table` ours **90 → 94**, the reference's tables answered **58 → 62 of 77** — recall **75.3% → 80.5%** — with
+precision **62/79 · 78.5%** and `text` falling with the tables (**2176 → 1626** of 2919, ours). Headings are unchanged
+at **227 of 234**. A minimum of two rows instead of three with the same detector finds two more tables — **98** ours,
+**63/77 · 81.8%**, precision **63/82 · 76.8%** — and costs one more `math_layernorm` row; both were measured.
+
+**The ratchet.** It refuses both readings, by one row in each of three documents, and the three are the same ones C78
+named: `arxiv_attention` rows that differ **95 → 96**, `math_layernorm` **76 → 78** (77 with the two-row minimum),
+`tracemonkey` **144 → 145** with rows only ours **97 → 98**. The tables are found and their cells now line up; what the
+comparison still counts is a row of a table the reference sets one way and we set another, and three of those are enough
+to make three documents read worse. Nothing was kept.
+
+**Checks.** With the detector and the CLI rebuilt, the corpus report **15 passed, 1 failed**, the ratchet naming those
+three documents (61 documents, 227 of 234 headings); the two-row variant the same, with its own three lines. Reverted,
+`git status` clean and the tree byte-identical to `5fb4d9a`: the corpus report **16 passed, 0 failed** with the baseline's
+own numbers (`table` **90 · 58/77 · 75.3%**, headings **227 of 234**), `cargo fmt --all --check` clean, and
+`documentation_test` **4 passed** after this record. No source kept, no push.
