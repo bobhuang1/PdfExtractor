@@ -5174,3 +5174,44 @@ table and census above — so the ratchet and the heading baseline both stand wi
 -p pdfextractor-ui --lib`: **132 passed**, including the two new tests (a grid the reference tree leaves out pairs with
 its own words; two different grids left alone stay two rows). `cargo fmt --all --check` clean; `documentation_test`
 **4 passed**. No push.
+
+## C74 — the last two rows classified: `title`, and the table row's reading half (2026-12-06)
+
+**Why.** C73 left the table row's reading half named but not read, and `title` was the only row of the label table never
+examined. Both were measured this cycle; neither turned out to be a rule.
+
+**`title`.** ours **20**, the reference's **16**, **13** answered, precision **12/20 · 60.0%**, recall **12/16 ·
+75.0%**. Over the 37 corpus documents we write nine titles, and the comparison's verdict on each is the whole story:
+README's one is the reference's title; **seven** are the papers' own titles that Docling files as `section_header` —
+`Attention Is All You Need`, `Generative Adversarial Nets`, `Layer Normalization`, `Batch Normalization: Accelerating …`,
+`NEURAL MACHINE TRANSLATION …`, `Trace-based Just-in-Time …` and `basicapi`'s `Table Of Content`; **one** is
+`irs_f1040`'s form banner, `Department of the Treasury—Internal Revenue Service`, where the reference has the OMB number
+as text and no title at all. A paper's title is a title: no page-given rule would call it a section header without
+copying Docling, which is C33's rule, and the form's banner is the largest line of the page it heads. Refused before a
+rule was built.
+
+**The table row's reading half.** C73's eight remaining reference tables split by cause, four and four.
+
+- **Four pages draw no vertical rule at all.** booktabs sets a table with horizontal rules only (`arxiv_attention` p6,
+  `math_batchnorm` p7, `math_layernorm` p8, `tracemonkey` p12), and the reader's grid is built from **vertical** rules
+  (`ruled_columns`, `is_table_row`, `continues_table`), so the tables' text stays a paragraph — `Layer Type Complexity
+  per Layer Sequential Operations …` — and on `math_batchnorm` p7 four of the rows come out as `section_header`
+  (`2.7 · 106 74.8% 69.8%`, `2.1 · 106 73.0%`, `13.3 · 106 72.7%`, `31.0 · 106 72.2%`).
+- **Four are pictures of ours with no image.** `math_gan` p7, `math_layernorm` p4, `math_seq2seq` p15 and
+  `tracemonkey` p8 each carry a picture whose `image` is `{mimetype: null, size: null}` — a vector region filed as a
+  figure — with the table's own text standing inside its box as separate paragraphs.
+
+**The reach test.** The obvious rule for the second half — a picture with no image whose region holds text is a table
+— was measured against the corpus before being built: **38** no-image pictures over the 37 documents, **23** of them
+with our own text items wholly inside, and only **four** of the 23 are the reference's tables. The other nineteen are
+real figures with labels set as text (`arxiv_attention`'s attention visualisations, 7 to 23 items each; `tracemonkey`'s
+figures), so the rule would reclassify nineteen figures to win four tables. Not built.
+
+**What the row needs instead.** A detector for a table drawn by horizontal rules alone — rows whose cells line up
+between a pair of rules — and, for the vector regions, a way to tell a table's aligned cells from a figure's scattered
+labels. Both are features, not rules, and both are the next cycle's work on this row.
+
+**Checks.** The censuses are geometry over the converted corpus in `/tmp/c70` (C73 changed only the comparator, so that
+reading is current) with `pdftotext -bbox` for the baselines; the tree is byte-identical to `074e4c7` — `git status`
+clean, no source file touched — so C73's corpus report (**16 passed, 0 failed**, 61 documents, 227 of 234 headings) and
+`pdfextractor-ui`'s **132 passed** stand over it. `documentation_test` **4 passed** after the edit. No push.
