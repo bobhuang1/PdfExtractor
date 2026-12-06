@@ -4940,3 +4940,29 @@ number moved. No code changed.
 **Checks.** Corpus report on the clean tree **exit 0** (227 of 234, 61 documents) — the source of every figure
 quoted; `documentation_test` **4 passed** twice, once after the label/compare edits; `--compare` on `tracemonkey`
 was run and its output pasted into the README, not typed from memory. No push.
+
+## C69 — the missing-items census, tested for what it claims (2026-12-06)
+
+**The doubt.** The corpus report says **512** reference items stand on no row of ours, and the README calls that "a
+census, not a claim about the reading". But `drawing.docx` agrees with the reference on **100.0%** of its characters
+and still has **51** such items, and its missing items are the same Cyrillic sentences we read in full — merged, by our
+paragraphing, into blocks the alignment paired with other items. So the census could have been counting merged
+paragraphs as unread text.
+
+**What was built.** `MissingLabel` grew a `held` count, taken with the very test `fold_contained` uses — `comparable`
+plus `run_of_words` — asked of every block of ours for every item on a row with no block of ours, and `--compare`
+printed it as `(N of them stand inside a block of ours that answered something else)`.
+
+**Measured: 0 everywhere.** `drawing.docx` 0 of 51, `tracemonkey` 0 of 79, `README.md` 0 of 44, `irs_f1040` 0 of 23,
+and no document in `test-data/real` printed the clause at all: the 37 corpus documents hold **494** such items between
+them, in 23 documents, and not one of them has its words inside a block of ours. The report's 512 covers those 494
+plus the 18 in the fixtures beside them.
+
+**What that means.** The fold already absorbs every text item whose words we hold, so the census is exactly what it
+says — text no block of ours holds — and the README's sentence needs no qualifier. The items the test cannot speak for
+are the kinds containment never applies to: `formula` 59, `table` 28 and `picture` 25 are counted missing by label,
+not by reading (`comparable` requires a text item inside a text block or a table).
+
+**Refused, reverted.** The field and its line are removed and the tree is byte-identical to `f4df96f`
+(`cargo build --workspace` 0 warnings, `git status` clean), so the corpus ratchet and the full gate stand unmeasured
+but unchanged. No push.
