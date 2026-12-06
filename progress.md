@@ -4855,3 +4855,30 @@ rewritten deliberately and its diff is exactly those two numbers.
 **11**, `md_golden_test` **17**, `documentation_test` **4** at the plan's new 1,492; the Docling acceptance **44
 passed**; and `scripts/test.sh --full` **exit 0** over the changed tree — **104 targets, 1,491 passed, 0 failed, 1 ignored**
 (the `preview_cost` bench), **zero warnings**. No push.
+
+## C66 — the heading labels the reference disagrees with, and the rule the corpus refused (2026-12-05)
+
+**The measurement.** C65 found the heading-precision number is smaller than it looks (47 unmatched of 235, not 34
+mislabels). C66 took the 15 that are not text differences and read them: **5 are author and affiliation lines** on a
+first page (`math_batchnorm`'s `Christian Szegedy` and its two `Google Inc.` lines, `math_layernorm`'s `Jimmy Lei Ba`
+and `Geoffrey E. Hinton`, `tracemonkey`'s author line) — the reference calls every one of them `text`; **5 are prose
+lines** (`no duplication. Otherwise, if loops are nested…` and `ingly, the two techniques produced nearly the same…` in
+`tracemonkey`, `classification. Furthermore, by combining multiple models…` in `math_batchnorm`, and two fragments in
+`math_seq2seq`) that the reference has no item for at all; and 2 are `drawing` strings with no reference item either.
+
+**The rule, and why it failed.** A heading starts a line of its own, so a heading-shaped block that begins in
+lowercase is a sentence going on. The guard went into `bold_shape` and into the size branch. Measured: **227 → 221 of
+234** headings, `tracemonkey` `differs` 144 → 146 and `contained` 44 → 42. A length condition — `end for` is seven
+characters and starts lowercase, and the reference holds `math_gan`'s two as headings — kept those back but the corpus
+still lost **four headings**: **223 of 234**, with `section_header` precision improving only from 186/208 · 89.4% to
+182/203 · 89.7%. Docling labels this kind of line in a two-column paper a `section_header`, so the change trades a
+measured heading for an unmeasurable label fix; the ratchet refuses it and the tree is reverted.
+
+**What it did find.** `math_batchnorm`'s `classification. Furthermore…` is heading-shaped for a reason worth
+recording: `rejoin_equation_pieces` folded a **14.35 pt** display fragment into its line, and a line carries the
+largest of its cells' sizes, so a 10 pt body line is measured at 14.35 pt against a 10 pt body and passes the
+`> 1.15 × body` size test. Fixing that means carrying a joined fragment's size apart from the prose it was folded
+into — which regroups text, and is a separate cycle rather than a label guard.
+
+**Checks.** The tree is byte-identical to `ba06974` (`tracemonkey` reads its 28 headings again), so the corpus ratchet
+(**16 passed**) and the full gate (**exit 0**, 104 targets, 1,491 passed, 1 ignored) stand over it. No push.
