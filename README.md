@@ -942,11 +942,11 @@ boxes were only glyphs inside the prose.
 **Order**: of the blocks both readings have, the share standing in the same relative order
 on both sides. The alignment's own pairs cannot cross, so the blocks it had to leave
 one-sided are matched by their words afterwards and a swap between two blocks both
-readings hold is a discordant pair (`order: 84.1% of 165 matched pair(s)`) rather than two
+readings hold is a discordant pair (`order: 85.2% of 183 matched pair(s)`) rather than two
 one-sided rows nobody adds up. And **what we emit nothing for**: the reference's items
 standing on a row with no block of ours at all, grouped by the label it gave them with an
-opening of the first few (`nothing emitted for 24 reference item(s): text 20,
-picture 2, checkbox_unselected 1, section_header 1`) — a census, not a claim about the
+opening of the first few (`nothing emitted for 79 reference item(s): text 63,
+caption 8, list_item 4, picture 2, table 2`) — a census, not a claim about the
 document. None of the three is ratcheted: they measure a reading rather than hold it, and
 a gate on a label or an order is a decision to take with the numbers in hand.
 
@@ -964,8 +964,10 @@ reach for after a change, to see which documents it helped and which it did not:
 cargo test -p pdfextractor-ui --test corpus_report_test -- --nocapture
 ```
 
-That converts all 37 corpus documents (and the twenty-five fixtures beside them) in a single
-CLI run and compares each with its reference, then prints the verdict mix per document, ordered by the share of rows the
+That converts the 61 documents the ratchet covers — the 37 corpus documents and 24 of the
+25 fixtures beside them, `invoice_scan` being a plain image whose text is OCR and whose
+reference the golden suite holds instead — in a single CLI run and compares each with its
+reference, then prints the verdict mix per document, ordered by the share of rows the
 reference does not simply agree with (rows that differ + rows only we have), beside the
 character-agreement figure, the `order` score, the rows paired by position and the rows
 **placed**. The
@@ -975,8 +977,8 @@ onto that line's row, and a leader whose line our reading produced no block for 
 `plcd` rather than `refs` — one row per line of the form — because there is nothing in it
 to have missed. Those rows are
 listed separately rather than ranked. Below the table it prints every label with its
-precision and recall over the corpus (`checkbox_unselected 47/51`, `caption 27/56`,
-`text 2140/2930`), and then the reference's items no row answers at all, grouped by label
+precision and recall over the corpus (`checkbox_unselected 47/51`, `caption 30/56`,
+`text 2176/2919`), and then the reference's items no row answers at all, grouped by label
 with a sample — the two measurements that used to be findings typed from the output text.
 [progress.md](progress.md) has the report as it stands and what it found.
 
@@ -1064,9 +1066,9 @@ cargo run -p pdfextractor-cli -- -i test-data/real -o /tmp/out --ocr never \
 #   compare: test-data/golden/docling · memory: 61 document(s), measured with --ocr never
 #   compare: test-data/real/EquationAsScientificNumbering.docx: 2 row(s), agreement 100.0% · at or above the whole ratchet
 #   … one line per document …
-#   compare: test-data/real/tracemonkey.pdf: 432 row(s), agreement 99.1%, order 84.1% of 165 pair(s) · at or above the whole ratchet
-#   compare:   label recall: caption 1/12, footnote 0/2, list_item 8/39, picture 5/7, section_header 20/28, table 0/2, +1 more
-#   compare:   nothing emitted for 89 reference item(s): text 72, caption 8, list_item 4, picture 2, table 2, section_header 1
+#   compare: test-data/real/tracemonkey.pdf: 449 row(s), agreement 99.1%, order 85.2% of 183 pair(s) · at or above the whole ratchet
+#   compare:   label recall: caption 1/12, footnote 0/2, list_item 8/39, picture 5/7, section_header 27/28, table 0/2, +1 more
+#   compare:   nothing emitted for 79 reference item(s): text 63, caption 8, list_item 4, picture 2, table 2
 #   (exit 0 — nothing fell; a run that does fall ends)
 #   error: the compare mode refused 1 document(s): …/dummy.pdf: below the floor · form item(s) placed: 5 → 0 item(s) in 0 row(s)
 ```

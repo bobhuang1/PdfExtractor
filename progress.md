@@ -4914,3 +4914,29 @@ line-level one: the line cannot see the column the row has already lost.
 **Refused, both reverted.** The tree is byte-identical to `63531ac`; `cargo build --workspace` is 0 warnings and
 `tracemonkey` reads its 28 headings and 319 items again, so the corpus ratchet (16 passed) and the full gate (exit 0,
 104 targets, 1,491 passed, 1 ignored) stand over it. No push.
+
+## C68 — the README's measurements, made to match the tree (2026-12-06)
+
+**What was wrong.** The README quoted figures that C63 and C65 had already moved past, in three places:
+
+- the label table's example (`checkbox_unselected 47/51`, `caption 27/56`, `text 2140/2930`) was C10's reading;
+- the `--compare` block example was C17's: `tracemonkey` 432 rows, order 84.1% of 165 pairs, `section_header 20/28`,
+  89 reference items on no row;
+- and the report's reach — "all 37 corpus documents (and the twenty-five fixtures beside them)" — which is 62
+  documents, of which the ratchet converts 61: `invoice_scan` is a plain image whose only text is OCR, held by the
+  golden suite instead (`is_plain_image`), so its baseline entry would otherwise remember an empty page.
+
+**What the tree measures.** A clean-tree corpus report, exit 0, 227 of 234 headings over 61 documents: `caption`
+recall **30/56** (precision 30/47 · 63.8%, ours 59), `text` recall **2176/2919** (74.5%, ours 1639), and `--compare`
+on `tracemonkey` printing **449 row(s), agreement 99.1%, order 85.2% of 183 pair(s)**, `section_header 27/28` recall
+and `26/27` precision, and **79 reference item(s)** on no row (`text 63`, `caption 8`, `list_item 4`, `picture 2`,
+`table 2`). Each quote in the README now matches that output verbatim, and the sentence about the report's reach
+names the 61 documents and the one it leaves to the golden suite.
+
+**Not changed.** B1–B3 already carried the current figures (449 rows / 85.2% of 183; caption 30/56; 227 of 234 and
+187/220 · 85.0%, precision 186/208 · 89.4%), and the `C10` row's 2140/2930 is that round's own record, so no plan
+number moved. No code changed.
+
+**Checks.** Corpus report on the clean tree **exit 0** (227 of 234, 61 documents) — the source of every figure
+quoted; `documentation_test` **4 passed** twice, once after the label/compare edits; `--compare` on `tracemonkey`
+was run and its output pasted into the README, not typed from memory. No push.
