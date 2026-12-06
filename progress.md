@@ -4966,3 +4966,61 @@ not by reading (`comparable` requires a text item inside a text block or a table
 **Refused, reverted.** The field and its line are removed and the tree is byte-identical to `f4df96f`
 (`cargo build --workspace` 0 warnings, `git status` clean), so the corpus ratchet and the full gate stand unmeasured
 but unchanged. No push.
+
+## C70 — `list_item`, the label table's worst row, classified item by item (2026-12-06)
+
+**Why.** `list_item` is the table's worst row, and the plan's account of it is C62's, which read the table's `ours`
+column (116) as the recall. The table now prints `list_item` **117** ours against the reference's **301**, **275 of
+301** answered, precision **70/95 · 73.7%** and recall **70/301 · 23.3%**. So **231** of the reference's list items
+are not met with our label, and nothing had sorted them.
+
+**What was measured, and how.** A temporary example ran `diff::compare_documents` — the comparator the panel, the gate
+and the report all use — over each of the 37 corpus documents' fresh output and its reference, and listed every
+reference `list_item` with its row's verdict and our label; `pdftotext -bbox` was then asked where the page draws a
+bullet. The example was deleted before committing.
+
+**Where the 301 are.** `FloatingPictures` 16/16 and `calibre_demo` 19/19 hold all of theirs, the three flow fixtures
+add 15 of 16, and the misses are nine documents: README 0/15, `arxiv_attention` 0/43, `irs_f1040` 0/34,
+`math_gan` 10 of 41, `tracemonkey` 8 of 39, `math_batchnorm` 1 of 17, `math_layernorm` 1 of 32, `math_seq2seq` 0 of 29.
+
+**The 230 corpus misses, partitioned exactly** — by the comparator's own verdict and the reference's own References
+heading:
+
+- **155** stand on pages from a References heading: 148 answered by one of our paragraphs, 7 on a row with no block
+  of ours at all. Every one is a bibliography entry.
+- **34** are `irs_f1040`'s form field labels — "First name", "SSN", "z Add lines 1a through 1h" — 25 answered by a
+  paragraph and 9 lying inside a table of ours (the form's own grid).
+- **12** are `tracemonkey`'s body bullets (the optimizations, the implementation notes, the results) and **11** are
+  `math_batchnorm`'s algorithm steps (`1:` … `12: end for`).
+- **3** are `arxiv_attention` paragraphs the reference tags as list items ("In “encoder-decoder attention” layers…").
+- **15** are README's list items with no text at all.
+
+**The reference's labelling or a reading gap.** 207 of the 230 are the reference's own labelling: not one of the 301
+begins with a bullet or a numbering marker, so a bibliography's hanging indent and a form's field grid are a layout
+model's inference rather than a mark the page draws, and labelling them would copy the reference (C33's rule, C62's
+finding, now counted rather than assumed). The other 23 are a real gap: `tracemonkey` draws `•` at x 59.2 on pages 2
+and 6–11 (pdftotext), and `math_batchnorm`'s steps are numbered on the page. Of those 23 only **two** carry words we
+do not hold — `1: Ntr BN ←N // Training BN network` and `7: Ninf BN ← Ntr BN // Inference BN network with frozen //
+parameters`. The other 21 we read: the bullet is spliced onto the end of the paragraph above it (`…that per-• Two
+programs trace well…`) and an algorithm step is merged with the display equation beside it. Our reading already emits
+22 `list_item`s in `tracemonkey`, but each carries the line beside it in the other column (`We validate our tracing
+techniques in an implementation based which describes the activities…`), so the label alone cannot make the
+reference's item.
+
+**The rule tried, and its measurement.** The line builder keeps a cut the row already has when a run opening with a
+bullet glyph stands across the gap — on both sides, so the bullet's own line is not extended by the column beside it
+— and only for `• ◦ ▪`, which is what keeps a figure's `VM.` and a citation's `300.` from being read as numbering
+(the numbered arm of `split_marker` had taken both, once in `tracemonkey`'s figure, and produced nonsense items from
+glyph runs). Measured: `list_item` **70 → 71 of 301**, `tracemonkey`'s **8 of 39** unchanged, and `math_batchnorm`
+**69 → 70** rows only ours, 18 of them a piece of one reference item. The corpus report failed on exactly that
+document, so the rule is refused and reverted.
+
+**What the 23 still need.** Page-level column tracking — the lane model C43/C45/C48 and C62/C67 refused — because a
+bullet's item only becomes one block when the builder knows which column each run belongs to. Nothing smaller has
+moved the count: C67's paragraph split, C63's line cut and this bullet cut each cost a document and gained one item
+between them.
+
+**Checks.** With the rule in place the corpus report printed **15 passed, 1 failed** — `math_batchnorm: rows only
+ours 69 → 70` — while the headings held (227 of 234). Reverted, the tree is byte-identical to `168c41d`
+(`git diff --stat` empty, `cargo build` clean), so the report run on the clean tree stands: **exit 0**, 61 documents,
+227 of 234 headings, `list_item` 70/301. `cargo fmt --all --check` clean, `documentation_test` **4 passed**. No push.
