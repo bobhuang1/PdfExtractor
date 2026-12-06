@@ -440,3 +440,13 @@ test-data/book.epub	crates/cli/tests/cli_test.rs
 test-data/message.eml	crates/cli/tests/cli_test.rs
 test-data/table_grid.pdf	crates/cli/tests/cli_test.rs
 test-data/equation_region.pdf	crates/cli/tests/cli_test.rs
+# The closing review's fixtures (C84): the two the generator writes as a pair whose twin is
+# what the tests read, the fallback reader's two-picture document, the transition deck and
+# the heading memory the corpus report writes beside the references.
+test-data/headline_in_formatting.doc	crates/cli/tests/cli_test.rs
+test-data/headline_in_formatting.doc	crates/doc-parser/tests/real_doc_test.rs
+test-data/headline_in_formatting.docx	crates/cli/tests/cli_test.rs
+test-data/headline_in_formatting.docx	crates/doc-parser/tests/real_doc_test.rs
+test-data/two_pictures.doc	crates/doc-parser/tests/real_doc_test.rs
+test-data/transition_deck.pptx	crates/cli/tests/cli_test.rs
+test-data/golden/heading-baseline.json	crates/ui/tests/corpus_report_test.rs

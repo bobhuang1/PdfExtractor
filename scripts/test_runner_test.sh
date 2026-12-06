@@ -560,10 +560,15 @@ for owner_test in \
 done
 does_not_contain "$golden_archive_output" 'cargo test --workspace --locked' \
     'clean archive golden wildcard'
-[[ $(printf '%s\n' "$pdf_archive_output" | wc -l) -eq 3 ]] \
+[[ $(printf '%s\n' "$pdf_archive_output" | wc -l) -eq 4 ]] \
     || fail "clean archive PDF wildcard selected the wrong owner set: $pdf_archive_output"
 contains "$pdf_archive_output" \
     'cargo test -p pdfextractor-layout --test real_corpus_test --locked' \
+    'clean archive PDF wildcard'
+# The corpus report converts every document in the corpus, so the table owns a real
+# PDF twice over: the layout suite's corpus and this report.
+contains "$pdf_archive_output" \
+    'cargo test -p pdfextractor-ui --test corpus_report_test --locked' \
     'clean archive PDF wildcard'
 does_not_contain "$pdf_archive_output" 'cargo test --workspace --locked' \
     'clean archive PDF wildcard'

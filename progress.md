@@ -5622,3 +5622,34 @@ headings **227 of 234**).
 what remains is the owner's — pushing the branch, code signing, the macOS run and the release tag,
 all named under *Blocked*. The counts in *Where the project stands* now say 1,495 and C0–C83, and
 `documentation_test` was re-run after those edits in this same change.
+
+## C84 — the runner's fixture ledger, and the self-test the gate does not run (2026-12-06)
+
+**Why.** C83 closed the gate, and the next step in the plan's own pattern is a closing review:
+every figure the documents quote read against the tree, then the checks the gate itself does not
+run. The figures held — 27 crates, 62 references of which 38 publish empty `pages`, 61 documents
+compared, `text` 1639 · 2176/2919 · 74.5%, `table` 90 · 58/77 · 75.3%, `caption` 59 · 30/56,
+`formula` 80 · 73/132, headings 227 of 234, no `TODO`/`FIXME`/`todo!()` in any crate — but
+`scripts/test.sh --self-test`, which `--full` never invokes, failed.
+
+**Two drifts, both under `scripts/`.** The runner's fixture-owner table (`scripts/fixture-owners.tsv`)
+had no row for five tracked fixtures — `headline_in_formatting.doc` and its `.docx` twin,
+`two_pictures.doc`, `transition_deck.pptx` and `golden/heading-baseline.json` — so editing any of
+them selected the full workspace instead of the tests that hold them. Seven rows now name their
+owners: `cli_test` for the formatted headline and the transition deck, `doc-parser`'s
+`real_doc_test` for the headline pair and the two-picture document, and `corpus_report_test` for the
+heading memory it writes. And one expectation in `scripts/test_runner_test.sh` was stale: the
+clean-archive case asserted that a `test-data/real/*.pdf` selects **three** targets, while the table
+owns it four ways — `determinism_test`, `docling_golden_test`, `real_corpus_test` and
+`corpus_report_test`, the last because the corpus report converts the whole corpus — so the count
+is four and the membership is asserted, not loosened.
+
+**Why the gate missed it.** The runner selects `scripts/` targets only when `scripts/` changes, and
+`--full` is `cargo test --workspace` alone; nothing in the workspace suite reads the ledger or its
+self-test. C83's "the gate is green" was true of the gate and not of the tree, which is the reason
+the review is a cycle.
+
+**Checks.** `scripts/test.sh --self-test` exit 0 — `all test-runner self-tests passed`, with the
+fixture-coverage check and the four-owner assertion among them; `cargo fmt --all --check` clean;
+`documentation_test` **4 passed** after these records. No Rust file touched and no test added or
+removed, so the workspace suite stays **104 targets, 1,496 listed, 1,495 passing**. No push.
