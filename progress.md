@@ -4882,3 +4882,35 @@ into — which regroups text, and is a separate cycle rather than a label guard.
 
 **Checks.** The tree is byte-identical to `ba06974` (`tracemonkey` reads its 28 headings again), so the corpus ratchet
 (**16 passed**) and the full gate (**exit 0**, 104 targets, 1,491 passed, 1 ignored) stand over it. No push.
+
+## C67 — the paragraph split the plan asked for, measured and refused (2026-12-05)
+
+**What was built.** C62 traced `tracemonkey`'s `6.1 Calling Compiled Traces` to the paragraph builder: page 8 is one
+column at the top and two under it, so the band search finds no gutter and the paragraphing runs one column's lines
+into the other's by y order. The plan's next step was to split the paragraph where a line starts a second x-group
+under a full-width block, rather than model the page's lanes. Two builds did that, with the x-groups taken from the
+page itself — the left edges at least three of its rows begin at (`tracemonkey` page 8: 54 and 317) — and a jump of
+more than 0.4 of the page's width from the line before it marking a column's start.
+
+**Build 1 — rows cut as well as paragraphs.** A run that starts one of those edges, far across the page from what the
+row already holds, is the other column's line, so the row becomes two lines. Page 8 reads correctly for the first
+time: `machine instruction(s) for it.` at 54..156 and `Compiled traces are stored…` at 317..612 as two paragraphs,
+the heading alone between them. The corpus refuses it outright: **4 documents worse**, `tracemonkey` rows only ours
+**97 → 743** and `differs` 144 → 222, `math_batchnorm` 69 → 95, `math_layernorm` 72 → 83 with its reading order
+85.134% → 82.744%, `math_seq2seq` 59 → 63 with 94.354% → 93.788%.
+
+**Build 2 — paragraphs only.** The same test on the line before, rightward into a recurring right-hand edge: page 8
+still reads correctly, the damage is smaller, and the corpus still refuses. **3 documents worse**: `tracemonkey`
+`differs` 144 → 170 and rows only ours 97 → 128 over 449 → 488 rows; `math_batchnorm` 69 → 71; `math_seq2seq` 59 →
+60. The heading baseline never moves in either build (**227 of 234**), and `tracemonkey`'s order *rises* 85.174% →
+85.600%.
+
+**Why both fail is the finding.** With no band the rows are already merged — one visual line holds both columns —
+so wherever only one column has a line on a baseline the rule fires, and there is one such baseline at every column
+boundary of every two-column page. The gain is reading order on one page; the cost is the row pairing the reference
+compares by position, in four documents. That is why the page-level cut C43/C45/C48 refused cannot be replaced by a
+line-level one: the line cannot see the column the row has already lost.
+
+**Refused, both reverted.** The tree is byte-identical to `63531ac`; `cargo build --workspace` is 0 warnings and
+`tracemonkey` reads its 28 headings and 319 items again, so the corpus ratchet (16 passed) and the full gate (exit 0,
+104 targets, 1,491 passed, 1 ignored) stand over it. No push.
