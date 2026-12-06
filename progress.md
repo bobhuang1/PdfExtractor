@@ -5075,3 +5075,60 @@ pinned by the tests the table names; and the example files *Deferred* points at
 `heading-baseline.json` and `compare-baseline.json` for the per-document counts and B1's rows and order; the reference
 JSONs for the 38-of-62 page count and for every caption and heading text quoted. `documentation_test` **4 passed**.
 Docs only — no source file touched, so the ratchet stands over the same tree and the full gate was not rerun. No push.
+
+## C72 — the formula gap, classified and refused (2026-12-06)
+
+**Why.** `formula` was the label table's last unclassified row, and the census said **59** reference formulas stood on
+no row of ours — never examined since F3, while `list_item` (C70), the captions (C17b) and the status rows (C71) had
+all been taken apart. The row is not the worst by count (`text` is), but by the share of the reference's items we meet
+it was second to `list_item`: **73 of 132 · 55.3%**.
+
+**Where the 59 are.** The reference writes 132 formulas over the corpus, and **38** of them are DOCX equations
+(`math-mso2k7`, `math-subscripts`, the bold/italic fixtures), all met. The other **94** are the five maths PDFs
+(`math_layernorm` 35, `math_seq2seq` 24, `math_batchnorm` 19, `math_gan` 10, `arxiv_attention` 6), and we met **35**
+of them, so the whole gap is those documents. Read box against box (the reference's `BOTTOMLEFT` provenance against
+our `TOPLEFT`), the 94 fall **30** on one of our `formula` items, **63** inside a paragraph and **1** inside a caption.
+
+**Why the 63.** `pdftotext -bbox` says which of them stand on their own baseline: **48** share it with no other word —
+display equations we swallowed into a paragraph — and **16** share it with prose, inline math inside a sentence that
+Docling lifts out as its own item. Fifteen of the sixteen are `math_batchnorm`, whose introduction is the paper's
+prose with formulas set into it (`Deep learning has dramatically advanced the state of the art in …`); that reading is
+C11's accepted scope, not a defect. The 48 are the gap, and their cause is one arm of `formula_shaped`: a word of four
+letters or more outside the sixteen-word `FORMULA_WORDS` vocabulary makes the line prose, so an equation that names its
+own objects is refused — `MultiHead(Q, K, V ) = Concat(head1, …, headh)W O`, `FFN(x) = max(0, xW1 + b1)W2 + b2`,
+`P E(pos,2i)= sin(pos/100002i/dmodel)`, `lrate = d−0.5model · min(step_num−0.5, step_num · warmup_steps−1.5)`.
+
+**The rule tried.** A second arm, `names_a_relation`, beside `formula_shaped` in `is_formula_line`: a line carrying a
+relation (`=`, `<-`, `->`) or one of the TeX notation marks, with no word from `PROSE_WORDS` in it, no sentence's
+ending and no mark a mis-decoded font leaves (brackets, `$ % & ? < > \`), is an equation whatever its names are long.
+It is deliberately weaker evidence than the vocabulary arm, so it asks for the two things a vocabulary cannot: a
+relation, and the absence of the words a sentence is made of.
+
+**What it measured.** `formula` **73 → 93 of 132** — the largest recall gain any cycle has measured — precision
+**93/95 · 97.9%**, ours **80 → 110**: the softmax/MultiHead/PFFN displays of `arxiv_attention`, the objective and
+gradient lines of `math_gan`, layernorm's equations 7–14, seq2seq's attention and decoder lines, and batchnorm's
+`BNγ,β : x1...m→ y1...m`. And the ratchet refused it on the rows: `arxiv_attention` rows only ours **67 → 68** with
+character agreement **99.3% → 98.8%**, `math_batchnorm` **69 → 73** with **100.0% → 99.7%**, `math_gan` differs
+**70 → 71**, `math_layernorm` differs **76 → 78**, `math_seq2seq` rows only ours **59 → 60**; `table` recall fell
+**49 → 48 of 77** and `text` **2176 → 2168** of 2919. Splitting a paragraph around an equation is what the reference
+does, but our split leaves the pieces one-sided where the reference keeps one item, which is the same cost C3 and C7
+measured before on the same boundary.
+
+**Two repairs made on the way, worth recording.**
+
+- **The heading on the equation's own baseline.** Reading the whole line first took `math_batchnorm`'s `1 Introduction`
+  heading with the display it introduces (`1 Introduction ℓ = F2(F1(u, Θ1), Θ2)`), dropping the document to **18 of 19**
+  headings. The split now runs before the whole-line test, so C7's case still splits and the heading returns.
+- **Table headers.** Batchnorm's AlexNet table header (`type patch size/ output depth #1×1#3×3…`) read as a formula
+  because `×` is a notation mark; `#` is a column header's mark and no equation's, so it now rejects such a line. That
+  also restored `3.3 Batch Normalization enables higher learning rates`, which the alignment had lost.
+
+**After both.** Headings **227 of 234** (the accepted count), `section_header` **235 / 204 answered / 187 · 85.0%** and
+`caption` and `list_item` unchanged, `formula` at 93 — and still the five documents above. Refused.
+
+**Checks.** The corpus report three times with the rule in place: first (rule without the split order)
+`math_batchnorm: headings held 19 → 18`; second (split first) headings held, `3.3 …` unmet; third (with `#`)
+**15 passed, 1 failed** on the five documents, 227 of 234 headings, 61 documents. Reverted, `git status` clean and
+`git diff --stat` empty against `55f531b`, so the accepted tree is the one the baselines were recorded on.
+`cargo fmt --all --check` clean, `documentation_test` **4 passed**. Docs only in this commit — no source file is
+changed from the accepted tree. No push.
