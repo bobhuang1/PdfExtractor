@@ -5024,3 +5024,54 @@ between them.
 ours 69 → 70` — while the headings held (227 of 234). Reverted, the tree is byte-identical to `168c41d`
 (`git diff --stat` empty, `cargo build` clean), so the report run on the clean tree stands: **exit 0**, 61 documents,
 227 of 234 headings, `list_item` 70/301. `cargo fmt --all --check` clean, `documentation_test` **4 passed**. No push.
+
+## C71 — the status rows and the Deferred list, checked against the tree (2026-12-06)
+
+**Why.** C68 corrected the README against a measured run; the plan's own health rows had never had the same
+treatment, and the cycles above them moved the numbers they quote. The audit read every figure in B1–B3 and every
+claim in *Deferred* against the corpus report and the two baselines, and changed nothing that was true.
+
+**What the corpus report prints now** (clean tree, **exit 0**, 61 documents): `caption` **59** ours to the reference's
+**56**, **38 of 56** answered, precision **30/47 · 63.8%**, recall **30/56 · 53.6%**; `list_item` **117** to **301**,
+**275 of 301** answered, precision **70/95 · 73.7%**, recall **70/301 · 23.3%**; `section_header` **235** to **220**,
+**204 of 220** answered, precision **186/208 · 89.4%**, recall **187/220 · 85.0%**; **512** reference items on no row,
+of which `caption` **18**; headings **227 of 234** across 61 documents, the ones holding the least being
+`master_animations_impress` 0 of 1, `drawing` 15 of 18, `math_gan` 15 of 16, `arxiv_attention` 29 of 30 and
+`math_seq2seq` 34 of 35.
+
+**Five pieces of drift, corrected.**
+
+- **B1's tree.** The row said its figures were measured on the **C59** tree; 447 rows over 182 pairs is C59's, and
+  **449 rows, 40 `same`, 144 `differs`, 97 only ours, order 85.2% of 183** is C63's — the numbered-heading cut that
+  added two rows. The row now says C63 and lists that cut among the causes, beside C47, C57 and C59.
+- **B3's missing heading.** The row named six of the seven: **227 of 234** leaves one on `math_seq2seq` (**34 of 35**),
+  and it is `The translation by the RNNencdec-50 is` — the caption line Docling calls a heading that C35's row
+  recorded. It is named now, so the enumeration adds to seven.
+- **The `tracemonkey` caption figures in *Deferred*.** The bullet quoted C10's **27/56** and the order score of
+  **84.1% over 165 matched blocks**; the tree reads **30/56** and **85.2% of 183**, B1's and B2's own numbers. The
+  rest of that bullet held — 12 reference captions, 7 of ours, 5 spliced (Figures 1, 2, 6, 9 and 11 each stand inside
+  a paragraph of ours, checked one by one), and the quoted `… the VM Figure 1. Sample program: …` is still the text
+  we read.
+- **The missing captions and C17a's cost.** The captions bullet said **20** missing captions; the report's census
+  counts **18**. It also put the gutter/corridor model at **five** documents worse; `progress.md`'s C17a record says
+  **seven** (`tracemonkey` 432 → 1,220 rows, placed items 41 → 23 in 16), so the bullet says seven.
+- **`.doc` character formatting.** *Deferred* still listed it as outstanding, but C25/C26 landed the `CHPX` run
+  properties and both readers use them (B5). The item now names the residue those cycles left: pictures stay
+  placeholders and a run's face has no field in the model.
+
+**What was checked and found true, and left alone.** B1's 449/40/144/97 and its seven `caption` items, the two of them
+that still carry a column line (`Figure 7 shows … applied to a nested Later, the program mi…`, `Figure 12. … The speedup vs.
+interpreter is s…`); B2's 18 unanswered and 59 of ours; B3's 227 of 234, its `section_header` precision and recall, C63's
+`6.1 Calling Compiled Traces` and C65's two `math_batchnorm` headings (the document holds 19 of 19); its per-document
+stories — `math_gan`'s digit row `1 1 1 { 5 5 5 5 5 5 7 7 9 9 9 9 1 / / /`, `arxiv_attention`'s one item
+`Input-Input Layer5Attention Visualizations` (the same two labels the other way round), `master_animations_impress`'s
+heading `page2`, which is the deck's own `draw:name`, and `drawing`'s three (`Ведомости и МАЗАЙ`, `Вкратце` and the
+Moody's sentence); 38 of the 62 references publishing `"pages": {}`; C41's standard-14 widths and C62's page-8
+measurement that *Deferred* quotes; the OCR workstreams' despeckle, deskew and vector-page rasteriser, all landed and
+pinned by the tests the table names; and the example files *Deferred* points at
+(`docs/history/plan-2026-11-19.md`, `docs/a5-decision-notes.md`, `docs/a4-release-rehearsal.md`).
+
+**Checks.** The figures are the clean-tree corpus report's own table (**exit 0**, 61 documents, 227 of 234 headings);
+`heading-baseline.json` and `compare-baseline.json` for the per-document counts and B1's rows and order; the reference
+JSONs for the 38-of-62 page count and for every caption and heading text quoted. `documentation_test` **4 passed**.
+Docs only — no source file touched, so the ratchet stands over the same tree and the full gate was not rerun. No push.
