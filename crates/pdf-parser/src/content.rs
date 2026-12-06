@@ -1056,8 +1056,7 @@ impl ContentParser {
                             // larger than the small caps that follow it — is not
                             // a word break, however far the pen jumps.
                             let tracking = size_changed
-                                && gap >= 0.0
-                                && gap <= SIZE_CHANGE_GAP_EM
+                                && (0.0..=SIZE_CHANGE_GAP_EM).contains(&gap)
                                 && line.chars().last().is_some_and(char::is_uppercase);
                             if !tracking && (gap > TD_GAP_EM || gap < -TD_GAP_BACKWARD_EM) {
                                 pending_space = true;

@@ -1735,14 +1735,15 @@ fn hanging_edge(lines: &[LogicalLine], left: f64) -> Option<f64> {
 fn paragraphs_in(
     runs: &[&Run],
     body_size: f64,
-    page_no: i32,
-    page_max: f64,
-    page_size: [f64; 2],
+    page: PageType,
     gutter: Option<Gutter>,
     title_taken: &mut bool,
     hints: &mut Vec<HeadingHint>,
     document: DocumentHints<'_>,
 ) -> Vec<Element> {
+    let page_no = page.number;
+    let page_max = page.tallest;
+    let page_size = page.size;
     if runs.is_empty() {
         return Vec::new();
     }
@@ -2216,6 +2217,33 @@ pub fn analyze(spans: &[Span], page_size: [f64; 2], pictures: &[[f64; 4]]) -> Ve
     analyze_page(spans, page_size, pictures, &[], &[], 1)
 }
 
+/// One page as the caller knows it: its size, its number in the document, and the
+/// pictures and rules it drew.
+///
+/// The tallest type on the page is not the caller's business — it is read from the
+/// page's own rows, which is why it is not here.
+pub struct Page<'a> {
+    /// Width and height in points.
+    pub size: [f64; 2],
+    /// 1 for the first page, the only one that can carry the document title.
+    pub number: i32,
+    /// The page's picture boxes, `[l, t, r, b]` with a top-left origin.
+    pub pictures: &'a [[f64; 4]],
+    /// The horizontal rules the page drew, the same shape.
+    pub rules: &'a [[f64; 4]],
+    /// The vertical rules the page drew: the same shape turned on its side.
+    pub vertical_rules: &'a [[f64; 4]],
+}
+
+/// The page a leaf's lines are set on: its size, its number, and the tallest type
+/// on it, which is what a line must reach to be read as a title.
+#[derive(Clone, Copy)]
+struct PageType {
+    size: [f64; 2],
+    number: i32,
+    tallest: f64,
+}
+
 /// Analyse one page, knowing which page it is.
 ///
 /// The page number only affects labelling: only the first page can carry the
@@ -2235,11 +2263,13 @@ pub fn analyze_page(
 ) -> Vec<Element> {
     analyze_page_with_headings(
         spans,
-        page_size,
-        pictures,
-        rules,
-        vertical_rules,
-        page_no,
+        Page {
+            size: page_size,
+            number: page_no,
+            pictures,
+            rules,
+            vertical_rules,
+        },
         &[],
         DocumentHints::default(),
     )
@@ -2263,14 +2293,13 @@ pub fn analyze_page(
 /// page, where it is body text.
 pub fn analyze_page_with_headings(
     spans: &[Span],
-    page_size: [f64; 2],
-    pictures: &[[f64; 4]],
-    rules: &[[f64; 4]],
-    vertical_rules: &[[f64; 4]],
-    page_no: i32,
+    page: Page<'_>,
     headings: &[HeadingHint],
     document: DocumentHints<'_>,
 ) -> Vec<Element> {
+    let page_no = page.number;
+    let page_size = page.size;
+    let (pictures, rules, vertical_rules) = (page.pictures, page.rules, page.vertical_rules);
     let mut hints: Vec<HeadingHint> = headings.to_vec();
     let rows = to_rows(spans);
     if rows.is_empty() {
@@ -2386,6 +2415,11 @@ pub fn analyze_page_with_headings(
         .filter(|r| r.top() <= title_zone && !r.rotated)
         .map(|r| r.font_size)
         .fold(0.0_f64, f64::max);
+    let page_type = PageType {
+        size: page_size,
+        number: page_no,
+        tallest: page_max,
+    };
     // Only one block per document is the title, so the decision is made once and
     // then remembered across leaves.
     let mut title_taken = false;
@@ -2435,9 +2469,7 @@ pub fn analyze_page_with_headings(
                     out.extend(paragraphs_in(
                         &pending,
                         body_size,
-                        page_no,
-                        page_max,
-                        page_size,
+                        page_type,
                         gutter,
                         &mut title_taken,
                         &mut hints,
@@ -2458,9 +2490,7 @@ pub fn analyze_page_with_headings(
                     out.extend(paragraphs_in(
                         &pending,
                         body_size,
-                        page_no,
-                        page_max,
-                        page_size,
+                        page_type,
                         gutter,
                         &mut title_taken,
                         &mut hints,
@@ -2472,9 +2502,7 @@ pub fn analyze_page_with_headings(
                         out.extend(paragraphs_in(
                             &row,
                             body_size,
-                            page_no,
-                            page_max,
-                            page_size,
+                            page_type,
                             None,
                             &mut title_taken,
                             &mut hints,
@@ -2487,9 +2515,7 @@ pub fn analyze_page_with_headings(
         out.extend(paragraphs_in(
             &pending,
             body_size,
-            page_no,
-            page_max,
-            page_size,
+            page_type,
             gutter,
             &mut title_taken,
             &mut hints,
@@ -3364,11 +3390,13 @@ mod tests {
         ];
         let out = analyze_page_with_headings(
             &spans,
-            [612.0, 792.0],
-            &[],
-            &[],
-            &[],
-            1,
+            Page {
+                size: [612.0, 792.0],
+                number: 1,
+                pictures: &[],
+                rules: &[],
+                vertical_rules: &[],
+            },
             &[],
             DocumentHints {
                 names_headings: true,
@@ -3432,11 +3460,13 @@ mod tests {
         ];
         let out = analyze_page_with_headings(
             &spans,
-            [612.0, 792.0],
-            &[],
-            &[],
-            &[],
-            1,
+            Page {
+                size: [612.0, 792.0],
+                number: 1,
+                pictures: &[],
+                rules: &[],
+                vertical_rules: &[],
+            },
             &[],
             DocumentHints {
                 names_headings: true,

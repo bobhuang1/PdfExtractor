@@ -5297,3 +5297,55 @@ on `tracemonkey` (27/28, 26/27, 79 items on no row) and `irs_f1040` (`checkbox_u
 row) — `--compare` exports its JSON beside the input, so the two files it wrote in `test-data/real` were removed again
 (they are gitignored, and `documentation_test` counts that directory's files, which is how they were caught). Docs only — no source file touched, `git status` clean against `701cbc4`, so C73's report and
 `pdfextractor-ui`'s **132 passed** stand over the tree. `documentation_test` **4 passed**. No push.
+
+## C77 — the release gate over the finished tree (2026-12-06)
+
+**Why.** With the cycle table closed at C76, "finish" is the plan's own health gate over the tree
+that is being handed over: rustfmt, the workspace clippy at `-D warnings`, and
+`scripts/test.sh --full` with the Docling oracle, the corpus ratchet and `documentation_test`
+inside it.
+
+**The first run found a real failure.** `cargo fmt --all --check` exit 0; `scripts/test.sh --full`
+exit 0 (**104 targets, 1,493 passed, 0 failed, 1 ignored**); `cargo clippy --workspace
+--all-targets --locked -- -D warnings` **exit 101**. Five findings:
+
+| Where | Lint | Fix |
+|---|---|---|
+| `crates/layout/src/lib.rs:1735` | `too_many_arguments` 9/7 — `paragraphs_in` | its page is one `PageType` value now |
+| `crates/layout/src/lib.rs:2264` | `too_many_arguments` 8/7 — `analyze_page_with_headings` | its page is one `Page<'_>` value now |
+| `crates/pipeline/src/lib.rs:763` | `too_many_arguments` 8/7 — `convert_pdf` | `preview` + `preview_dpi` became one `Preview<'_>` |
+| `crates/pdf-parser/src/content.rs:1059` | `manual_range_contains` | `(0.0..=SIZE_CHANGE_GAP_EM).contains(&gap)` |
+| `crates/docx-parser/src/parser.rs:2707` | `while_let_loop` | `while let Ok(event) = reader.read_event_into(&mut buf)` |
+
+The layout pair and `convert_pdf` were recorded as pre-existing on 2026-12-04, when a narrow run
+reported them and left them; the other two had never been seen because clippy stops compiling at
+the first failing crate, so the DOCX and PDF readers were never linted in that run. None is a
+behaviour change, and none is silenced: the arguments that made the functions wide were a page's
+five facts, a page's three type facts and a preview's two, so each became a value.
+
+- **`Page<'a>`** — `size`, `number`, `pictures`, `rules`, `vertical_rules` — is the public
+  `analyze_page_with_headings` page argument. The tallest type on the page stays out of it: the
+  function measures it from the page's own rows.
+- **`PageType`** (private, `Copy`) — `size`, `number`, `tallest` — is built once inside
+  `analyze_page_with_headings` and handed to each of the four `paragraphs_in` calls, which no
+  longer repeat three arguments apiece.
+- **`Preview`** (private, `Copy`) — `path`, `dpi` — is `convert_pdf`'s preview argument.
+
+Each function keeps its old locals (`let page_no = page.number;` …), so the bodies and the
+reading are untouched; `analyze_page`, `analyze` and every other public signature are unchanged.
+Call sites changed: 3 in layout (the wrapper and two tests), 1 in the pipeline.
+
+**The second gate.** `cargo fmt --all --check` **0**, `cargo clippy --workspace --all-targets
+--locked -- -D warnings` **0**, `scripts/test.sh --full` **0** — **104 targets, 1,493 passed, 0
+failed, 1 ignored** (`preview_cost`), the Docling oracle through
+`~/.venvs/pdfextractor-docling/bin/python`, the Works bridge test skipping by name
+(`PDFE_WORKS_SAMPLES` unset), and `documentation_test` green at 1,494 listed tests. The corpus
+report and the heading baseline are among the 104, so the ratchet confirms the refactor read
+nothing differently.
+
+**Also recorded.** `--compare` exports its JSON beside the input: two such files landed in
+`test-data/real/` during C76's audit (gitignored, so `git status` stayed clean) and
+`documentation_test`, which counts that directory's files, caught them. Removed; the fixture
+tree is back to 37.
+
+Local only, no push.

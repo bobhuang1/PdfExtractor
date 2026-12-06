@@ -406,8 +406,10 @@ fn build_with_engine(
                 vector_pages: options.vector_pages,
             },
             image_base,
-            options.preview,
-            options.preview_dpi,
+            Preview {
+                path: options.preview,
+                dpi: options.preview_dpi,
+            },
             &options.limits,
             engine,
             true,
@@ -746,6 +748,15 @@ struct PdfReading<'a> {
     vector_pages: bool,
 }
 
+/// Where a PDF conversion writes its page preview, if it writes one at all.
+#[derive(Clone, Copy)]
+struct Preview<'a> {
+    /// The file the preview is written to.
+    path: Option<&'a Path>,
+    /// The resolution the page is drawn at, in dots per inch.
+    dpi: u32,
+}
+
 /// One bitmap OCR is asked to read, and where it sits on the page.
 struct OcrTarget<'a> {
     data: &'a [u8],
@@ -764,8 +775,7 @@ fn convert_pdf(
     path: &Path,
     reading: &PdfReading<'_>,
     image_base: Option<&Path>,
-    preview: Option<&Path>,
-    preview_dpi: u32,
+    preview: Preview<'_>,
     limits: &Limits,
     mut engine: Option<&mut OcrEngine>,
     // Whether a caption set inside a wide widget is that widget's caption (the
@@ -773,6 +783,7 @@ fn convert_pdf(
     // tree offers and exists so the test pins what cutting the claim costs.
     wide_widgets: bool,
 ) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
+    let (preview, preview_dpi) = (preview.path, preview.dpi);
     let data = read_input(path, limits)?;
     // Recognition runs after parsing and takes seconds a page where parsing
     // takes milliseconds, so it is measured against its own budget. The
@@ -1232,11 +1243,13 @@ fn convert_pdf(
             .collect();
         let elements = pdfextractor_layout::analyze_page_with_headings(
             &spans,
-            [page.width, page.height],
-            &picture_boxes,
-            &page.rules,
-            &page.vertical_rules,
-            page.page_no,
+            pdfextractor_layout::Page {
+                size: [page.width, page.height],
+                number: page.page_no,
+                pictures: &picture_boxes,
+                rules: &page.rules,
+                vertical_rules: &page.vertical_rules,
+            },
             &headings,
             pdfextractor_layout::DocumentHints {
                 title: document_title.as_deref(),
@@ -5369,8 +5382,19 @@ mod tests {
             deskew: false,
             vector_pages: false,
         };
-        let document = convert_pdf(&path, &reading, None, None, 72, &limits, None, true)
-            .expect("converting irs_f1040.pdf");
+        let document = convert_pdf(
+            &path,
+            &reading,
+            None,
+            Preview {
+                path: None,
+                dpi: 72,
+            },
+            &limits,
+            None,
+            true,
+        )
+        .expect("converting irs_f1040.pdf");
         // The item's own box begins at the widget's rectangle, so the caption a
         // widget was read with is the item whose box covers the widget.
         let caption = |widget: &pdfextractor_pdf_parser::PageCheckbox| {
@@ -5422,8 +5446,10 @@ mod tests {
                 &path,
                 &reading,
                 None,
-                None,
-                72,
+                Preview {
+                    path: None,
+                    dpi: 72,
+                },
                 &pdfextractor_limits::Limits::default(),
                 None,
                 wide_widgets,

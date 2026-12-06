@@ -2704,11 +2704,7 @@ impl Styles {
         let mut open: Option<(String, ParagraphStyle)> = None;
         let mut in_run_properties = 0usize;
         let mut in_paragraph_properties = 0usize;
-        loop {
-            let event = match reader.read_event_into(&mut buf) {
-                Ok(e) => e,
-                Err(_) => break,
-            };
+        while let Ok(event) = reader.read_event_into(&mut buf) {
             match event {
                 Event::Start(e) | Event::Empty(e) => {
                     let name = local_name(e.name().as_ref().as_bytes()).to_vec();
