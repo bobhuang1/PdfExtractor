@@ -5550,3 +5550,46 @@ section. Recorded, refused before building; no source file touched.
 the accepted corpus report stands over it — **16 passed, 0 failed**, 61 documents, `table` **90 · 58/77 · 75.3%**,
 headings **227 of 234**. `documentation_test` **4 passed** after this record and `cargo fmt --all --check` clean. No
 source kept, no push.
+
+## C82 — the census's biggest row, taken apart: what the 503 items are (2026-12-06)
+
+**Why.** C81 closed the table row's last half, which leaves the census as the biggest unexplained
+number in the report: **503** reference items stand on no row of ours, and **333** of them are
+`text` — the row a reader would take for prose we failed to read. The `formula` row's 59 sits
+beside it the same way. This cycle asked what those items actually carry, and made the report say
+it, because a census that cannot separate "nothing to read" from "text we did not read" is not a
+measurement a cycle can be planned from.
+
+**What changed.** `MissingLabel` (`crates/ui/src/diff.rs`) gained `letterless`, a count of the
+group's items whose own text has no letter or digit in it — the reference's empty placeholder
+beside a picture, a rule or a drawn equation. `missing_labels` fills it, the count is the report's
+own and is not sent to the page (the window's shape of a group is what `page_shape` pins), and the
+corpus report prints it beside each group (`333 item(s), 172 with no letters`), the way a row
+already tells its letterless items from prose. A unit test pins an empty item counted in `items` and in `letterless`.
+
+**What the report now says.** `text` **333, 172 with no letters**; `formula` **59, all 59 with no
+letters** — every missing formula item is empty text, Docling's placeholder for an equation it
+drew rather than read, so the formula row's census is not 59 equations we failed on; `list_item`
+**26, 15 bare**; `table` **19, 3**; `section_header` **16, 2**. **251 of the 503** items carry no
+text at all.
+
+**The word-bearing 161, classified.** Read from the report's own rows (the panel caps a
+document's rows, which leaves two of the 333 unread) and matched by their words against our
+reading: **102 hold every word** — the reference writes a text item per line where we keep the
+paragraph, and these stand alone on rows the pairing could not join; **28 are flow-format
+fragments** whose page the format never states (a hyphenation join in `calibre_demo`, README's
+shell comments, one comment field in `FloatingPictures`); **17 lie inside a picture of ours**, 13
+of them inside an **image** — `arxiv_attention`'s `Add & Norm`, `Nx`, `MatMul`, `Masked`, the
+diagram's labels, which we read as a picture and never as text; and **14 stand on a page outside
+any picture** — form digits and check labels (`1b`, `1c`, `$15,750`, "Department of the Treasury…").
+So the text row's apparent gap is mostly bookkeeping and boundary, and what we truly do not read is
+a few dozen short labels inside figures — precisely the region where C74's naive rule and C81's
+grid rule both measured a cost larger than the win.
+
+**Checks.** `cargo test -p pdfextractor-ui --lib -- letters` **5 passed**. The corpus report
+**16 passed, 0 failed** in 112.6 s with the new census line and every ratchet line unchanged
+(`text` **1639** ours, **2176/2919 · 74.5%** recall; `table` **90 · 58/77 · 75.3%**; `formula`
+**80 · 73/132 · 55.3%**; headings **227 of 234**), because the field is additive and no row,
+label or verdict changed. `documentation_test` **4 passed** and `cargo fmt --all --check` clean.
+The classification read the converted corpus and both JSONs offline; no reading was touched. No
+push.

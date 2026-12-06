@@ -2441,6 +2441,7 @@ mod tests {
                     missing: vec![diff::MissingLabel {
                         label: "picture".to_string(),
                         items: 1,
+                        letterless: 0,
                         samples: vec!["image/png 10x10".to_string()],
                     }],
                 },

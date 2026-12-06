@@ -811,6 +811,14 @@ pub struct MissingLabel {
     pub label: String,
     /// How many of the reference's items with it no block of ours answers.
     pub items: usize,
+    /// Of those items, the ones whose text carries no letter or digit at all — the
+    /// reference writes an empty item beside a picture or a rule, and a census that
+    /// counted it beside the prose would say a reading failed to read nothing. They are
+    /// counted apart and stay in `items`, because the row is the reference's own. The
+    /// count is the report's, not the page's: it is not sent, so the window's shape of a
+    /// group stays what the page reads.
+    #[serde(skip)]
+    pub letterless: usize,
     /// Up to [`MISSING_SAMPLES`] of those items' openings, in the reference's order.
     pub samples: Vec<String>,
 }
@@ -884,9 +892,13 @@ fn missing_labels(rows: &[Row]) -> Vec<MissingLabel> {
                 .or_insert_with(|| MissingLabel {
                     label,
                     items: 0,
+                    letterless: 0,
                     samples: Vec::new(),
                 });
             entry.items += 1;
+            if !block.text.chars().any(char::is_alphanumeric) {
+                entry.letterless += 1;
+            }
             if entry.samples.len() < MISSING_SAMPLES {
                 let sample = sample_text(&block.text);
                 // An opening with no letters in it names nothing a reader can recognise —
@@ -3919,6 +3931,28 @@ mod tests {
             "{:#?}",
             compared.missing[0]
         );
+    }
+
+    #[test]
+    fn a_reference_item_with_no_letters_is_counted_apart_from_the_text_we_missed() {
+        // A place, not prose: Docling writes an empty item beside a picture or a rule, and a
+        // census that counted it with the prose would say a reading failed to read nothing.
+        // The item still counts — the row is the reference's own — and is named as bare.
+        let ours = document(&[json!({
+            "label": "paragraph",
+            "text": "something else entirely",
+        })]);
+        let reference = document(&[
+            json!({"label": "text", "text": ""}),
+            json!({"label": "text", "text": "words nobody read"}),
+        ]);
+        let compared = summary(&ours, &reference);
+        let text = compared
+            .missing
+            .iter()
+            .find(|group| group.label == "text")
+            .expect("the body text of the reference is in the census");
+        assert_eq!((text.items, text.letterless), (2, 1), "{text:#?}");
     }
 
     #[test]
