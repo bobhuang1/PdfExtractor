@@ -439,7 +439,7 @@ cargo run -p pdfextractor-cli -- -i document.pdf --to chunks --chunks-type hybri
 | `--preview` | also write `<output>.preview.html`, a page overlay of every extracted box |
 | `--preview-dpi <N>` | resolution of the preview's page backdrop (default 110) |
 | `--progress` | stream one JSON record per finished document to stdout (see below) |
-| `--compare <PATH>` | compare every finished document with a Docling reference (a file, or a folder of them) and exit non-zero if any falls below the floor its memory remembers (see "Compare mode") |
+| `--compare <PATH>` | compare every finished document with a Docling reference (a file, or a folder of them) and exit non-zero if any falls below the floor its memory remembers (see "Compare mode"). The run must be given `--output`, so its documents are never written beside the corpus it reads |
 | `--redline <OLD>` | compare two versions of the same PDF or DOCX: `--input` is the newer version, this is the older one, and `--output` names the page-aware HTML report (default `<new>.redline.html`). The comparison reuses the Compare engine's block alignment; changed words are marked `<del>`/`<ins>`, and PDF pages and picture rows carry before/after placement previews. Cannot be combined with `--compare`, `--preview`, `--progress` or `--to` |
 | `--list-input-formats` | print the input formats this build accepts as JSON — `{"input_formats": [".pdf", …], "families": [{"name": "PDF", "input_formats": [".pdf"]}, …]}` — and exit, needing no input path. The list is the one the gate itself reads, which `--help` (grouped by family) and the empty-folder refusal also print, so a window or a script reads it instead of parsing help text. `families` is the same set under the headings `--help` uses, one family per heading in the help's order and every name in exactly one of them, so a UI can build a grouped picker without knowing what a group is called — which is what the desktop window does, grouping its formats line under those headings and offering one **File…** filter per family after **All documents** |
 
@@ -1072,6 +1072,12 @@ cargo run -p pdfextractor-cli -- -i test-data/real -o /tmp/out --ocr never \
 #   (exit 0 — nothing fell; a run that does fall ends)
 #   error: the compare mode refused 1 document(s): …/dummy.pdf: below the floor · form item(s) placed: 5 → 0 item(s) in 0 row(s)
 ```
+
+A comparison run must be given an output path. Without `-o` the default is the
+input's own folder, and a comparison is pointed at a corpus — so the run would
+leave a converted copy of every document in the tree it reads, and the next run
+would count those copies as corpus documents. `-o` names a folder (or a file, for
+one document), and each compared document is written there under its own name.
 
 With no memory beside the reference the comparisons still print and no floor can fire;
 what the mode refuses instead is a run it could not hold at all — a reference path that

@@ -437,7 +437,9 @@ struct Args {
 
     /// Compare every finished document with a Docling reference (a file, or a
     /// folder of them named after each document) and fail the run if any falls
-    /// below the floor the memory beside that reference remembers it by
+    /// below the floor the memory beside that reference remembers it by. The run
+    /// must be given `-o`: a comparison is pointed at a corpus, and its default
+    /// output is beside the input
     #[arg(long, value_hint = ValueHint::AnyPath)]
     compare: Option<PathBuf>,
 
@@ -739,6 +741,19 @@ fn run() -> anyhow::Result<()> {
     // A chunk budget that cannot be met is a broken configuration, refused
     // before a document is converted rather than half a run later.
     let chunks = chunk_options(&args)?;
+
+    // A comparison run writes a converted copy of every document it holds, and
+    // the default output for one is beside its input. A comparison is pointed at
+    // a corpus, though, so that default leaves a reader-made copy of the corpus
+    // in the tree the corpus is read from — where the next run counts it as a
+    // document. The run is given somewhere to write before anything is
+    // converted, rather than trusted to have meant the default.
+    if args.compare.is_some() && args.output.is_none() {
+        anyhow::bail!(
+            "--compare writes every document it reads; give it an output of its own \
+             (`-o <folder>`) so a comparison cannot write beside the corpus it reads"
+        );
+    }
 
     // `-o -` is stdout. The stream is the document, so nothing else may be
     // printed to it, and the compare mode needs files on disk to hold the run

@@ -511,6 +511,37 @@ fn a_compare_reference_that_is_not_there_is_refused() {
     );
 }
 
+/// A comparison run is told where to write, and refused when it is not: the
+/// default output is beside the input, and a comparison is pointed at a corpus —
+/// so the default would leave a converted copy of every document in the tree the
+/// corpus is read from, where the next run counts it as a document. The flag
+/// decides it, before anything is converted.
+#[test]
+fn a_compare_run_with_no_output_is_refused_before_it_converts() {
+    let scratch = Scratch::new("no-output");
+    let input = scratch.copy_in("test-data/real/dummy.pdf", "dummy.pdf");
+    let output = run(&[
+        "--input",
+        input.to_str().expect("utf-8 input path"),
+        "--compare",
+        scratch.reference().to_str().expect("utf-8 reference path"),
+    ]);
+    let logs = logs_of(&output);
+
+    assert!(
+        !output.status.success(),
+        "a run with no output path passed: {logs}"
+    );
+    assert!(
+        logs.contains("give it an output of its own"),
+        "the missing output was not named: {logs}"
+    );
+    assert!(
+        !scratch.0.join("dummy.json").exists(),
+        "the run wrote a converted copy beside the corpus it read: {logs}"
+    );
+}
+
 /// A document with no reference beside it cannot be held to anything, so the
 /// mode fails it rather than passing over it: a gate that held nothing while
 /// claiming to hold everything is worse than no gate.
