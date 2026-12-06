@@ -5653,3 +5653,38 @@ the review is a cycle.
 fixture-coverage check and the four-owner assertion among them; `cargo fmt --all --check` clean;
 `documentation_test` **4 passed** after these records. No Rust file touched and no test added or
 removed, so the workspace suite stays **104 targets, 1,496 listed, 1,495 passing**. No push.
+
+## C85 — the pages that read across their own gutter: B1's reach, before any code (2026-12-06)
+
+**Why B1 and not something else.** Every other open row is closed, small or the owner's: B2's caption
+boundary is geometry-exhausted after four measured builds, B3 is seven headings out of 234, the census's
+remainder is a few dozen short figure labels C81 showed no rule can separate from figures, and the rest
+of the plan is release work or ML. B1 is the one open reading gap with size to it — `tracemonkey` alone
+carries **144 `differs` rows** and an order score of **85.2% of 183 matched blocks**, five of its twelve
+captions are spliced into prose, and C62 named the cause precisely: rows are not cut at the page's
+corridor, so the paragraph builder joins a left-column line, a heading run and the right column's
+paragraph into one item.
+
+**The measurement.** For each reference page: the widest x band that at most 5% of its text items cross,
+with at least five items on each side and each side running over at least 45% of the page height. Then
+every text item of ours whose box crosses that band, matched against the reference's items lying more
+than half inside it. Read-only: our converted corpus (`/tmp/c82out`, the C82 tree) and the reference
+JSONs, both normalized to top-left coordinates (Docling's `BOTTOMLEFT` flipped by page height).
+
+**The reach.** **22 two-column pages** in **6 documents** hold such a corridor. **317** of our items
+cross it, and **123** of those splice two lanes the reference keeps apart — `tracemonkey` **54**,
+`math_seq2seq` **18**, `math_batchnorm` **16**, `math_layernorm` **13**, `irs_f1040` **12**,
+`arxiv_attention` **10**. **6** of the spliced items hold a reference caption. **32** crossings are
+genuinely wide in both readings — titles, tables, full-width figures — and a column cut must keep them
+whole; the remaining **162** cross with no reference item inside their box, the chart and diagram
+labels. The lane order itself switches more than the reference's on **7 of the 22** pages (3–6 switches
+against the reference's 1), which is the order half of the same defect.
+
+**What it sizes.** A page-level column model has a real target — 123 blocks in six documents, six
+captions among them — and a cost it must beat that is already measured: C17a's corridor and lane cuts
+made seven documents worse, and C34's gutter cut took `math_batchnorm` from 196 to 312 items. The
+build that follows is judged on the ratchet and the heading baseline like every other, and the 32
+legitimately wide crossings are the false-positive set it has to leave alone.
+
+**Checks.** No source file touched; `cargo fmt --all --check` clean and `documentation_test` **4 passed**
+after this record. No push.
