@@ -2743,10 +2743,10 @@ names, and the gap below it. Each either cost documents (5, 2, 3) or changed
 no reading (0), so no further geometric variant is measured: the boundary's
 geometry is exhausted for this corpus.
 
-The 20 missing captions stay missing. Nothing in the plan claims them: they
-stay in the report's missing section (`caption` **20** of 559 reference items
-on no row of ours), which is where a consumer learns what these readers do
-not read. They are read again only when Docling's reference or the visual
+The 20 missing captions stay missing — **18** today, **20** when this was
+written. Nothing in the plan claims them: they stay in the report's missing
+section (`caption` **18** of **503** reference items on no row of ours, not 20 of
+559), which is where a consumer learns what these readers do not read. They are read again only when Docling's reference or the visual
 comparison names a marker the corpus has — a caption's own column, a smaller
 type, a box the figure states — and none of the four builds found one.
 
@@ -4674,7 +4674,7 @@ the run's own cells, which is C42's rule) with the computation that filled it, `
 with C58's revert) and the `last_show_size = font_size` store in `begin_line!`, which the first `show` overwrites
 before any read — the parser's own warning says so. `cargo build --workspace` now prints **0** warnings.
 
-**The measurements the rows now quote** (the C59 tree, from the corpus report and its label table):
+**The measurements the rows then quoted** (the C59 tree, from the corpus report and its label table):
 
 | | measured | the row said |
 |---|---|---|
@@ -4943,11 +4943,11 @@ was run and its output pasted into the README, not typed from memory. No push.
 
 ## C69 — the missing-items census, tested for what it claims (2026-12-06)
 
-**The doubt.** The corpus report says **512** reference items stand on no row of ours, and the README calls that "a
-census, not a claim about the reading". But `drawing.docx` agrees with the reference on **100.0%** of its characters
-and still has **51** such items, and its missing items are the same Cyrillic sentences we read in full — merged, by our
-paragraphing, into blocks the alignment paired with other items. So the census could have been counting merged
-paragraphs as unread text.
+**The doubt.** The corpus report then said **512** reference items stood on no row of ours (it says **503**
+today: C73's table pairing took nine off), and the README calls that "a census, not a claim about the reading".
+But `drawing.docx` agrees with the reference on **100.0%** of its characters and still has **51** such items, and
+its missing items are the same Cyrillic sentences we read in full — merged, by our paragraphing, into blocks the
+alignment paired with other items. So the census could have been counting merged paragraphs as unread text.
 
 **What was built.** `MissingLabel` grew a `held` count, taken with the very test `fold_contained` uses — `comparable`
 plus `run_of_words` — asked of every block of ours for every item on a row with no block of ours, and `--compare`
@@ -4955,13 +4955,14 @@ printed it as `(N of them stand inside a block of ours that answered something e
 
 **Measured: 0 everywhere.** `drawing.docx` 0 of 51, `tracemonkey` 0 of 79, `README.md` 0 of 44, `irs_f1040` 0 of 23,
 and no document in `test-data/real` printed the clause at all: the 37 corpus documents hold **494** such items between
-them, in 23 documents, and not one of them has its words inside a block of ours. The report's 512 covers those 494
+them, in 23 documents, and not one of them has its words inside a block of ours. That run's 512 covered those 494
 plus the 18 in the fixtures beside them.
 
 **What that means.** The fold already absorbs every text item whose words we hold, so the census is exactly what it
 says — text no block of ours holds — and the README's sentence needs no qualifier. The items the test cannot speak for
-are the kinds containment never applies to: `formula` 59, `table` 28 and `picture` 25 are counted missing by label,
-not by reading (`comparable` requires a text item inside a text block or a table).
+are the kinds containment never applies to: `formula` **59**, `table` **19** and `picture` **25** are counted missing
+by label, not by reading (`comparable` requires a text item inside a text block or a table; the table count was **28**
+when this was measured, C73's pairing taking nine off).
 
 **Refused, reverted.** The field and its line are removed and the tree is byte-identical to `f4df96f`
 (`cargo build --workspace` 0 warnings, `git status` clean), so the corpus ratchet and the full gate stand unmeasured
@@ -5031,11 +5032,12 @@ ours 69 → 70` — while the headings held (227 of 234). Reverted, the tree is 
 treatment, and the cycles above them moved the numbers they quote. The audit read every figure in B1–B3 and every
 claim in *Deferred* against the corpus report and the two baselines, and changed nothing that was true.
 
-**What the corpus report prints now** (clean tree, **exit 0**, 61 documents): `caption` **59** ours to the reference's
-**56**, **38 of 56** answered, precision **30/47 · 63.8%**, recall **30/56 · 53.6%**; `list_item` **117** to **301**,
+**What the corpus report printed at this audit** (clean tree, **exit 0**, 61 documents): `caption` **59** ours to
+the reference's **56**, **38 of 56** answered, precision **30/47 · 63.8%**, recall **30/56 · 53.6%**; `list_item` **117** to **301**,
 **275 of 301** answered, precision **70/95 · 73.7%**, recall **70/301 · 23.3%**; `section_header` **235** to **220**,
-**204 of 220** answered, precision **186/208 · 89.4%**, recall **187/220 · 85.0%**; **512** reference items on no row,
-of which `caption` **18**; headings **227 of 234** across 61 documents, the ones holding the least being
+**204 of 220** answered, precision **186/208 · 89.4%**, recall **187/220 · 85.0%**; **512** reference items on no row
+(**503** today — C73's pairing took nine off), of which `caption` **18**; headings **227 of 234** across 61
+documents, the ones holding the least being
 `master_animations_impress` 0 of 1, `drawing` 15 of 18, `math_gan` 15 of 16, `arxiv_attention` 29 of 30 and
 `math_seq2seq` 34 of 35.
 
@@ -5294,8 +5296,9 @@ documents, 227 of 234 headings, the label table and the 503-item census), from
 `test-data/golden/compare-baseline.json` (`tracemonkey` 449/40/144/97, agreement 0.9908, order 0.8518 over 183;
 `irs_f1040` 0.9683; `math_seq2seq` 0.9435), from the `HEADING_FLOORS` array (23 entries, sum 220), and from `--compare`
 on `tracemonkey` (27/28, 26/27, 79 items on no row) and `irs_f1040` (`checkbox_unselected` 47/51 and 39/54, **1** on no
-row) — `--compare` exports its JSON beside the input, so the two files it wrote in `test-data/real` were removed again
-(they are gitignored, and `documentation_test` counts that directory's files, which is how they were caught). Docs only — no source file touched, `git status` clean against `701cbc4`, so C73's report and
+row) — `--compare` then exported its JSON beside the input (it is now refused without `-o`, so it cannot write
+there), and the two files it wrote in `test-data/real` were removed again (they are gitignored, and
+`documentation_test` counts that directory's files, which is how they were caught). Docs only — no source file touched, `git status` clean against `701cbc4`, so C73's report and
 `pdfextractor-ui`'s **132 passed** stand over the tree. `documentation_test` **4 passed**. No push.
 
 ## C77 — the release gate over the finished tree (2026-12-06)
@@ -5343,7 +5346,7 @@ failed, 1 ignored** (`preview_cost`), the Docling oracle through
 report and the heading baseline are among the 104, so the ratchet confirms the refactor read
 nothing differently.
 
-**Also recorded.** `--compare` exports its JSON beside the input: two such files landed in
+**Also recorded.** `--compare` then exported its JSON beside the input: two such files landed in
 `test-data/real/` during C76's audit (gitignored, so `git status` stayed clean) and
 `documentation_test`, which counts that directory's files, caught them. Removed; the fixture
 tree is back to 37. **Fixed after this record:** a comparison run is now refused without `-o`,
@@ -5413,3 +5416,52 @@ writing down: `corpus_report_test` converts with `target/debug/pdfextractor-cli`
 `cargo test -p pdfextractor-ui` does not build — a run of new layout code needs
 `cargo build -p pdfextractor-cli` first, and one measurement here read the previous binary before
 that was noticed. No source kept, no push.
+
+## C79 — the section records' present-tense figures, audited against the tree (2026-12-06)
+
+**Why.** C76 audited the plan's cycle rows; `progress.md`'s sections are where those rows' numbers come from, and they
+carry the same idiom one layer down — a sentence about what the report or the census says now, written when it said
+something else. C71's audit covered B1–B3 and *Deferred* only, so the sections themselves had not been read against
+the accepted tree since.
+
+**The policy.** C76's, applied to sections: a figure tied to a named build or a dated measurement stays as written
+(C17a's 1,220 rows, C24's "measured again 2026-12-03", C33's 207 in that gate's record, C43's refused-build table,
+C44's "at `HEAD` 215", C71's own run, the Workstreams table's dated runs); a sentence that states what the report, the
+census or `--compare` holds **now** gets today's number or becomes past tense.
+
+**Eight statements in six sections, fixed.**
+
+- **C17b's floor** — "The 20 missing captions stay missing … they stay in the report's missing section (`caption`
+  **20** of 559 …)" now says **18** today (**20** when this was written) and `caption` **18** of **503**, not 20 of
+  559.
+- **C60** — "the measurements the rows **now** quote" → "**then** quoted": C59's table is still the table's, but C71
+  and C76 have moved the rows that quote it since.
+- **C69** — the census sentence is past tense ("then said **512** … it says **503** today: C73's table pairing took
+  nine off"), the label list reads `table` **19** where it said 28 (with "28 when this was measured" beside it), and
+  "The report's 512 covers those 494 plus the 18" is "That run's 512 covered".
+- **C71** — "**What the corpus report prints now**" → "**printed at this audit**", with "(**503** today — C73's
+  pairing took nine off)" beside its 512.
+- **C76** — its Checks said "`--compare` exports its JSON beside the input", which `639292e`'s refusal (a comparison
+  run with no `-o` exits 1) makes false; it reads "then exported … it is now refused without `-o`".
+- **C77** — the same sentence in its "Also recorded" paragraph → "then exported" (the paragraph's own "Fixed after
+  this record" note already carries the refusal).
+
+**Checked and left true.** The label table exactly as C70–C75 state it (`list_item` 117/301/275, `caption` 59/56/38
+with 30/47 and 30/56, `formula` 80/132 and 73/132, `text` 2176/2919 with 1639/2586/1054-1225, `table` 90/77/58,
+`section_header` 235/220/204 with 186/208 and 187/220, `title` 20/16/13 with 12/20 and 12/16, `picture` 129/111 and
+86/111, `page_footer` 65/70); C68's block (`caption` 30/56, `text` 2176/2919, `tracemonkey` 449 rows, 99.1%, 85.2%
+of 183, 61 documents, 79 items on no row); C71's least-heading list (`master_animations_impress` 0 of 1, `drawing` 15
+of 18, `math_gan` 15 of 16, `arxiv_attention` 29 of 30, `math_seq2seq` 34 of 35); C73's table 58/77 and text
+1639/2586; C74's title row; C75's and C78's refused records; C37's `HEADING_FLOORS` "at what this run measured, 207"
+(23 entries, sum 220); C46's baseline pair (0.9683 HEAD, 0.9729 the refused model); the **38 of 62** references with
+`"pages": {}`; and every dated measurement — C17a's 1,220 rows, C24's "measured again 2026-12-03" with its four boxes,
+C33's 207 in that gate's record, C43's refused-build table (18 of 19, the build the ratchet refused), C44's 215 at
+`HEAD`, C62's 116 with C70's correction recorded beside it, C64's "90 ours to the reference's 78" (its own
+measurement, beside C73's 77 in the label table), and the Workstreams table's dated runs.
+
+**Checks.** Each figure was re-read from the accepted tree's corpus report (`/tmp/report-reverted.log`: **16 passed,
+0 failed**, 61 documents, 227 of 234 headings, `table` **90 · 58/77 · 75.3%**, the **503**-item census with `table`
+19 and `caption` 18) and from `test-data/golden/compare-baseline.json` (`tracemonkey` 449/40/144/97, agreement 0.9908,
+order 0.8518 over 183; `irs_f1040` 0.9683; `math_seq2seq` 0.9435). Docs only: no source file was touched, so C73's
+report and `pdfextractor-ui`'s **132 passed** stand over the tree. `documentation_test` **4 passed** after the edits;
+`cargo fmt --all --check` clean. No push.
