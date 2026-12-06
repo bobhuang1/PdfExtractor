@@ -5688,3 +5688,36 @@ legitimately wide crossings are the false-positive set it has to leave alone.
 
 **Checks.** No source file touched; `cargo fmt --all --check` clean and `documentation_test` **4 passed**
 after this record. No push.
+
+## C86 — the sixteen section-header items the census counts, classified (2026-12-06)
+
+**Why.** `section_header` was the last label row with a census count of its own: **16 items** on no row of
+ours, 2 of them bare. B3's heading gap is 7 of 234, and this row's 16 is what the report says we read
+nothing for, so either a rule exists that wins them or the row is another artifact of the comparison.
+
+**What the sixteen are.** Ten already stand in our output as a `section_header` with the identical text —
+`FloatingPictures`' `Heading 2` and `Heading 3`, README's `Bugs the Docling comparison exposed`,
+`Regenerating` and `Licensing`, and five of `drawing`'s Russian items. Three hold their words in another
+shape: `irs_f1040`'s `U.S. Individual Income Tax Return` is inside the `title` block we merge with the OMB
+line, `arxiv_attention` p13's two labels come out as one header with the words in the other order, and one
+`drawing` item differs only in spacing. One is genuinely absent — `math_gan` p7's `1 1 1 { 5 5 5 …` chart
+ticks, inside the vector region C81 measured and refused. Two are bare, with nothing in them to read.
+
+**Why the ten do not pair.** The comparison reads the reference's **body tree**, and `FloatingPictures`'
+body carries `Heading 1` only: `Heading 2`/`Heading 3` are texts Docling never linked into its reading, so
+they are appended after the body, where an order-preserving alignment cannot pair them with our items at
+the top without giving up the pairs in between. README holds the same **7 headers** as its reference over
+**98 items against 255**, so their relative positions drift and the alignment takes the path with more
+pairs. `irs_f1040`'s is inside a `title` block, and the label it would need is one the `title` row already
+holds. The header counts confirm it: README **7/7**, `FloatingPictures` **3/3**, `arxiv_attention` **30/30**;
+only `drawing` **15/19** and `math_gan` **14/16** differ.
+
+**No rule was built.** Every rule that would move these numbers is a rule about the readers' order —
+matching Docling's order for texts it never linked into its own reading — or about relabelling a title,
+and neither wins a document: the corpus ratchet and the heading baseline (**227 of 234**) can only move
+backwards. So the measurement is the cycle, and the census keeps the row as the record of what a body tree
+without its floating shapes costs.
+
+**Checks.** Read-only: our converted corpus (`/tmp/c82out`), the reference JSONs, and `compare_files` per
+document through a temporary example (removed before the record). No source file touched; `cargo fmt
+--all --check` clean and `documentation_test` **4 passed** after this record. No push.
