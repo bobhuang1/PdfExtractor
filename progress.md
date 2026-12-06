@@ -5721,3 +5721,38 @@ without its floating shapes costs.
 **Checks.** Read-only: our converted corpus (`/tmp/c82out`), the reference JSONs, and `compare_files` per
 document through a temporary example (removed before the record). No source file touched; `cargo fmt
 --all --check` clean and `documentation_test` **4 passed** after this record. No push.
+
+## C87 — the list_item row: the reference's list items are its layout model's (2026-12-06)
+
+**Why.** `list_item` is the label table's worst row by recall — **70 of 301 · 23.3%** at precision
+70/95 — and after C86 it was the last body-label row never classified. If a rule reaches the other 231,
+it is worth more than any heading cycle.
+
+**What the 301 are.** **70** already carry our label. **205** we answer with a paragraph (195), a table
+(9) or a checkbox (1). **26** stand on no row at all: **15 have no text**, and the other 11 are algorithm
+lines (`5: end for`) inside blocks we read as tables. Broken down by document, the 205 are
+`arxiv_attention` 43, `irs_f1040` 34, `math_gan` 30, `math_seq2seq` 29, `math_layernorm` 28,
+`tracemonkey` 27, `math_batchnorm` 14 — the flow documents (`FloatingPictures`, `README`, `calibre_demo`,
+the `q3_review` pair, `brief_odt`) are already exact, 0 other-labelled.
+
+**What the page draws before them.** Of the 205, **159 stand flush with nothing drawn before the first
+word** — `arxiv_attention`'s bibliography entries sit 5 pt from the page edge under their heading, and
+body sentences such as "In encoder-decoder attention layers, the queries…" the same; **26 are indented
+with nothing drawn**; **23 cannot be located by their opening words** because our paragraphs merge lines
+or carry a marker into the text; one line was not found at all. The only drawn marks anywhere in the set
+are inside algorithm blocks: a `•` and the `i=1` of a `for` loop. `irs_f1040` is its own case: 34 form
+field labels (`First name`, `SSN`, `Relationship`) that Docling calls list items.
+
+**Why no rule was built.** A rule on a drawn bullet reaches essentially none of them. A rule on
+indentation reaches the 26 and mislabels ordinary indented prose with it — and precision has only **25 of
+95 to lose**: 47 of our 117 list items are already not list items to the reference (README 16,
+`tracemonkey` 14, `math_batchnorm` 4, the rest single lines). Trading a real 70/95 for a larger, less
+precise number on a signal the page does not carry would move `differs` rows in documents that read
+correctly today, which the ratchet would refuse. Docling's label here is its layout model's reading of a
+bibliography's hanging indent and of LaTeX `\item` bodies, not a mark; matching it is a layout model, not
+a rule, and the plan's *Deferred* already holds model-based layout for that reason.
+
+**Checks.** Read-only: `compare_files` over every corpus document through a temporary example (removed
+before the record), then `pdftotext -bbox` over the pages those items sit on, against our own converted
+JSON. No source file touched; `cargo fmt --all --check` clean and `documentation_test` **4 passed** after
+this record. No push.
