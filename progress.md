@@ -5215,3 +5215,36 @@ labels. Both are features, not rules, and both are the next cycle's work on this
 reading is current) with `pdftotext -bbox` for the baselines; the tree is byte-identical to `074e4c7` — `git status`
 clean, no source file touched — so C73's corpus report (**16 passed, 0 failed**, 61 documents, 227 of 234 headings) and
 `pdfextractor-ui`'s **132 passed** stand over it. `documentation_test` **4 passed** after the edit. No push.
+
+## C75 — the column that need not line up, and the tables it does not win (2026-12-06)
+
+**Why.** C74 left the table row with two named gaps and no fix: four booktabs tables whose pages draw no vertical rule,
+and four vector regions filed as pictures. The first looked like a one-line miss, because the reader already starts
+tables without vertical rules — `is_table_row` asks only for two short cells and `continues_table` carries the run on.
+
+**What the page says.** Turned on `arxiv_attention` page 6, the complexity table's rows are there, split into cells, and
+they fail `continues_table` by one cell: `[151, 303, 429]` and `[173, 303, 429]`. The first column's *start* moves with
+the word in it — `Self-attention` against `Recurrent` — while the second and third stand at 303 and 429 in every row.
+`continues_table` asks every cell's left to agree within 6 pt, so one centred or indented column loses a table whose
+other columns line up exactly.
+
+**The rule tried.** Continue when at least **two** cells agree and they are at least half the row — the weakest test a
+table with one uneven column needs. It found six tables and none of them the reference's: `arxiv_attention` **12 → 13**,
+`math_batchnorm` **6 → 9**, `tracemonkey` **1 → 2**, `math_layernorm` unchanged at 6. Over the corpus: `table` recall
+**58/77 → 58/77** (unchanged), ours **90 → 96**, precision **58/73 → 58/74**; `caption` **30 → 28** of 56 (precision
+28/45), `text` **2176 → 2175**, `section_header` ours **235 → 233**; and two documents read worse — `math_batchnorm`
+rows only the reference **45 → 47**, `tracemonkey` rows only ours **97 → 99**, 25 of them a piece of one reference item.
+The rows the rule groups are not the reference's tables: on `arxiv_attention` the new table stands at t≈335, not at the
+complexity table's 112–187, and on `math_batchnorm` at t≈84 with two rows of the six. Refused; reverted.
+
+**What this says about the detector.** A column boundary is not where a cell's text starts. The booktabs tables centre
+their entries, and what stays put across their rows is the *extent* — the row's right edge and the rightmost column —
+not the lefts. A detector built on lefts alone cannot find them; it needs the rules the page draws (the horizontal
+pair above and below the run) or the gaps between the columns. That is the next cycle's starting point, and it is a
+detector, not a looser threshold.
+
+**Checks.** Corpus report with the rule in place: **15 passed, 1 failed** on the two documents above (61 documents,
+227 of 234 headings, label table as recorded). The five documents converted by hand gave the per-document table counts.
+Reverted, the tree is byte-identical to `5fd847b` — `git status` clean, `git diff --stat` empty — so C73's report
+(**16 passed**) and C74's numbers stand over it. `cargo fmt --all --check` clean, `documentation_test` **4 passed**.
+No push.
