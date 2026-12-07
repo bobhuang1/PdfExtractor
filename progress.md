@@ -7147,3 +7147,42 @@ clean. Not run: `ocr_quality_test` and `page_range_test`, the two long OCR suite
 measure is recognition quality, which this change does not touch, and `ocr_integration` plus
 the image and scan runs above cover the engine being built on demand — and the full workspace
 suite.
+
+## C103 — where a scanned page's OCR time goes: the refused text/TSV split (2026-12-07)
+
+**Why.** C96 measured `ccitt_scan.pdf` at 88.4 s for two pages and broke the cost into "about
+six engine runs per page": orientation (stored against 180°, the 90°/270° pair when the stored
+score is under 1500), the final reading, and — its inference — the text and TSV getters each
+recognising. If that last part were true, halving it would cut a third off every scanned page
+without touching the reading.
+
+**What was tried.** (1) Call Tesseract's explicit `recognize` once between `set_image` and the
+getters, so the pair would share one recognition. (2) Drop `get_utf8_text` altogether and
+build `OcrResult.text` by joining the TSV's lines — the pipeline builds the page from `lines`,
+and orientation detection scores `words`, so neither reads the field the getter filled.
+
+**What the measurements say.** (1) made the single-page invoice **slower**, 18.4 → 20.6 s:
+the explicit call runs recognition again rather than saving one. (2) left the outputs
+**byte-identical** (`cmp` on the invoice and on the skewed scan) and moved CPU time not at
+all — **29.40 s before against 29.33 s after** (min of two each; the machine was at a load
+average of 8.5, which is why the wall times, 21.1–21.8 s, are noise). The getters therefore
+reuse the recognition the first one leaves behind.
+
+**The corrected model.** A page at `--ocr auto` costs the orientation readings (`stored`
+always, `180°` always, `90°`/`270°` when the stored score is under 1500) plus the final
+reading: three to five recognitions, the orientation ones on a downscaled sample. C96's six
+is the right order for a page that reads all four turns and then the page, but the text/TSV
+pair is one run, not two.
+
+**What a later cycle would attack, and its gate.** The orientation readings themselves: a
+strong stored score (the invoice's 5325) is evidence enough that the page is upright, so the
+180° reading could be skipped — one run a page saved on the common case. That needs a
+threshold measured on the rotation fixtures and the four rotation tests as the gate
+(`a_sideways_scan_with_no_exif_tag_is_read_upright`,
+`a_sideways_page_is_found_without_a_tag`, `an_upright_page_is_left_as_stored`,
+`an_upside_down_scan_with_no_exif_tag_is_read_upright`). It is not taken here.
+
+**Checks.** The refused build ran `pdfextractor-ocr-engine`'s 19 unit and 5 integration tests
+green (80.1 s) before it was reverted; after the revert the same 24 pass (76.8 s),
+`documentation_test` 4 passed (8.5 s), the release binary was rebuilt from the reverted tree,
+and `git status` is clean at HEAD. No source change is kept.
