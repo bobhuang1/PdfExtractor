@@ -6647,3 +6647,80 @@ left as its text layer says — measured, not changed here.
 `documentation_test` re-run after the edits (4 passed). Harness `/tmp/ocr-census/measure.py`;
 numbers `/tmp/ocr-census/results.json` and `summary.json`, page JSONs under
 `/tmp/ocr-census/s/`.
+
+## C97 — the four legacy `.doc`, bridge against built-in (2026-12-07)
+
+**Why.** C94 left the LibreOffice bridge at 13.92 s of the 18.73 s corpus and the next
+follow-up asked the question that figure raises: the built-in piece-table reader also
+reads a `.doc`, in milliseconds, so is the bridge buying anything but start-up? Read-only:
+the same four documents read both ways and held against the same Docling references.
+
+**How the fallback was forced.** `PDFE_SOFFICE` names the program the bridge runs, and a
+value that names an executable which fails makes `bridge_with_limits` return an error,
+which the pipeline answers by logging `reading the legacy Word document with the built-in
+reader` and calling `convert_doc` — the same fallback a machine without LibreOffice takes.
+A `/tmp/fake-soffice` that exits 1 is therefore enough, and it is better than
+`PDFE_SOFFICE=/nowhere/soffice` here: `libreoffice()` still reports a program, so the gate
+**holds** the documents instead of leaving them out as unbridgeable, while the reading
+that reaches the comparison is the built-in one. Both readings were then run through the
+corpus report (`--ocr never`, the measurement the baseline records) and through
+`--compare` per document for the order share.
+
+**The four documents against their references. `diff` is rows that differ, `ours`/`refs`
+the one-sided rows, `agree` character agreement, `order` the share of matched blocks in
+the same relative order:**
+
+| Document | Reader | Rows | Same | Differs | Only ours | Only refs | Agree | Order | Headings | Pictures with bytes |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `equation.doc` | bridge | 1 | 0 | 1 | 0 | 0 | 100.0% | — | 0/0 | 1/1 |
+| | built-in | 1 | 0 | 1 | 0 | 0 | 100.0% | — | 0/0 | **0/1** |
+| `FloatingPictures.doc` | bridge | 203 | 104 | 23 | 5 | 70 | 99.4% | 96.9% (130) | 3/3 | 20/20 |
+| | built-in | **204** | 86 | **35** | 6 | **76** | **97.1%** | 96.8% (123) | **0/3** | 15/18 |
+| `testPictures.doc` | bridge | 44 | 8 | 8 | 1 | 27 | 100.0% | 100.0% (16) | 0/0 | 8/8 |
+| | built-in | 44 | 8 | 7 | 1 | **28** | **94.1%** | 100.0% (15) | 0/0 | 5/8 |
+| `two_images.doc` | bridge | 6 | 2 | 1 | 1 | 2 | 100.0% | 100.0% (3) | 0/0 | 2/2 |
+| | built-in | 6 | 2 | 1 | 1 | 2 | 100.0% | 100.0% (3) | 0/0 | 2/2 |
+
+**The report's verdict.** Through the bridge the corpus report passes — **16 tests, 0
+failed, 30.49 s**. Through the built-in reader it is **15 passed, 1 failed (25.18 s)**, and
+the failure is the comparison itself: `FloatingPictures` is `below the floor · rows that
+differ 23 → 35, rows only ours 5 → 6, rows only the reference 70 → 76, character agreement
+99.4% → 97.1%, reading order 96.935% → 96.828% over 123 matched block(s)`, `testPictures`
+is `below the floor · rows only the reference 27 → 28, character agreement 100.0% →
+94.1%`, and the heading ratchet reports **`FloatingPictures: headings held 3 → 0 of the
+reference's 3`**. `equation` and `two_images` are at or above the whole ratchet in both
+readings.
+
+**What the built-in reader actually loses.** On `FloatingPictures` the bridge keeps all
+three of the heading baseline's headings (3 of 3) and its label recall line is `picture
+19/20, section_header 1/3, text 94/162` with no `list_item` entry at all — 16 of 16 list
+items. The built-in reader's line is `list_item 0/16, picture 17/20, section_header 0/3,
+table 0/1, text 92/162`: every list item, every heading (the heading ratchet's own count
+3 → 0) and the table are gone, and the reference's texts it labels fall 94 → 92 of 162.
+The item counts say the same: 112 texts / 1 table / 20 pictures against 110 / 0 / 18. On
+`testPictures` the recall is identical (`picture 7/8, text 8/35`) but one more reference
+text goes unread (27 → 28) and the characters read drop from 100% to 94.1%; on
+`equation`, the rows agree but the one picture arrives with **no image payload** where the
+bridge wrote a 172 × 30 PNG at 144 dpi. `two_images` is the one document where both
+readings carry both pictures' bytes.
+
+**Cost.** Medians of three runs at `--ocr never`, one document a run: `equation` **3.07 s →
+0.07 s**, `FloatingPictures` **3.85 s → 0.06 s**, `testPictures` **3.30 s → 0.07 s**,
+`two_images` **3.15 s → 0.06 s** — **13.37 s against 0.26 s, 51×**. The built-in reader is
+not slower than the bridge; it is a different reading, and the difference is exactly the
+structure the reference holds.
+
+**What it means for later cycles.** The bridge is not replaceable by the built-in reader
+for the corpus: the fallback fails the whole ratchet on two of four documents and loses
+`FloatingPictures`' list items, headings and table, so the 13.65 s C93/C94 left in the
+corpus is the price of the reading, not only of LibreOffice's start-up. What the
+measurement does price is a narrower idea: a `.doc` with no lists, tables or pictures —
+`equation`, `two_images` — reads the same either way, so a bridge that could be skipped
+when the document holds none of those would keep the gate green for some inputs. It is
+not a rule this cycle can write from four documents, and it is not attempted here.
+
+**Checks.** No source change: this section and C97's row in `plan.md` are the record. The
+bridge run of the corpus report is green (16 passed); the built-in run is red by design —
+the measurement is what the ratchet refuses — and `documentation_test` is re-run after the
+edits (4 passed). Logs `/tmp/doc-bridge.log` and `/tmp/doc-builtin.log`; the eight outputs
+and their comparison under `/tmp/doc-cmp/`.
