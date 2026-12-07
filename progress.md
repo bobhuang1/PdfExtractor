@@ -6212,3 +6212,55 @@ part of its size.
 **Checks.** Read-only, no source file touched: `/tmp/reconcile.py` (both rules, both sources, per
 page) plus `c89_census2.py` and `c85_order2.py` re-run unchanged. `cargo fmt --all --check` clean,
 `cargo test -q -p pdfextractor-cli --test documentation_test` **4 passed**. No push.
+
+## C90c — the corridor as the column set: order won, itemisation lost (2026-12-07)
+
+**Why.** C89 left one question A2 could answer cheaply: whether the corridor itself — the band
+C89 measured, not `page_gutter`'s narrower one — applied to block ordering, can be kept. C90's
+three builds took their column set from `page_gutter` (5 pt, paired baselines) and cut rows at
+it; this build takes the census's own definition and does not cut anything: the blocks that
+cross the corridor are separators.
+
+**What was built.** `page_corridor` in `crates/layout/src/lib.rs`: over the page's block boxes,
+a band at least **12 pt** wide where the blocks standing at no x cover more than **45%** of the
+text band's height, with at least two blocks on each side. `corridor_groups`: within each band
+the left lane top to bottom and then the right, and every block that crosses the corridor
+emitted as a **separator** between the bands it divides. `xy_cut` is unchanged and still runs on
+pages with no corridor, so the build only speaks where the measurement found a column set.
+
+**What it measured** (corpus report, `--ocr never`, against `test-data/golden/compare-baseline.json`):
+
+| document | rows | differs | only ours | only refs | order |
+|---|---:|---:|---:|---:|---:|
+| `tracemonkey` | 449 → **600** | 144 → 158 | 97 → **211** | 79 → 12 | 85.18% → **96.50%** |
+| `math_batchnorm` | 259 → **483** | 97 → 115 | 69 → **292** | 45 → 18 | 94.38% → 96.70% |
+| `math_layernorm` | 353 → 375 | 76 → 78 | 72 → 94 | 34 → 33 | 85.13% → 86.80% |
+| `math_seq2seq` | 327 → 350 | 89 → 95 | 59 → 80 | 26 → 24 | 94.35% → 93.70% |
+| `math_gan` | 218 → 223 | 70 → 71 | 88 → 93 | 11 → 11 | 93.66% → 93.60% |
+| `arxiv_attention` | 279 → 298 | 95 → 98 | 67 → 85 | 26 → 26 | 95.84% → 96.30% |
+| `irs_f1040` | 210 → 210 | 78 → 78 | 20 → 20 | 23 → 23 | 96.83% → 96.80% |
+
+**Why it is refused: three gates, three refusals.** *Rows:* `differs` rises on six of the seven
+documents and only-ours on every one that moved — `tracemonkey` 151 more rows and 114 more of
+them ours alone, `math_batchnorm` 224 and 223. *Headings:* **227 → 225 of 234**
+(`math_batchnorm` 19 → 18, `tracemonkey` 28 → 27); the report's heading ratchet panicked on
+exactly those two and stopped the test. *Order:* it rises where the model does its work, but it
+**falls** on `math_seq2seq` (94.35 → 93.70), `math_gan` (93.66 → 93.60) and `irs_f1040` (96.83 →
+96.80), and the rule is that no document may read worse.
+
+**The reading.** This is C90a's finding reached from the ordering side, and it is the cleanest
+demonstration of it: the census's 97.4% ceiling is reachable — 96.50% on `tracemonkey`, with its
+reference-only rows down from 79 to 12 — and the price is the item. A corridor cut is a
+paragraph end, so every paragraph that crosses the column break is split, and the ratchet
+charges the split (151 rows on one document) rather than crediting the order. C91 tried to pay
+that price by rebuilding item boundaries and lost three documents doing it; this build does not
+touch itemisation at all and loses six. The two results agree on the boundary: the column set is
+right, and it cannot be kept until an item can span the corridor break, which is C90b's
+admission test. A3 stays held, and `page_corridor` is not kept in the tree.
+
+**Reverted.** `git checkout -- crates/layout/src/lib.rs`; `git status` clean at `dddc101`. The
+build passed `pdfextractor-layout` (**80 unit + 6 corpus tests**), and the report over the reverted
+tree is green: **16 passed**, 227 of 234, after rebuilding `pdfextractor-cli` first — the report
+drives the debug binary, which `cargo test` does not rebuild, so measuring straight after the
+revert would have read the refused build again. Logs: `/tmp/c90-report.log` (the build,
+`report=101`) and `/tmp/c90c-revert-report.log` (green).
