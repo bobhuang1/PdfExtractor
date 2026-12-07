@@ -6010,3 +6010,143 @@ item-boundary price is now measured corpus-wide, not predicted: a rebuild that r
 a paragraph model that can span a column break, and without a per-page rule for full-width blocks
 set in cells, cannot be kept. That is the finding. The round goes to B1 (C92) as C90b decided, and
 A3 stays held behind the same admission test.
+
+## C92 — what a corpus document costs: one document is half of it (2026-12-07)
+
+**Why.** B1 of round 2, taken before another ordering build as C90b decided: the 52-minute gate
+and the 113-second corpus report are paid every cycle and nobody had measured where either goes.
+Read-only by design — it prices what B2 (C93) may then change, and cannot be refused.
+
+**How it was measured.** `cargo build --release -p pdfextractor-cli`, then the corpus report's own
+62 documents (`corpus_inputs`, `crates/ui/tests/corpus_report_test.rs`) through the CLI with the
+report's condition `--ocr never` and the CLI's default thread count `--parallel 1` — there is no
+rayon inside `crates/pipeline` or `crates/pdf-parser`, so a document's own work is already serial
+and `--parallel` only sets how many documents run at once. One warm run to page the file in, then
+three timed runs; wall clock from `perf_counter`, peak RSS from GNU `time -f %M`, median of the
+three. Each phase ran with nothing else converting; one earlier set of numbers, taken while a
+second conversion was running, came out 6–10× high and was discarded.
+
+| Document | Reader | Pages | Median s | Peak MiB | JSON KB |
+|---|---|---:|---:|---:|---:|
+| `math_gan` | PDF text (.pdf) | 9 | 25.403 | 601.1 | 184 |
+| `FloatingPictures` | LibreOffice bridge (.doc) | — | 4.037 | 250.9 | 62 |
+| `testPictures` | LibreOffice bridge (.doc) | — | 3.443 | 217.3 | 7 |
+| `two_images` | LibreOffice bridge (.doc) | — | 3.311 | 217.3 | 2 |
+| `equation` | LibreOffice bridge (.doc) | — | 3.235 | 217.3 | 1 |
+| `math_layernorm` | PDF text (.pdf) | 14 | 0.857 | 56.4 | 299 |
+| `arxiv_attention` | PDF text (.pdf) | 15 | 0.453 | 58.7 | 250 |
+| `basicapi` | PDF text (.pdf) | 3 | 0.362 | 35.4 | 6 |
+| `tracemonkey` | PDF text (.pdf) | 14 | 0.328 | 27.9 | 357 |
+| `math_batchnorm` | PDF text (.pdf) | 11 | 0.201 | 24.2 | 249 |
+| `math_seq2seq` | PDF text (.pdf) | 15 | 0.195 | 25.3 | 278 |
+| `chart_types_impress` | flow (.odp) | 1 | 0.121 | 23.5 | 20 |
+| `irs_f1040` | PDF text (.pdf) | 2 | 0.119 | 26.5 | 129 |
+| `VariousPictures` | flow (.docx) | — | 0.115 | 23.6 | 4 |
+| `drawing` | flow (.docx) | — | 0.102 | 24.4 | 274 |
+| `calibre_demo` | flow (.docx) | — | 0.101 | 24.3 | 132 |
+| `dummy` | PDF text (.pdf) | 1 | 0.092 | 21.6 | 1 |
+| `notes_odt` | flow (.odt) | — | 0.087 | 20.0 | 5 |
+| `brief_odt` | flow (.odt) | — | 0.078 | 20.4 | 7 |
+| `math-matrix` | flow (.docx) | — | 0.078 | 20.4 | 1 |
+| `q3_review_impress` | flow (.odp) | 3 | 0.076 | 23.7 | 23 |
+| `math-mso2k7` | flow (.docx) | — | 0.074 | 20.8 | 5 |
+| `q3_review` | flow (.pptx) | 3 | 0.072 | 21.5 | 24 |
+| `late_header` | flow (.html) | — | 0.070 | 20.3 | 4 |
+| `mathtype` | flow (.docx) | — | 0.069 | 22.4 | 1 |
+| `merged_table` | flow (.rtf) | — | 0.068 | 20.0 | 6 |
+| `shapes-with-text` | flow (.docx) | — | 0.068 | 22.8 | 5 |
+| `master_animations_impress` | flow (.odp) | 2 | 0.065 | 20.9 | 6 |
+| `chart_cross_sheet_calc` | flow (.ods) | 2 | 0.061 | 20.7 | 17 |
+| `EquationAsScientificNumbering` | flow (.docx) | — | 0.060 | 20.9 | 1 |
+| `math-subscripts` | flow (.docx) | — | 0.060 | 20.3 | 2 |
+| `math-escaping` | flow (.docx) | — | 0.060 | 20.4 | 1 |
+| `late_merged_header` | flow (.html) | — | 0.059 | 20.2 | 5 |
+| `rtl_hebrew` | PDF text (.pdf) | 1 | 0.058 | 21.3 | 3 |
+| `inventory_calc` | flow (.ods) | 3 | 0.057 | 20.5 | 12 |
+| `EquationWithAboveAndBelowCaption` | flow (.docx) | — | 0.057 | 20.6 | 2 |
+| `chartex` | flow (.docx) | — | 0.056 | 21.1 | 3 |
+| `math-nary` | flow (.docx) | — | 0.055 | 20.3 | 2 |
+| `filler_rows_over_cap_calc` | flow (.ods) | 1 | 0.055 | 20.4 | 4 |
+| `cjk_chinese` | PDF text (.pdf) | 1 | 0.055 | 21.6 | 3 |
+| `inventory` | flow (.xlsx) | 3 | 0.051 | 20.3 | 12 |
+| `invoice_scan` | image (.png) | 1 | 0.049 | 20.2 | 1 |
+| `math-bold-italic` | flow (.docx) | — | 0.049 | 20.8 | 4 |
+| `worksheet_pictures_calc` | flow (.ods) | 2 | 0.049 | 22.6 | 10 |
+| `README` | flow (.md) | — | 0.048 | 20.4 | 72 |
+| `math-rad` | flow (.docx) | — | 0.044 | 20.2 | 1 |
+| `headerPic` | flow (.docx) | — | 0.041 | 20.9 | 1 |
+| `rtl_arabic` | PDF text (.pdf) | 1 | 0.041 | 21.4 | 3 |
+| `chart_sheet_calc` | flow (.ods) | 2 | 0.041 | 20.8 | 20 |
+| `filler_rows_calc` | flow (.ods) | 2 | 0.040 | 20.4 | 5 |
+| `math-literal` | flow (.docx) | — | 0.039 | 20.3 | 1 |
+| `math-accents` | flow (.docx) | — | 0.037 | 20.4 | 1 |
+| `booleans_calc` | flow (.ods) | 1 | 0.036 | 20.5 | 6 |
+| `header_footer_odt` | flow (.odt) | — | 0.036 | 20.3 | 2 |
+| `floatingtbl_with_formula` | flow (.docx) | — | 0.035 | 20.6 | 11 |
+| `math-lim` | flow (.docx) | — | 0.033 | 20.3 | 1 |
+| `math-placeholders` | flow (.docx) | — | 0.033 | 20.5 | 1 |
+| `nested_table` | flow (.docx) | — | 0.033 | 20.1 | 7 |
+| `math-overstrike` | flow (.docx) | — | 0.032 | 20.6 | 1 |
+| `cjk_japanese` | PDF text (.pdf) | 1 | 0.031 | 21.5 | 3 |
+| `annotations_calc` | flow (.ods) | 1 | 0.031 | 20.6 | 5 |
+| `math-vertical_stacks` | flow (.docx) | — | 0.031 | 20.6 | 2 |
+
+**By reader.** PDF text: 13 documents, **28.20 s** in total, median 195 ms, peak 601 MiB — but
+twelve of them are **2.79 s**, and the thirteenth is the whole number. The LibreOffice bridge:
+4 `.doc` documents, **14.03 s**, median 3.38 s, peak 251 MiB. Flow formats: 44 documents,
+**2.56 s in total**, median 57 ms, peak 24 MiB — 5.7% of the corpus's time for 71% of its
+documents. Image: 1, 49 ms, because `--ocr never` reads nothing from a photograph, which is why
+the report skips it.
+
+**The phases, priced with the flags the binary already has** (no instrumentation added):
+
+| Phase | Price | How it was isolated |
+|---|---:|---|
+| Process, nothing converted | **32 ms / 19 MiB** | `--list-input-formats`, five runs, 30.2–43.3 ms |
+| Reading, laying out and writing one PDF | 195 ms median | `--ocr never`, `--to json` |
+| … the same document as `math_gan` | **25.40 s / 601 MiB** | |
+| The `.doc` bridge, per document | **3.38 s / ~220 MiB** | `ps` during a run: a fresh `oosplash` → `soffice.bin --convert-to docx` in its own temp profile |
+| Recognition on a photographed page | **21.4 s** | `--ocr always` − `never`: `invoice_scan` 49 ms → 21.41 s |
+| Recognition on pages with a text layer | 0 | `cjk_chinese`, `cjk_japanese`, `dummy`, `tracemonkey`, `basicapi`, `irs_f1040`, `math_*` unchanged within 0.1 s |
+| Recognition on a page of scanned figures | **+63.7 to +69.9 s** | `math_gan` 25.40 → 89.11 s, `arxiv_attention` 0.45 → 70.39 s |
+| Five extra writers (`md`, `html`, `text`, `yaml`, `chunks`) | within noise | `--to json` against six `--to`: median **+1 ms** over 12 documents, −61…+37 ms |
+| Batched, `--parallel 1` → `4` | **41.33 s → 29.86 s** (1.38×), 604 → 653 MiB | one process over `test-data/real` |
+
+**The hot spot: `PdfDocument::forms_of`.** Named by sampling, not by profiling — `perf` is locked
+here (`perf_event_paranoid` = 4), so the process was sampled twice with `gdb`, 15 s apart, and
+both stacks were the same chain: `forms_of` → `fonts_of` → `build_font_decoder`, with `forms_of`
+six frames deep into itself and a hashbrown `reserve_rehash` of `HashMap<String, FontDecoder>`
+on top.
+
+The mechanism is in `crates/pdf-parser/src/parser.rs:1706`. `forms_of` walks a `/Resources`
+dictionary's `/XObject`s to `MAX_FORM_DEPTH` (8) so the content walk can descend into a form
+wherever it is drawn, and at **every** level it calls `fonts_of(own)` to build a fresh
+`HashMap<String, FontDecoder>`. The `path` guard refuses only a form that is its own ancestor, so
+a resources dictionary that carries its sibling forms is re-entered once per path: the tree is
+walked rather than memoised, and every node decodes every font again. `math_gan` is the document
+that makes that expensive and nothing about it is large — 530 KB, 9 pages, 189 objects, 20 form
+XObjects, 113 font objects, a 184 KB JSON output.
+
+What makes it the corpus's number is that the cost is **fixed per document, not per page**:
+`--page-range 1` costs **25.33 s** and all nine pages **25.40 s**, so it is paid while the
+document is prepared. It is CPU, not I/O: `strace -c` on the full run shows **1.7 s of syscalls in
+25 s** (almost all `futex`) with **35,002 `mprotect`** calls — allocator churn from the maps being
+rebuilt. And it is **56.7%** of the corpus's 44.83 s, which is why a four-thread batch scales
+**1.38×** rather than 4×: 41.33 s ÷ 4 is 10.3 s, but no schedule finishes `math_gan` before 25 s.
+
+**What B2 may now do (not done here).** This is a cache miss rather than an algorithm: the form
+tree of a given `/Resources` object does not change between visits and a font map belongs to a
+resources dictionary rather than to a path, so memoising either by object id leaves the output
+identical by construction — which is exactly the shape C93's rule asks for (byte-identical corpus
+output, lower cost on this same measurement). The `.doc` bridge is a different finding: a fixed
+external cost per document that only reusing one `soffice` process would remove, and reuse is not
+byte-identical by construction, so it needs its own decision rather than B2's.
+
+**Checks.** Read-only: no source file changed, so no corpus run, layout test or clippy pass was
+needed; `cargo fmt --all --check` clean and `cargo test -q -p pdfextractor-cli --test
+documentation_test` **4 passed**. The harness and its JSON are under `/tmp`
+(`/tmp/b1_measure.py`, `/tmp/b1-measure/*.json`, `/tmp/b1-docs.log`, `/tmp/b1-ocr.log`,
+`/tmp/b1-writers.log`, `/tmp/b1-batch.log`), not in the repository. The numbers are wall clock on
+a shared four-core desktop with Xorg and this session's editor up, so medians of three runs are
+what compares; a single sample was not enough for the writers, which is why that phase was
+taken three times.
