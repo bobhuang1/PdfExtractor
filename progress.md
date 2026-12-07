@@ -6876,3 +6876,114 @@ reading ran over the 62 staged documents (`--ocr never --parallel 4`, 5.30 s, 62
 the reference, poppler and output parses are in `/tmp/census-refs.json`,
 `/tmp/census-ours.json`, with inputs in `/tmp/census-in/` and outputs in `/tmp/census-out/`.
 `documentation_test` re-run after the edits (4 passed).
+
+## C99 — C91's best build's ratchet per document, and the cross-gutter continuations (2026-12-07)
+
+**Why.** Follow-up 4 of the round: print where C91's best build hurts, document by document,
+and count the paragraphs a lane cut splits — the continuations the lane model would have to
+join to keep its 94.40% order on `tracemonkey` without losing its itemisation.
+
+**The build cannot be re-run, and this is the honest substitute.** C91 reverted it
+byte-identically (`git checkout -- crates/layout/src/lib.rs`) and kept no copy: there is no
+branch, stash or patch, and `git fsck`'s lost blobs hold no layout file with the lane code
+(the two older layout blobs are 2,350 and 2,522 lines and contain no `paragraphs_in` with
+lanes). What survives is the best build's own report run — `/tmp/c91c-report.log` — plus
+per-document outputs of some builds. So this re-prints that run's ratchet against
+`test-data/golden/compare-baseline.json`, per document, and measures the continuations on
+the current tree and the committed references. No build was recompiled, and nothing below
+claims a fresh build.
+
+**The ratchet per document** (the best build's table, all ranked documents; `order` is the
+share of matched blocks in the same relative order):
+
+| Document | Rows | Differs | Only ours | Only refs | Order |
+|---|---:|---:|---:|---:|---:|
+| `FloatingPictures` | 203 | 23 | 5 | 70 | 96.9% |
+| `README` | 144 | 38 | 25 | 44 | 90.4% |
+| `VariousPictures` | 12 | 5 | 0 | 5 | 100.0% |
+| `arxiv_attention` | 255 | 91 | 43 | 26 | 95.8% |
+| `brief_odt` | 12 | 1 | 0 | 0 | 100.0% |
+| `calibre_demo` | 117 | 3 | 7 | 19 | 87.6% |
+| `chart_types_impress` | 11 | 0 | 0 | 0 | 100.0% |
+| `chartex` | 19 | 0 | 2 | 12 | 100.0% |
+| `drawing` | 248 | 14 | 21 | 48 | 93.9% |
+| `irs_f1040` | 207 | 75 | 20 | 24 | **96.6%** |
+| `math-mso2k7` | 10 | 0 | 0 | 1 | 100.0% |
+| `math_batchnorm` | 247 | 93 | 68 | 28 | 96.8% |
+| `math_gan` | 179 | 58 | 56 | 10 | 93.9% |
+| `math_layernorm` | 311 | 65 | 59 | 31 | 89.5% |
+| `math_seq2seq` | 320 | **104** | 45 | 26 | **92.9%** |
+| `q3_review` | 20 | 1 | 0 | 0 | 91.6% |
+| `q3_review_impress` | 21 | 2 | 3 | 1 | 90.0% |
+| `shapes-with-text` | 12 | 1 | 6 | 0 | 100.0% |
+| `testPictures` | 44 | 8 | 1 | 27 | 100.0% |
+| `tracemonkey` | **452** | **106** | **89** | **13** | **94.4%** |
+| `worksheet_pictures_calc` | 15 | 1 | 0 | 7 | 85.7% |
+
+**Where it harms.** Three documents read worse than the baseline, and two headings fall:
+
+- **`math_seq2seq`**: differs **89 → 104** and order **94.35% → 92.90%** (rows 327 → 320;
+  only-ours 59 → 45 improved). This is the lane model admitting pages whose right side is an
+  algorithm box or a strip of display equations — C91a's loose-test failure, now named on
+  the document.
+- **`irs_f1040`**: only-reference **23 → 24** and order **96.83% → 96.60%** (rows 210 → 207;
+  differs 78 → 75 improved). The form's fields span the gutter, so the lane split cuts items
+  that are one row to the reference.
+- **`arxiv_attention`**: order **95.84% → 95.80%** — one pair, invisible at the printed
+  tenth — and agreement 99.33 → 99.30, while its differs 95 → 91 and only-ours 67 → 43
+  improved.
+- **Headings**: **227 → 223 of 234**, with `cjk_japanese` **1 → 0** and `math_batchnorm`
+  **19 → 16**; the heading ratchet refuses before the row check runs.
+
+Everything else held or improved, most of all `tracemonkey` (differs 144 → 106, only-ours
+97 → 89, only-reference 79 → 13, order 85.18 → 94.40 — rows 449 → 452) and
+`math_layernorm` (differs 76 → 65, only-ours 72 → 59, order 85.13 → 89.50); the small
+documents' lines are unchanged except `cjk_japanese`'s heading.
+
+**The cross-gutter continuations.** A continuation is an item Docling itself holds across
+the gutter: a text whose `prov` has two spans on one page, the left span's box under the
+right span's (left `t` ≤ right `b` in the reference's bottom-left coordinates) and a gap
+between them wider than 4 pt. That is precisely the paragraph a lane cut makes into two
+items, and the count is what a join rule would have to act on:
+
+| Document | Page | Left lane ends | Right lane begins |
+|---|---:|---|---|
+| `tracemonkey` | 3 | `…code fragment that can be entered if the` | `interpreter PC and the types of values…` |
+| `tracemonkey` | 7 | `…are nested to a depth k, and each` | `loop is entered with m different type…` |
+| `tracemonkey` | 8 | `…where each v is referred to. Then the` | `heuristic selects v with minimum vm.` |
+| `tracemonkey` | 10 | `…handling of type-unstable` | `loops and heavily branching code…` |
+| `tracemonkey` | 12 | `…compiler (V8) and the` | `fastest available JavaScript inline t…` |
+| `tracemonkey` | 13 | `…Researchers have shown how to gen-` | `erate native code with nearly the same…` |
+| `math_batchnorm` | 3 | `…identity transform. To accomplish this,` | `we introduce, for each activation x(k)…` |
+| `math_batchnorm` | 5 | `…layer parameters, which then amplify` | `the gradient during backpropagation…` |
+| `math_batchnorm` | 6 | `…has no fully-connected layers. More` | `details are given in the Appendix…` |
+| `math_batchnorm` | 7 | `…networks with Batch Normalization` | `to be trained when sigmoid is used…` |
+| `math_batchnorm` | 8 | `…Other notable differe-` | `ntiating characteristics of Batch Norm…` |
+
+**Eleven joins in the corpus**: 6 on `tracemonkey`, 5 on `math_batchnorm`, and none in the
+other 60 documents. Two of the eleven are hyphenated at the break (`tracemonkey` p13
+`gen-`/`erate`, `math_batchnorm` p8 `differe-`/`ntiating`); Docling's own text removes the
+hyphen — the character before the cut is a letter in every one of the eleven — so the join
+rule has to dehyphenate those two and leave the other nine to a space. A poppler check on
+the same pages confirms the boundary lines, and shows why a plain boundary rule is not
+enough on three of them (`tracemonkey` pp 8 and 12, `math_batchnorm` p7): the right lane's
+first line is a table or figure label sitting above the continuation, so the rule has to
+skip float text and take the first prose line below it.
+
+**Sizing the rule against 94.40%.** The lane build has 452 rows and 89 only-ours on
+`tracemonkey`; joining its six continuations can remove at most six rows (452 → 446, three
+below the 449 baseline, because the alignment already absorbs part of each split) and cannot
+lower the order: the two fragments are adjacent in lane order — last line of the left lane,
+first line of the right — so the join moves no block relative to any other and creates no
+discordant pair. That is the rule's whole price on the document the build was aimed at:
+**6 joins, 2 of them hyphenated, 11 corpus-wide**. What it does not do is rescue the build:
+`math_seq2seq`'s order and differs, `irs_f1040`'s extra reference row and order, the one
+`arxiv_attention` pair and the two heading falls are all outside the continuation rule. So a
+join rule is a precondition for A3's itemisation, not its completion, and the build stays
+refused.
+
+**Checks.** No source change (`git status` clean at `6087b05`); the ratchet above is parsed
+from the preserved `/tmp/c91c-report.log` and held against `test-data/golden/compare-baseline.json`
+and `heading-baseline.json`; the continuation count is computed from the 62 committed
+references, with the boundary lines checked against `pdftotext -bbox-layout` of the two
+PDFs. `documentation_test` re-run after the edits (4 passed).
