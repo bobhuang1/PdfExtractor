@@ -2,7 +2,8 @@
 # Fast local test selection and sharding.
 #
 # The workspace suite is the release gate: it runs every test target in every
-# crate and takes tens of minutes. Day-to-day work does not need all of it. This
+# crate and takes about ten minutes on four cores (C105; it was 39 before the
+# OCR cap below). Day-to-day work does not need all of it. This
 # script reads the files a change touched, walks the workspace's path
 # dependencies backwards, and runs only the crates those files can affect — or
 # splits the selected targets into a shard for parallel terminals.
@@ -17,6 +18,16 @@ set -eo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
+
+# One recognition at a time. Tesseract's OpenMP pool multiplies with the test
+# harness's own: four tests at a time, each recogniser spawning its own threads,
+# leaves four cores thrashing instead of working. Measured on this tree (C105):
+# the corpus-quality suite 1,051.6 s uncapped against 61.9 s capped, the
+# page-range suite 448.6 s against 15.0 s, the OCR integration suite 80.1 s
+# against 22.4 s, and the CLI suite unchanged (149.1 s against 154.0 s). The
+# suite's parallelism belongs to the harness, not inside one recogniser. Set
+# OMP_THREAD_LIMIT to override.
+export OMP_THREAD_LIMIT="${OMP_THREAD_LIMIT:-1}"
 
 usage() {
     cat <<'EOF'

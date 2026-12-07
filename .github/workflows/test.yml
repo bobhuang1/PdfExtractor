@@ -141,6 +141,10 @@ jobs:
           # No Python with docling-core here. The test fails rather than passing
           # unvalidated, so this run says the loader layer did not run.
           DOCLING_SKIP_ORACLE: 1
+          # One recognition at a time: Tesseract's own pool multiplied with the
+          # harness's four tests and left the runner thrashing. Measured in C105
+          # as 39 minutes to 11 for the same suite on four cores.
+          OMP_THREAD_LIMIT: 1
         run: cargo test --workspace --locked
 
   docling:
@@ -198,4 +202,6 @@ jobs:
       - name: The workspace suite with the Docling oracle
         env:
           DOCLING_PY: ${{ runner.temp }}/docling-venv/bin/python
+          # See the push job's suite step: one recognition at a time (C105).
+          OMP_THREAD_LIMIT: 1
         run: cargo test --workspace --locked

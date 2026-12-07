@@ -7222,3 +7222,51 @@ dictionary words, say — calibrated on a corpus of inverted pages. Neither is a
 **Checks.** No source change; the probe is the released CLI with `RUST_LOG=debug` over the
 four orientation fixtures and the two flipped copies, `git status` clean at HEAD, and no
 tests were run because nothing was changed.
+
+## C105 — one recognition at a time: the gate at 11 minutes (2026-12-07)
+
+**Why.** C95's census put the three OCR suites at 67.1% of the gate, and found them *cheaper*
+run one test at a time — `ocr_quality_test` 670.4 s against 1,051.6, `page_range_test` 240.6
+against 443.6 — which is the signature of oversubscription, not of work: each Tesseract
+recogniser opens its own OpenMP pool, so four test processes at a time put many more threads
+than four cores to work on the same pages. C95 read it as "the default four threads pay where
+a test is one CLI process and cost where Tesseract's own threads compete". The fix is to let the
+harness own the parallelism: one thread per recognition, four recognitions at once.
+
+**The measurement**, same tree, run back to back (uncapped first, capped second):
+
+| Suite | Uncapped | `OMP_THREAD_LIMIT=1` |
+|---|---:|---:|
+| `ocr_quality_test` (5 tests) | 1,051.6 s (C95) | **61.9 s** |
+| `page_range_test` (16 tests) | **448.6 s** | **15.0 s** |
+| `ocr_integration` (5 tests) | 80.1 s | **22.4 s** |
+| `cli_test` (155 tests) | 149.1 s | 154.0 s |
+
+The cap is not hiding a failure: every suite passed in both runs, and `page_range_test`'s
+animation tests assert the recognised words of the frames they keep, so a recognition that
+did not happen would fail them.
+
+**What changed.** `scripts/test.sh` exports `OMP_THREAD_LIMIT="${OMP_THREAD_LIMIT:-1}"` after
+it enters the workspace, with the numbers in the comment; the caller can still override it.
+The two full-suite jobs in `.github/workflows/test.yml` (the push job and the Docling job)
+carry the same variable, so a runner spends minutes on the suite instead of on contention.
+No product code changed. A single conversion still uses Tesseract's threads, where they help
+(invoice 29.40 s CPU against 21 s wall, C103), and a bare `cargo test` outside the harness is
+unchanged — this is the gate's setting, not the binary's.
+
+**The gate under the cap.** `scripts/test.sh --full`: **exit 0, 105 targets, 1,501 passed,
+1 ignored, 0 failed, 664 s (11.1 min)**; the target times sum to 655.9 s, so little is spent
+outside them. C100's same gate over the same target set was **2,323 s (38.7 min)**, so the
+round's closing gate now costs **2.8× less wall time** for the same assertions — `preview_cost`
+is still the one ignored test.
+
+**Checks.** The full suite above; the four per-suite runs in the table; `bash -n
+scripts/test.sh`; `test.yml` parses as YAML. Nothing else changed, so fmt and clippy have
+nothing new to see.
+
+**Limits.** The gate ran under a load average of 5–8 from this desktop's own applications, so
+the wall time will vary; the per-suite pairs were taken minutes apart on the same tree, which
+is what makes the cap rather than the machine the explanation. The cap is set in the harness
+and the two CI jobs only — a developer running `cargo test` by hand with four threads still
+sees the old contention, and the harness's own `--shard` mode benefits only because every
+shard inherits the variable.
