@@ -5889,3 +5889,52 @@ not pretend otherwise.
 `/tmp/c90b-report.log`, `/tmp/c90c-report.log`). Both refused, so the tree is reverted
 byte-identical (`git status` clean, no `gutter_groups`, no debug print) and C88's gate stands
 over it. No push.
+
+## Round 2 reordered — workstream B first, workstream A held (2026-12-07)
+
+**Why this is a cycle of its own.** C89, C90 and C90a are three measurements pointing one way,
+and the plan still had A3 as the next cycle. Judged as a whole, workstream A no longer earns
+that slot, and the round's rule is that a refused build is the measurement — so the reordering
+is recorded here before anything is built.
+
+**What the three builds cost and bought.** A2 was the only phase that could say whether the
+page's columns are worth honouring, and it answered three ways: A (gutter groups + row cut)
+lost two headings, 227 → 225 of 234; B (row cut alone) held the headings and cost five
+documents, `tracemonkey` `differs` 144 → 218 with only-ours 97 → 685; C (grouping alone) held
+the headings and *reached the census's target* — `tracemonkey` order **85.18% → 96.6%**, against
+the 97.4% C89 predicted — while its rows went 449 → 655, `differs` 144 → 170 and only-ours
+97 → 260. Build C is therefore not a near miss: it is the ceiling, measured, and it is worse.
+
+**The judgement.** A3's prize is one metric (block order), essentially on one document — 76 of
+the census's 78 order inversions are `tracemonkey`'s and the other 2 are `math_layernorm`'s —
+and order is not among the six headline rows the project is judged on. Its cost is a rebuild of
+the paragraph builder and run cutter — the single function that makes every item in
+all 61 documents — and there is no invariant it can hold on the way: the merge that must be
+removed *is* the boundary being preserved, and the order score is only credited over blocks
+that still match, so build B's order scores *fell* (85.134% → 79.757%, 94.354% → 73.045%) the
+moment items were split. There is also no smaller gate to fail at; the only gate is the whole
+corpus, so the rebuild has to be right in one step or not at all. Against that, workstream B's
+first phase is read-only, cannot be refused, and measures the 52-minute gate and 113-second
+report that every later cycle spends. B first, therefore, not as a retreat but because it is the
+cheaper measurement with the wider reach.
+
+**What is held, and on what condition.** A3 is not dropped outright, because the census result
+is real and a design could still earn it. It is held behind a written admission test: a build
+that produces per-column groups **and** reproduces `tracemonkey`'s accepted itemisation exactly
+— **449 rows, `differs` 144, only-ours 97, form items 52** — before the ordering change is
+counted. All three C90 builds fail that test on their own numbers, so nothing measured so far
+would be admitted; a later cycle that passes it can be scheduled without re-arguing this. A4
+(captions judged with the column set) is dropped with it: no column set survives C90 on a page
+that holds a caption, and C17b already records the boundary as refused.
+
+**What the round now is.** C91 = B1, per-document cost through the built binary, read-only;
+C92 = B2, only what B1 names, kept only on byte-identical output and a lower cost on the same
+measurement; C93 = A3, held. The C89 census and the C90 refusals stay in the record as the
+finding they are — the page's own whitespace explains 97.4% of the reference's two-column order,
+and our reading was 87.66% on the same pages — so a future round starts from that number
+instead of paying for it again.
+
+**Checks.** Documentation only: `plan.md` (workstream A rejudged, the admission test, the
+cycles table) and this section. `cargo fmt --all --check` clean, `cargo test -q -p
+pdfextractor-cli --test documentation_test` **4 passed**; the suite facts it holds are
+untouched. No source file changed, no corpus run needed, no push.

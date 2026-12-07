@@ -81,8 +81,35 @@ page rather than from a band, carried into the paragraph builder and the run cut
 **Order and stopping rule.** A1 first, because if the corridor count does not cover the
 reference's own block grouping there is nothing to build. A2 before A3: ordering needs the
 set before the builder can honour it. A4 last, and only if A2 or A3 leaves a caption inside a
-column page. If A2 cannot be kept without a document reading worse, the round stops there and
-records the numbers — the same discipline that closed round 1.
+column page.
+
+**Rejudged at C90.** A2 was built three ways and refused in all three: honouring the band buys
+the order the census promised — build C reached `tracemonkey` **85.18% → 96.6%**, the census's
+97.4% essentially delivered — and pays for it in itemisation (449 rows → 655, `differs`
+144 → 170, only-ours 97 → 260), because a paragraph *is* the merge of a row's two column
+lines. So build C is not a near miss to be finished off: it is the ceiling, measured. A3 as
+written — "a rebuild of item construction" — is **held, not scheduled**. Its whole prize is
+one metric on essentially one document — 76 of the census's 78 order inversions are
+`tracemonkey`'s, and order is not one of the six headline rows — while its cost is a rewrite
+of the one function that makes every item in the corpus,
+with no invariant it can hold (the merge that must go *is* the boundary being kept) and no
+intermediate gate. No build has come close to paying that price.
+
+**Admission test for A3**, written so a later cycle can be admitted or refused in one
+113-second run: a build that produces per-column groups *and* reproduces `tracemonkey`'s
+accepted itemisation exactly — **449 rows, `differs` 144, only-ours 97, form items 52** —
+before the ordering change is counted at all. C90's three builds each fail it on their own
+numbers (A: headings 225; B: 316 paired rows and only-ours 685; C: 655 rows, only-ours 260).
+Until a design passes that test the census stands as a finding — the page's own whitespace
+explains 97.4% of the reference's two-column order — and not as a plan.
+
+**A4 is dropped with A3.** It was to judge captions "now that the page has columns", and no
+column set survives C90 on a page that holds a caption. The 18 unanswered captions and the 6
+spliced ones stay recorded where C17b refused them.
+
+**Why the round moves on rather than stopping.** The rule says a refused build is the
+measurement; this one leaves a complete one, so the round takes workstream B next. B1 is
+read-only, cannot be refused, and prices a resource every later cycle spends.
 
 **The check every phase runs.** `cargo test -q -p pdfextractor-ui --test corpus_report_test`
 against the written baseline (16 tests, ~113 s), the heading baseline with `HEADING_BASELINE`
@@ -106,13 +133,15 @@ of a test run.
 | Cycle | Workstream | What it is |
 |---|---|---|
 | C89 | A1 | The page's columns measured corpus-wide — corridors, column sets, and how much of the reference's order they explain. |
-| C90 | A2 | The column set applied to ordering, behind the gate. |
-| C91 | A3 | The run cutter and the paragraph builder honouring the set — **now known to be a rebuild of item boundaries, not a rule riding on them** (C90a): paragraphs are currently made *by* merging a row's two column lines. |
-| C92 | A4 | Captions, judged with the column set (contingent on C90/C91). |
-| C93 | B1 | Per-document cost measured; the hot spot named. |
+| C90 | A2 | The column set applied to ordering, behind the gate. Refused in three builds; the round reordered (C90b). |
+| C91 | B1 | Per-document cost measured — seconds and peak RSS through the built binary, single-threaded and at the default thread count, split by reader and phase. Read-only; the hot spot named. |
+| C92 | B2 | Only what B1 names, behind the gate: corpus ratchet byte-identical, and a lower cost on the same measurement. |
+| C93 | A3 | **Held**, and only admissible on a build that passes the C90b test above; A4 dropped with it. |
 
 Each cycle's row lands in the table above with its numbers, or into a *Measured, no build* row
-if the measurement refuses it, exactly as C86 and C87 were recorded.
+if the measurement refuses it, exactly as C86 and C87 were recorded. The order changed at C90:
+A3 was the next cycle by A2's outcome, and A2's outcome is that the rebuild cannot be attempted
+blind, so the read-only measurement goes first.
 
 ## Cycle results — round 2
 
@@ -122,6 +151,7 @@ if the measurement refuses it, exactly as C86 and C87 were recorded.
 | C89a | A1 | **The decision A2 needed.** The geometric column set explains the reference's own block order on two-column pages to 97.4%, and our reading is ~10 points behind it on the same pages, so the gap A2 would close is real and bounded (632 pairs, essentially `tracemonkey`). The model also has to treat the 39 corridor-crossing blocks as the page's separators rather than as lanes — `tracemonkey`'s 10 are the captions. Read-only: `pdftotext -bbox` per page against the corpus and the reference JSONs; no source change, no test. |
 | C90 | A2 | **Measured, refused — the order is reachable, but only by rebuilding itemisation.** Three builds, each converted over the whole corpus and run through the ratchet. **A — the page's groups taken from the gutter (a block that reaches across the band opens a band, the left column one group, the right column another) plus cutting every prose row at the band:** headings fell **227 → 225 of 234** (`irs_f1040` 6 → 5, `tracemonkey` 28 → 27) and the heading ratchet refused before the row check ran. **B — the row cut alone:** headings held at 227, and **five documents read worse**: `tracemonkey` `differs` 144 → 218 and only-ours 97 → **685** (377 of them a piece of one reference item, its form items placed 52 → 31), `math_batchnorm` 97 → 115 `differs` and 69 → 396 only-ours, `math_layernorm` order **85.134% → 79.757%**, `math_seq2seq` **94.354% → 73.045%**, `irs_f1040` `differs` 78 → 84. **C — the grouping alone, no row cut:** headings still 225, and `tracemonkey` 449 rows → **655** with `differs` 144 → 170 and only-ours 97 → 260, while its order score rose **85.18% → 96.6%**. |
 | C90a | A2 | **What the three builds say.** The C89 model is right about order — build C reaches 96.6% on `tracemonkey`, and the lane model C89 predicted 97.4% — but every route to it re-cuts the itemisation: the readers build paragraphs *by* merging a row's two column lines, which is the splice, and honouring the band either splits them (685 one-sided rows) or fragments the groups enough to inflate the row count (655). The ratchet refuses both, correctly. The wall is not the column set: it is that item boundaries are built from merged rows, so A3 is a rebuild of that construction rather than a rule on top of it. Reverted byte-identical; the corpus report is green over this tree from C88. |
+| C90b | decision | **The round reordered: workstream B first, workstream A held.** Judged on C89+C90 together, the rebuild's ceiling is what build C already delivered — 85.18% → 96.6% order on `tracemonkey`, and 206 more rows on that document alone to get it — so its best case is one non-headline metric, essentially on that one document, and its worst case is the item constructor of all 61. B1 is read-only, cannot be refused, and prices the 52-minute gate and the 113-second report that every later cycle pays. A3 is therefore held behind a written admission test (per-column groups that reproduce `tracemonkey`'s 449 rows / `differs` 144 / only-ours 97 / form items 52 *before* the ordering change), and A4 dropped with it, since no column set survives on a page that holds a caption. The census stays as a recorded finding. Recorded in `progress.md`; no source change. |
 
 ## Suite facts (held by `documentation_test`)
 
