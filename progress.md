@@ -7792,3 +7792,69 @@ cost cycle takes it.
 
 **Checks.** Read-only: the gate itself (green), plus the debug/release conversion timings and
 one incremental rebuild. No source change.
+## C119 — C109 re-measured across the scan set: B2 refused (2026-12-07, read-only)
+
+**Why.** C109 admitted B2 narrowly on a probe of the scans it had. This re-runs the census over
+the whole set the record names — the four scan PDFs, the photograph, the four orientation
+fixtures and C104's flipped copies — measures the detector page by page, and applies the bar
+the owner set: **refuse B2 unless the rotation-independent margin is well clear of C104's
+1.59×**.
+
+**The detector's cost, page by page** (`RUST_LOG=debug`, `--parallel 1`, the readings timestamp
+against process start):
+
+| document | total | detection (both passes) | final read |
+|---|---|---|---|
+| `ccitt_scan` p1 | — | **26.7 s** | ≈ 15 s |
+| `ccitt_scan` p2 | 83.7 s both pages | ≈ 26.7 s (42.2 s from p1's reading to p2's, less p1's final) | 14.8 s |
+| `jbig2_scan` | 26.6 s | **19.2 s** | 7.4 s |
+| `scanned` | 48.2 s | **32.1 s** | 16.1 s |
+| `photos/05_photo.jpg` | 59.7 s | **36.9 s** | 22.8 s |
+| `scanned_rotated` | 18.1 s | **0** — its `/Rotate` is honoured | 18.1 s |
+
+Detection is 62–72% of a scanned page, so one skipped pass is **9.6–18.5 s** a page. The prize
+is real but small: five pages in a 61-document corpus.
+
+**The rotation-independent measure** (C109's probe, `aligned_edges`: the share of text lines
+whose left, and whose right, edge stands within 2% of the page's own edge; every fixture at
+0°/90°/180°/270°):
+
+| document | upright (left / right) | turned 180° (left / right) |
+|---|---|---|
+| `ccitt_scan` p1, p2 | 1.00 / 1.00 | 1.00 / 1.00 — **no signal at all** (the raster decodes to a flat page, strength 0.04) |
+| `jbig2_scan` | **1.00** / 0.20 | 0.20 / **1.00** |
+| `scanned` | **1.00** / 0.33 | 0.33 / **1.00** |
+| `scanned_rotated` | **1.00** / 0.33 | 0.33 / **1.00** |
+| `05_photo.jpg` | **0.67** / 0.22 | 0.22 / **0.67** |
+| `01_flat.png` | **1.00** / 0.25 | 0.25 / **1.00** |
+| `06_rotated.jpg` (correct turn 90°) | 1.00 / 0.22 | 0.22 / 1.00 |
+| `07_sideways.jpg` (correct turn 90°) | 1.00 / 0.22 | 0.22 / 1.00 |
+| `08_upside_down.png` | **1.00** / 0.14 at 180° | 0.14 / 1.00 at 0° |
+| `/tmp/c104-flip-flat.png` | 1.00 / 0.25 | 0.25 / 1.00 |
+| `/tmp/c104-flip-invoice.png` | 1.00 / 0.17 | 0.17 / 1.00 |
+
+**Verdict: refuse B2.** Three facts, in order of weight:
+
+1. **The measure does not identify the page's top — it identifies the flush edge.** Every
+   turned copy has its *opposite* edge at 1.00, so the symmetric reading of the signal (an edge
+   is flush) separates 0° from 180° by **1.0×**: nothing. Only the *left* edge discriminates,
+   and only on the assumption that the document is left-aligned — which is the assumption the
+   rule would need to be valid. A right-aligned or centred page (in no fixture here) upright
+   scores left 0.17–0.33, right 1.00: exactly a left-aligned page flipped, so the rule would
+   turn it upside down, silently. The corpus cannot falsify this because every scan in it is
+   left-aligned.
+2. **The margin is not well clear of 1.59×.** The weakest real case is the photograph at
+   **3.0×** (0.67 against 0.22) and `scanned` the same; C109's justified measurement was
+   **1.1–1.5×**, below the bar. The two strongest cases (7.1× `08_upside_down`, 5.9× the
+   invoice flip) are the fixtures built to be easy.
+3. **One page has no signal at all:** `ccitt_scan` renders flat (strength 0.04, both edges
+   1.00 at every turn), and the engine still reads it — so a rule built on the render would
+   fall back to the score on that page anyway, which is C104's 1.59× signal.
+
+**What the refusal costs.** A skipped pass is 9.6–18.5 s on each of the corpus's five scanned
+pages — about 70 s a corpus run, a minute of the gate — bought with a failure mode that reads a
+whole page upside down. Not ours to accept silently.
+
+**Checks.** Read-only: `pdftoppm -r 150` renders, the surviving C109 probe
+(`/tmp/c109-probe`, release), five `--ocr auto` runs at `--parallel 1` with `RUST_LOG=debug`.
+No source change, no test run.
