@@ -6724,3 +6724,155 @@ bridge run of the corpus report is green (16 passed); the built-in run is red by
 the measurement is what the ratchet refuses — and `documentation_test` is re-run after the
 edits (4 passed). Logs `/tmp/doc-bridge.log` and `/tmp/doc-builtin.log`; the eight outputs
 and their comparison under `/tmp/doc-cmp/`.
+
+## C98 — what the 62-document corpus exercises (2026-12-07)
+
+**Why.** C95–C97 priced the corpus and one family of documents; this asks the other
+question the floor rests on: of the features a reader can get wrong — forms, tables,
+multi-column pages, rotated text, embedded fonts, scans, page counts — which does the
+corpus actually contain, and which of those does the comparison look at? A feature no
+document holds is an empty cell, and an empty cell is a regression the ratchet cannot
+catch.
+
+**How.** Three sources, all read-only. (1) The 62 Docling references: their item labels,
+`prov` boxes and `pages` sizes. (2) The 13 text PDFs themselves, through poppler —
+`pdfinfo` for pages and per-page rotation, `pdffonts` for embedded faces, `pdftotext
+-bbox-layout` for line boxes, and a byte scan for `/AcroForm`. (3) Our own reading of all
+62 documents staged from `origin.filename` and converted with the report's settings
+(`--ocr never --parallel 4`, 5.30 s for the set), parsed for items, labels and pages.
+Heuristics, so later cycles can repeat them: a page is multi-column when at least 25
+poppler lines start in a 25–37 pt band at the left margin and at least 25 more in a band
+at 0.46–0.55 of the page width on the same page (cross-checked against the references'
+boxes, which find 10 of `tracemonkey`'s and 5 of `math_batchnorm`'s pages — paragraph
+boxes that span a column edge hide the gutter from that measure); a reference text is
+rotated when its box is more than 2.2× as tall as it is wide and the text is 8+ characters;
+a document is a scan when its pages hold no text layer.
+
+**The corpus by format.** 24 DOCX, 14 PDF (the 14th “PDF” is `invoice_scan`, a PNG the
+reference records with a PDF mimetype), 8 ODS, 4 DOC, 3 ODT, 3 ODP, 2 HTML, 1 RTF, 1
+PPTX template, 1 Markdown, 1 XLSX.
+
+**The seven features.**
+
+| Feature | Documents | What the corpus holds | Our reading | Does the ratchet see it? |
+|---|---|---|---|---|
+| Forms | 1 (`irs_f1040`) | 2 pages, AcroForm, 51 checkbox rows, 912 reference texts | 66 checkbox rows; 47/51 recall, 39/54 precision | only the checkbox rows, as text |
+| Tables | 29 | 78 reference tables (77 body, 1 invisible in `inventory`) | 90 tables | yes, by cell words |
+| Multi-column pages | 2 (`tracemonkey`, `math_batchnorm`) | 12 of 14 pages at 54/317 of 612; 6 of 11 pages at 72/303 | box geometry | only through order and placement |
+| Rotated text | 5 (arXiv PDFs) | 5 margin stamps 17 pt wide × 341–356 pt tall; figure labels 18 + 16 + 9 | read, as ordinary text rows | no angle is recorded or compared |
+| Embedded fonts | 13 text PDFs | 192 faces, all embedded, 21 Type 3 in 3 documents | nothing (no font in the output) | no |
+| Scans | 0 of the 62 | `invoice_scan` is an image the report skips; `ccitt_scan`, `jbig2_scan`, `scanned`, `scanned_rotated` have no reference | — | no |
+| Page counts | 24 | 109 pages: 88 PDF, 1 image, 20 sheet/presentation | every count matches | indirectly, through missing rows |
+
+**The 13 text PDFs, row by row** (`chars` is `pdftotext`'s text layer; a scan would be 0):
+
+| Document | Pages | 2-col pages | Rotated text | Fonts (Type 3) | Chars |
+|---|---:|---:|---|---:|---:|
+| `arxiv_attention` | 15 | 0 | stamp + 18 labels | 34 (0) | 33,625 |
+| `basicapi` | 3 | 0 | — | 6 (0) | 218 |
+| `cjk_chinese` | 1 | 0 | — | 2 (0) | 283 |
+| `cjk_japanese` | 1 | 0 | — | 2 (0) | 265 |
+| `dummy` | 1 | 0 | — | 1 (0) | 12 |
+| `irs_f1040` | 2 | 0 | — | 9 (0) | 7,973 |
+| `math_batchnorm` | 11 | 6 | stamp | 18 (0) | 38,436 |
+| `math_gan` | 9 | 0 | stamp | 29 (4) | 24,703 |
+| `math_layernorm` | 14 | 0 | stamp + 16 labels | 33 (13) | 39,258 |
+| `math_seq2seq` | 15 | 0 | stamp + 9 labels | 28 (4) | 42,775 |
+| `rtl_arabic` | 1 | 0 | — | 3 (0) | 290 |
+| `rtl_hebrew` | 1 | 0 | — | 3 (0) | 277 |
+| `tracemonkey` | 14 | 12 | — | 24 (0) | 69,416 |
+
+No page in any of those 13 PDFs is rotated; `scanned_rotated.pdf` is a rotated *image*
+outside the references, not a rotated page. All 13 carry a text layer (`dummy`'s is the 12
+characters `“Hello World”`), so none of them is a scan.
+
+**What the features look like when they are present.**
+
+- **The form.** `irs_f1040.pdf` is the only AcroForm in the corpus (2 `/AcroForm`
+  mentions, 2 pages, 9 fonts) and the only document whose reference holds
+  `checkbox_unselected` items: 51 of them. Our reading writes 66, and the report's label
+  score already holds it: 50 of the 51 answered, 39/54 precision (72.2%) and 47/51 recall
+  (92.2%), with the missed row named in its list (`“5) Check if lived with you more than
+  half of 2025”`). The reference holds no `form_items` or `key_value_items` for it —
+  Docling wrote the form as text and checkboxes — so nothing in the corpus is a structured
+  form to compare against.
+- **Tables.** 29 documents, 78 tables (77 with `content_layer: body`; `inventory`'s fourth
+  is `invisible` and the comparison leaves it out). Our reading writes 90. The count
+  differences are splits, not losses, except where a document has no table at all:
+  `basicapi` (1 → 0); `irs_f1040` (0 → 8, a form read as tables); `arxiv_attention` 4 → 12
+  and `drawing` 7 → 12 (one reference table read as several), `math_batchnorm` 3 → 6 and
+  `math_layernorm` 3 → 6; `worksheet_pictures_calc` 10 → 3, `chart_sheet_calc` 4 → 2,
+  `chart_cross_sheet_calc` 3 → 2, `annotations_calc` 2 → 1, `math_gan` 2 → 1,
+  `math_seq2seq` 3 → 2, `tracemonkey` 2 → 1. The report compares cell words, so the split
+  does not fail a document by itself.
+- **Multi-column.** Only the two papers: `tracemonkey` (line starts 54 and 317 on 12 of its
+  14 pages) and `math_batchnorm` (72 and 303 on 6 of its 11; pages 7, 8 and 11 mix columns
+  with wide figures). `arxiv_attention`, despite being the Transformer paper, is *single
+  column in this file*: every body line on page 2 starts at 108 and the text runs to 506.
+  The fold is what the order metric measures — the report holds 85.2% order on
+  `tracemonkey` and 94.4% on `math_batchnorm` — but no metric counts columns or checks a
+  column break.
+- **Rotated text.** All five arXiv PDFs carry the sideways margin stamp (17 pt wide, 341–356
+  pt tall, e.g. `arXiv:1706.03762v7 [cs.CL] 2 Aug 2023`); three of them additionally hold
+  rotated figure labels — `arxiv_attention` 18 (`majority`, `American`, …),
+  `math_layernorm` 16 (`mean Recall@1`, `validation error rate`, …), `math_seq2seq` 9
+  (`BLEU score`, `agreement`, …). Our reading emits them as text rows (the strings are in
+  the output) and the reference boxes place them, so the words and boxes are compared — but
+  neither side records an angle, and no page is rotated.
+- **Fonts.** 192 faces across the 13 PDFs, every one embedded (`pdffonts` reports no
+  unembedded face), with Type 3 glyph fonts in three: `math_layernorm` 13, `math_gan` 4,
+  `math_seq2seq` 4 — 21 faces. Not one font name, weight or embedding flag reaches our
+  output: a text item is `self_ref`, `parent`, `children`, `content_layer`, `label`, `orig`,
+  `text`, `prov`, and the reference has no font field either.
+- **Scans.** None of the 62 is a scan. The only scan-like reference is `invoice_scan`
+  (`origin.filename` is the PNG, 4 texts), and the report prints
+  `skipping invoice_scan: an image's text needs OCR, and this report is measured with
+  --ocr never`. The four scan PDFs that do exist — `ccitt_scan.pdf`, `jbig2_scan.pdf`,
+  `scanned.pdf`, `scanned_rotated.pdf` — have no reference, and are held by the OCR and
+  golden-image suites instead.
+- **Page counts.** 24 references carry pages (13 PDFs 88 pages, `invoice_scan` 1, ten
+  spreadsheets/presentations 20) and our reading matches all 24; the other 38 are flow
+  formats (24 DOCX, 4 DOC, 3 ODT, 2 HTML, 1 RTF, 1 Markdown, 3 ODP) with no page model on
+  either side.
+
+**The labels the gate scores, for completeness** (from the report's own table): tables
+90/77 visible, pictures 129/111, section headers 235/220, page footers 65/70, footnotes
+26/28, checkboxes 66/51, page headers 21/20, titles 20/16. The weak ones are worth naming:
+`code` is 88 reference items in three documents and we write 1 (none in `drawing` or
+`tracemonkey`); `list_item` is 301 items and we write 117, with `math_seq2seq` 0 of 29;
+`formula` 132 against 80. Those are compared — they are loss, not blindness.
+
+**The empty cells — where the ratchet cannot catch a regression.**
+
+1. **Scans.** No scanned document is in the ratchet at all: the one image reference is
+   skipped by design and the four scan PDFs have no reference. A regression in OCR
+   reading (quality, rotation, codecs) has no corpus row; C96 measured it as a cycle, the
+   OCR and golden-image suites hold it, but the floor does not.
+2. **Embedded fonts.** Nothing records a font on either side. A regression in font
+   selection, embedding or Type 3 glyph construction is visible only if the words change;
+   the 21 Type 3 faces in three documents are the corpus's whole Type 3 surface.
+3. **Rotation.** No angle exists in our output or the reference, and no page is rotated. The
+   43 rotated figure labels are compared as ordinary text with boxes; a wrong orientation
+   that keeps the words and boxes would pass.
+4. **Forms.** The 51 checkbox rows are compared as text and scored by label recall; the
+   AcroForm itself — field names, field values, widget geometry — is compared by nothing,
+   and there is only one form to size any future rule against.
+5. **Page counts.** The gate has no page-count rule: a lost page shows as a page's worth of
+   missing rows (which the floor would catch as worse), but a page gained, a re-paginated
+   DOCX or a wrong page size has no row. 38 documents have no page model at all.
+6. **Multi-column.** Two documents, and only the order metric (plus placement) witnesses
+   the fold; a column count, a column break or a two-column page read as one column is not
+   a thing the gate names.
+
+**What a later cycle could hold.** The cheapest empty cell to fill is the scan: promoting
+one of the scan PDFs (`ccitt_scan`, whose 2 pages C96 already timed at 42.5 and 46.7 s) into
+`test-data/golden/docling/` would put a scan under the ratchet, at a measured price. Fonts
+and rotation cannot be added to the comparison until the reading records them; page counts
+can only be checked where the reference has pages (24 of 62). None of these is attempted
+here.
+
+**Checks.** No source change: this section and C98's row in `plan.md` are the record. Our
+reading ran over the 62 staged documents (`--ocr never --parallel 4`, 5.30 s, 62 outputs);
+the reference, poppler and output parses are in `/tmp/census-refs.json`,
+`/tmp/census-ours.json`, with inputs in `/tmp/census-in/` and outputs in `/tmp/census-out/`.
+`documentation_test` re-run after the edits (4 passed).
