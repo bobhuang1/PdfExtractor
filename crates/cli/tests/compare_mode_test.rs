@@ -290,6 +290,8 @@ fn a_memory_no_reading_can_meet(stem: &str) -> Memory {
                 agreement: 2.0,
                 order: 1.0,
                 order_pairs: 0,
+                pages_ours: 0,
+                pages_theirs: 0,
             },
         )]),
     }
@@ -316,6 +318,8 @@ fn dummy_as_read() -> Numbers {
         agreement: 1.0,
         order: 1.0,
         order_pairs: 0,
+        pages_ours: 1,
+        pages_theirs: 1,
     }
 }
 

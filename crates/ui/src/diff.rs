@@ -1201,6 +1201,21 @@ pub struct Numbers {
     /// "every pair in order" and "there was nothing to order".
     #[serde(default)]
     pub order_pairs: usize,
+    /// The pages each reading published: ours, then the reference's.
+    ///
+    /// Held to the count the baseline remembers **in both directions**. Pages have no
+    /// better direction: one that disappears is text the reading stopped publishing, and
+    /// one that appears is a page it invented, so neither is an improvement to accept
+    /// silently. A deliberate change is argued for by regenerating the baseline, like
+    /// every other reading change. Defaulted, so a baseline written before this row still
+    /// loads; a memory that recorded no page on either side holds none (a document that
+    /// published no pages, or one written before the row existed), which is also why the
+    /// rule starts with the first regeneration rather than refusing every old memory's
+    /// whole corpus as `0 → 14`.
+    #[serde(default)]
+    pub pages_ours: usize,
+    #[serde(default)]
+    pub pages_theirs: usize,
 }
 
 impl Numbers {
@@ -1239,6 +1254,8 @@ impl Numbers {
             agreement: summary.text_agreement,
             order: summary.order.score,
             order_pairs: summary.order.pairs,
+            pages_ours: summary.pages_ours,
+            pages_theirs: summary.pages_theirs,
         }
     }
 
@@ -1285,6 +1302,10 @@ impl Numbers {
     ///
     /// The **items themselves** are a floor ([`Numbers::below_placed_floor`]), and the rate
     /// above is not a substitute for it.
+    ///
+    /// The **page counts** are held exactly, both ours and the reference's: a page the
+    /// reading stops publishing is text that left it and a page it starts publishing is
+    /// one it invented, so neither direction is an improvement and both are named.
     pub fn worse_than(&self, was: &Numbers) -> Vec<String> {
         let mut worse = Vec::new();
         // The list is handed in rather than captured: the `ours only` line below is longer
@@ -1334,6 +1355,25 @@ impl Numbers {
                 self.order * 100.0,
                 self.order_pairs,
                 prec = ORDER_DECIMALS
+            ));
+        }
+        // Pages have no better direction, so the count is held rather than allowed to
+        // rise or fall: a page lost is text gone and a page gained is a page the reading
+        // invented. The reference's own count is held too, so a swapped or edited
+        // reference has to be argued for as well. A memory that recorded no page at all
+        // holds nothing: a flow document publishes no pages either side, and a memory
+        // written before this row existed must not refuse its whole corpus.
+        let remembered_pages = was.pages_ours > 0 || was.pages_theirs > 0;
+        if remembered_pages && self.pages_ours != was.pages_ours {
+            worse.push(format!(
+                "pages read: {} → {} (the reference has {})",
+                was.pages_ours, self.pages_ours, self.pages_theirs
+            ));
+        }
+        if was.pages_theirs > 0 && self.pages_theirs != was.pages_theirs {
+            worse.push(format!(
+                "pages in the reference: {} → {}",
+                was.pages_theirs, self.pages_theirs
             ));
         }
         if self.placed_items * was.placed < was.placed_items * self.placed {
@@ -6500,6 +6540,8 @@ mod tests {
             agreement: 1.0,
             order: 1.0,
             order_pairs: 0,
+            pages_ours: 0,
+            pages_theirs: 0,
         }
     }
 
@@ -6587,6 +6629,51 @@ mod tests {
         let mut shorter = short.clone();
         shorter.order = 0.25;
         assert_eq!(shorter.worse_than(&short), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_page_count_that_moves_in_either_direction_is_a_regression() {
+        // C98's census: 24 corpus documents publish page counts, and all 24 match the
+        // reference's — but no row in the ratchet saw them. Neither direction is the
+        // improvement direction, so both are held.
+        let mut was = remembered(10, 5);
+        was.pages_ours = 3;
+        was.pages_theirs = 3;
+        assert!(was.clone().worse_than(&was).is_empty());
+
+        // A page the reading stopped publishing is text that left it.
+        let mut lost = was.clone();
+        lost.pages_ours = 2;
+        assert_eq!(
+            lost.worse_than(&was),
+            vec!["pages read: 3 → 2 (the reference has 3)"]
+        );
+
+        // A page it started publishing is a page it invented.
+        let mut gained = was.clone();
+        gained.pages_ours = 4;
+        assert_eq!(
+            gained.worse_than(&was),
+            vec!["pages read: 3 → 4 (the reference has 3)"]
+        );
+
+        // The reference's own count is the other half: a swapped or edited reference is
+        // a different comparison and has to be argued for too.
+        let mut other_reference = was.clone();
+        other_reference.pages_theirs = 4;
+        assert_eq!(
+            other_reference.worse_than(&was),
+            vec!["pages in the reference: 3 → 4"]
+        );
+
+        // A memory that recorded no page holds none — a flow document publishes none on
+        // either side, and a memory written before this row existed must not refuse every
+        // document it has as `0 → 14`.
+        let nothing = remembered(10, 5);
+        let mut pages_now = nothing.clone();
+        pages_now.pages_ours = 14;
+        pages_now.pages_theirs = 14;
+        assert_eq!(pages_now.worse_than(&nothing), Vec::<String>::new());
     }
 
     #[test]

@@ -7038,3 +7038,64 @@ ran twice. The corpus report is one of those targets and green within it.
 `scripts/test.sh --full` exit 0 — 1,500 passed, 1 ignored, 0 failed, 105 targets, 2,323 s;
 `documentation_test` re-run after these edits (4 passed). No reading moved: the only source
 change this cycle is the fixture ledger and the runner's own expectations.
+
+## C101 — the ratchet sees the page count (2026-12-07)
+
+**Why.** C98's census found five feature classes with no ratchet row at all. Page count is
+the one where the two readings already agree, so it is the cheapest to pin and the first
+one a regression could hide in: 26 corpus documents publish a page count (23 whose pair
+matches their reference's — 108 pages either side — plus the three presentations Docling
+publishes no pages for), and `compare-baseline.json` held none of them.
+
+**What changed.** `diff::Numbers` gained `pages_ours` and `pages_theirs`, both
+`serde(default)` so a memory written before the row still loads; `Numbers::of` reads the
+comparison's own `Summary`, so the corpus table, the panel and the command line cannot
+disagree about what a document publishes. `worse_than` holds the pair **exactly, in both
+directions**: a page the reading stops publishing is text that left it, and a page it starts
+publishing is one it invented, so neither is an improvement to accept silently — the message
+names both counts and the reference's (`pages read: 3 → 4 (the reference has 3)`), and the
+reference's own count is held too, so a swapped or edited reference is argued for as well.
+A memory that recorded no page on either side holds none, which is what keeps a flow
+document (0/0 by design) and a memory written before this row existed from being refused
+wholesale as `0 → 14`; the rule starts with the first regeneration. The table's `Line` carries
+the pair into the ratchet, the baseline's note and `test-data/golden/README.md` list it
+beside the other held figures, and a unit test holds both directions, the reference's count
+and the no-page memory.
+
+**The regenerated memories, and what their diff argues.** `CORPUS_BASELINE=update
+HEADING_BASELINE=update cargo test -p pdfextractor-cli --test corpus_report_test` — 16
+passed — added `pagesOurs`/`pagesTheirs` to all 61 entries. It also corrected both files'
+`measured.by`, which still said `crates/ui/tests/corpus_report_test.rs` after the report
+moved to the CLI crate (3bff476); the heading memory refused the run outright until it was
+rewritten, which is the same stale-provenance class C100 fixed in the fixture ledger. And it
+tightened five documents whose numbers had improved since the last regeneration, which the
+ratchet had let pass without recording:
+
+| Document | Moved | Held? |
+|---|---|---|
+| `calibre_demo` | rows 122 → 117, same 79 → 84, only-ours 12 → 7, only-reference 24 → 19 | yes, all improvements |
+| `drawing` | rows 251 → 248, same 132 → 134, only-ours 23 → 21, only-reference 51 → 48 | yes, all improvements |
+| `merged_table` | rows 10 → 9, only-reference 3 → 2 | yes, improvement |
+| `chart_sheet_calc` | joined 1 → 0 | no (reported, not held) |
+| `worksheet_pictures_calc` | joined 1 → 0 | no (reported, not held) |
+
+No document reads worse; the page pairs the new row pins are 23 exact matches and the three
+presentation pairs (`chart_types_impress` 1/0, `master_animations_impress` 2/0,
+`q3_review_impress` 3/0), where the reference publishes no page and ours publishes the
+slides it reads. `invoice_scan` stays unheld because the report skips it under `--ocr never`.
+
+**What the row would catch, and what it deliberately would not.** A PDF that stops
+publishing a page, an ODS that invents one, or a reference that was swapped now fails the
+corpus report, the panel and `--compare` alike. A document that published no pages before is
+never a regression from nothing, and neither is a memory that predates the row: those have to
+be regenerated before the rule can speak, which is the same deliberate trade every other
+reading change is argued with.
+
+**Checks.** `pdfextractor-ui` — 134 lib + 29 across its other targets, all passed;
+`corpus_report_test` 16 passed clean (30.1 s); `compare_mode_test` 18 passed;
+`docling_golden_test` 44 passed with the oracle (188.1 s — the package run without
+`DOCLING_PY` failed that one target by design, and it was re-run with the venv);
+`documentation_test` 4 passed after the suite count moved 1,501 → 1,502 (the new unit test);
+`cargo fmt --all --check` clean; `cargo clippy --workspace --all-targets -- -D warnings`
+clean. Not run: the full workspace suite — only the two affected packages, as the change
+touches nothing outside `pdfextractor-ui`'s ratchet and `pdfextractor-cli`'s report.

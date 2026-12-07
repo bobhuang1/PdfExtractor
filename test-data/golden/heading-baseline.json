@@ -1,7 +1,7 @@
 {
-  "note": "The reference's headings each document's reading holds, as measured by crates/ui/tests/corpus_report_test.rs over test-data/real with --ocr never. `kept` is the number of the reference's heading items whose words one of our heading items carries (letters and digits only, three or more of them); `theirs` is how many the reference wrote. A document whose kept count falls below this file fails the test, so no change may lose a heading anywhere in the corpus. Regenerate deliberately with HEADING_BASELINE=update and let the diff of this file be the argument. See test-data/golden/README.md.",
+  "note": "The reference's headings each document's reading holds, as measured by crates/cli/tests/corpus_report_test.rs over test-data/real with --ocr never. `kept` is the number of the reference's heading items whose words one of our heading items carries (letters and digits only, three or more of them); `theirs` is how many the reference wrote. A document whose kept count falls below this file fails the test, so no change may lose a heading anywhere in the corpus. Regenerate deliberately with HEADING_BASELINE=update and let the diff of this file be the argument. See test-data/golden/README.md.",
   "measured": {
-    "by": "crates/ui/tests/corpus_report_test.rs",
+    "by": "crates/cli/tests/corpus_report_test.rs",
     "corpus": "test-data/real",
     "ocr": "never",
     "settings": {}

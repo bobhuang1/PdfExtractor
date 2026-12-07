@@ -162,6 +162,11 @@ document and quietly breaks another cannot pass. The columns it does not ratchet
 the two readings agree is not a worsening — and a `differs` row cannot leave its column
 without landing in one of the one-sided ones, which are ratcheted.
 
+The **page count** is ratcheted too, in both directions: a page the reading stops
+publishing is text that left it, and a page it starts publishing is one it invented, so
+either fails naming both counts (`pages read: 3 → 4 (the reference has 3)`). A reading
+change of that kind is argued for by regenerating the baseline, like every other.
+
 The **placed rows** are ratcheted too, as a *rate* rather than a count: a form's
 letterless items are placed one row per line of the form and drawn one picture per page,
 and what the baseline records is how many items those rows stand for. More rows for the
