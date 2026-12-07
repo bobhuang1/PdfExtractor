@@ -137,7 +137,7 @@ C3 is last because C97 already showed the bridge cannot be replaced, only made c
 | C112 | A2 | That pair held exactly, like the page count. | Its per-document values. | `corpus_report_test` 16 green, mutation refused, baseline regenerated. |
 | C113 | B1 | The cross-corridor item denominator, corpus-wide. Read-only. | `tracemonkey` 200/319 reproduced, then every corridor document. | The table and A3's restated admission test. |
 | C114 | C2 | The gate re-censused at the cap. Read-only. | Per-target times. | Top three named, one candidate priced. |
-| C115 | C1 | B2 in C109's narrow form. | Passes per page today. | Rotation tests and `ocr_quality` green, corpus byte-identical. |
+| C115 | C1 | B2 in the one-pass form the cost census admitted — the 180° verification skipped when the stored reading's edge margin clears 3×. Opened by C109: the two passes are 71–72% of a scanned page's time, so one skipped pass is ~15 s, a third of a confident page. The two-pass form is refused (no signal before the passes run). **Census done; build not started.** | passes per page (**done**: 2 confident, 4 sideways, 0 with `/Rotate`) and their time share (**done**: 71–72%). | The four rotation tests and `ocr_quality_test` green, every corpus output byte-identical, the skipped passes counted per page. |
 | C116 | C3 | The bridge re-taken and decided. | Per-run and per-document `.doc` seconds. | A byte-identical build that lowers it, or the accept recorded. |
 
 C111 opens the round because it decides what the rest can hold; B1 follows because it is

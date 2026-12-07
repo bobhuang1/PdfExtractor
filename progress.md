@@ -7462,6 +7462,26 @@ everything else to Tesseract.
 **Checks.** Read-only: the probe above, `pdftoppm` renders, and the engine's own debug lines;
 no source change, no test run beyond the builds the probe needed.
 
+**The cost half, measured (C109b).** The census says what a rotation-independent signal
+separates; it does not say what a skipped pass is worth. Read from the engine's own debug
+timestamps on a cap-limited run (`--parallel 1`), the two sample passes — stored and 180°,
+downscaled to a 1000 px longest side — are **71–72% of a scanned page's wall time**:
+`jbig2_scan` 29.0 s in total with its reading at 20.6 s (71%), `scanned` 44.7 s with its
+reading at 32.1 s (72%), `ccitt_scan` 90.6 s for two pages with page 1's reading at 29.4 s and
+page 2's at 74.2 s — about **15 s per sample pass** against **13–16 s for the final full-page
+read**. Recognition time is set by the page's lines, not by its pixels, so a 1000 px sample
+costs what the full read costs.
+
+**The decision.** B2 is worth building, in **one form only**. The two-pass skip — both passes
+gone, trusting the final read's own orientation — is refused: there is no signal to act on
+before the passes run. The one-pass form is admitted: read the final at stored orientation, and
+skip the 180° verification only when that reading's aligned-edge share clears the 3× margin
+(3.0–7.1× on left-aligned scans; 1.1–1.5× justified and 1.7–2.3× sideways fall back to the
+pass). That is **~15 s, a third of a confident scanned page** — ~70 s across the corpus's five
+scanned pages, about a minute in the eleven-minute gate. Its price is a failure mode: an
+upside-down page whose rows align as well as an upright one would now be missed, which is why
+the four rotation tests and a byte-identical corpus are the build's gate. Not started.
+
 ## C110 — the last published cell: styled items, held at 0 against 515 (2026-12-07)
 
 **Why.** C98 named five cells the gate does not compare: fonts, rotation angle, page rotation,
