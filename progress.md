@@ -5784,3 +5784,35 @@ left is the owner's and is listed under *Blocked*: push, code signing, macOS ver
 
 **Checks.** The four commands above; logs at `/tmp/c88-full.log`, `/tmp/c88-clippy.log`,
 `/tmp/c88-selftest.log`. No CI dispatched, nothing pushed.
+
+## Round 2 — the plan written, 2026-12-06
+
+Round 1 closed at C88 and its plan is archived unchanged at
+[docs/history/plan-2026-12-06.md](docs/history/plan-2026-12-06.md). The new plan keeps the
+suite facts `documentation_test` holds and the owner-only *Blocked* list, and rearranges what
+is left into two workstreams and one rule.
+
+**Why these two.** The three refusals that closed round 1 — `list_item` (C87), the census's
+`section_header` items (C86) and the caption boundary (C17b) — are one missing thing seen from
+three sides: Docling's layout model reading the page as a page. The geometric half of it has a
+measured reach and a page that nobody has written: **22 two-column pages in 6 documents, 317
+crossings, 123 spliced lanes** (C85), with four separate row-level builds (C58, C59, C62, C67)
+all pointing at a column set the readers never derive. That is workstream A, in four measured
+phases from a read-only census (C89) to captions (C92). The other half — a learned labeller —
+is not in this plan, and C87's numbers say what it would be worth.
+
+**And one axis never measured.** Every cost claim in this repository is an observation of a
+test run: the gate takes 52 minutes, the corpus report 113 seconds, and no conversion's time
+or memory has ever been measured. Workstream B measures it before anything is changed, then
+changes only what the measurement names, behind the same ratchet and with byte-identical
+output.
+
+**The rule** is round 1's, unchanged: one measured cycle at a time, the whole corpus converted
+by both trees, keep a change only if no document reads worse, otherwise revert to a
+byte-identical tree and record the measurement. No CI, no push; `scripts/test.sh --full` run
+locally is the gate.
+
+**First cycle.** C89 — the page's columns measured corpus-wide, read-only: the corridors that
+span each page's text band, the column set they imply, and what fraction of the reference's
+blocks on that page the set would order correctly. If that census does not cover the
+reference's own grouping, there is nothing to build and the round ends there.
