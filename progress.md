@@ -7684,3 +7684,60 @@ regeneration with the per-document diff as its argument.
 **16** (green after regeneration, and the 30-second report run twice more for the mutation and
 its restore); `compare_mode_test` **18**; `documentation_test` **4** after the suite count moved
 1,504 → **1,505**; `cargo fmt --all --check` clean; clippy on the touched crates clean.
+## C113 — A3's denominator, corpus-wide (2026-12-07, read-only)
+
+**Rule.** C89b's corridor, re-run from its own surviving script (`/tmp/c89_census2.py`): a
+2 pt grid over the page's words, a column is corridor where less than 55% of the text band's
+height is covered, ≥ 12 pt wide, pages with 8+ words. Items are the `texts` of each reading
+(ours from the C111 conversions in `/tmp/c111-out`, the references committed); an item crosses
+when its x-range overlaps the corridor. A *splice* is a crossing item of ours whose normalised
+text contains two or more reference lane blocks' texts — the shape a reorder may not split.
+
+**The pages and the crossings** (27 pages carry a corridor; C89b's 25 plus `basicapi`'s two,
+which have fewer than four blocks a side):
+
+| document | pages | ours crossing | of ours on them | the reference crossing | of the reference's |
+|---|---|---|---|---|---|
+| `arxiv_attention` | 2 | 7 | 25 | 72 | 81 |
+| `basicapi` | 2 | 6 | 6 | 5 | 5 |
+| `irs_f1040` | 1 | 24 | 62 | 25 | 552 |
+| `math_batchnorm` | 3 | 15 | 31 | 6 | 27 |
+| `math_gan` | 1 | 0 | 15 | 0 | 15 |
+| `math_layernorm` | 3 | 27 | 48 | 13 | 37 |
+| `math_seq2seq` | 3 | 40 | 55 | 12 | 158 |
+| `tracemonkey` | 12 | 165 | 271 | 10 | 416 |
+| **all** | **27** | **284** | **513** | **143** | **1,291** |
+
+**`tracemonkey`'s 200/319 does not re-derive, and the reason is the build.** C106 measured it
+on C90c, whose itemisation was finer and was reverted byte-identical (C99: no branch, stash or
+blob holds it). Today the same twelve corridor pages hold **271** of our items, **165 of them
+crossing (60.9%)** — the *share* C106 reported (62.7%) reproduces, the absolute cannot, because
+the item count it was a share of was that build's.
+
+**The splices — the denominator A3 actually needs** (crossing items holding two or more
+reference lane blocks):
+
+| document | our crossing items | holding 2+ lane blocks | lane blocks held |
+|---|---|---|---|
+| `tracemonkey` | 165 | **49** | 269 |
+| `math_seq2seq` | 37 | **23** | 416 |
+| `irs_f1040` | 21 | **16** | 114 |
+| `math_layernorm` | 26 | 1 | 2 |
+| `arxiv_attention`, `basicapi`, `math_batchnorm`, `math_gan` | 34 | 0 | 0 |
+| **all** | **277** | **89** | **801** |
+
+`math_seq2seq`'s 416 is inflated by containment on short lane blocks (a "the" inside a
+paragraph), so the item count matters more than the block count there; `arxiv_attention` shows
+the other edge of the rule — the reference itself crosses the corridor on 72 of its 81 items,
+so crossing alone is not the loss. What the loss is: **89 items of ours holding two or more of
+the reference's lane blocks**, 49 of them `tracemonkey`'s.
+
+**A3's admission test, restated corpus-wide.** No design passes unless it **lowers the 89
+splices** while raising neither `rows`, `differs` nor `only-ours` on any document; on
+`tracemonkey` alone it must still hold **449 rows / 144 differs / 97 only-ours / 52 form
+items**, and today also its **165 of 271** crossing share. C90c and C91 failed exactly here
+(rows 449 → 600 and 452; `math_seq2seq` and `irs_f1040` worse), so the restated test is the
+same refusal with its scope measured.
+
+**Checks.** Read-only: `pdftotext -bbox` over the corpus's PDFs, the C111 conversions, C89b's
+own corridor script. No source change, no test run.
