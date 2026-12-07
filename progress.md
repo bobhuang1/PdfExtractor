@@ -7100,6 +7100,15 @@ reading change is argued with.
 clean. Not run: the full workspace suite — only the two affected packages, as the change
 touches nothing outside `pdfextractor-ui`'s ratchet and `pdfextractor-cli`'s report.
 
+**The gate, run after the fact (2026-12-07).** C101 was kept without the exit check the rule
+calls for — the corpus report ran, the full suite did not — so it was run over that exact tree
+(`2d1a441`, a detached worktree at `/tmp/c101-gate` with its own `CARGO_TARGET_DIR`, log
+`/tmp/c101-gate.log`): **exit 0 — 105 targets, 1,501 passed, 1 ignored, 0 failed**. The test
+targets' own times sum to **2,561 s (42.7 min)** on a tree that predates C105's cap, and the
+wall time was **58.6 min** including a from-scratch build; C100's gate over the C93/C94 tree was
+2,323 s warm, so the page-count row cost nothing measurable. No failure occurred and none was
+skipped.
+
 ## C102 — the OCR engine is built when a page needs it (2026-12-07)
 
 **Why.** C96 measured the eager build and named its price: every born-digital PDF at
