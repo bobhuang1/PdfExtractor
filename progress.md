@@ -7453,4 +7453,54 @@ everything else to Tesseract.
 **Checks.** Read-only: the probe above, `pdftoppm` renders, and the engine's own debug lines;
 no source change, no test run beyond the builds the probe needed.
 
+## C110 — the last published cell: styled items, held at 0 against 515 (2026-12-07)
+
+**Why.** C98 named five cells the gate does not compare: fonts, rotation angle, page rotation,
+AcroForm widgets and scans. Widgets went on the ratchet at C107, page counts at C101. C110 was
+to take the next one, and the measurement says which is left.
+
+**Fonts cannot be held at all.** Neither side publishes a font: of the 62 references' 4,430
+items the keys are `self_ref`, `parent`, `children`, `content_layer`, `label`, `prov`, `orig`,
+`text`, `captions`, `references`, `footnotes`, `data`, `annotations`, `meta`, `level`,
+`enumerated`, `marker`, `formatting`, `hyperlink`, `image`, `code_language`, `comments`; the
+`prov` keys are `page_no`, `bbox`, `charspan`; the tables' `data` keys are `table_cells`,
+`num_rows`, `num_cols`, `orientation`, `grid`; and `meta` is empty. The four files that match
+`font` do so inside their prose ("Fun with fonts", "embedded the Ubuntu fo…"), not in a key.
+This reading publishes the same key set and also carries none, and the model says so
+outright: `convert_doc`'s comment — "the model, which has no field Docling publishes for it".
+A ratchet row needs two readings; a font row has none.
+
+**What *is* published is the styling.** Docling's `formatting` block (`bold`, `italic`,
+`underline`, `strikethrough`, `script`) is on **515 items in 17 documents**: `drawing` 238,
+`FloatingPictures` 115, `calibre_demo` 87, `README` 34, `testPictures` 9, and twelve more with
+1–7. Of the flags: **119 bold, 18 italic, 6 underlined, 2 struck through, 4 superscript, 4
+subscript**. This reading publishes none — zero `formatting` blocks in every conversion sampled
+and in the whole run.
+
+**What changed.** `diff::Summary` and `diff::Numbers` gained `formatted_ours`/`formatted_theirs`:
+the items carrying a `formatting` block, counted from each document whole. `Numbers::worse_than`
+holds the pair exactly in both directions, like the page and widget rows, with the empty-memory
+guard. Today the pair is **0 ours against the reference's 515**, and that is deliberate: a
+reading that starts to emit styling is argued for by regenerating the baseline — the same trade
+a widget fix is — rather than sliding past unseen.
+
+**Measured.** Regenerating the baseline moved **only** the styled-item pair and the note: 515
+total on the reference side, 0 on ours, and no other field of any document changed (diffed field
+by field). The row bites: with `drawing`'s reference count temporarily 237, the report failed
+naming *"drawing: styled items in the reference: 237 → 238"*, and passed again after the
+baseline was regenerated.
+
+**What the row cannot do.** Our side is 0 by construction, so nothing this reading does today
+can regress it: the row's live half is the reference's count (an edited reference is refused)
+and its future half is the day styling is read. That is the honest limit of closing a blind
+spot whose cell this reading has never filled — the same reason fonts are refused rather than
+held at 0 for no reference at all.
+
+**Checks.** `pdfextractor-ui` lib **136 passed**, including the new rule's test (both
+directions, the reference's count, the empty-memory guard); the corpus report **16 passed** on
+the regenerated baseline and 15 passed/1 failed on the mutation; `compare_mode_test` 18,
+`documentation_test` after the suite count moved to **1,504**, `cargo fmt --all --check` and
+clippy on the touched crates clean.
+
+
 

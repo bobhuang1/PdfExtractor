@@ -176,6 +176,12 @@ cut to what the panel lists. A document with no widget on either side holds none
 rule starts at the baseline that first records one — `irs_f1040`, whose 51 reference boxes
 stand against our 66.
 
+The **styled-item count** is ratcheted the same way. Docling publishes `formatting` — bold,
+italic, underline, strikethrough, script — on 515 of the corpus's items, and this reading
+publishes none of them, so the pair is held at 0 against 515 with the same exact rule and the
+same argument: the reference's count catches an edited reference, and a reading that starts to
+emit styling is argued for by regenerating the baseline, not accepted silently.
+
 The **placed rows** are ratcheted too, as a *rate* rather than a count: a form's
 letterless items are placed one row per line of the form and drawn one picture per page,
 and what the baseline records is how many items those rows stand for. More rows for the

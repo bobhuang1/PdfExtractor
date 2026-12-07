@@ -604,6 +604,11 @@ pub struct Summary {
     /// which are cut to what the panel lists, so a long form is counted whole.
     pub widgets_ours: usize,
     pub widgets_theirs: usize,
+    /// The items each reading set in a named style, ours then the reference's: Docling's
+    /// `formatting` block (bold, italic, underline, strikethrough, script), which the
+    /// reference publishes and this reading does not yet emit at all.
+    pub formatted_ours: usize,
+    pub formatted_theirs: usize,
     /// Blocks and rows left out of this view because the work is bounded.
     pub truncated: usize,
     /// What the comparison noticed beyond the block rows: a page missing from
@@ -643,6 +648,8 @@ impl Summary {
             pages_theirs: 0,
             widgets_ours: 0,
             widgets_theirs: 0,
+            formatted_ours: 0,
+            formatted_theirs: 0,
             truncated: 0,
             notes: Vec::new(),
             labels: Vec::new(),
@@ -1234,6 +1241,18 @@ pub struct Numbers {
     pub widgets_ours: usize,
     #[serde(default)]
     pub widgets_theirs: usize,
+    /// The items each reading set in a named style, ours then the reference's — Docling's
+    /// `formatting` block, which says bold, italic, underline, strikethrough or script for
+    /// an item. Held exactly in both directions: C98 found the cell uncompared, and the
+    /// reference publishes 515 of them while this reading publishes none, so the accepted
+    /// reading is 0 on our side and a reading that starts to publish styling is argued
+    /// for by regenerating the baseline — the same trade a widget fix is. The reference's
+    /// own count is held so an edited reference has to be argued for too, and a memory
+    /// with no formatted item on either side holds nothing.
+    #[serde(default)]
+    pub formatted_ours: usize,
+    #[serde(default)]
+    pub formatted_theirs: usize,
 }
 
 impl Numbers {
@@ -1276,6 +1295,8 @@ impl Numbers {
             pages_theirs: summary.pages_theirs,
             widgets_ours: summary.widgets_ours,
             widgets_theirs: summary.widgets_theirs,
+            formatted_ours: summary.formatted_ours,
+            formatted_theirs: summary.formatted_theirs,
         }
     }
 
@@ -1413,6 +1434,25 @@ impl Numbers {
             worse.push(format!(
                 "form widgets in the reference: {} → {}",
                 was.widgets_theirs, self.widgets_theirs
+            ));
+        }
+        // Styled items are the third cell of the same kind: C98 found that neither side's
+        // bold, italic, underline, strikethrough or script is compared. The reference
+        // publishes 515 of them and this reading publishes none, so the accepted reading
+        // is 0 on our side; a reading that starts to emit styling is a deliberate
+        // regeneration, exactly as a widget fix is, and the reference's count is held so
+        // an edited reference is argued for the same way.
+        let remembered_formatting = was.formatted_ours > 0 || was.formatted_theirs > 0;
+        if remembered_formatting && self.formatted_ours != was.formatted_ours {
+            worse.push(format!(
+                "styled items read: {} → {} (the reference has {})",
+                was.formatted_ours, self.formatted_ours, self.formatted_theirs
+            ));
+        }
+        if was.formatted_theirs > 0 && self.formatted_theirs != was.formatted_theirs {
+            worse.push(format!(
+                "styled items in the reference: {} → {}",
+                was.formatted_theirs, self.formatted_theirs
             ));
         }
         if self.placed_items * was.placed < was.placed_items * self.placed {
@@ -1796,6 +1836,8 @@ pub fn compare_documents(ours: &Value, reference: &Value) -> (Vec<Row>, Summary,
         .map_or(0, serde_json::Map::len);
     counted.widgets_ours = widgets(ours);
     counted.widgets_theirs = widgets(reference);
+    counted.formatted_ours = formatted(ours);
+    counted.formatted_theirs = formatted(reference);
     counted.notes = page_notes(ours, reference);
     counted.truncated += summary.truncated;
     counted.notes.extend(summary.notes);
@@ -1820,6 +1862,27 @@ fn widgets(document: &Value) -> usize {
                     item.get("label")
                         .and_then(Value::as_str)
                         .is_some_and(|label| label.starts_with("checkbox"))
+                })
+                .count()
+        })
+}
+
+/// How many items a reading set in a named style: the ones carrying Docling's
+/// `formatting` block (bold, italic, underline, strikethrough, script).
+///
+/// They are a reading of the page's type, not of its words, and no row in the comparison
+/// counts them: a run that stops being read as bold leaves the rows without moving any
+/// count that says why.
+fn formatted(document: &Value) -> usize {
+    document
+        .get("texts")
+        .and_then(Value::as_array)
+        .map_or(0, |items| {
+            items
+                .iter()
+                .filter(|item| {
+                    item.get("formatting")
+                        .is_some_and(|format| !format.is_null())
                 })
                 .count()
         })
@@ -6605,6 +6668,8 @@ mod tests {
             pages_theirs: 0,
             widgets_ours: 0,
             widgets_theirs: 0,
+            formatted_ours: 0,
+            formatted_theirs: 0,
         }
     }
 
@@ -6781,6 +6846,42 @@ mod tests {
         let mut widgets_now = nothing.clone();
         widgets_now.widgets_ours = 3;
         assert_eq!(widgets_now.worse_than(&nothing), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_styled_item_count_that_moves_in_either_direction_is_a_regression() {
+        // C98's census: the reference publishes styling — bold, italic, underline,
+        // strikethrough, script — on 515 items and this reading publishes none, and no row
+        // saw either count.
+        let mut was = remembered(10, 5);
+        was.formatted_theirs = 515;
+        assert!(was.clone().worse_than(&was).is_empty());
+
+        // A reading that starts to publish styling is a deliberate regeneration, not a
+        // silent improvement: the accepted reading is 0, exactly as a widget fix is a
+        // regeneration.
+        let mut styled = was.clone();
+        styled.formatted_ours = 119;
+        assert_eq!(
+            styled.worse_than(&was),
+            vec!["styled items read: 0 → 119 (the reference has 515)"]
+        );
+
+        // The reference's own count is the other half: an edited reference has to be
+        // argued for.
+        let mut other_reference = was.clone();
+        other_reference.formatted_theirs = 514;
+        assert_eq!(
+            other_reference.worse_than(&was),
+            vec!["styled items in the reference: 515 → 514"]
+        );
+
+        // Every other document has no styled item on either side, and a memory written
+        // before this row existed records none; neither holds anything.
+        let nothing = remembered(10, 5);
+        let mut now = nothing.clone();
+        now.formatted_theirs = 3;
+        assert_eq!(now.worse_than(&nothing), Vec::<String>::new());
     }
 
     #[test]

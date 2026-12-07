@@ -2423,6 +2423,8 @@ mod tests {
                     pages_theirs: 1,
                     widgets_ours: 0,
                     widgets_theirs: 0,
+                    formatted_ours: 0,
+                    formatted_theirs: 0,
                     truncated: 0,
                     notes: Vec::new(),
                     labels: vec![diff::LabelScore {
@@ -2543,6 +2545,8 @@ mod tests {
             vec![
                 "contained",
                 "differs",
+                "formattedOurs",
+                "formattedTheirs",
                 "labels",
                 "missing",
                 "notation",

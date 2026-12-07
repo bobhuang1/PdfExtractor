@@ -12,10 +12,11 @@ C106 closed A3 as **refused** (a reorder that keeps the itemisation buys 0.02 po
 is inside merged items), C107 put a form's **widget count** in the ratchet (`irs_f1040` 66
 against the reference's 51, both directions), and C108 re-took C95's thread-count finding under
 C105's cap and **refused** it (one thread is 22–61% slower now; eight buys 3 s). The gate over
-the tree they leave is green — **105 targets, 1,502 passed, 1 ignored, 0 failed, 698 s**. What remains is **C110**, B2 in the
-narrow form C109 admitted: a line-alignment measure separates upright from upside-down by
-3.0–7.1× on left-aligned scans, so those pages can skip two detection passes; justified text
-and sideways pages keep Tesseract's readings.
+the tree they leave is green — **105 targets, 1,502 passed, 1 ignored, 0 failed, 698 s**. C110 closed the last of C98's
+published cells (styled items: 515 in the reference, none ours, held exactly). What remains is
+**C111**, B2 in the narrow form C109 admitted: a line-alignment measure separates upright from
+upside-down by 3.0–7.1× on left-aligned scans, so those pages can skip two detection passes;
+justified text and sideways pages keep Tesseract's readings.
 
 ## Where the project stands
 
@@ -141,7 +142,8 @@ a refusal whatever it saves.
 | C107 | — (owner-directed) | **Kept — the ratchet holds a form's widget count:** `irs_f1040`'s 66 checkbox rows against the reference's 51, held in both directions; the only cell of C98's five with data on both sides. |
 | C108 | — (owner-directed; C95 re-taken) | **Refused — no thread count beats the cap:** under `OMP_THREAD_LIMIT=1` the quality suite costs 79.1 s at one test thread, 70.4 at two, 64.8 at four and 64.2 at eight, and the page-range suite 30.7, 19.1 and 16.4 — C95's one-thread advantage is gone, and eight buys ~3 s for a gate of per-target runs. |
 | C109 | B1 | **Measured, read-only — lines align to one edge by 3.0–7.1× on left-aligned scans, so upright is separable from upside-down without Tesseract; justified text (1.1–1.5×) and sideways pages (1.7–2.3×) are not.** Admits B2 only in the narrow form: two detection passes saved on a confident scanned page. |
-| C110 | B2 | The measure, if and only if B1 admits it, behind the rotation tests and the OCR suites. |
+| C110 | — (owner-directed; C98's cells) | **Kept — the ratchet holds styled items:** Docling publishes `formatting` on 515 of the corpus's items (bold 119, italic 18, underline 6, strikethrough 2, script 4+4) and our reading publishes none; the pair is held exactly both ways. Fonts cannot be held at all: no field exists on either side. |
+| C111 | B2 | The measure, in the narrow form C109 admitted, behind the rotation tests and the OCR suites. |
 
 A1 ran first and closed A3 (C106); C107 was the owner's ratchet row, taken between them because
 it was the cheapest cell C98 named with data on both sides; C108 re-took C95's thread-count
@@ -154,7 +156,7 @@ because it can refuse cheaply, B2 only on B1's margin. Each cycle's row lands in
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is
 built with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,503 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,504 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
