@@ -5927,7 +5927,8 @@ would be admitted; a later cycle that passes it can be scheduled without re-argu
 (captions judged with the column set) is dropped with it: no column set survives C90 on a page
 that holds a caption, and C17b already records the boundary as refused.
 
-**What the round now is.** C91 = B1, per-document cost through the built binary, read-only;
+**What the round now is.** B1 — per-document cost through the built binary, read-only — which
+is C92 as the plan stands, because C91 was taken first as A3 at the owner's request (below);
 C92 = B2, only what B1 names, kept only on byte-identical output and a lower cost on the same
 measurement; C93 = A3, held. The C89 census and the C90 refusals stay in the record as the
 finding they are — the page's own whitespace explains 97.4% of the reference's two-column order,
@@ -5938,3 +5939,74 @@ instead of paying for it again.
 cycles table) and this section. `cargo fmt --all --check` clean, `cargo test -q -p
 pdfextractor-cli --test documentation_test` **4 passed**; the suite facts it holds are
 untouched. No source file changed, no corpus run needed, no push.
+
+## C91 — the item-boundary rebuild: nine builds, all refused (2026-12-07)
+
+**Why.** A3 of round 2, taken before B1 at the owner's request: rebuild how item boundaries are
+made from rows so a page's columns can be honoured without fragmenting paragraphs. The C90
+builds had established that the band is right about order and that honouring it splits or
+inflates items, because a paragraph is currently *made* by merging a row's two column lines.
+
+**What was built.** The rebuild, in the layout crate: a page whose rows share a gutter is read as
+**lanes** — a row whose band is clear is cut at it, a block that reaches across the band
+separates the page, and each lane's blocks are handed to the paragraphing on their own — so a
+line's "full width", its leaf's left edge and its hanging indent are its column's rather than the
+page's. Nine builds measured the parts of that.
+
+**The best build.** `tracemonkey` **differs 144 → 106**, only-ours **97 → 89**, only-reference
+**79 → 13**, order **85.18% → 94.40%** (rows 449 → 452); `math_batchnorm` 97 → 93 differs,
+69 → 68 only-ours, 45 → 28 theirs, order 94.38 → 96.80; `math_layernorm` 76 → 65, 72 → 59, order
+85.13 → 89.50; `math_gan` 70 → 58, 88 → 56, order 93.66 → 93.90. The lane model delivers the
+order C89 promised: 94.40% against the census's 97.42% ceiling, with `tracemonkey`'s
+reference-only rows falling from 79 to 13.
+
+**Why it is still refused.** Three documents read worse: `math_seq2seq` differs **89 → 104** and
+order **94.35% → 92.90%**, `irs_f1040` only-reference 23 → 24 and order 96.83 → 96.60,
+`arxiv_attention` order 95.84 → 95.80 (one pair). Headings fell to **223 of 234**: `cjk_japanese`
+1 → 0 and `math_batchnorm` 19 → 16. The ratchet refuses on all three counts, and the rule is that
+no document may read worse.
+
+**What the nine builds found, in the order they were found.**
+
+1. *A paragraph flows across the column break.* `tracemonkey`'s abstract ends `…type informa-`
+   at the foot of the left column and continues `tion to generate…` at the head of the right. As
+   spliced rows that is one item; as lanes it is two, and the reference holds it as one. Lanes do
+   not remove the loss, they move it from order to itemisation.
+2. *A full-width block set in word-sized cells looks like a row to cut.* `tracemonkey`'s author
+   block is one line of names across the page; cutting every row that crosses the band split it
+   into two half-lines. Requiring the band to be clear in the row before cutting fixed that case
+   and read worse overall, because the rows it stopped cutting then had to be classified some
+   other way.
+3. *A leaf's edge has to be the column's.* With the leaf's outermost edge, one superscript `∗`
+   beside `tracemonkey`'s abstract made every line after it "indented" and every paragraph a line
+   (452 breaks on the document). The densest-edge fix repaired the abstract and moved
+   `cjk_japanese`'s heading and two of `math_batchnorm`'s, so it had to be scoped to lanes, where
+   it also needed the edge shift to be read in both directions.
+4. *Page selection is the crux and has no clean rule yet.* The strict test — both sides of the
+   band are columns of prose, half their lines longer than a table entry — gives the best build.
+   Keeping a page's gutter while declining to read it as lanes reads *worse* than either
+   extreme, because the heading rules still cut rows on a page that has no lanes. The loose test
+   (one prose line on a side) admits pages whose right side is an algorithm box or a strip of
+   display equations (`math_seq2seq` page 14), and those pages fragment.
+5. *The C90b admission test was met on one document, not the corpus.* The best build reproduces
+   `tracemonkey`'s itemisation better than baseline (452 rows / 106 / 89 against 449 / 144 / 97)
+   and still loses `math_seq2seq`, `irs_f1040` and `arxiv_attention`. The test was written to ask
+   exactly that question, and the answer is no.
+
+**Reverted.** `git checkout -- crates/layout/src/lib.rs`; `git status` clean, no debug hooks, no
+test touched. `cargo test -p pdfextractor-layout` **80 unit + 6 corpus tests passed**;
+`cargo test -q -p pdfextractor-ui --test corpus_report_test` green over the C88 tree (**16
+passed**, 227 of 234 headings), so the accepted baseline stands and the nine builds' logs are the
+measurement (`/tmp/c91-report.log`, `/tmp/c91b…c91i-report.log`, best at `/tmp/c91c-report.log`).
+
+**One trap worth recording.** `cargo test -p pdfextractor-ui --test corpus_report_test` builds
+the ui test crate but **not** `pdfextractor-cli`, which the report drives; after a revert the
+first run measured the stale binary from the last build and reported the refused reading
+(`tracemonkey` 186 differs) as if it were the reverted tree. `cargo build -p pdfextractor-cli`
+first, then the report — the second run was green.
+
+**What it means for the round.** Workstream A's geometry is confirmed right about order and its
+item-boundary price is now measured corpus-wide, not predicted: a rebuild that reads lanes without
+a paragraph model that can span a column break, and without a per-page rule for full-width blocks
+set in cells, cannot be kept. That is the finding. The round goes to B1 (C92) as C90b decided, and
+A3 stays held behind the same admission test.
