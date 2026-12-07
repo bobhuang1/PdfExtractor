@@ -7580,3 +7580,32 @@ and every other field on the document has to hold. Priced as **C118; not started
 
 **Checks.** Read-only: one conversion (`--ocr never`), one `--compare` run, and a throwaway
 example over `compare_documents` (deleted after the census; no source file left behind).
+## C118 — the form's duplicate captions: two builds, both refused (2026-12-07)
+
+**Why.** C117 found the one defect on our side among the form's 27 surplus checkbox rows: five
+duplicate captions on the dependent table (`student Full-time Permanently and totally disabled`
+three times, `disabled and totally Permanently Full-time student` twice). The table sets eight
+boxes 50 pt apart under phrases 90 pt wide, so the corridor between two boxes offers both
+phrases to each of them.
+
+**Attempt 1 — nearest owner.** A run belongs to the box standing nearest it. `irs_f1040`:
+widgets **66 → 57** (nine boxes left wordless and dropped), `checkbox_unselected` recall
+**47 → 38** of 51, precision 39/54 → 38/51, character agreement 99.9 → **99.4%**, reading order
+96.832 → **94.586%**, reference-only rows 23 → 27. Refused; reverted.
+
+**Attempt 2 — nearest owner, with the line walk as a fallback** so no box is left wordless. The
+widget count holds at **66** and precision rises **39/54 → 44/59**, but recall falls 47 → **46**
+of 51, character agreement 99.9 → **99.4%**, reading order 96.832 → **95.109%** over 112 pairs,
+and the form's placed items fall **359 → 346** in 28 rows. The compare mode refused the document
+(*below the floor*).
+
+**Why the defect cannot be fixed alone.** The five duplicates are our row's *shape*: one item
+holding the line's phrase per box is what keeps 359 items in 29 rows aligned with the reference's
+51 checkbox items and 462 text items. Giving each box its own phrase is more precise per item
+(44/59 against 39/54) and reads worse per document — agreement, order and placed items all fall —
+and this round keeps documents, not items. Left as recorded; the ratchet still holds 66 / 51.
+
+**Checks.** Two release builds, one conversion and one compare run each; the tree was reverted
+byte-identical (`git status` clean) and the restored reading compares *at or above the whole
+ratchet* (66 widgets, 47/51, 99.9%, order 96.8%); the throwaway example is deleted. No source
+change kept.

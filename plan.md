@@ -140,12 +140,12 @@ C3 is last because C97 already showed the bridge cannot be replaced, only made c
 | C115 | C1 | B2 in the one-pass form the cost census admitted — the 180° verification skipped when the stored reading's edge margin clears 3×. Opened by C109: the two passes are 71–72% of a scanned page's time, so one skipped pass is ~15 s, a third of a confident page. The two-pass form is refused (no signal before the passes run). **Census done; build not started.** | passes per page (**done**: 2 confident, 4 sideways, 0 with `/Rotate`) and their time share (**done**: 71–72%). | The four rotation tests and `ocr_quality_test` green, every corpus output byte-identical, the skipped passes counted per page. |
 | C116 | C3 | The bridge re-taken and decided. | Per-run and per-document `.doc` seconds. | A byte-identical build that lowers it, or the accept recorded. |
 | C117 | A (the widget row) | **Measured, read-only — the form's widget row itemised:** 66 vs 51 is 39 agreed, 15 answered by the reference's *text* and 12 alone; 17 of the surplus is page 2, where the reference types no checkbox at all, and the 4 missing are C24's boxes. | the row-by-row pairing of `compare_documents`. | the classification, and one keepable candidate (C118). |
-| C118 | A (the widget row) | The five duplicate captions on the form's dependent tables (66 → 61). Priced by C117; **not started**. | the five duplicated captions and the rows they sit on. | The corpus report green on a deliberately regenerated baseline with every other `irs_f1040` field held — or the fix refused because a text row moves. |
+| C118 | A (the widget row) | **Measured, refused —** giving each box of the dependent table its own phrase (nearest owner) is more precise per item and reads worse per document: twice built, twice reverted. Nearest owner alone drops 9 boxes (66 → 57, recall 47 → 38); with the line walk as a fallback it holds 66 and lifts precision 39/54 → 44/59, but agreement 99.9 → 99.4%, order 96.832 → 95.109% and placed items 359 → 346, and the compare mode refuses it. | the five duplicated captions and the rows they sit on (**done**). | The corpus report green on the expanded rows — it is not: the duplicates are what the row's block alignment is made of. |
 
 C111 opens the round because it decides what the rest can hold; B1 follows because it is
 read-only and turns A3's refusal into a scope; the cost cycles come last because the reading's
-scope is decided before its speed. **C117 has run (read-only, recorded in `progress.md`); every
-cycle that builds is still unstarted.**
+scope is decided before its speed. **C117 and C118 have run** (a read-only census and a refused build, both in `progress.md`);
+every other cycle is unstarted.**
 
 ## Suite facts (held by `documentation_test`)
 
