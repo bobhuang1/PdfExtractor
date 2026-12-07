@@ -6553,3 +6553,97 @@ was warm (1.1 s) in this census and the historical figure's build state is not r
 `documentation_test` re-run after the edits (4 passed) — the counts it holds did not move,
 because no test was added, removed or renamed and the census added no documentation
 numbers to any count it reads.
+
+## C96 — OCR on the corpus: `auto` recognises no PDF page (2026-12-07)
+
+**Why.** The second follow-up after C91. B1 measured what `--ocr always` adds and C92b
+put a scanned page at ~7.7 s, but nobody had measured what the *default* (`auto`) does to
+the corpus: which pages it recognises, on what evidence, and what it costs when it
+recognises nothing. Read-only: no source change.
+
+**What was run.** The **13 PDFs** the golden references name (**88 pages**), each document
+in its own process at `--ocr auto` and `--ocr never`, one warm run then three timed, the
+last output of each mode kept. Auto and never were then compared byte for byte and page
+by page, and each document had a `RUST_LOG=pdfextractor_pipeline=debug,pdfextractor_ocr_engine=debug`
+run to catch the pipeline's own OCR lines and the orientation readings. The corpus's one
+non-PDF document (`invoice_scan.png`) was measured the same way, and then
+`test-data/ccitt_scan.pdf` — the only multi-page image-only PDF in the tree — was broken
+down page by page with `--page-range`, medians of three, with the Tesseract command line
+timed on the same pixels.
+
+**The rule, from the code.** `needs_ocr = page.spans.is_empty() || reading.ocr ==
+OcrMode::Always` (`crates/pipeline/src/lib.rs:969`): `auto` recognises a page only when
+the parser found **no text span at all** on it. The engine itself is built by
+`with_worker_ocr_engine` for every mode except `never`, before the conversion — so `auto`
+constructs Tesseract even when no page needs it.
+
+**The corpus, auto against never:**
+
+| Document | Pages | auto | never | delta | Peak RSS (auto) | Pages recognised |
+|---|---:|---:|---:|---:|---:|---:|
+| `arxiv_attention.pdf` | 15 | 0.640 s | 0.400 s | +0.241 s | 76 MiB | 0 |
+| `basicapi.pdf` | 3 | 0.436 s | 0.192 s | +0.244 s | 51 MiB | 0 |
+| `cjk_chinese.pdf` | 1 | 0.286 s | 0.040 s | +0.246 s | 39 MiB | 0 |
+| `cjk_japanese.pdf` | 1 | 0.317 s | 0.031 s | +0.285 s | 39 MiB | 0 |
+| `dummy.pdf` | 1 | 0.302 s | 0.030 s | +0.272 s | 39 MiB | 0 |
+| `irs_f1040.pdf` | 2 | 0.382 s | 0.095 s | +0.287 s | 43 MiB | 0 |
+| `math_batchnorm.pdf` | 11 | 0.527 s | 0.222 s | +0.305 s | 41 MiB | 0 |
+| `math_gan.pdf` | 9 | 0.630 s | 0.373 s | +0.257 s | 110 MiB | 0 |
+| `math_layernorm.pdf` | 14 | 0.533 s | 0.262 s | +0.272 s | 47 MiB | 0 |
+| `math_seq2seq.pdf` | 15 | 0.461 s | 0.205 s | +0.256 s | 42 MiB | 0 |
+| `rtl_arabic.pdf` | 1 | 0.376 s | 0.066 s | +0.311 s | 39 MiB | 0 |
+| `rtl_hebrew.pdf` | 1 | 0.402 s | 0.067 s | +0.335 s | 39 MiB | 0 |
+| `tracemonkey.pdf` | 14 | 0.551 s | 0.265 s | +0.286 s | 45 MiB | 0 |
+| **all 13** | **88** | **5.84 s** | **2.25 s** | **+3.59 s** | | **0** |
+
+**Output is byte-identical in all 13**, and the delta is the shape of engine construction,
+not of recognition: it stays at **+0.24 to +0.34 s whatever the page count** (one page or
+fifteen), every `auto` run carries **six Tesseract `ObjectCache` warnings** and no `never`
+run carries one, peak RSS is **17–18 MiB higher**, and the debug run finds **no orientation
+reading and no OCR line** on any document. The boundary is "no text at all", not "little
+text": `basicapi.pdf` page 2, whose entire text layer is `page 2 / 3` (15 characters), and
+`dummy.pdf` (12 characters, one span) both keep their text layer and are not re-read — so
+a scan that carries a one-line text layer is never recognised under `auto`.
+
+**The corpus's one recognised page** is not a PDF page: `invoice_scan.png` (the only
+non-PDF document in the 62) has no text layer, so `auto` reads it — **25.86 s** against
+**0.02 s** at `never`, 4 text items, and the correct `Invoice 12345` where the fax reads
+`Inveice`. So of the corpus's 89 pages (88 PDF + 1 image), exactly **one** is recognised
+under the default.
+
+**The scanned document, page by page.** `test-data/ccitt_scan.pdf`: 2 pages, 620 × 350 pt,
+one 1-bit CCITT image per page (3067 B and 754 B) at 72 dpi, no text layer; `--ocr never`
+writes the two pages with no text in **0.03 s**. `--ocr auto` recognises both:
+
+| Page | Image | auto (median of three) | Runs | Recognised |
+|---|---|---:|---|---|
+| 1 | 620×350, 1-bit CCITT, 3067 B | **42.52 s** | 42.52 / 31.40 / 47.17 | 4 items, 69 characters |
+| 2 | 620×350, 1-bit CCITT, 754 B | **46.67 s** | 46.67 / 47.46 / 45.31 | 4 items, 69 characters |
+| whole document | | 88.39 s | | 8 items (sum of the pages) |
+
+Both pages carry the same invoice and read the same four lines — `ACME SUPPLIES`,
+`Inveice 12345`, `Total Due 42.50`, `Thank you for your business.` — the second page's
+image being the same page in a four-times denser CCITT encoding. The process floor is
+0.05 s.
+
+**Where a scanned page's seconds go.** With no `/Rotate` and no text layer the page is put
+through orientation detection: the stored reading scores **5325** and the 180° reading
+**786**, so only those two are read (the 90°/270° pair is read only when the stored score
+is under 1500), and then the page is read for the document — **three `recognize` calls**.
+Each `recognize` asks Tesseract for the UTF-8 text and for the TSV, and Tesseract
+recognises the page for each — about **six engine runs per page**. The engine is the cost:
+`tesseract` alone takes **13.65 s** (psm 3) / **10.46 s** (psm 6) on page 1's own pixels,
+and **4.76 s** on the 1275×1650 invoice photo, which is why the tiny 72-dpi fax page costs
+more than the photo despite a quarter of the pixels. Page 1's spread (31.4–47.2 s) is
+Tesseract's own variance under the desktop's load; the medians are the numbers above.
+
+**What it means.** On this corpus `--ocr auto` is a **+0.28 s per document no-op** (engine
+construction) and one recognised page in 89; forced OCR is what C92b's 7.7 s/page figure
+was measuring. The interesting case for later cycles is the `auto` boundary itself: a page
+with a 15-character text layer is not re-read, so a scan with a typed header is silently
+left as its text layer says — measured, not changed here.
+
+**Checks.** No source change: this section and C96's row in `plan.md` are the record.
+`documentation_test` re-run after the edits (4 passed). Harness `/tmp/ocr-census/measure.py`;
+numbers `/tmp/ocr-census/results.json` and `summary.json`, page JSONs under
+`/tmp/ocr-census/s/`.
