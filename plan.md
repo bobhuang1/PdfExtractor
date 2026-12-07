@@ -114,6 +114,13 @@ of a test run.
 Each cycle's row lands in the table above with its numbers, or into a *Measured, no build* row
 if the measurement refuses it, exactly as C86 and C87 were recorded.
 
+## Cycle results — round 2
+
+| Cycle | Workstream | Result |
+|---|---|---|
+| C89 | A1 | **Measured, read-only — the page's columns are there, and they order the reference's blocks.** A *corridor* is ≥ 12 pt of x over which no word of the page stands for at least 55% of its text band. Of the **80 PDF pages** of the corpus's referenced documents, **20 carry one** — 12 of `tracemonkey`'s 14, 2 of `math_layernorm`'s and `math_seq2seq`'s, 1 each of `arxiv_attention`, `irs_f1040`, `math_batchnorm` and `math_gan`. On those pages the reference holds **1,154 text blocks wholly inside a lane** and **39 crossing the corridor** (10 in `tracemonkey` — C85's spliced captions; 20 in `irs_f1040`, a form whose fields span the page). Ordering the lane blocks by **(lane, top)** reproduces the reference's own body order on **97.42% of 1,126 pairs**: `tracemonkey` **100.0% of 632**, `math_seq2seq` 100% of 91, `math_layernorm` 100% of 91, `math_gan` 100% of 105, `arxiv_attention` 100% of 36, `math_batchnorm` 83.0% of 171. **Our reading on the same pages agrees on 87.66% of 632 matched pairs**, every inversion in `tracemonkey` (76) and `math_layernorm` (2). A stricter corridor — one that spans the whole band with no full-width block anywhere, so the page is columns top to bottom — finds 17 pages and agrees on 97.92% of 2,162 pairs with nothing crossing it. |
+| C89a | A1 | **The decision A2 needed.** The geometric column set explains the reference's own block order on two-column pages to 97.4%, and our reading is ~10 points behind it on the same pages, so the gap A2 would close is real and bounded (632 pairs, essentially `tracemonkey`). The model also has to treat the 39 corridor-crossing blocks as the page's separators rather than as lanes — `tracemonkey`'s 10 are the captions. Read-only: `pdftotext -bbox` per page against the corpus and the reference JSONs; no source change, no test. |
+
 ## Suite facts (held by `documentation_test`)
 
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is

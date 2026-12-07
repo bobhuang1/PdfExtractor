@@ -5816,3 +5816,39 @@ locally is the gate.
 span each page's text band, the column set they imply, and what fraction of the reference's
 blocks on that page the set would order correctly. If that census does not cover the
 reference's own grouping, there is nothing to build and the round ends there.
+
+## C89 — the page's columns measured corpus-wide (2026-12-06)
+
+**Why.** A1 of round 2: before building anything, establish whether the page's own whitespace
+carries the columns, and whether those columns explain the reference's order. Read-only.
+
+**What a corridor is here.** ≥ 12 pt of x over which no word of the page stands for at least
+55% of its text band (`pdftotext -bbox` words, so the evidence is the page and not either
+reading). A stricter test — no word anywhere in the band, so the page is columns from top to
+bottom — is reported beside it.
+
+**What it found.** Of the **80 PDF pages** of the corpus's referenced documents, **20 carry a
+corridor** (12 of `tracemonkey`'s 14; 2 each of `math_layernorm` and `math_seq2seq`; 1 each of
+`arxiv_attention`, `irs_f1040`, `math_batchnorm`, `math_gan`). On those pages the reference
+holds **1,154 text blocks wholly inside a lane** and **39 crossing the corridor** — 10 in
+`tracemonkey` (C85's spliced captions) and 20 in `irs_f1040` (a form whose fields span the
+page). Ordering the lane blocks by **(lane, top)** reproduces the reference's own body order on
+**97.42% of 1,126 pairs** (`tracemonkey` 100.0% of 632, `math_seq2seq` 100% of 91,
+`math_layernorm` 100% of 91, `math_gan` 100% of 105, `arxiv_attention` 100% of 36,
+`math_batchnorm` 83.0% of 171). **Our reading on the same 17 pages agrees on 87.66% of 632
+matched pairs**, and every inversion is `tracemonkey` (76) or `math_layernorm` (2).
+
+**The strict corridor**, spanning the whole band: 17 pages, **97.92% of 2,162 pairs**, nothing
+crossing it — the same answer from the strict side, which is what makes the 55% figure safe
+rather than a guess.
+
+**What it decides.** A2 is worth building and its size is known: about **10 points of block
+order on ~630 pairs**, essentially `tracemonkey`, if the readers derive the corridor and order
+lanes left then right with the 39 crossing blocks as separators. The census also names A2's
+hazard in advance: the set must not fire on a page whose corridor exists only because the page
+is a form (`irs_f1040`) or on a lane that is a figure.
+
+**Checks.** Read-only — `pdftotext -bbox` per page (`/tmp/c89_census2.py`, `/tmp/c89_ours.py`)
+over 80 pages against `/tmp/c82out` and `test-data/golden/docling`; no source file, no test
+target and no reading touched. `cargo fmt --all --check` clean and `documentation_test` **4
+passed** after this record. No push.
