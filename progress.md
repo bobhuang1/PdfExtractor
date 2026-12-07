@@ -7741,3 +7741,54 @@ same refusal with its scope measured.
 
 **Checks.** Read-only: `pdftotext -bbox` over the corpus's PDFs, the C111 conversions, C89b's
 own corridor script. No source change, no test run.
+## C114 — the gate re-censused at the cap (2026-12-07, read-only)
+
+**Why.** C95's per-target census is from before C105's cap, and C108 only measured two suites.
+The gate is now the round's slowest single check (about eleven minutes), and no cycle since has
+said where the minutes sit.
+
+**The run.** `scripts/test.sh --full`, **exit 0 — 105 targets, 1,504 passed, 1 ignored, 0
+failed**, **666 s wall** and **658.5 s summed over the targets** (the rest is linking and the
+harness's own start-up). This is also the first gate over the furniture row (`0a4860c`).
+
+| target | tests | seconds |
+|---|---|---|
+| `tests/cli_test.rs` | 155 | **147.2** |
+| `tests/docling_golden_test.rs` | 44 | **63.1** |
+| `tests/ocr_quality_test.rs` | 5 | **61.8** |
+| `tests/real_corpus_test.rs` | 6 | 48.1 |
+| `tests/ui_process_test.rs` | 16 | 40.4 |
+| `tests/determinism_test.rs` | 1 | 32.2 |
+| `tests/corpus_report_test.rs` | 16 | 29.3 |
+| `tests/picture_fixed_point_test.rs` | 5 | 26.5 |
+| `tests/ocr_integration.rs` | 5 | 22.4 |
+| `tests/limits_matrix_test.rs` | 3 | 21.7 |
+| `tests/md_golden_test.rs` | 17 | 16.1 |
+| `tests/crypt_fuzz_test.rs` | 1 | 15.5 |
+| `tests/compare_test.rs` | 5 | 15.4 |
+| `tests/page_range_test.rs` | 16 | 15.3 |
+| `tests/real_world_test.rs` | 12 | 14.1 |
+| `tests/formats_golden_test.rs` | 11 | 12.7 |
+| `tests/fixture_test.rs` | 16 | 10.7 |
+| `tests/documentation_test.rs` | 4 | 8.7 |
+| `ui` lib unittests | 137 | 7.1 |
+| `tests/compare_mode_test.rs` | 18 | 5.4 |
+| the other 85 targets | — | 44.7 in all (max 4.7) |
+
+**What the cap changed.** C95's census had `ocr_quality_test` at 1,051 s and `page_range_test`
+at 444 s; at one thread per recognition they are **61.8 s** and **15.3 s**. The hot spots now
+are not OCR: **`cli_test` at 147 s** (155 runs of the child binary), the Docling oracle at 63 s
+and the OCR suites at 62 s between them.
+
+**The priced candidate: the debug binary the end-to-end tests spawn.** Every `cli_test` case
+runs `target/debug/pdfextractor-cli` as a child, and a debug conversion is **6.1× slower** than
+the release one on the same document — `tracemonkey` **1.87 s** debug against **0.31 s**
+release, `irs_f1040` 0.40–0.56 s debug. That is the shape of `cli_test`'s 147 s: 155 child runs
+at 0.95 s apiece, mostly conversion. The lever is a dev-profile `opt-level` for the conversion
+crates (or pointing the end-to-end tests at the release binary); its price is measured — an
+incremental debug rebuild of pipeline plus CLI is **9.7 s** on this machine, and a cold one is
+a minute or so — against a plausible 60–90 s off the gate. Priced here, not built: the next
+cost cycle takes it.
+
+**Checks.** Read-only: the gate itself (green), plus the debug/release conversion timings and
+one incremental rebuild. No source change.
