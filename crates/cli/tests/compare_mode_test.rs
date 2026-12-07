@@ -296,6 +296,8 @@ fn a_memory_no_reading_can_meet(stem: &str) -> Memory {
                 widgets_theirs: 0,
                 formatted_ours: 0,
                 formatted_theirs: 0,
+                furniture_ours: 0,
+                furniture_theirs: 0,
             },
         )]),
     }
@@ -328,6 +330,8 @@ fn dummy_as_read() -> Numbers {
         widgets_theirs: 0,
         formatted_ours: 0,
         formatted_theirs: 0,
+        furniture_ours: 0,
+        furniture_theirs: 0,
     }
 }
 

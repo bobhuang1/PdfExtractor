@@ -2425,6 +2425,8 @@ mod tests {
                     widgets_theirs: 0,
                     formatted_ours: 0,
                     formatted_theirs: 0,
+                    furniture_ours: 0,
+                    furniture_theirs: 0,
                     truncated: 0,
                     notes: Vec::new(),
                     labels: vec![diff::LabelScore {
@@ -2547,6 +2549,8 @@ mod tests {
                 "differs",
                 "formattedOurs",
                 "formattedTheirs",
+                "furnitureOurs",
+                "furnitureTheirs",
                 "labels",
                 "missing",
                 "notation",

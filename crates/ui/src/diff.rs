@@ -609,6 +609,14 @@ pub struct Summary {
     /// reference publishes and this reading does not yet emit at all.
     pub formatted_ours: usize,
     pub formatted_theirs: usize,
+    /// The items each reading set as the page's furniture, ours then the reference's:
+    /// Docling's `content_layer`. C111 found the field on every item of both readings and
+    /// held nowhere; this pair is the one cell of that census with values on both sides
+    /// (95 against 104), so it is a comparison rather than a placeholder.
+    #[serde(default)]
+    pub furniture_ours: usize,
+    #[serde(default)]
+    pub furniture_theirs: usize,
     /// Blocks and rows left out of this view because the work is bounded.
     pub truncated: usize,
     /// What the comparison noticed beyond the block rows: a page missing from
@@ -650,6 +658,8 @@ impl Summary {
             widgets_theirs: 0,
             formatted_ours: 0,
             formatted_theirs: 0,
+            furniture_ours: 0,
+            furniture_theirs: 0,
             truncated: 0,
             notes: Vec::new(),
             labels: Vec::new(),
@@ -1253,6 +1263,14 @@ pub struct Numbers {
     pub formatted_ours: usize,
     #[serde(default)]
     pub formatted_theirs: usize,
+    /// The items each reading set as the page's furniture, ours then the reference's:
+    /// Docling's `content_layer`. C111 found the field on every item of both readings and
+    /// held nowhere; this pair is the one cell of that census with values on both sides
+    /// (95 against 104), so it is a comparison rather than a placeholder.
+    #[serde(default)]
+    pub furniture_ours: usize,
+    #[serde(default)]
+    pub furniture_theirs: usize,
 }
 
 impl Numbers {
@@ -1297,6 +1315,8 @@ impl Numbers {
             widgets_theirs: summary.widgets_theirs,
             formatted_ours: summary.formatted_ours,
             formatted_theirs: summary.formatted_theirs,
+            furniture_ours: summary.furniture_ours,
+            furniture_theirs: summary.furniture_theirs,
         }
     }
 
@@ -1453,6 +1473,24 @@ impl Numbers {
             worse.push(format!(
                 "styled items in the reference: {} → {}",
                 was.formatted_theirs, self.formatted_theirs
+            ));
+        }
+        // Furniture is the fourth cell of the same kind: C111 found `content_layer` on every
+        // item of both readings and compared nowhere. Unlike the widgets and the styling it
+        // is a comparison with content on both sides — 95 against 104 today — and it moves
+        // with a real reading decision: a header this reading stops calling furniture, or a
+        // body line it starts calling furniture, changes a count that says why.
+        let remembered_furniture = was.furniture_ours > 0 || was.furniture_theirs > 0;
+        if remembered_furniture && self.furniture_ours != was.furniture_ours {
+            worse.push(format!(
+                "furniture read: {} → {} (the reference has {})",
+                was.furniture_ours, self.furniture_ours, self.furniture_theirs
+            ));
+        }
+        if was.furniture_theirs > 0 && self.furniture_theirs != was.furniture_theirs {
+            worse.push(format!(
+                "furniture in the reference: {} → {}",
+                was.furniture_theirs, self.furniture_theirs
             ));
         }
         if self.placed_items * was.placed < was.placed_items * self.placed {
@@ -1838,6 +1876,8 @@ pub fn compare_documents(ours: &Value, reference: &Value) -> (Vec<Row>, Summary,
     counted.widgets_theirs = widgets(reference);
     counted.formatted_ours = formatted(ours);
     counted.formatted_theirs = formatted(reference);
+    counted.furniture_ours = furniture(ours);
+    counted.furniture_theirs = furniture(reference);
     counted.notes = page_notes(ours, reference);
     counted.truncated += summary.truncated;
     counted.notes.extend(summary.notes);
@@ -1883,6 +1923,28 @@ fn formatted(document: &Value) -> usize {
                 .filter(|item| {
                     item.get("formatting")
                         .is_some_and(|format| !format.is_null())
+                })
+                .count()
+        })
+}
+
+/// How many items a reading set as the page's furniture: the items whose `content_layer`
+/// says so.
+///
+/// C111 found the field carried a value on every item of both readings and compared
+/// nowhere. Furniture is where a page's header, its footer and its page number sit apart
+/// from the body, so the count is a reading of what belongs to the page rather than to the
+/// text — 95 of ours against the reference's 104.
+fn furniture(document: &Value) -> usize {
+    document
+        .get("texts")
+        .and_then(Value::as_array)
+        .map_or(0, |items| {
+            items
+                .iter()
+                .filter(|item| {
+                    item.get("content_layer")
+                        .is_some_and(|layer| layer == "furniture")
                 })
                 .count()
         })
@@ -6670,6 +6732,8 @@ mod tests {
             widgets_theirs: 0,
             formatted_ours: 0,
             formatted_theirs: 0,
+            furniture_ours: 0,
+            furniture_theirs: 0,
         }
     }
 
@@ -6881,6 +6945,46 @@ mod tests {
         let nothing = remembered(10, 5);
         let mut now = nothing.clone();
         now.formatted_theirs = 3;
+        assert_eq!(now.worse_than(&nothing), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_furniture_count_that_moves_in_either_direction_is_a_regression() {
+        // C111's census: both readings publish `content_layer` on every item and no row
+        // saw it — 95 furniture items here against the reference's 104.
+        let mut was = remembered(10, 5);
+        was.furniture_ours = 95;
+        was.furniture_theirs = 104;
+        assert!(was.clone().worse_than(&was).is_empty());
+
+        // A header the reading stops calling furniture is a line that moved into the body.
+        let mut header_lost = was.clone();
+        header_lost.furniture_ours = 94;
+        assert_eq!(
+            header_lost.worse_than(&was),
+            vec!["furniture read: 95 → 94 (the reference has 104)"]
+        );
+
+        // One it starts calling furniture is body text claimed for the page.
+        let mut header_invented = was.clone();
+        header_invented.furniture_ours = 96;
+        assert_eq!(
+            header_invented.worse_than(&was),
+            vec!["furniture read: 95 → 96 (the reference has 104)"]
+        );
+
+        // The reference's own count is the other half: an edited reference is argued for.
+        let mut other_reference = was.clone();
+        other_reference.furniture_theirs = 103;
+        assert_eq!(
+            other_reference.worse_than(&was),
+            vec!["furniture in the reference: 104 → 103"]
+        );
+
+        // A memory with no furniture on either side holds none.
+        let nothing = remembered(10, 5);
+        let mut now = nothing.clone();
+        now.furniture_theirs = 8;
         assert_eq!(now.worse_than(&nothing), Vec::<String>::new());
     }
 

@@ -92,7 +92,7 @@ const BASELINE_UPDATE: &str = "CORPUS_BASELINE";
 const BASELINE_NOTE: &str = "The Compare mode's numbers per document, as measured by crates/cli/tests/\
      corpus_report_test.rs over test-data/real with --ocr never. No document may get worse than this file: \
      more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, a lower reading order over ten \
-     or more block pairs, a page count that moves either way, a form-widget count that moves either way, a styled-item count that moves either way, fewer of the reference's placed items, or a form line placed as more rows (or \
+     or more block pairs, a page count that moves either way, a form-widget count that moves either way, a styled-item count that moves either way, a furniture count that moves either way, fewer of the reference's placed items, or a form line placed as more rows (or \
      drawn as more page pictures) for the same items fails the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the \
      argument. See test-data/golden/README.md.";
 
@@ -218,6 +218,10 @@ struct Line {
     /// the reference's. Held by the ratchet in both directions, like the pages.
     formatted_ours: usize,
     formatted_theirs: usize,
+    /// The items each side set as the page's furniture (`content_layer`), ours then the
+    /// reference's: the one published cell C111 found real on both sides.
+    furniture_ours: usize,
+    furniture_theirs: usize,
     /// How each label fared, from [`diff::Summary::labels`]: the per-label precision and
     /// recall the panel shows and this table adds up over the corpus.
     labels: Vec<diff::LabelScore>,
@@ -273,6 +277,8 @@ impl Line {
             widgets_theirs: numbers.widgets_theirs,
             formatted_ours: numbers.formatted_ours,
             formatted_theirs: numbers.formatted_theirs,
+            furniture_ours: numbers.furniture_ours,
+            furniture_theirs: numbers.furniture_theirs,
             labels: report.summary.labels.clone(),
             missing: report.summary.missing.clone(),
             // The gate has already held this report (`gate::Session::compare`), so the
@@ -357,6 +363,8 @@ impl Line {
             widgets_theirs: self.widgets_theirs,
             formatted_ours: self.formatted_ours,
             formatted_theirs: self.formatted_theirs,
+            furniture_ours: self.furniture_ours,
+            furniture_theirs: self.furniture_theirs,
         }
     }
 
@@ -1731,6 +1739,8 @@ mod placed_rows {
             widgets_theirs: 0,
             formatted_ours: 0,
             formatted_theirs: 0,
+            furniture_ours: 0,
+            furniture_theirs: 0,
         }
     }
 

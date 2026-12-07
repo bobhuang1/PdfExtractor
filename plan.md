@@ -134,7 +134,7 @@ C3 is last because C97 already showed the bridge cannot be replaced, only made c
 | Cycle | Workstream | What it is | First measurement | Exit check |
 |---|---|---|---|---|
 | C111 | A1 | **Measured, read-only — one holdable pair among the published-but-unheld fields:** `content_layer` (both sides, furniture 95 against 104) and `hyperlink` (19 against 33) carry values on both sides; captions (3 items) and `code_language` (88) are the reference's alone; annotations, references, footnotes, image and meta are empty on both. | the per-field, per-side coverage counts (**done**). | The table and the pair — **`content_layer`'s furniture count**, exact on nine of the seventeen documents that have any. |
-| C112 | A2 | `furniture_ours` / `furniture_theirs`, held exactly like the page count. Named by C111; **not started**. | its per-document values (measured: 95 against 104). | `corpus_report_test` green, a mutation of either side refused by name, baseline regenerated. |
+| C112 | A2 | **Kept — the ratchet holds the page's furniture:** `furniture_ours` / `furniture_theirs`, the items whose `content_layer` says `furniture`, exactly in both directions with the page count's argument. Baseline regenerated: **95 against 104**, only the two fields added; a baseline edited to 2 on `irs_f1040` is refused by name. | its per-document values (**done**: 95/104, exact on nine of seventeen documents). | `corpus_report_test` 16 green, the mutation refused (`furniture read: 2 → 1 (the reference has 5)`), baseline regenerated, documentation green at 1,505. |
 | C113 | B1 | The cross-corridor item denominator, corpus-wide. Read-only. | `tracemonkey` 200/319 reproduced, then every corridor document. | The table and A3's restated admission test. |
 | C114 | C2 | The gate re-censused at the cap. Read-only. | Per-target times. | Top three named, one candidate priced. |
 | C115 | C1 | B2 in the one-pass form the cost census admitted — the 180° verification skipped when the stored reading's edge margin clears 3×. Opened by C109: the two passes are 71–72% of a scanned page's time, so one skipped pass is ~15 s, a third of a confident page. The two-pass form is refused (no signal before the passes run). **Census done; build not started.** | passes per page (**done**: 2 confident, 4 sideways, 0 with `/Rotate`) and their time share (**done**: 71–72%). | The four rotation tests and `ocr_quality_test` green, every corpus output byte-identical, the skipped passes counted per page. |
@@ -144,15 +144,15 @@ C3 is last because C97 already showed the bridge cannot be replaced, only made c
 
 C111 opens the round because it decides what the rest can hold; B1 follows because it is
 read-only and turns A3's refusal into a scope; the cost cycles come last because the reading's
-scope is decided before its speed. **C117 and C118 have run** (a read-only census and a refused build, both in `progress.md`);
-every other cycle is unstarted.**
+scope is decided before its speed. **C111 and C112 have run and are kept** (the census and the furniture row), and **C117 and C118**
+(a newer census and a refused build); every other cycle is unstarted.
 
 ## Suite facts (held by `documentation_test`)
 
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,504 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,505 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the

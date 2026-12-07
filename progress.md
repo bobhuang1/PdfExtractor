@@ -7648,3 +7648,39 @@ first because its population is a quarter of the furniture's and a link regressi
 the items' text as well.
 
 **Checks.** Read-only: 62 conversions, one census script, no source change.
+
+## C112 — the ratchet holds the page's furniture (2026-12-07)
+
+**Why.** C111 found exactly one published cell with values on both sides: `content_layer`,
+whose `furniture` value marks the items that belong to the page rather than to its text —
+95 of ours against the reference's 104. Nothing in the ratchet saw either count.
+
+**What changed.** `diff::Summary` and `diff::Numbers` carry `furniture_ours` /
+`furniture_theirs`; `furniture()` counts the items of each `texts` array whose
+`content_layer` is `furniture`; `worse_than` holds the pair **exactly in both directions** on
+the page rule's argument (a header that stops being furniture has moved into the body, a body
+line that starts being furniture has been claimed for the page, and a swapped reference is a
+different comparison), with the empty-memory guard so a document with none on either side
+holds nothing. A unit test pins both directions and the reference's own count;
+`BASELINE_NOTE`, `test-data/golden/README.md` and the plan state the rule.
+
+**Measured.** Baseline regenerated: **95 ours / 104 reference**, and the diff of the file adds
+only `furnitureOurs`/`furnitureTheirs` — no other value moved. Per document: exact on nine of
+the seventeen that have any (`FloatingPictures` 8/8, `basicapi` 3/3, `math_gan` 10/10,
+`math_layernorm` 14/14, `math_seq2seq` 31/31, and four with none either side);
+`arxiv_attention` 15/16, `math_batchnorm` 12/11, `calibre_demo` 0/2, `irs_f1040` 1/5,
+`floatingtbl_with_formula` 1/0, `headerPic`, `late_header`, `late_merged_header`, `notes_odt`
+0/1 each.
+
+**The mutation.** With `irs_f1040`'s remembered count edited to 2 the report refuses by name —
+`irs_f1040: furniture read: 2 → 1 (the reference has 5)` — and passes again after regeneration.
+
+**The honest limit.** The pair records a gap where it exists: five documents read no furniture
+here and one to five items there, and `floatingtbl_with_formula` the other way. The row does
+not close those gaps; it makes any change to them — including a fix — a deliberate baseline
+regeneration with the per-document diff as its argument.
+
+**Checks.** `pdfextractor-ui` lib **137** passed (the new test among them); `corpus_report_test`
+**16** (green after regeneration, and the 30-second report run twice more for the mutation and
+its restore); `compare_mode_test` **18**; `documentation_test` **4** after the suite count moved
+1,504 → **1,505**; `cargo fmt --all --check` clean; clippy on the touched crates clean.

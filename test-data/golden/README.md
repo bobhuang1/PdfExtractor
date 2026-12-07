@@ -182,6 +182,13 @@ publishes none of them, so the pair is held at 0 against 515 with the same exact
 same argument: the reference's count catches an edited reference, and a reading that starts to
 emit styling is argued for by regenerating the baseline, not accepted silently.
 
+The **furniture count** is the one published cell C111 found with values on *both* sides:
+`content_layer` says which items are the page's furniture — its header, footer and page
+number — and Docling reads 104 of them where this reading reads 95. It is held exactly in
+both directions like the page count (`furniture read: 95 → 96 (the reference has 104)`),
+because a header that stops being furniture has moved into the body, and a body line that
+starts being furniture has been claimed for the page.
+
 The **placed rows** are ratcheted too, as a *rate* rather than a count: a form's
 letterless items are placed one row per line of the form and drawn one picture per page,
 and what the baseline records is how many items those rows stand for. More rows for the
