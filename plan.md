@@ -128,11 +128,13 @@ a refusal whatever it saves.
 | Cycle | Workstream | What it is |
 |---|---|---|
 | C106 | A1 | **Refused (A3 closed):** a reorder that keeps itemisation passes the admission test and moves order by 0.02 points at most — the loss lives inside the 63% of items that cross the corridor. |
-| C107 | B1 | The orientation detector's cost page by page, and what a rotation-independent measure separates. Read-only. |
-| C108 | B2 | The measure, if and only if B1 admits it, behind the rotation tests and the OCR suites. |
+| C107 | — (owner-directed) | **Kept — the ratchet holds a form's widget count:** `irs_f1040`'s 66 checkbox rows against the reference's 51, held in both directions; the only cell of C98's five with data on both sides. |
+| C108 | B1 | The orientation detector's cost page by page, and what a rotation-independent measure separates. Read-only. |
+| C109 | B2 | The measure, if and only if B1 admits it, behind the rotation tests and the OCR suites. |
 
-A1 ran first and closed A3 (C106); B1 is next because it is read-only and can refuse cheaply;
-B2 only on B1's margin. Each cycle's row lands in
+A1 ran first and closed A3 (C106); C107 was the owner's ratchet row, taken between them because
+it was the cheapest cell C98 named with data on both sides; B1 is next because it is
+read-only and can refuse cheaply, B2 only on B1's margin. Each cycle's row lands in
 [progress.md](progress.md) and its result in this plan's cycle table as the round runs.
 
 ## Suite facts (held by `documentation_test`)
@@ -140,7 +142,7 @@ B2 only on B1's margin. Each cycle's row lands in
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is
 built with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,502 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,503 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the

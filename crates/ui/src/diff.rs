@@ -599,6 +599,11 @@ pub struct Summary {
     pub text_agreement: f64,
     pub pages_ours: usize,
     pub pages_theirs: usize,
+    /// The AcroForm widgets each reading published, ours then the reference's: the items
+    /// Docling labels `checkbox_*`. Counted from the documents rather than from the rows,
+    /// which are cut to what the panel lists, so a long form is counted whole.
+    pub widgets_ours: usize,
+    pub widgets_theirs: usize,
     /// Blocks and rows left out of this view because the work is bounded.
     pub truncated: usize,
     /// What the comparison noticed beyond the block rows: a page missing from
@@ -636,6 +641,8 @@ impl Summary {
             text_agreement: 1.0,
             pages_ours: 0,
             pages_theirs: 0,
+            widgets_ours: 0,
+            widgets_theirs: 0,
             truncated: 0,
             notes: Vec::new(),
             labels: Vec::new(),
@@ -1216,6 +1223,17 @@ pub struct Numbers {
     pub pages_ours: usize,
     #[serde(default)]
     pub pages_theirs: usize,
+    /// The AcroForm widgets each reading published, ours then the reference's — the items
+    /// Docling labels `checkbox_*`, which is how a form's boxes travel in its JSON. Held
+    /// exactly in both directions like the page counts: a widget that disappears is a
+    /// field the reading stopped publishing and one that appears is a field it invented,
+    /// so neither is an improvement to accept silently. A memory with no widget on either
+    /// side holds none — every document but `irs_f1040` — so the rule starts at the first
+    /// regeneration rather than refusing an old memory's whole corpus as `0 → 66`.
+    #[serde(default)]
+    pub widgets_ours: usize,
+    #[serde(default)]
+    pub widgets_theirs: usize,
 }
 
 impl Numbers {
@@ -1256,6 +1274,8 @@ impl Numbers {
             order_pairs: summary.order.pairs,
             pages_ours: summary.pages_ours,
             pages_theirs: summary.pages_theirs,
+            widgets_ours: summary.widgets_ours,
+            widgets_theirs: summary.widgets_theirs,
         }
     }
 
@@ -1374,6 +1394,25 @@ impl Numbers {
             worse.push(format!(
                 "pages in the reference: {} → {}",
                 was.pages_theirs, self.pages_theirs
+            ));
+        }
+        // Form widgets are the page rule's twin, and C98 found them unheld: `irs_f1040`
+        // is the corpus's only AcroForm, 51 reference widgets against our 66, and no row
+        // saw either count. A widget the reading stops publishing is a field gone and one
+        // it starts publishing is a field it invented, so neither direction is ours to
+        // accept silently; the reference's own count is held too, so an edited reference
+        // has to be argued for the same way.
+        let remembered_widgets = was.widgets_ours > 0 || was.widgets_theirs > 0;
+        if remembered_widgets && self.widgets_ours != was.widgets_ours {
+            worse.push(format!(
+                "form widgets read: {} → {} (the reference has {})",
+                was.widgets_ours, self.widgets_ours, self.widgets_theirs
+            ));
+        }
+        if was.widgets_theirs > 0 && self.widgets_theirs != was.widgets_theirs {
+            worse.push(format!(
+                "form widgets in the reference: {} → {}",
+                was.widgets_theirs, self.widgets_theirs
             ));
         }
         if self.placed_items * was.placed < was.placed_items * self.placed {
@@ -1755,6 +1794,8 @@ pub fn compare_documents(ours: &Value, reference: &Value) -> (Vec<Row>, Summary,
     counted.pages_theirs = reference["pages"]
         .as_object()
         .map_or(0, serde_json::Map::len);
+    counted.widgets_ours = widgets(ours);
+    counted.widgets_theirs = widgets(reference);
     counted.notes = page_notes(ours, reference);
     counted.truncated += summary.truncated;
     counted.notes.extend(summary.notes);
@@ -1762,6 +1803,26 @@ pub fn compare_documents(ours: &Value, reference: &Value) -> (Vec<Row>, Summary,
     counted.order = order;
     counted.missing = missing;
     (rows, counted, placed_pages)
+}
+
+/// How many AcroForm widgets a reading publishes: the items Docling labels `checkbox_*`.
+///
+/// They are form fields, not text, and no row in the comparison counts them: a box the
+/// reading stops emitting leaves the rows without moving any count that says why.
+fn widgets(document: &Value) -> usize {
+    document
+        .get("texts")
+        .and_then(Value::as_array)
+        .map_or(0, |items| {
+            items
+                .iter()
+                .filter(|item| {
+                    item.get("label")
+                        .and_then(Value::as_str)
+                        .is_some_and(|label| label.starts_with("checkbox"))
+                })
+                .count()
+        })
 }
 
 /// The blocks of a document, in the order its own body tree puts them.
@@ -6542,6 +6603,8 @@ mod tests {
             order_pairs: 0,
             pages_ours: 0,
             pages_theirs: 0,
+            widgets_ours: 0,
+            widgets_theirs: 0,
         }
     }
 
@@ -6674,6 +6737,50 @@ mod tests {
         pages_now.pages_ours = 14;
         pages_now.pages_theirs = 14;
         assert_eq!(pages_now.worse_than(&nothing), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_form_widget_count_that_moves_in_either_direction_is_a_regression() {
+        // C98's census: `irs_f1040` is the corpus's only AcroForm, 51 reference widgets
+        // against our 66, and no row in the ratchet saw either count — a box we stopped
+        // emitting moved no count that said why.
+        let mut was = remembered(10, 5);
+        was.widgets_ours = 66;
+        was.widgets_theirs = 51;
+        assert!(was.clone().worse_than(&was).is_empty());
+
+        // A widget the reading stopped publishing is a field it no longer reads.
+        let mut lost = was.clone();
+        lost.widgets_ours = 65;
+        assert_eq!(
+            lost.worse_than(&was),
+            vec!["form widgets read: 66 → 65 (the reference has 51)"]
+        );
+
+        // One it started publishing is a field it invented.
+        let mut gained = was.clone();
+        gained.widgets_ours = 67;
+        assert_eq!(
+            gained.worse_than(&was),
+            vec!["form widgets read: 66 → 67 (the reference has 51)"]
+        );
+
+        // The reference's own count is the other half: a swapped or edited reference is a
+        // different comparison and has to be argued for too.
+        let mut other_reference = was.clone();
+        other_reference.widgets_theirs = 50;
+        assert_eq!(
+            other_reference.worse_than(&was),
+            vec!["form widgets in the reference: 51 → 50"]
+        );
+
+        // Every other document publishes no widget on either side, and a memory written
+        // before this row existed records none; neither holds anything, so the rule starts
+        // at the first regeneration rather than refusing `0 → 66`.
+        let nothing = remembered(10, 5);
+        let mut widgets_now = nothing.clone();
+        widgets_now.widgets_ours = 3;
+        assert_eq!(widgets_now.worse_than(&nothing), Vec::<String>::new());
     }
 
     #[test]

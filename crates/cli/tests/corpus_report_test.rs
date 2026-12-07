@@ -92,7 +92,7 @@ const BASELINE_UPDATE: &str = "CORPUS_BASELINE";
 const BASELINE_NOTE: &str = "The Compare mode's numbers per document, as measured by crates/cli/tests/\
      corpus_report_test.rs over test-data/real with --ocr never. No document may get worse than this file: \
      more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, a lower reading order over ten \
-     or more block pairs, a page count that moves either way, fewer of the reference's placed items, or a form line placed as more rows (or \
+     or more block pairs, a page count that moves either way, a form-widget count that moves either way, fewer of the reference's placed items, or a form line placed as more rows (or \
      drawn as more page pictures) for the same items fails the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the \
      argument. See test-data/golden/README.md.";
 
@@ -209,6 +209,11 @@ struct Line {
     /// both directions — a page lost is text gone and a page gained is a page invented.
     pages_ours: usize,
     pages_theirs: usize,
+    /// The AcroForm widgets each side published: ours, then the reference's. Held by the
+    /// ratchet in both directions, like the pages — a widget lost is a field our reading no
+    /// longer emits and one gained is a field it invented.
+    widgets_ours: usize,
+    widgets_theirs: usize,
     /// How each label fared, from [`diff::Summary::labels`]: the per-label precision and
     /// recall the panel shows and this table adds up over the corpus.
     labels: Vec<diff::LabelScore>,
@@ -260,6 +265,8 @@ impl Line {
             order_pairs: report.summary.order.pairs,
             pages_ours: numbers.pages_ours,
             pages_theirs: numbers.pages_theirs,
+            widgets_ours: numbers.widgets_ours,
+            widgets_theirs: numbers.widgets_theirs,
             labels: report.summary.labels.clone(),
             missing: report.summary.missing.clone(),
             // The gate has already held this report (`gate::Session::compare`), so the
@@ -340,6 +347,8 @@ impl Line {
             order_pairs: self.order_pairs,
             pages_ours: self.pages_ours,
             pages_theirs: self.pages_theirs,
+            widgets_ours: self.widgets_ours,
+            widgets_theirs: self.widgets_theirs,
         }
     }
 
@@ -1710,6 +1719,8 @@ mod placed_rows {
             order_pairs: 0,
             pages_ours: 0,
             pages_theirs: 0,
+            widgets_ours: 0,
+            widgets_theirs: 0,
         }
     }
 

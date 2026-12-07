@@ -167,6 +167,15 @@ publishing is text that left it, and a page it starts publishing is one it inven
 either fails naming both counts (`pages read: 3 → 4 (the reference has 3)`). A reading
 change of that kind is argued for by regenerating the baseline, like every other.
 
+The **form-widget count** is ratcheted the same way and for the same reason: a box a
+reading stops emitting is a field it no longer reads and one it starts emitting is a field
+it invented, so the pair is held in both directions (`form widgets read: 65 → 66 (the
+reference has 51)`; the reference's own count is held too). Widgets are the items Docling
+labels `checkbox_*`, counted from each document whole rather than from the rows, which are
+cut to what the panel lists. A document with no widget on either side holds none, so the
+rule starts at the baseline that first records one — `irs_f1040`, whose 51 reference boxes
+stand against our 66.
+
 The **placed rows** are ratcheted too, as a *rate* rather than a count: a form's
 letterless items are placed one row per line of the form and drawn one picture per page,
 and what the baseline records is how many items those rows stand for. More rows for the

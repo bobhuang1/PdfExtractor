@@ -1,5 +1,5 @@
 {
-  "note": "The Compare mode's numbers per document, as measured by crates/cli/tests/corpus_report_test.rs over test-data/real with --ocr never. No document may get worse than this file: more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, a lower reading order over ten or more block pairs, a page count that moves either way, fewer of the reference's placed items, or a form line placed as more rows (or drawn as more page pictures) for the same items fails the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the argument. See test-data/golden/README.md.",
+  "note": "The Compare mode's numbers per document, as measured by crates/cli/tests/corpus_report_test.rs over test-data/real with --ocr never. No document may get worse than this file: more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, a lower reading order over ten or more block pairs, a page count that moves either way, a form-widget count that moves either way, fewer of the reference's placed items, or a form line placed as more rows (or drawn as more page pictures) for the same items fails the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the argument. See test-data/golden/README.md.",
   "measured": {
     "by": "crates/cli/tests/corpus_report_test.rs",
     "corpus": "test-data/real",
@@ -25,7 +25,9 @@
       "order": 1.0,
       "orderPairs": 2,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "EquationWithAboveAndBelowCaption": {
       "rows": 6,
@@ -45,7 +47,9 @@
       "order": 1.0,
       "orderPairs": 4,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "FloatingPictures": {
       "rows": 203,
@@ -65,7 +69,9 @@
       "order": 0.9693500298151461,
       "orderPairs": 130,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "README": {
       "rows": 144,
@@ -85,7 +91,9 @@
       "order": 0.9036544850498339,
       "orderPairs": 43,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "VariousPictures": {
       "rows": 12,
@@ -105,7 +113,9 @@
       "order": 1.0,
       "orderPairs": 7,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "annotations_calc": {
       "rows": 4,
@@ -125,7 +135,9 @@
       "order": 1.0,
       "orderPairs": 1,
       "pagesOurs": 1,
-      "pagesTheirs": 1
+      "pagesTheirs": 1,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "arxiv_attention": {
       "rows": 279,
@@ -145,7 +157,9 @@
       "order": 0.9583689763330482,
       "orderPairs": 168,
       "pagesOurs": 15,
-      "pagesTheirs": 15
+      "pagesTheirs": 15,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "basicapi": {
       "rows": 9,
@@ -165,7 +179,9 @@
       "order": 0.9047619047619048,
       "orderPairs": 7,
       "pagesOurs": 3,
-      "pagesTheirs": 3
+      "pagesTheirs": 3,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "booleans_calc": {
       "rows": 1,
@@ -185,7 +201,9 @@
       "order": 1.0,
       "orderPairs": 1,
       "pagesOurs": 1,
-      "pagesTheirs": 1
+      "pagesTheirs": 1,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "brief_odt": {
       "rows": 12,
@@ -205,7 +223,9 @@
       "order": 1.0,
       "orderPairs": 11,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "calibre_demo": {
       "rows": 117,
@@ -225,7 +245,9 @@
       "order": 0.8757020757020757,
       "orderPairs": 91,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "chart_cross_sheet_calc": {
       "rows": 5,
@@ -245,7 +267,9 @@
       "order": 1.0,
       "orderPairs": 4,
       "pagesOurs": 2,
-      "pagesTheirs": 2
+      "pagesTheirs": 2,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "chart_sheet_calc": {
       "rows": 7,
@@ -265,7 +289,9 @@
       "order": 0.8,
       "orderPairs": 5,
       "pagesOurs": 2,
-      "pagesTheirs": 2
+      "pagesTheirs": 2,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "chart_types_impress": {
       "rows": 11,
@@ -285,7 +311,9 @@
       "order": 1.0,
       "orderPairs": 11,
       "pagesOurs": 1,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "chartex": {
       "rows": 19,
@@ -305,7 +333,9 @@
       "order": 1.0,
       "orderPairs": 5,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "cjk_chinese": {
       "rows": 3,
@@ -325,7 +355,9 @@
       "order": 1.0,
       "orderPairs": 2,
       "pagesOurs": 1,
-      "pagesTheirs": 1
+      "pagesTheirs": 1,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "cjk_japanese": {
       "rows": 3,
@@ -345,7 +377,9 @@
       "order": 1.0,
       "orderPairs": 3,
       "pagesOurs": 1,
-      "pagesTheirs": 1
+      "pagesTheirs": 1,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "drawing": {
       "rows": 248,
@@ -365,7 +399,9 @@
       "order": 0.938563250826413,
       "orderPairs": 158,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "dummy": {
       "rows": 1,
@@ -385,7 +421,9 @@
       "order": 1.0,
       "orderPairs": 1,
       "pagesOurs": 1,
-      "pagesTheirs": 1
+      "pagesTheirs": 1,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "equation": {
       "rows": 1,
@@ -405,7 +443,9 @@
       "order": 1.0,
       "orderPairs": 1,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "filler_rows_calc": {
       "rows": 2,
@@ -425,7 +465,9 @@
       "order": 1.0,
       "orderPairs": 2,
       "pagesOurs": 2,
-      "pagesTheirs": 2
+      "pagesTheirs": 2,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "filler_rows_over_cap_calc": {
       "rows": 2,
@@ -445,7 +487,9 @@
       "order": 1.0,
       "orderPairs": 2,
       "pagesOurs": 1,
-      "pagesTheirs": 1
+      "pagesTheirs": 1,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "floatingtbl_with_formula": {
       "rows": 9,
@@ -465,7 +509,9 @@
       "order": 1.0,
       "orderPairs": 3,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "headerPic": {
       "rows": 3,
@@ -485,7 +531,9 @@
       "order": 1.0,
       "orderPairs": 1,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "header_footer_odt": {
       "rows": 3,
@@ -505,7 +553,9 @@
       "order": 1.0,
       "orderPairs": 3,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "inventory": {
       "rows": 5,
@@ -525,7 +575,9 @@
       "order": 1.0,
       "orderPairs": 5,
       "pagesOurs": 3,
-      "pagesTheirs": 3
+      "pagesTheirs": 3,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "inventory_calc": {
       "rows": 4,
@@ -545,7 +597,9 @@
       "order": 1.0,
       "orderPairs": 4,
       "pagesOurs": 3,
-      "pagesTheirs": 3
+      "pagesTheirs": 3,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "irs_f1040": {
       "rows": 210,
@@ -565,7 +619,9 @@
       "order": 0.9683168316831683,
       "orderPairs": 101,
       "pagesOurs": 2,
-      "pagesTheirs": 2
+      "pagesTheirs": 2,
+      "widgetsOurs": 66,
+      "widgetsTheirs": 51
     },
     "late_header": {
       "rows": 4,
@@ -585,7 +641,9 @@
       "order": 1.0,
       "orderPairs": 3,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "late_merged_header": {
       "rows": 4,
@@ -605,7 +663,9 @@
       "order": 1.0,
       "orderPairs": 3,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "master_animations_impress": {
       "rows": 8,
@@ -625,7 +685,9 @@
       "order": 1.0,
       "orderPairs": 3,
       "pagesOurs": 2,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math-accents": {
       "rows": 1,
@@ -645,7 +707,9 @@
       "order": 1.0,
       "orderPairs": 1,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math-bold-italic": {
       "rows": 9,
@@ -665,7 +729,9 @@
       "order": 1.0,
       "orderPairs": 7,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math-escaping": {
       "rows": 1,
@@ -685,7 +751,9 @@
       "order": 1.0,
       "orderPairs": 1,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math-lim": {
       "rows": 1,
@@ -705,7 +773,9 @@
       "order": 1.0,
       "orderPairs": 1,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math-literal": {
       "rows": 1,
@@ -725,7 +795,9 @@
       "order": 1.0,
       "orderPairs": 1,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math-matrix": {
       "rows": 1,
@@ -745,7 +817,9 @@
       "order": 1.0,
       "orderPairs": 1,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math-mso2k7": {
       "rows": 10,
@@ -765,7 +839,9 @@
       "order": 1.0,
       "orderPairs": 9,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math-nary": {
       "rows": 3,
@@ -785,7 +861,9 @@
       "order": 1.0,
       "orderPairs": 3,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math-overstrike": {
       "rows": 2,
@@ -805,7 +883,9 @@
       "order": 1.0,
       "orderPairs": 0,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math-placeholders": {
       "rows": 1,
@@ -825,7 +905,9 @@
       "order": 1.0,
       "orderPairs": 1,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math-rad": {
       "rows": 2,
@@ -845,7 +927,9 @@
       "order": 1.0,
       "orderPairs": 2,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math-subscripts": {
       "rows": 6,
@@ -865,7 +949,9 @@
       "order": 1.0,
       "orderPairs": 5,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math-vertical_stacks": {
       "rows": 4,
@@ -885,7 +971,9 @@
       "order": 1.0,
       "orderPairs": 4,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math_batchnorm": {
       "rows": 259,
@@ -905,7 +993,9 @@
       "order": 0.9437864887406172,
       "orderPairs": 110,
       "pagesOurs": 11,
-      "pagesTheirs": 11
+      "pagesTheirs": 11,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math_gan": {
       "rows": 218,
@@ -925,7 +1015,9 @@
       "order": 0.9366151866151866,
       "orderPairs": 112,
       "pagesOurs": 9,
-      "pagesTheirs": 9
+      "pagesTheirs": 9,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math_layernorm": {
       "rows": 353,
@@ -945,7 +1037,9 @@
       "order": 0.851341551849166,
       "orderPairs": 197,
       "pagesOurs": 14,
-      "pagesTheirs": 14
+      "pagesTheirs": 14,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "math_seq2seq": {
       "rows": 327,
@@ -965,7 +1059,9 @@
       "order": 0.9435449050086355,
       "orderPairs": 193,
       "pagesOurs": 15,
-      "pagesTheirs": 15
+      "pagesTheirs": 15,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "mathtype": {
       "rows": 3,
@@ -985,7 +1081,9 @@
       "order": 1.0,
       "orderPairs": 1,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "merged_table": {
       "rows": 9,
@@ -1005,7 +1103,9 @@
       "order": 0.8571428571428571,
       "orderPairs": 7,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "nested_table": {
       "rows": 4,
@@ -1025,7 +1125,9 @@
       "order": 1.0,
       "orderPairs": 4,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "notes_odt": {
       "rows": 6,
@@ -1045,7 +1147,9 @@
       "order": 1.0,
       "orderPairs": 6,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "q3_review": {
       "rows": 20,
@@ -1065,7 +1169,9 @@
       "order": 0.9157894736842105,
       "orderPairs": 20,
       "pagesOurs": 3,
-      "pagesTheirs": 3
+      "pagesTheirs": 3,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "q3_review_impress": {
       "rows": 21,
@@ -1085,7 +1191,9 @@
       "order": 0.9,
       "orderPairs": 16,
       "pagesOurs": 3,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "rtl_arabic": {
       "rows": 3,
@@ -1105,7 +1213,9 @@
       "order": 1.0,
       "orderPairs": 1,
       "pagesOurs": 1,
-      "pagesTheirs": 1
+      "pagesTheirs": 1,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "rtl_hebrew": {
       "rows": 3,
@@ -1125,7 +1235,9 @@
       "order": 1.0,
       "orderPairs": 1,
       "pagesOurs": 1,
-      "pagesTheirs": 1
+      "pagesTheirs": 1,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "shapes-with-text": {
       "rows": 12,
@@ -1145,7 +1257,9 @@
       "order": 1.0,
       "orderPairs": 6,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "testPictures": {
       "rows": 44,
@@ -1165,7 +1279,9 @@
       "order": 1.0,
       "orderPairs": 16,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "tracemonkey": {
       "rows": 449,
@@ -1185,7 +1301,9 @@
       "order": 0.8517984747492944,
       "orderPairs": 183,
       "pagesOurs": 14,
-      "pagesTheirs": 14
+      "pagesTheirs": 14,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "two_images": {
       "rows": 6,
@@ -1205,7 +1323,9 @@
       "order": 1.0,
       "orderPairs": 3,
       "pagesOurs": 0,
-      "pagesTheirs": 0
+      "pagesTheirs": 0,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     },
     "worksheet_pictures_calc": {
       "rows": 15,
@@ -1225,7 +1345,9 @@
       "order": 0.8571428571428571,
       "orderPairs": 8,
       "pagesOurs": 2,
-      "pagesTheirs": 2
+      "pagesTheirs": 2,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0
     }
   }
 }

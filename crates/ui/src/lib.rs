@@ -2421,6 +2421,8 @@ mod tests {
                     text_agreement: 1.0,
                     pages_ours: 1,
                     pages_theirs: 1,
+                    widgets_ours: 0,
+                    widgets_theirs: 0,
                     truncated: 0,
                     notes: Vec::new(),
                     labels: vec![diff::LabelScore {
@@ -2556,6 +2558,8 @@ mod tests {
                 "textAgreement",
                 "theirsOnly",
                 "truncated",
+                "widgetsOurs",
+                "widgetsTheirs",
             ]
         );
         // The measurement the panel reads: per-label counts, the order score, and the

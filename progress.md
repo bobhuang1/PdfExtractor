@@ -7320,3 +7320,36 @@ on `irs_f1040`'s order. To read every moved field, the baseline was regenerated 
 only fields that moved are the three documents' order scores. The pass was reverted
 byte-identical (`git status` clean) and is the measurement; no gate run, because nothing was
 kept.
+
+## C107 — the ratchet holds a form's widget count (2026-12-07)
+
+**Why.** C98's census found five cells the gate does not compare: fonts, rotation angle, page
+rotation, AcroForm widgets and scans. Page counts got a row at C101. Of the rest, only the
+widgets have data on both sides — no font is recorded in either JSON (C98: the reading has no
+font at all), rotation has no field in Docling's `Provenance`, page rotation is 0 pages, and
+the corpus's scans have no references. It is also the one with a measured gap: `irs_f1040` is
+the corpus's only AcroForm, and its **51 checkbox rows** stand against our **66** (C98: 47/51
+recall, 39/54 precision).
+
+**What changed.** `diff::Summary` and `diff::Numbers` gained `widgets_ours`/`widgets_theirs`:
+the items whose label is Docling's `checkbox_*`, counted from each document whole rather than
+from the rows, which are cut to what the panel lists — the same reason the placed pictures are
+counted before the cut. `Numbers::worse_than` holds the pair exactly in both directions, under
+the page rule's argument: a widget the reading stops publishing is a field gone, one it starts
+publishing is a field invented, and a swapped reference is a different comparison to argue
+for. A memory with no widget on either side holds none, so the rule starts at the first
+regeneration instead of refusing every other document as `0 → …`. The corpus report's
+`BASELINE_NOTE` and `test-data/golden/README.md` say what the row holds and why.
+
+**Measured.** Regenerating the baseline moved **only** the widget pair and the note:
+`irs_f1040` **66 ours / 51 the reference's**, the other 60 documents 0/0, and no other field
+of any document changed (diffed field by field against the previous baseline). The row is not
+decorative: with `widgetsOurs` temporarily 65 in the baseline, the report failed naming
+*"irs_f1040: form widgets read: 65 → 66 (the reference has 51)"*, and passed again once the
+baseline was regenerated.
+
+**Checks.** `pdfextractor-ui` lib **135 passed**, including the new rule's test (both
+directions, the reference's count, and the empty-memory guard); the corpus report **16 passed**
+on the regenerated baseline and 15 passed/1 failed on the mutation, as intended;
+`documentation_test` green after the suite count moved to **1,503**. Nothing in the reading
+changed: the only source touched is the ratchet and its tests.
