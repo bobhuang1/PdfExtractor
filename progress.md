@@ -7353,3 +7353,38 @@ directions, the reference's count, and the empty-memory guard); the corpus repor
 on the regenerated baseline and 15 passed/1 failed on the mutation, as intended;
 `documentation_test` green after the suite count moved to **1,503**. Nothing in the reading
 changed: the only source touched is the ratchet and its tests.
+
+## C108 — the OCR suites at other thread counts: no count beats the cap (2026-12-07)
+
+**Why.** C95 measured `ocr_quality_test` and `page_range_test` cheaper one test at a time —
+670.4 s against 1,051.6 and 240.6 against 443.6 — and read it as the harness's four test
+threads competing with Tesseract's own. C105 then gave each recognition one thread, and the
+same suites fell to 61.9 s and 15.0 s at the default four. That leaves C95's finding untested
+under the harness that now exists: does one test thread, or more than four, still win?
+
+**Measured**, `OMP_THREAD_LIMIT=1` throughout, same tree, runs back to back, on four cores at
+a load average of 7.5–8 — so the ratios are what is read, not the seconds:
+
+| Suite | 1 thread | 2 threads | 4 (default) | 8 threads |
+|---|---:|---:|---:|---:|
+| `ocr_quality_test` (5 tests) | 79.1 s | 70.4 s | **64.8 s** | **64.2 s** |
+| `page_range_test` (16 tests) | 30.7 s | — | 19.1 s | **16.4 s** |
+
+Every run passed every test; the assertions are the ones the gate runs.
+
+**Refused: no count is worth the gate's shape.** One thread is **22% slower** than four on the
+quality suite and **61% slower** on the page-range one — C95's advantage is gone, because the
+contention it named is what C105 removed, and serialising now only spends parallelism a
+four-core box can use. Eight threads buys **2.7 s** on the page-range suite and nothing outside
+noise on the quality one, and taking it would mean running the gate's targets one invocation at
+a time with a thread count per target, replacing the one `cargo test --workspace` the harness
+documents. The OCR suites are now **~80 s of an ~11-minute gate, not 67% of it**: there is no
+thread count left to buy.
+
+**The gate re-run**, over the tree C107 left (`scripts/test.sh --full`): **exit 0, 105 targets,
+1,502 passed, 0 failed, 1 ignored, 698 s (11.6 min)** — C105's 664 s plus this machine's load,
+with one more test than C105 counted (C107's rule test, the suite now 1,503).
+
+**Checks.** The eight suite runs above (5 and 16 tests passing at every count) and the full
+suite above. No source change: the cycle is the measurement.
+

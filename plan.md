@@ -129,12 +129,14 @@ a refusal whatever it saves.
 |---|---|---|
 | C106 | A1 | **Refused (A3 closed):** a reorder that keeps itemisation passes the admission test and moves order by 0.02 points at most — the loss lives inside the 63% of items that cross the corridor. |
 | C107 | — (owner-directed) | **Kept — the ratchet holds a form's widget count:** `irs_f1040`'s 66 checkbox rows against the reference's 51, held in both directions; the only cell of C98's five with data on both sides. |
-| C108 | B1 | The orientation detector's cost page by page, and what a rotation-independent measure separates. Read-only. |
-| C109 | B2 | The measure, if and only if B1 admits it, behind the rotation tests and the OCR suites. |
+| C108 | — (owner-directed; C95 re-taken) | **Refused — no thread count beats the cap:** under `OMP_THREAD_LIMIT=1` the quality suite costs 79.1 s at one test thread, 70.4 at two, 64.8 at four and 64.2 at eight, and the page-range suite 30.7, 19.1 and 16.4 — C95's one-thread advantage is gone, and eight buys ~3 s for a gate of per-target runs. |
+| C109 | B1 | The orientation detector's cost page by page, and what a rotation-independent measure separates. Read-only. |
+| C110 | B2 | The measure, if and only if B1 admits it, behind the rotation tests and the OCR suites. |
 
 A1 ran first and closed A3 (C106); C107 was the owner's ratchet row, taken between them because
-it was the cheapest cell C98 named with data on both sides; B1 is next because it is
-read-only and can refuse cheaply, B2 only on B1's margin. Each cycle's row lands in
+it was the cheapest cell C98 named with data on both sides; C108 re-took C95's thread-count
+finding under the harness C105 left and refused it. Workstream B's read-only census is next
+because it can refuse cheaply, B2 only on B1's margin. Each cycle's row lands in
 [progress.md](progress.md) and its result in this plan's cycle table as the round runs.
 
 ## Suite facts (held by `documentation_test`)
