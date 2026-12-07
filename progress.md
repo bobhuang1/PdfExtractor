@@ -5852,3 +5852,40 @@ is a form (`irs_f1040`) or on a lane that is a figure.
 over 80 pages against `/tmp/c82out` and `test-data/golden/docling`; no source file, no test
 target and no reading touched. `cargo fmt --all --check` clean and `documentation_test` **4
 passed** after this record. No push.
+
+## C90 — the column set applied to ordering: three builds, all refused (2026-12-06)
+
+**Why.** A2 of round 2: C89 showed the page's corridors order the reference's own blocks to
+97.4% where our reading managed 87.66%. This cycle built the reader side of that and measured
+it against the ratchet.
+
+**Build A — the page's groups from the gutter, plus the row cut.** `gutter_groups` replaced
+the XY-cut on a guttered page: a block that reaches across the band opens a band, the left
+column is one group and the right another, and inside a group the existing order stands. With
+`runs_of` cutting every prose row at the band as well, the corpus report refused on headings
+first: **227 → 225 of 234**, `irs_f1040` holding 6 → 5 of its 6 and `tracemonkey` 28 → 27 of
+28.
+
+**Build B — the row cut alone.** Same run cut, grouping untouched. Headings held at 227, but
+**five documents read worse**: `tracemonkey` `differs` 144 → 218 and only-ours 97 → **685**,
+377 of those a piece of one reference item, its form items placed 52 → 31; `math_batchnorm`
+97 → 115 `differs`, only-ours 69 → 396; `math_layernorm` order **85.134% → 79.757%**;
+`math_seq2seq` **94.354% → 73.045%**, only-ours 59 → 104; `irs_f1040` `differs` 78 → 84.
+
+**Build C — the grouping alone.** Headings still 225 (the same two), and `tracemonkey` 449
+rows → **655** with `differs` 144 → 170 and only-ours 97 → 260. Its order score rose
+**85.18% → 96.6%** — the C89 model, delivered — and the report was worse anyway.
+
+**What it means.** The column set is right about order: build C reaches 96.6% where the lane
+model promised 97.4%. What it cannot do is keep itemisation: our paragraphs are built *by*
+merging a row's two column lines — the splice is the paragraph — so honouring the band either
+splits every paragraph (685 one-sided rows) or fragments the groups enough to inflate the row
+count (655). The wall is not the band; it is that item boundaries are made from merged rows.
+A3 is therefore a rebuild of that construction, not a rule riding on it, and the round should
+not pretend otherwise.
+
+**Checks.** Three builds, each converted over the whole corpus and each put through
+`cargo test -q -p pdfextractor-ui --test corpus_report_test` (`/tmp/c90-report.log`,
+`/tmp/c90b-report.log`, `/tmp/c90c-report.log`). Both refused, so the tree is reverted
+byte-identical (`git status` clean, no `gutter_groups`, no debug print) and C88's gate stands
+over it. No push.
