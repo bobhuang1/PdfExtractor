@@ -6158,6 +6158,19 @@ a shared four-core desktop with Xorg and this session's editor up, so medians of
 what compares; a single sample was not enough for the writers, which is why that phase was
 taken three times.
 
+**Re-taken (2026-12-07, same tree).** B1 was asked for again after C89b and C90c; no source file
+has changed since the first measurement (`crates/` is untouched between `fa68cd4` and `HEAD`), so
+this is a reproducibility check, not a new reading. It reproduces: **45.52 s** in total against
+44.83 s (+1.5%), the same **601 MiB** peak, `math_gan` **25.59 s** against 25.40 s, the other
+twelve PDFs 2.83 s against 2.79 s, the `.doc` bridge 14.54 s against 14.03 s, the 44 flow
+documents 2.50 s against 2.56 s, and the image's 49 ms. Batch `--parallel 1` **41.58 s** →
+`--parallel 4` **31.39 s** (1.32×, 605 → 675 MiB) against 41.33 → 29.86 s: the ratio is the same
+because `math_gan` sets the floor either way. The per-document medians move by a median of 23%
+in relative terms but only by tens of milliseconds, the largest being `equation` at 341 ms of
+`.doc` bridge start-up; on this run the process floor measured 32–197 ms where the first run had
+30–43 ms, so the startup sample is the noisy one. The hot spot and its size do not move: the
+recognition and writer prices in the table above are the first run's, on the same binary.
+
 ## C89b — one corridor count: C89's 20 was its own filter, C85's 22 its own rule (2026-12-07)
 
 **Why.** C89 recorded "**20** pages carry a corridor" and C85 "**22** two-column pages" across the
