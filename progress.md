@@ -6338,3 +6338,61 @@ corpus** passed; corpus report **16 passed**, 227 of 234; `cargo fmt --all --che
 which is why `FontMap` and `SharedFonts` exist). Logs: `/tmp/c93-checks.log`,
 `/tmp/c93-final-checks.log`, `/tmp/c93-report2.log`, identity `/tmp/c93-final.diff` (empty),
 measurement `/tmp/b1-measure/docs.json` against `/tmp/b1-measure/docs-c93-before.json`.
+
+## C94 — one LibreOffice start for a run's legacy documents (2026-12-07)
+
+**Why.** C93 left the bridge at 13.92 s of the 18.73 s corpus: four legacy documents at
+3.2–4.1 s and ~217–251 MiB each, with a fresh `oosplash` and a fresh profile per conversion.
+The next cost to measure was that bridge, and the measurement said where it goes.
+
+**The floor is start-up.** A one-line `.doc` converts in **2.46 s with a profile already built
+and 3.16 s with a new one**, so the document is a few hundred milliseconds and everything else
+is LibreOffice arriving. Four real documents converted by **one** invocation cost **4.20 s**
+where one invocation each cost 13.92 s. That is the whole cycle: hand a run's legacy documents
+over together. (Their `.docx` containers differ from the per-document ones — zip entry order
+and timestamps — while the unzipped contents are identical, which is what the reader sees.)
+
+**What was built.** `formats::preconvert` converts a run's legacy inputs in as few invocations
+as their targets allow and keeps each result in a process-wide cache (`Conversions`), which
+`bridge_with_limits` returns in place of starting another conversion; `bridge_command` now
+carries every input and `wait_for_bridge` watches every output, so one start is bounded by the
+same time and size budgets as one document was; `Bridged` shares its scratch directory through
+an `Arc<Scratch>`, so a batch's converted files are removed together. The CLI asks
+`bridge_target` of each input before the pool starts and runs the pre-pass when a run holds
+more than one legacy document. `preconvert` is best effort and takes no `Result`: a document it
+could not convert is simply not cached, so its own read reports the failure with its own label
+and the built-in `.doc` fallback still applies.
+
+**Byte-identical, both ways.** The batch run's 112 output files match the per-document C93
+outputs file for file, the four legacy documents included, and the 62-document per-document
+sweep against the C93 binary differs in **0 files**. The corpus report is green: **16 passed,
+227 of 234**.
+
+| | before | after |
+|---|---:|---:|
+| batch `--parallel 1` | 15.23 s | **5.98 s** |
+| batch `--parallel 4` | 7.86 s | **5.41 s** |
+| batch peak | 250 MiB | 271 MiB |
+| the four legacy documents | 13.92 s | **4.20 s** |
+| corpus, one run per document | 18.73 s | 18.50 s |
+
+The peak rises because one office process holding four documents is heavier than one holding
+one. The per-document sweep does not move, and that is the honest shape of this cycle: a run
+that reads one legacy document still pays its start-up, and only a long-lived office instance
+could change that — a different kind of change, and not this one.
+
+**The first attempt found nothing.** `bridge_target` judged from an 8 KiB head, and a `.doc`'s
+`WordDocument` stream is named in a directory sector that can sit past that, so all four were
+missed and the run took 15.68 s. The head is now only used to rule out what can never be
+bridged — a PDF, a package, an image — and everything else is read in full; only compound and
+unknown files are read twice, never the PDFs.
+
+**Checks.** `pdfextractor-formats` 28 tests (including `bridge_target` on a compound head and
+on a PDF, and `bridge_command` carrying two inputs); `legacy_batch_test` in the CLI, which runs
+a fake `soffice` that records how it was called: two legacy documents in one run make **one**
+invocation naming both, and a single legacy document is still converted; corpus report **16
+passed/227**; `pdfextractor-layout` **80 unit + 6 corpus**; `cargo fmt --all --check` and
+`cargo clippy --workspace --all-targets -- -D warnings` clean. Logs: `/tmp/c94-checks.log`,
+`/tmp/c94-report.log`, `/tmp/c94-clippy2.log`, identity `/tmp/c94-sweep2.diff` (0 lines) and
+`/tmp/c94-sweep.diff`, measurement `/tmp/b1-measure/docs.json` against
+`/tmp/b1-measure/docs-c93-final.json`.

@@ -30,9 +30,11 @@
 
 use anyhow::{bail, Context, Result};
 use pdfextractor_limits::{LimitError, Limits};
+use std::collections::HashMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 /// How often a running conversion is measured, while it runs.
@@ -168,7 +170,7 @@ pub enum Format {
 }
 
 /// The format LibreOffice should write for a bridged read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BridgeTarget {
     /// `.wps`, `.wp`, `.wpd` — a writer document.
     Docx,
@@ -598,7 +600,9 @@ fn verified_soffice(path: &Path) -> Option<PathBuf> {
 /// — the converted file is a means of reading, not an output.
 pub struct Bridged {
     path: PathBuf,
-    _scratch: Scratch,
+    // Shared with the other documents of a run that were converted by the same
+    // LibreOffice: the directory goes away when the last of them does.
+    _scratch: Arc<Scratch>,
 }
 
 impl Bridged {
@@ -612,8 +616,177 @@ impl Bridged {
 ///
 /// `label` names the format in the failure, because "LibreOffice is not
 /// installed" is not useful without saying what needed it.
-pub fn bridge(input: &Path, target: BridgeTarget, label: &str) -> Result<Bridged> {
+pub fn bridge(input: &Path, target: BridgeTarget, label: &str) -> Result<Arc<Bridged>> {
     bridge_with_limits(input, target, label, &Limits::default())
+}
+
+/// Conversions this process has already made, by input and target.
+///
+/// Filled by [`preconvert`] before a run reads anything and read by
+/// [`bridge_with_limits`], so a run's legacy documents share one LibreOffice
+/// start instead of paying one each.
+type Conversions = Mutex<HashMap<(PathBuf, BridgeTarget), Arc<Bridged>>>;
+
+fn preconverted() -> &'static Conversions {
+    static CACHE: OnceLock<Conversions> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// The bridge target `path` needs, if any, judged from its head alone.
+///
+/// A run's pre-pass asks this of every input it holds. [`detect`] reads the
+/// whole file, and doing that to every PDF in a folder to find out that it is
+/// not a legacy document would read the run's documents twice. Everything the
+/// bridge answers for — a compound file, or Works' DOS-era signature — is in
+/// the first little while of the file.
+///
+/// A file whose head cannot tell is reported as needing nothing: the document
+/// is then converted when it is read, exactly as before.
+pub fn bridge_target(path: &Path) -> Option<BridgeTarget> {
+    use std::io::Read as _;
+    let mut head = Vec::with_capacity(8192);
+    File::open(path)
+        .ok()?
+        .take(8192)
+        .read_to_end(&mut head)
+        .ok()?;
+    // A PDF, a package or an image is never bridged, and its signature says so
+    // in its first bytes. Everything else — a compound file, Works' DOS stream,
+    // or a head that names nothing — is asked in full: a `.doc`'s Word stream is
+    // named in a directory sector, not in its header.
+    match sniff(&head) {
+        Sniffed::Pdf | Sniffed::Image(_) | Sniffed::Zip => None,
+        _ => match detect(path).ok()? {
+            Format::Bridge { target, .. } => Some(target),
+            Format::Doc => Some(BridgeTarget::Docx),
+            _ => None,
+        },
+    }
+}
+
+/// Convert every input of a run with as few LibreOffice starts as its targets
+/// allow.
+///
+/// A conversion is almost all of LibreOffice's own start-up: on this machine a
+/// one-line document costs 2.5 s with a profile already built and 3.2 s with a
+/// new one, and four real documents cost 13.9 s one at a time against 4.2 s in
+/// one invocation. So the documents of a run are handed over together, and each
+/// conversion this makes is kept for [`bridge_with_limits`], which returns it
+/// instead of starting another.
+///
+/// Best effort by design, and therefore no `Result`. A document this could not
+/// convert is simply not kept: reading it starts a conversion of its own, which
+/// then reports the failure against that document's label the way it always
+/// has, and a document the run would have fallen back from the bridge for still
+/// falls back.
+pub fn preconvert(inputs: &[(PathBuf, BridgeTarget)], budget: &Limits) {
+    if inputs.len() < 2 {
+        return;
+    }
+    let Some(soffice) = libreoffice() else {
+        return;
+    };
+    // One invocation writes one target's answer at a time; the run is grouped so
+    // a `.doc` and a `.xls` do not make each other's conversions fail.
+    for target in [
+        BridgeTarget::Docx,
+        BridgeTarget::Xlsx,
+        BridgeTarget::Csv,
+        BridgeTarget::Pptx,
+    ] {
+        let group: Vec<&PathBuf> = inputs
+            .iter()
+            .filter(|(input, wanted)| *wanted == target && !already_converted(input, target))
+            .map(|(input, _)| input)
+            .collect();
+        if group.len() < 2 {
+            continue;
+        }
+        // An input over the size budget is left to its own read, which refuses
+        // it with the flag that would allow it.
+        let group: Vec<PathBuf> = group
+            .into_iter()
+            .filter(|input| {
+                std::fs::metadata(input.as_path())
+                    .map(|metadata| budget.check_input(metadata.len() as usize).is_ok())
+                    .unwrap_or(false)
+            })
+            .cloned()
+            .collect();
+        if group.len() < 2 {
+            continue;
+        }
+        preconvert_group(&soffice, &group, target, budget);
+    }
+}
+
+/// Whether this process already holds a conversion of `input` to `target`.
+fn already_converted(input: &Path, target: BridgeTarget) -> bool {
+    preconverted()
+        .lock()
+        .map(|cache| cache.contains_key(&(input.to_path_buf(), target)))
+        .unwrap_or(false)
+}
+
+/// One LibreOffice start for one target's documents.
+fn preconvert_group(soffice: &Path, inputs: &[PathBuf], target: BridgeTarget, budget: &Limits) {
+    let Ok(scratch) = Scratch::new("bridge") else {
+        return;
+    };
+    let scratch = Arc::new(scratch);
+    let out = scratch.path.join("out");
+    if std::fs::create_dir_all(&out).is_err() {
+        return;
+    }
+    let profile = scratch.path.join("profile");
+    let Ok(log) = File::create(scratch.path.join("libreoffice.log")) else {
+        return;
+    };
+    let Ok(log_copy) = log.try_clone() else {
+        return;
+    };
+    let produced: Vec<PathBuf> = inputs
+        .iter()
+        .map(|input| output_path(&out, input, target))
+        .collect();
+    let Ok(mut child) = bridge_command(soffice, &profile, &out, inputs, target)
+        .stdout(Stdio::from(log_copy))
+        .stderr(Stdio::from(log))
+        .spawn()
+    else {
+        return;
+    };
+    // A conversion that outlives the budget, or writes more than the output
+    // budget allows, is stopped here; whatever it did write is still kept, and
+    // the document whose file is missing reads with its own conversion.
+    let _ = wait_for_bridge(&mut child, &produced, budget);
+    let Ok(mut cache) = preconverted().lock() else {
+        return;
+    };
+    for (input, produced) in inputs.iter().zip(produced) {
+        let Ok(metadata) = std::fs::metadata(&produced) else {
+            continue;
+        };
+        if !produced.is_file() || budget.check_bridge_output(metadata.len()).is_err() {
+            continue;
+        }
+        cache.insert(
+            (input.clone(), target),
+            Arc::new(Bridged {
+                path: produced,
+                _scratch: Arc::clone(&scratch),
+            }),
+        );
+    }
+}
+
+/// Where LibreOffice writes `input`'s conversion, under `out`.
+fn output_path(out: &Path, input: &Path, target: BridgeTarget) -> PathBuf {
+    let stem = input
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("document");
+    out.join(format!("{stem}.{}", target.extension()))
 }
 
 /// Convert `input` with LibreOffice under `budget`.
@@ -628,7 +801,16 @@ pub fn bridge_with_limits(
     target: BridgeTarget,
     label: &str,
     budget: &Limits,
-) -> Result<Bridged> {
+) -> Result<Arc<Bridged>> {
+    // A run's pre-pass may have converted this document already, together with
+    // the rest of its family.
+    if let Some(bridged) = preconverted()
+        .lock()
+        .ok()
+        .and_then(|cache| cache.get(&(input.to_path_buf(), target)).cloned())
+    {
+        return Ok(bridged);
+    }
     let Some(soffice) = libreoffice() else {
         bail!(
             "this is {label}; reading it needs LibreOffice (`soffice`), which is not at any \
@@ -652,23 +834,19 @@ pub fn bridge_with_limits(
     // default one locked, and a locked profile makes `--headless` exit without
     // converting anything.
     let profile = scratch.path.join("profile");
-    let stem = input
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("document");
-    let produced = out.join(format!("{stem}.{}", target.extension()));
+    let produced = output_path(&out, input, target);
 
     // LibreOffice's diagnostics go to a file rather than a pipe: a program
     // that talks a lot must not block on a pipe nobody is draining while the
     // budget is being watched.
     let log_path = scratch.path.join("libreoffice.log");
     let log = File::create(&log_path)?;
-    let mut child = bridge_command(&soffice, &profile, &out, input, &target)
+    let mut child = bridge_command(&soffice, &profile, &out, &[input.to_path_buf()], target)
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log))
         .spawn()
         .with_context(|| format!("run {}", soffice.display()))?;
-    let status = wait_for_bridge(&mut child, &produced, budget)
+    let status = wait_for_bridge(&mut child, std::slice::from_ref(&produced), budget)
         .with_context(|| format!("run {}", soffice.display()))?;
     if !status.success() || !produced.is_file() {
         // LibreOffice's last log line is the one that names the problem.
@@ -684,10 +862,10 @@ pub fn bridge_with_limits(
         .with_context(|| format!("measure {}", produced.display()))?
         .len();
     budget.check_bridge_output(size)?;
-    Ok(Bridged {
+    Ok(Arc::new(Bridged {
         path: produced,
-        _scratch: scratch,
-    })
+        _scratch: Arc::new(scratch),
+    }))
 }
 
 /// The `-env:UserInstallation` URI for a profile directory.
@@ -725,8 +903,8 @@ fn bridge_command(
     soffice: &Path,
     profile: &Path,
     out: &Path,
-    input: &Path,
-    target: &BridgeTarget,
+    inputs: &[PathBuf],
+    target: BridgeTarget,
 ) -> Command {
     let mut command = Command::new(soffice);
     command
@@ -737,7 +915,9 @@ fn bridge_command(
         .arg(target.extension())
         .arg("--outdir")
         .arg(out)
-        .arg(input)
+        // One invocation converts every document it is given, which is what
+        // makes a run of legacy documents pay one start-up instead of one each.
+        .args(inputs)
         .env_remove(PDF_PASSWORD_ENV);
     command
 }
@@ -748,20 +928,22 @@ fn bridge_command(
 /// `produced` is the file LibreOffice is expected to write. It is measured
 /// while the child runs, so a conversion that expands a small input without
 /// bound is stopped rather than discovered afterwards.
-fn wait_for_bridge(child: &mut Child, produced: &Path, budget: &Limits) -> Result<ExitStatus> {
+fn wait_for_bridge(child: &mut Child, produced: &[PathBuf], budget: &Limits) -> Result<ExitStatus> {
     let deadline = budget.bridge_deadline();
     loop {
         if let Some(status) = child.try_wait()? {
             return Ok(status);
         }
-        if let Ok(metadata) = std::fs::metadata(produced) {
-            if metadata.len() > budget.max_bridge_output_bytes {
-                stop_bridge(child);
-                return Err(LimitError::BridgeOutputTooLarge {
-                    actual: metadata.len(),
-                    limit: budget.max_bridge_output_bytes,
+        for path in produced {
+            if let Ok(metadata) = std::fs::metadata(path) {
+                if metadata.len() > budget.max_bridge_output_bytes {
+                    stop_bridge(child);
+                    return Err(LimitError::BridgeOutputTooLarge {
+                        actual: metadata.len(),
+                        limit: budget.max_bridge_output_bytes,
+                    }
+                    .into());
                 }
-                .into());
             }
         }
         if let Err(error) = deadline.check("the LibreOffice bridge") {
@@ -819,7 +1001,7 @@ mod tests {
         let started = std::time::Instant::now();
         let error = wait_for_bridge(
             &mut child,
-            Path::new("/nonexistent/bridge/out.docx"),
+            &[PathBuf::from("/nonexistent/bridge/out.docx")],
             &budget,
         )
         .expect_err("a spent budget kills the conversion");
@@ -874,7 +1056,7 @@ mod tests {
             bridge_timeout: Duration::from_secs(20),
             ..Limits::default()
         };
-        let error = wait_for_bridge(&mut child, &produced, &budget)
+        let error = wait_for_bridge(&mut child, std::slice::from_ref(&produced), &budget)
             .expect_err("eleven bytes are over a four-byte budget");
         assert!(error.to_string().contains("limit is 4 bytes"), "{error}");
         assert!(
@@ -902,7 +1084,7 @@ mod tests {
             bridge_timeout: Duration::ZERO,
             ..Limits::default()
         };
-        let error = wait_for_bridge(&mut child, &produced, &budget)
+        let error = wait_for_bridge(&mut child, std::slice::from_ref(&produced), &budget)
             .expect_err("the child outlives a zero budget");
         assert!(error.to_string().contains("timed out"), "{error}");
         assert!(
@@ -1382,6 +1564,59 @@ mod tests {
         );
     }
 
+    /// A PDF, a package or an image is never asked anything further: its own
+    /// signature settles it in the first bytes, without reading the file.
+    #[test]
+    fn only_a_possible_legacy_document_is_read_in_full() {
+        let dir = std::env::temp_dir().join(format!("pdfe-bridge-target-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("make the scratch directory");
+        let pdf = dir.join("a.pdf");
+        std::fs::write(&pdf, b"%PDF-1.7\n1 0 obj\n").expect("write the PDF head");
+        assert_eq!(bridge_target(&pdf), None);
+        let package = dir.join("b.wps");
+        std::fs::write(&package, b"PK\x03\x04 rest of a package").expect("write the package head");
+        assert_eq!(bridge_target(&package), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A compound file is read whole: its Word stream is named in a directory
+    /// sector, not in its header, so the head alone cannot answer.
+    #[test]
+    fn a_compound_word_document_is_a_legacy_word_document() {
+        let dir = std::env::temp_dir().join(format!("pdfe-bridge-doc-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("make the scratch directory");
+        let path = dir.join("letter.doc");
+        let mut bytes = vec![0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+        for unit in "WordDocument".encode_utf16() {
+            bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        // Enough zeros that the stream name sits past any small head.
+        bytes.extend(std::iter::repeat_n(0u8, 16 * 1024));
+        std::fs::write(&path, &bytes).expect("write the compound file");
+        assert_eq!(bridge_target(&path), Some(BridgeTarget::Docx));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// One invocation converts every document it is given: that is what makes a
+    /// run's legacy documents pay one start-up.
+    #[test]
+    fn one_command_carries_every_input() {
+        let command = bridge_command(
+            Path::new("soffice"),
+            Path::new("/tmp/profile"),
+            Path::new("/tmp/out"),
+            &[PathBuf::from("a.doc"), PathBuf::from("b.doc")],
+            BridgeTarget::Docx,
+        );
+        let args: Vec<String> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(args.iter().filter(|arg| *arg == "a.doc").count(), 1);
+        assert_eq!(args.iter().filter(|arg| *arg == "b.doc").count(), 1);
+        assert!(args.iter().any(|arg| arg == "--convert-to"));
+    }
+
     /// The bridge is handed the document it is asked about, never a secret
     /// about another document in the same run: `Command` records the removal,
     /// so the child inherits no value even when the parent's environment has
@@ -1392,8 +1627,8 @@ mod tests {
             Path::new("soffice"),
             Path::new("/tmp/profile"),
             Path::new("/tmp/out"),
-            Path::new("in.doc"),
-            &BridgeTarget::Docx,
+            &[PathBuf::from("in.doc")],
+            BridgeTarget::Docx,
         );
         assert!(
             command.get_envs().any(

@@ -10,7 +10,7 @@ use clap::{CommandFactory as _, FromArgMatches as _, Parser, ValueEnum, ValueHin
 // The format question — what a file actually is, and the one family with no
 // reader here — lives in a crate of its own, because the corpus report asks it
 // of the same documents and the two must not answer it differently.
-use pdfextractor_formats::{detect, is_bridged, Format};
+use pdfextractor_formats::{bridge_target, detect, is_bridged, preconvert, Format};
 use pdfextractor_json_exporter::export_to_file;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -874,6 +874,19 @@ fn run() -> anyhow::Result<()> {
         targets.len(),
         parallel
     );
+
+    // A conversion is almost all of LibreOffice's own start-up, so a run holding
+    // more than one legacy document hands them over together and starts the
+    // office suite once for the lot. Which ones they are is asked of their heads
+    // alone: reading every PDF in the folder to find out it is not one of them
+    // would read the run's documents twice.
+    let legacy: Vec<(std::path::PathBuf, pdfextractor_formats::BridgeTarget)> = targets
+        .iter()
+        .filter_map(|path| bridge_target(path).map(|target| (path.clone(), target)))
+        .collect();
+    if legacy.len() > 1 {
+        preconvert(&legacy, &limits);
+    }
 
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(parallel)
