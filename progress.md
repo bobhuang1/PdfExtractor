@@ -6446,3 +6446,110 @@ passed/227**; `pdfextractor-layout` **80 unit + 6 corpus**; `cargo fmt --all --c
 `/tmp/c94-report.log`, `/tmp/c94-clippy2.log`, identity `/tmp/c94-sweep2.diff` (0 lines) and
 `/tmp/c94-sweep.diff`, measurement `/tmp/b1-measure/docs.json` against
 `/tmp/b1-measure/docs-c93-final.json`.
+
+## C95 — where the gate's 52 minutes go (2026-12-07)
+
+**Why.** Round 2's first follow-up, and the gate cost C90b priced every later cycle
+against: the 52 minutes C83 and C88 observed had never been opened. B1 measured what a
+document costs; nothing measured what *the suite* costs, per binary or per test. This is
+read-only: no source change, no conversion, no build kept.
+
+**What was run.** `cargo test --workspace --locked --no-run` (warm target dir: 1.1 s) to
+have Cargo name every test executable, then each executable run **once** from its package
+root at the gate's own settings — default harness threads, four on this machine — under
+`/usr/bin/time -f '%e\t%M'`; then `cargo test --workspace --locked --doc` for the doctest
+pass. Result: **79 executables, 2,275.6 s, 1,500 passed, 1 ignored (`preview_cost`), 0
+failed, peak 302 MiB**; the 26 doctest targets add **71.2 s of compilation and run 0
+tests**. The gate on this tree is therefore **2,346.7 s — 39.1 minutes**, not 52.
+
+The harness is `/tmp/gate-census/run.py`; `results.json` holds each suite's wall, RSS and
+counts, `per_test.json` the per-test split. Ambient load: the desktop held about 1.6 of
+the four cores throughout and the load average moved between 5 and 17 while the census
+ran, so absolute seconds are this machine's and the split is the measurement.
+
+**By suite** (each executable once, the gate's threads):
+
+| Suite | Seconds | Share |
+|---|---:|---:|
+| `ocr_quality_test` | 1,051.6 | 44.8% |
+| `page_range_test` | 443.6 | 18.9% |
+| `docling_golden_test` | 204.8 | 8.7% |
+| `cli_test` | 149.1 | 6.4% |
+| `ocr_integration` | 80.1 | 3.4% |
+| `real_corpus_test` | 48.3 | 2.1% |
+| `ui_process_test` | 41.1 | 1.8% |
+| `determinism_test` | 30.6 | 1.3% |
+| `corpus_report_test` | 29.4 | 1.3% |
+| `picture_fixed_point_test` | 26.1 | 1.1% |
+| 69 other suites | 170.9 | 7.3% |
+
+The top five suites are **82.2%** of the gate and the top ten **89.7%**; **62 suites run
+in under 10 s each and together cost 67.2 s (2.9%)**. By package, `pdfextractor-cli`
+is 2,010.4 s (85.7%) and everything else together 336.3 s.
+
+**By test.** Stable libtest exposes no per-test clock (`--report-time` and `--format
+junit` are both nightly-only), so the split inside a suite comes from a second,
+sequential run whose result lines are timestamped as they arrive: suites under 60 s were
+re-run at `--test-threads 1` (74 of them, 456.4 s, 1,275 tests) and the five larger ones
+re-run the same way (1,667.8 s). Five result lines were split by Tesseract or LibreOffice
+output written to the same line — four in `docling_golden_test` and one in `cli_test` —
+and those five tests were timed with `--exact` and subtracted from the neighbour that had
+absorbed them. The sequential numbers are one-at-a-time, not the gate's parallel times.
+
+| Test | Suite | Seconds |
+|---|---|---:|
+| `the_photographed_corpus_is_read_to_its_recorded_quality` | `ocr_quality_test` | 458.1 |
+| `a_sideways_scan_with_no_exif_tag_is_read_upright` | `ocr_quality_test` | 143.0 |
+| `a_sideways_page_is_found_without_a_tag` | `ocr_integration` | 121.5 |
+| `an_upright_page_is_left_as_stored` | `ocr_integration` | 100.3 |
+| `out_of_order_frames_keep_file_order_and_their_page_numbers` | `page_range_test` | 76.4 |
+| `a_single_page_keeps_its_original_page_number` | `page_range_test` | 75.8 |
+| `an_animations_frames_are_pages_of_their_own` | `page_range_test` | 69.8 |
+| `our_output_agrees_with_real_docling_conversions` | `docling_golden_test` | 61.0 |
+| `an_upside_down_scan_with_no_exif_tag_is_read_upright` | `ocr_quality_test` | 54.2 |
+| `docling_core_accepts_our_documents` | `docling_golden_test` | 44.6 |
+| `an_upside_down_page_is_turned_round` | `ocr_integration` | 40.3 |
+| `a_page_segmentation_mode_can_be_chosen` | `ocr_integration` | 36.6 |
+| `the_corpus_writes_byte_identical_json_at_more_than_one_thread` | `determinism_test` | 31.9 |
+| `the_whole_corpus_compared_worst_first` | `corpus_report_test` | 29.5 |
+| `libreoffice_opens_and_resaves_the_oriented_fixture_packages` | `cli_test` | 26.4 |
+
+**Five tests are 899.3 s — 38.3% of the gate**, and all five OCR `test-data/photos` or
+rotation scans of a photographed page. One test, `the_photographed_corpus…`, is 19.5% of
+the whole gate on its own: it converts each photographed page of
+`test-data/photos/corpus.json` through the CLI with `--ocr auto`, one process per page.
+The three OCR suites together are 1,575.3 s, **67.1%**.
+
+**The harness's threads cost the OCR suites and pay the CLI ones.** The same tests, run
+one at a time:
+
+| Suite | Gate (4 threads) | One at a time |
+|---|---:|---:|
+| `ocr_quality_test` | 1,051.6 s | **670.4 s** |
+| `page_range_test` | 443.6 s | **240.6 s** |
+| `docling_golden_test` | 204.8 s | 160.5 s |
+| `cli_test` | 149.1 s | 295.0 s |
+| `ocr_integration` | 80.1 s | 316.6 s |
+| `real_corpus_test` | 48.3 s | 79.3 s |
+
+The two big OCR suites lose **584 s (9.7 min)** to concurrency — four tests at once each
+starting a CLI whose Tesseract threads then compete for the same cores — while the suites
+whose `#[test]`s spawn one CLI process each gain from it (`ocr_integration` nearly four
+times over). Run every suite serially the census's own sequential passes total 2,124.2 s
+against 2,275.6 s, so the default is roughly a wash overall and wrong in both directions;
+the serial passes were taken at a lower ambient load, so that net is an observation and
+not a claim.
+
+**What it prices.** (1) Serialising the two OCR suites behind one lock — the gate's own
+four threads are the only reason they cost 1,495.2 s instead of 911.0 s — is worth about
+**9.7 minutes of the gate** on this measurement and needs no reading to move, but it is a
+test-runner change and not this cycle. (2) The doctest pass compiles 26 targets for 0
+tests in 71.2 s; `cargo test --workspace` always builds them. (3) The 39.1 minute gate
+against C83/C88's 52 is at least partly C93: the corpus report's suite is 29.4 s here
+where the plan records ~113 s. The rest of the difference was not re-measured; the build
+was warm (1.1 s) in this census and the historical figure's build state is not recorded.
+
+**Checks.** No source change: this section and C95's row in `plan.md` are the record.
+`documentation_test` re-run after the edits (4 passed) — the counts it holds did not move,
+because no test was added, removed or renamed and the census added no documentation
+numbers to any count it reads.
