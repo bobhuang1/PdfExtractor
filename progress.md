@@ -7270,3 +7270,53 @@ is what makes the cap rather than the machine the explanation. The cap is set in
 and the two CI jobs only — a developer running `cargo test` by hand with four threads still
 sees the old contention, and the harness's own `--shard` mode benefits only because every
 shard inherits the variable.
+
+## C106 — ordering without regrouping, refused: the loss is inside the items (2026-12-07)
+
+**Why.** Round 3's plan (A1) asked whether any design can pass A3's admission test — the
+accepted `tracemonkey` itemisation, 449 rows / `differs` 144 / only-ours 97 / form items 52 —
+and still buy the column order C89 promised. C90's three builds all changed the itemisation;
+the one route nobody had measured is the opposite: keep every item and only move it.
+
+**The design.** The page pass already cuts a page into XY-cut groups and the paragraph builder
+cuts a row at the page's gutter, so a band can hold both lanes' items in row order — left,
+right, left, right. `order_in_columns` re-read a page's items into its columns: a band is the
+run of items between two that reach across the gutter (a title, a wide heading, a merged
+paragraph), and inside a band the left lane's items come before the right's. Nothing is split,
+joined or relabelled — the same `Vec<Element>`, reordered.
+
+**The admission test passes exactly, and buys nothing.** The corpus report over the whole
+corpus with the pass reports the same itemisation everywhere — rows, `differs`, only-ours,
+placed items and headings are unchanged (227 of 234) — and moves the order score by:
+
+| Document | Order | Δ | Pairs |
+|---|---:|---:|---:|
+| `tracemonkey` | 85.180 → **85.186%** | +0.006 | 183 |
+| `math_batchnorm` | 94.379 → **94.395%** | +0.017 | 110 |
+| `irs_f1040` | 96.832 → **96.812%** | −0.020 | 101 |
+
+Only three documents moved at all, and the ratchet refuses on `irs_f1040`, a form whose fields
+the lane order crosses. Two hundredths of a point is the whole reach of the route.
+
+**Why it is so small, measured.** On `tracemonkey`'s 14 pages, **200 of our 319 items (63%)
+cross the page's corridor** — the band between the left blocks' right edge and the right
+blocks' left edge, computed from the reference's own block boxes — page by page from 7 of 11
+to 27 of 46. Those items are the merged paragraphs C62 and C90 named, and a reorder may not
+touch them without splitting them; the movable minority is 119 items, and moving it changes
+almost nothing, which is what the score says.
+
+**Why A3 is now refused, not held.** The admission test was written to stop A3 paying for
+order with itemisation. C106 shows it is satisfiable and worthless: honouring the columns
+without splitting items reaches ±0.02 points, because the text that reads out of order sits
+inside the 63% of items a reorder may not split. The only route into them is regrouping, which
+is C90's build C — 96.6% at 655 rows and 260 only-ours — and the ratchet refuses it. Keeping
+the itemisation and gaining the order are the same choice from opposite sides on this corpus.
+Workstream A closes; round 3 moves to B.
+
+**Checks.** With the pass: `cargo test -q -p pdfextractor-layout` exit 0, and the corpus report
+**15 passed, 1 failed** — only the whole-corpus comparison,
+on `irs_f1040`'s order. To read every moved field, the baseline was regenerated with
+`CORPUS_BASELINE=update` into a copy, diffed against the saved one, and then restored; the
+only fields that moved are the three documents' order scores. The pass was reverted
+byte-identical (`git status` clean) and is the measurement; no gate run, because nothing was
+kept.

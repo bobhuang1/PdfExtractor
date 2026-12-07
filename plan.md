@@ -91,6 +91,22 @@ output is whether a named mechanism passes one 113-second run.
 test. A2 only for a design that passes A1. "The lane join plus something" is not a design
 until the something is named: C99's join is necessary and not sufficient.
 
+**Closed at C106 — A3 is refused, not held.** The design nobody had measured is the opposite
+of C90's: leave every item where it is and only move it. `order_in_columns` re-read a page's
+items into its columns — a band is the run of items between two that reach across the gutter,
+and inside a band the left lane comes before the right, nothing split, joined or relabelled.
+It passes the admission test exactly (the report's rows, `differs`, only-ours, placed items and
+headings are unchanged; 227 of 234) and moves the order score by **+0.006 points on
+`tracemonkey`** (85.180 → 85.186% over 183 pairs), +0.017 on `math_batchnorm` and −0.020 on
+`irs_f1040`, which the ratchet refuses. The reason is measured: **200 of `tracemonkey`'s 319
+items (63%) cross the page's corridor** (7 of 11 to 27 of 46 a page), so the text that reads
+out of order is inside items a reorder may not split; the 119 movable items are all it can
+reach. The only route into the merged items is regrouping, which is C90's build C — 96.6% at
+655 rows and 260 only-ours, refused. Keeping the itemisation and gaining the order are the
+same choice from opposite sides, so A3 closes as **refused**: its admission test is satisfiable
+and worth nothing, and the route that pays is the one the ratchet refuses. Workstream A is
+done; the round moves to B.
+
 ## Workstream B — a rotation-independent signal for a scanned page
 
 **Why.** C104's refusal was of a *threshold on Tesseract's own scores*, measured on six
@@ -111,12 +127,12 @@ a refusal whatever it saves.
 
 | Cycle | Workstream | What it is |
 |---|---|---|
-| C106 | A1 | A design against A3's admission test — one 113-second run decides it. |
+| C106 | A1 | **Refused (A3 closed):** a reorder that keeps itemisation passes the admission test and moves order by 0.02 points at most — the loss lives inside the 63% of items that cross the corridor. |
 | C107 | B1 | The orientation detector's cost page by page, and what a rotation-independent measure separates. Read-only. |
 | C108 | B2 | The measure, if and only if B1 admits it, behind the rotation tests and the OCR suites. |
 
-A1 goes first because its test exists and its failure is cheap; B1 second because it is
-read-only; B2 last and only on B1's margin. Each cycle's row lands in
+A1 ran first and closed A3 (C106); B1 is next because it is read-only and can refuse cheaply;
+B2 only on B1's margin. Each cycle's row lands in
 [progress.md](progress.md) and its result in this plan's cycle table as the round runs.
 
 ## Suite facts (held by `documentation_test`)
