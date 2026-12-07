@@ -167,9 +167,22 @@ pub struct PdfDocument {
     decoded_bytes: Cell<usize>,
     /// How many streams this document actually inflated, so a test can hold the
     /// reuse to its promise.
+    /// The font decoders already built, by the font dictionary's object id.
+    ///
+    /// A page names the same fonts from every form's `/Resources`, and the form
+    /// tree visits those dictionaries once per path: `math_gan.pdf` rebuilds 113
+    /// decoders at each of its ~150,000 nodes, and parsing a Type 1 font's own
+    /// encoding is where that time goes. A decoder depends on its font
+    /// dictionary alone, so building it once is byte-identical and leaves the
+    /// walk its structure.
+    font_decoders: RefCell<HashMap<ObjId, std::sync::Arc<FontDecoder>>>,
     #[cfg(test)]
     decodes: Cell<usize>,
 }
+
+/// The fonts in force, with the `/Resources` value they were built for, so a form
+/// that names that same value reuses them.
+type SharedFonts<'a> = Option<(&'a PdfValue, crate::content::FontMap)>;
 
 impl PdfDocument {
     /// Parse a PDF, opening an encrypted one with the empty user password —
@@ -364,6 +377,7 @@ impl PdfDocument {
             charged_streams: RefCell::new(HashSet::new()),
             decoded: RefCell::new(HashMap::new()),
             decoded_bytes: Cell::new(0),
+            font_decoders: RefCell::new(HashMap::new()),
             #[cfg(test)]
             decodes: Cell::new(0),
         };
@@ -1145,13 +1159,15 @@ impl PdfDocument {
                 })
                 .unwrap_or(0);
 
-            let fonts = self.page_fonts(dict);
-            let resources = self
-                .inherited(dict, "Resources")
-                .and_then(|v| self.resolve(v));
-            let forms = self.forms_of(resources, resources, &mut Vec::new());
+            let (resources, fonts) = self.page_fonts(dict);
+            let forms = self.forms_of(
+                resources,
+                resources,
+                &mut Vec::new(),
+                resources.map(|value| (value, fonts.clone())),
+            );
             let parser = ContentParser::with_height(height)
-                .with_fonts(fonts)
+                .with_shared_fonts(fonts)
                 .with_forms(forms);
             let content = parser.extract_page(&content_bytes);
 
@@ -1657,11 +1673,16 @@ impl PdfDocument {
     }
 
     /// Build a decoder for every font in a page's `/Resources /Font`.
-    fn page_fonts(&self, page_dict: &HashMap<String, PdfValue>) -> HashMap<String, FontDecoder> {
+    /// The page's font decoders, and the `/Resources` value they were built from so
+    /// the form walk can tell when a form names the same dictionary and reuse them.
+    fn page_fonts<'a>(
+        &'a self,
+        page_dict: &'a HashMap<String, PdfValue>,
+    ) -> (Option<&'a PdfValue>, crate::content::FontMap) {
         let resources = self
             .inherited(page_dict, "Resources")
             .and_then(|v| self.resolve(v));
-        self.fonts_of(resources)
+        (resources, std::sync::Arc::new(self.fonts_of(resources)))
     }
 
     /// Build a decoder for every font in a `/Resources` dictionary.
@@ -1670,7 +1691,10 @@ impl PdfDocument {
     /// form's content stream selects is the form's, whatever the page's `/F1`
     /// is, so a form's fonts are decoded from its own dictionary (PDF 1.7,
     /// 8.10.1).
-    fn fonts_of(&self, resources: Option<&PdfValue>) -> HashMap<String, FontDecoder> {
+    fn fonts_of(
+        &self,
+        resources: Option<&PdfValue>,
+    ) -> HashMap<String, std::sync::Arc<FontDecoder>> {
         let mut out = HashMap::new();
         let fonts = match resources
             .and_then(|r| r.get("Font"))
@@ -1686,7 +1710,11 @@ impl PdfDocument {
                 Some(d) => d,
                 None => continue,
             };
-            out.insert(name.clone(), self.build_font_decoder(font));
+            let id = match value {
+                PdfValue::Ref(id) => Some(*id),
+                _ => None,
+            };
+            out.insert(name.clone(), self.font_decoder(id, font));
         }
         out
     }
@@ -1708,6 +1736,7 @@ impl PdfDocument {
         resources: Option<&PdfValue>,
         inherited: Option<&PdfValue>,
         path: &mut Vec<ObjId>,
+        shared: SharedFonts<'_>,
     ) -> HashMap<String, FormXObject> {
         let mut out = HashMap::new();
         if path.len() >= MAX_FORM_DEPTH {
@@ -1777,8 +1806,15 @@ impl PdfDocument {
                 .inherited(dict, "Resources")
                 .and_then(|v| self.resolve(v))
                 .or(inherited);
-            let fonts = self.fonts_of(own);
-            let nested = self.forms_of(own, inherited, path);
+            // Fonts are built once per `/Resources` dictionary: a form that names
+            // the dictionary the walk already holds — every form of a TeX page —
+            // reuses that map instead of decoding its fonts again. The test is
+            // pointer equality, so it can only succeed on the same value.
+            let fonts = match (own, &shared) {
+                (Some(own), Some((owner, fonts))) if std::ptr::eq(own, *owner) => fonts.clone(),
+                _ => std::sync::Arc::new(self.fonts_of(own)),
+            };
+            let nested = self.forms_of(own, inherited, path, own.map(|own| (own, fonts.clone())));
             if id.is_some() {
                 path.pop();
             }
@@ -1788,7 +1824,7 @@ impl PdfDocument {
                 FormXObject {
                     content: std::sync::Arc::new(content),
                     matrix,
-                    fonts: std::sync::Arc::new(fonts),
+                    fonts,
                     forms: std::sync::Arc::new(nested),
                 },
             );
@@ -1819,6 +1855,28 @@ impl PdfDocument {
             .and_then(|v| self.resolve(v))
             .and_then(|v| v.as_name())
             .map(str::to_string)
+    }
+
+    /// The decoder for one font dictionary, built once per object id.
+    ///
+    /// The walk reaches the same font from many `/Resources` dictionaries, and
+    /// each visit used to parse its encoding again; the decoder cannot depend on
+    /// where it was found, so the second visit reuses the first one's.
+    fn font_decoder(
+        &self,
+        id: Option<ObjId>,
+        font: &HashMap<String, PdfValue>,
+    ) -> std::sync::Arc<FontDecoder> {
+        if let Some(id) = id {
+            if let Some(cached) = self.font_decoders.borrow().get(&id).cloned() {
+                return cached;
+            }
+        }
+        let built = std::sync::Arc::new(self.build_font_decoder(font));
+        if let Some(id) = id {
+            self.font_decoders.borrow_mut().insert(id, built.clone());
+        }
+        built
     }
 
     fn build_font_decoder(&self, font: &HashMap<String, PdfValue>) -> FontDecoder {
@@ -2865,6 +2923,7 @@ mod tests {
             charged_streams: RefCell::new(HashSet::new()),
             decoded: RefCell::new(HashMap::new()),
             decoded_bytes: Cell::new(0),
+            font_decoders: RefCell::new(HashMap::new()),
             #[cfg(test)]
             decodes: Cell::new(0),
         }

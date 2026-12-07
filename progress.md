@@ -6277,3 +6277,64 @@ tree is green: **16 passed**, 227 of 234, after rebuilding `pdfextractor-cli` fi
 drives the debug binary, which `cargo test` does not rebuild, so measuring straight after the
 revert would have read the refused build again. Logs: `/tmp/c90-report.log` (the build,
 `report=101`) and `/tmp/c90c-revert-report.log` (green).
+
+## C93 — the form walk's fonts, built once: 59% of the corpus's time, output identical (2026-12-07)
+
+**Why.** B2 of round 2, and only what B1 named: `PdfDocument::forms_of` walked every
+`/Resources` dictionary's form XObjects to a depth of eight and rebuilt every form's font decoders
+at every one of those nodes, which cost `math_gan` 25.4 s and 601 MiB once per document. The rule
+for the phase is byte-identical output and a lower cost on the same measurement.
+
+**Two attempts, the first refused by its own numbers.** Sharing the maps was the obvious reading
+of the profile and it changed nothing: `ContentParser` held the font map by value and `enter()`
+deep-copied it for every form placement, so making `fonts` and `forms` `Arc`s removed the copies
+and the document still took **25.73 s against 25.79 s**. That is worth recording because it is the
+kind of change that looks like the fix. Sampling the walk again under `gdb` on that build put
+every stack in the same place — `forms_of` → `fonts_of` → `build_font_decoder` →
+**`parse_type1_encoding`** — so the cost was not copying the decoders but *building* them, 113 of
+them at each node.
+
+**What was built.** `PdfDocument::font_decoders`, a `RefCell<HashMap<ObjId, Arc<FontDecoder>>>`,
+and `font_decoder(id, dict)`: a font dictionary's decoder depends on that dictionary alone, so the
+first visit builds it and the rest reuse it, keyed on the font's own object id (a `Ref`) rather
+than on any address. `fonts_of` now hands out `Arc<FontDecoder>`s, `FontMap`
+(`Arc<HashMap<String, Arc<FontDecoder>>>`) is the shared type in `content.rs`, `FormXObject.fonts`
+and the parser's own map are that type, and `with_shared_fonts` lets the page hand its map to the
+walk without copying it. Nothing else in the layout, pipeline or writers changed.
+
+**Byte-identical, proved twice.** All 62 documents were converted with the released binary from
+before the change (`/tmp/c93-before-cli`) and after it, each into its own directory, and
+`diff -r` over the JSON and image output is **empty** — 0 lines — on the first build and again on
+the final one after the `FontMap` aliases. The corpus report agrees: **16 passed**, 227 of 234
+headings, no document worse.
+
+**The same measurement B1 took** (report's 62 documents, `--ocr never`, `--parallel 1`, median of
+three runs, peak RSS from `time -f %M`):
+
+| | before | after |
+|---|---:|---:|
+| corpus total | 45.52 s | **18.73 s** |
+| corpus peak | 601 MiB | **250 MiB** |
+| PDF documents (13) | 28.43 s | **2.33 s** |
+| PDF peak | 601 MiB | **94 MiB** |
+| `math_gan` | 25.593 s / 601.4 MiB | **0.405 s / 93.9 MiB** |
+| `.doc` bridge (4) | 14.54 s | 13.92 s |
+| flow documents (44) | 2.50 s | 2.44 s |
+| image (1) | 0.05 s | 0.04 s |
+| batch `--parallel 1` | 41.58 s / 605 MiB | **15.23 s / 251 MiB** |
+| batch `--parallel 4` | 31.39 s / 653 MiB | **7.86 s / 251 MiB** |
+
+`math_gan` goes from 56% of the corpus to 2%, and the parallel batch's one-document floor is gone.
+The flow documents barely move because they were never font-heavy: at 30–60 ms each they are
+process start and format reading, and the 44 of them together cost less than one `.doc`. What the
+corpus now is: **the LibreOffice bridge, 13.92 s of 18.73 s (74%)** — four documents at 3.2–4.1 s
+and ~217–251 MiB each for a fresh `oosplash` per conversion. That is the next cost to measure, and
+it is not this phase's shape: reusing one office process would need its own argument about what
+it does to output before it could be considered byte-identical.
+
+**Checks.** `cargo test -q -p pdfextractor-pdf-parser` passed; `pdfextractor-layout` **80 unit + 6
+corpus** passed; corpus report **16 passed**, 227 of 234; `cargo fmt --all --check` clean and
+`cargo clippy --workspace --all-targets -- -D warnings` clean (it named the complex `Arc` type,
+which is why `FontMap` and `SharedFonts` exist). Logs: `/tmp/c93-checks.log`,
+`/tmp/c93-final-checks.log`, `/tmp/c93-report2.log`, identity `/tmp/c93-final.diff` (empty),
+measurement `/tmp/b1-measure/docs.json` against `/tmp/b1-measure/docs-c93-before.json`.

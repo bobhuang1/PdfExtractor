@@ -83,6 +83,11 @@ pub struct PageContent {
 /// The maps are shared rather than copied: one form can be placed many times on
 /// one page (a running header, a plot repeated in a grid), and rebuilding its
 /// fonts and nested forms for each placement would be pure waste.
+/// Font decoders keyed by resource name, shared between a page's walk and every
+/// form it enters: a document whose forms all name the same fonts would otherwise
+/// copy every decoder at every placement.
+pub type FontMap = Arc<HashMap<String, Arc<FontDecoder>>>;
+
 #[derive(Debug, Clone, Default)]
 pub struct FormXObject {
     /// The decoded content stream.
@@ -91,7 +96,7 @@ pub struct FormXObject {
     pub matrix: Matrix,
     /// Decoders for the form's *own* `/Resources /Font`, whose names are
     /// independent of the page's: a form's `/F1` is not the page's `/F1`.
-    pub fonts: Arc<HashMap<String, FontDecoder>>,
+    pub fonts: FontMap,
     /// Forms this form places, by resource name.
     pub forms: Arc<HashMap<String, FormXObject>>,
 }
@@ -324,12 +329,17 @@ pub struct ContentParser {
     /// Height of the page, used to flip the y axis.
     page_height: f64,
     /// Character-code decryptors keyed by font resource name (e.g. `F1`).
-    fonts: HashMap<String, FontDecoder>,
+    ///
+    /// Shared rather than owned: entering a form hands the walk that form's fonts,
+    /// and a document whose forms all name the same fonts would otherwise copy
+    /// every decoder for every placement — 150,000 of them on `math_gan.pdf`.
+    fonts: FontMap,
     /// Transform the stream's coordinates are already in. The identity for a
     /// page; a form's placement for a form being walked.
     initial_ctm: Matrix,
-    /// Form XObjects this stream may place, by resource name.
-    forms: HashMap<String, FormXObject>,
+    /// Form XObjects this stream may place, by resource name. Shared for the same
+    /// reason as [`Self::fonts`].
+    forms: Arc<HashMap<String, FormXObject>>,
     /// How deep this walk already is, so [`MAX_FORM_DEPTH`] can end a cycle.
     depth: usize,
 }
@@ -338,9 +348,9 @@ impl ContentParser {
     pub fn new() -> Self {
         Self {
             page_height: 792.0,
-            fonts: HashMap::new(),
+            fonts: Arc::new(HashMap::new()),
             initial_ctm: IDENTITY,
-            forms: HashMap::new(),
+            forms: Arc::new(HashMap::new()),
             depth: 0,
         }
     }
@@ -353,7 +363,14 @@ impl ContentParser {
     }
 
     /// Supply the page's fonts so character codes can be turned into text.
-    pub fn with_fonts(mut self, fonts: HashMap<String, FontDecoder>) -> Self {
+    pub fn with_fonts(mut self, fonts: HashMap<String, Arc<FontDecoder>>) -> Self {
+        self.fonts = Arc::new(fonts);
+        self
+    }
+
+    /// Supply the page's fonts when the form tree already shares them, so the
+    /// page's own map is not copied to make an `Arc` of it.
+    pub fn with_shared_fonts(mut self, fonts: FontMap) -> Self {
         self.fonts = fonts;
         self
     }
@@ -361,7 +378,7 @@ impl ContentParser {
     /// Supply the page's form XObjects, so `Do` can walk into one instead of
     /// stopping at its placement box.
     pub fn with_forms(mut self, forms: HashMap<String, FormXObject>) -> Self {
-        self.forms = forms;
+        self.forms = Arc::new(forms);
         self
     }
 
@@ -1218,9 +1235,9 @@ impl ContentParser {
     fn enter(&self, form: &FormXObject, ctm: Matrix) -> PageContent {
         ContentParser {
             page_height: self.page_height,
-            fonts: form.fonts.as_ref().clone(),
+            fonts: form.fonts.clone(),
             initial_ctm: mat_mul(form.matrix, ctm),
-            forms: form.forms.as_ref().clone(),
+            forms: form.forms.clone(),
             depth: self.depth + 1,
         }
         .extract_page(&form.content)
