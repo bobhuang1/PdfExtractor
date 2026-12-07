@@ -5756,3 +5756,31 @@ a rule, and the plan's *Deferred* already holds model-based layout for that reas
 before the record), then `pdftotext -bbox` over the pages those items sit on, against our own converted
 JSON. No source file touched; `cargo fmt --all --check` clean and `documentation_test` **4 passed** after
 this record. No push.
+
+## C88 — the closing gate over the tree C87 left, and the plan finished (2026-12-06)
+
+**Why.** The last cycle is the plan's final gate over the finished tree — the same one C83 ran, over the
+tree C84–C87 left behind, so that "the gate is green" is a statement about this tree and not the one three
+records ago.
+
+**What it ran.** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+`scripts/test.sh --self-test`, and `scripts/test.sh --full` (`cargo test --workspace --locked`, Docling
+oracle on, the corpus ratchet and `documentation_test` inside it).
+
+**What it found.** Nothing. fmt exit 0; clippy exit 0 with **zero findings**; the runner's self-test
+`all test-runner self-tests passed`; the full suite **exit 0 — 104 targets, 1,495 passed, 0 failed, 1
+ignored** (the `preview_cost` bench), no compiler warning, every corpus ratchet line unchanged, the Works
+bridge test skipping by name because `PDFE_WORKS_SAMPLES` is not set. The counts are C83's exactly, which
+is the expected outcome and also the check that C84–C87 changed only `scripts/` and these two documents:
+no test target and no reading moved.
+
+**Where the plan stands.** Every workstream WS1–WS8, every gap A1–A6/R1–R9 the plan could reach, and every
+cycle C0–C88 is landed or measured into *Deferred*. The three questions left open when C84 closed the first
+time are now measured and refused on their numbers: B1's reach (C85, 123 spliced lanes and no rule that
+keeps the row pairing), the census's sixteen `section_header` items (C86, ten already read with the same
+label, the rest the reference's own order or an absent vector region), and the `list_item` row (C87, 159 of
+the 205 standing flush with nothing drawn before them — the reference's layout model, not a mark). What is
+left is the owner's and is listed under *Blocked*: push, code signing, macOS verification, the release tag.
+
+**Checks.** The four commands above; logs at `/tmp/c88-full.log`, `/tmp/c88-clippy.log`,
+`/tmp/c88-selftest.log`. No CI dispatched, nothing pushed.
