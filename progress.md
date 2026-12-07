@@ -7388,3 +7388,69 @@ with one more test than C105 counted (C107's rule test, the suite now 1,503).
 **Checks.** The eight suite runs above (5 and 16 tests passing at every count) and the full
 suite above. No source change: the cycle is the measurement.
 
+## C109 — the orientation signal a scan does not carry (2026-12-07)
+
+**Why.** C104 refused a stored-score threshold for the 180° reading (3484 against 5546, a 1.59×
+margin from one photo) and named what would make a cut sound: a signal independent of
+Tesseract's own reading. C96 had put a page at two detection passes (stored + 180°) plus the
+final one, four when the stored reading is weak enough to try the quarter turns. C109 measures
+whether the page's own ink can decide the turn before any recognition happens.
+
+**The measures**, both computed on the grey page with no OCR (`/tmp/c109-probe`, a standalone
+binary against the cached `image` crate; the source is in that directory):
+
+- **line strength** — the standard deviation of the row-ink profile over its mean: upright text
+  makes horizontal lines and a strong profile, a sideways page makes columns and a weak one.
+- **aligned edge** — the text lines (rows above a share of the darkest row's ink) are grouped,
+  and the share of them whose left edge (and right edge) stands within 2% of the page's own
+  extreme is counted. Upright text is left-aligned and right-ragged; turned over, the same page
+  is right-aligned and left-ragged.
+
+**Measured**, at 150 dpi for the rendered pages (`pdftoppm`), the four turns scored in memory:
+
+| Page | left/right at 0° | at 180° | strength 0° | strength 90° |
+|---|---|---|---:|---:|
+| `photos/01_flat.png` (upright) | **1.00**/0.25 | 0.25/**1.00** | 3.78 | 1.63 |
+| `photos/07_sideways.jpg` | 0.90/**1.00** | **1.00**/0.90 (at 90°: **1.00**/0.22) | 1.63 | 3.78 |
+| `photos/08_upside_down.png` | 0.14/**1.00** | **1.00**/0.14 | 3.63 | 1.58 |
+| `invoice_scan.png` | **1.00**/0.17 | 0.17/**1.00** | 2.74 | 1.59 |
+| `jbig2_scan.pdf` p1 | **1.00**/0.20 | 0.20/**1.00** | 2.59 | 1.54 |
+| `scanned.pdf` p1 | **1.00**/0.33 | 0.33/**1.00** | 2.75 | 1.31 |
+| `scanned_rotated.pdf` p1 | **1.00**/0.33 | 0.33/**1.00** | 2.76 | 1.43 |
+| `tracemonkey` p1 (justified) | 0.56/0.60 | 0.60/0.56 | 1.28 | 0.55 |
+| `tracemonkey` p2 (justified) | 0.76/0.51 | 0.51/0.76 | 1.19 | 0.61 |
+
+**What separates.** On the seven left-aligned pages the aligned edge decides upright from
+upside-down by **3.0–7.1×** (the weakest is `scanned`'s 1.00 against 0.33), on two independent
+sets — the photographed fixtures and the rendered scans. It **fails where both edges are
+justified**: `tracemonkey`'s pages read 0.56/0.60 and 0.76/0.51, margins of 1.1–1.5×, the same
+order as C104's refused 1.59×. Line strength separates upright from sideways by only
+**1.7–2.3×** (`invoice_scan` 1.59 against 2.74 is the weakest) — not well clear of the refused
+margin, so the quarter turns stay Tesseract's.
+
+**What the engine reads today** (`RUST_LOG=debug`): `jbig2_scan` stored **5613** / 180° **687**;
+`scanned` **8516** / **697**; `ccitt_scan` both pages **5325** / **786**; and `scanned_rotated`
+**no reading at all** — its `/Rotate` is honoured, so the detector never runs, which is the
+signal C104 named already in use. The photographed fixtures are C104's: 9421/656, 5546/464,
+07_sideways 482/384/9419/801, 08 3484/10513.
+
+**What it would save.** Every scan the detector runs on reads **two detection passes** (stored
+and 180°) when the stored score is settled; `scanned_rotated` reads none, because its `/Rotate`
+is honoured. On the five pages it does run on whose measure is left-aligned —
+`invoice_scan.png`, `jbig2_scan`, `scanned` and `ccitt_scan`'s two — the edge decides the pair
+without either pass, so B2 can skip **two passes a page** and use the final reading as its
+confirmation. Sideways pages, whose strength margin is not clear, keep all four. That is the
+whole prize, and it is small: the gate's OCR suites are ~80 s since C105, and a detection pass
+reads a 1000 px sample.
+
+**Limits.** `ccitt_scan`'s raster could not be rendered (`pdftoppm` rejects its stream: two
+`syntax error` lines), so its measure is unmeasured — its stored score (5325) has the settled
+shape the others have, but that is an inference, not a row in the table. The measured pages are
+nine, five of them one photo set; a justified *scan* is in neither set, and the measure is
+expected to fail on one, which is why B2 skips a pass only above a 3× edge margin and leaves
+everything else to Tesseract.
+
+**Checks.** Read-only: the probe above, `pdftoppm` renders, and the engine's own debug lines;
+no source change, no test run beyond the builds the probe needed.
+
+

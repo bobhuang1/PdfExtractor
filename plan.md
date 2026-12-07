@@ -12,9 +12,10 @@ C106 closed A3 as **refused** (a reorder that keeps the itemisation buys 0.02 po
 is inside merged items), C107 put a form's **widget count** in the ratchet (`irs_f1040` 66
 against the reference's 51, both directions), and C108 re-took C95's thread-count finding under
 C105's cap and **refused** it (one thread is 22–61% slower now; eight buys 3 s). The gate over
-the tree they leave is green — **105 targets, 1,502 passed, 1 ignored, 0 failed, 698 s**. What
-remains is workstream B: **C109** is B1's read-only orientation census and **C110** is B2, and
-B2 runs only if B1's margin admits it.
+the tree they leave is green — **105 targets, 1,502 passed, 1 ignored, 0 failed, 698 s**. What remains is **C110**, B2 in the
+narrow form C109 admitted: a line-alignment measure separates upright from upside-down by
+3.0–7.1× on left-aligned scans, so those pages can skip two detection passes; justified text
+and sideways pages keep Tesseract's readings.
 
 ## Where the project stands
 
@@ -126,7 +127,7 @@ pages. The round measures it before it builds anything.
 | Phase | What it establishes | Exit check |
 |---|---|---|
 | **B1** | The detector's cost page by page, and what a rotation-independent measure separates: over the four scan PDFs beside the corpus (`ccitt_scan`, `jbig2_scan`, `scanned`, `scanned_rotated`, no references), the photo (`invoice_scan.png`), the four orientation fixtures, and the two flipped copies C104 made from `01_flat.png` and `invoice_scan.png`. Read-only: passes per page, the measure's value at 0°/90°/180°/270°, and the margin between the right and wrong orientations. | A table with a margin measured on at least two independent page sets, and the number of recognition passes a page would save. If the margin is not well clear of C104's refused 1.59×, B closes as refused. |
-| **B2** | The measure in the engine, only if B1 admits it: detection skips a reading only where the measure is confident, and the final reading stays. | The four rotation tests and `ocr_quality_test` green; every corpus output byte-identical where the detector was already right; the saved readings counted on `ccitt_scan` and the photo. |
+| **B2** | The measure in the engine, only where C109 found it confident: on a page whose lines align to one edge by **at least 3×**, the stored and 180° detection passes are skipped and the measured turn is used; every other page — justified text, sideways candidates — keeps Tesseract's readings. | The four rotation tests and `ocr_quality_test` green; every corpus output byte-identical; the skipped passes counted on the five scanned pages. |
 
 **Order and stopping rule.** B1 is read-only and can refuse cheaply, so it runs before any
 build. B2 never runs without B1's margin, and a B2 that changes a correct page's orientation is
@@ -139,7 +140,7 @@ a refusal whatever it saves.
 | C106 | A1 | **Refused (A3 closed):** a reorder that keeps itemisation passes the admission test and moves order by 0.02 points at most — the loss lives inside the 63% of items that cross the corridor. |
 | C107 | — (owner-directed) | **Kept — the ratchet holds a form's widget count:** `irs_f1040`'s 66 checkbox rows against the reference's 51, held in both directions; the only cell of C98's five with data on both sides. |
 | C108 | — (owner-directed; C95 re-taken) | **Refused — no thread count beats the cap:** under `OMP_THREAD_LIMIT=1` the quality suite costs 79.1 s at one test thread, 70.4 at two, 64.8 at four and 64.2 at eight, and the page-range suite 30.7, 19.1 and 16.4 — C95's one-thread advantage is gone, and eight buys ~3 s for a gate of per-target runs. |
-| C109 | B1 | The orientation detector's cost page by page, and what a rotation-independent measure separates. Read-only. |
+| C109 | B1 | **Measured, read-only — lines align to one edge by 3.0–7.1× on left-aligned scans, so upright is separable from upside-down without Tesseract; justified text (1.1–1.5×) and sideways pages (1.7–2.3×) are not.** Admits B2 only in the narrow form: two detection passes saved on a confident scanned page. |
 | C110 | B2 | The measure, if and only if B1 admits it, behind the rotation tests and the OCR suites. |
 
 A1 ran first and closed A3 (C106); C107 was the owner's ratchet row, taken between them because
