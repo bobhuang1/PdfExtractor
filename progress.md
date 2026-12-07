@@ -5671,7 +5671,11 @@ every text item of ours whose box crosses that band, matched against the referen
 than half inside it. Read-only: our converted corpus (`/tmp/c82out`, the C82 tree) and the reference
 JSONs, both normalized to top-left coordinates (Docling's `BOTTOMLEFT` flipped by page height).
 
-**The reach.** **22 two-column pages** in **6 documents** hold such a corridor. **317** of our items
+**The reach.** **22 two-column pages** in **6 documents** hold such a corridor *by this rule* — it
+is C85's own (≥ 8 pt, ≤ 5% crossing, ≥ 5 items a side over ≥ 45% of the page height, measured on
+the reference's boxes), not the corridor census's: C89's definition finds **24** of these six
+documents' pages and **25** of the seven (C89b), so the two counts are different quantities and
+are not compared. **317** of our items
 cross it, and **123** of those splice two lanes the reference keeps apart — `tracemonkey` **54**,
 `math_seq2seq` **18**, `math_batchnorm` **16**, `math_layernorm` **13**, `irs_f1040` **12**,
 `arxiv_attention` **10**. **6** of the spliced items hold a reference caption. **32** crossings are
@@ -5827,9 +5831,12 @@ carries the columns, and whether those columns explain the reference's order. Re
 reading). A stricter test — no word anywhere in the band, so the page is columns from top to
 bottom — is reported beside it.
 
-**What it found.** Of the **80 PDF pages** of the corpus's referenced documents, **20 carry a
-corridor** (12 of `tracemonkey`'s 14; 2 each of `math_layernorm` and `math_seq2seq`; 1 each of
-`arxiv_attention`, `irs_f1040`, `math_batchnorm`, `math_gan`). On those pages the reference
+**What it found.** Of the **80 PDF pages** of the corpus's referenced documents, **25 carry a
+corridor** under that definition (12 of `tracemonkey`'s 14; 3 each of `math_layernorm`,
+`math_seq2seq` and `math_batchnorm`; 2 of `arxiv_attention`; 1 each of `irs_f1040` and
+`math_gan`). **On 20 of them** — the ones where the corridor separates at least four reference
+blocks, the lane test this section's script also applied and then reported as "carry one"
+(corrected in C89b) — the reference
 holds **1,154 text blocks wholly inside a lane** and **39 crossing the corridor** — 10 in
 `tracemonkey` (C85's spliced captions) and 20 in `irs_f1040` (a form whose fields span the
 page). Ordering the lane blocks by **(lane, top)** reproduces the reference's own body order on
@@ -6150,3 +6157,58 @@ documentation_test` **4 passed**. The harness and its JSON are under `/tmp`
 a shared four-core desktop with Xorg and this session's editor up, so medians of three runs are
 what compares; a single sample was not enough for the writers, which is why that phase was
 taken three times.
+
+## C89b — one corridor count: C89's 20 was its own filter, C85's 22 its own rule (2026-12-07)
+
+**Why.** C89 recorded "**20** pages carry a corridor" and C85 "**22** two-column pages" across the
+same six documents, and A2 cannot be sized against two numbers. Both cycles' scripts survive
+(`/tmp/c89_census2.py`, `/tmp/c85_order2.py`), so the reconciliation re-runs them instead of
+re-reading their rows, and then applies one definition to both sources: printed words and the
+reference's own boxes. Read-only.
+
+**What each number is.**
+
+| Rule | Measured on | 7 referenced documents | C85's six |
+|---|---|---:|---:|
+| C89's corridor: ≥ 12 pt of x, no word over 55% of the band | `pdftotext` words | **25** | **24** |
+| the same, plus C89's script's unstated `lanes >= 4` | `pdftotext` words | 20 | 19 |
+| C89's corridor, same rule | reference boxes | 22 | 21 |
+| C85's gutter: ≥ 8 pt, ≤ 5% crossing, ≥ 5 a side over 45% | reference boxes | 22 | **22** |
+
+**Which record was wrong: C89's.** Its definition is the first row, so the count is **25** pages —
+`tracemonkey` 12 of 14, `math_layernorm` 3, `math_seq2seq` 3, `math_batchnorm` 3,
+`arxiv_attention` 2, `irs_f1040` 1, `math_gan` 1. The 20 it recorded is the same rule with a
+condition only the script carried (`if len(lanes) < 4: continue`): pages whose corridor holds at
+least four reference blocks inside a lane. That is a real and useful set — it is where the
+**1,154 lane blocks**, the **39 crossings** and the **1,126 order pairs** were measured — but the
+row called it "pages that carry a corridor", and the script's own label ("pages with a corridor
+over 55% of the band: 20") repeated the conflation. Corrected in both records: 25 carry a
+corridor, 20 of them are the analysed subset.
+
+**Why C85's 22 is not that count.** C85's rule is looser in the band (≥ 8 pt), tolerant of
+crossings (up to 5% of the reference's items may cross), and measured on the reference's boxes
+rather than printed words. Re-running `c85_order2.py` reproduces 22 exactly: `tracemonkey` 9,
+`math_batchnorm` 7, `arxiv_attention` 2, `irs_f1040` 2, `math_layernorm` 1, `math_seq2seq` 1.
+Its page set is not C89's — 7 of its 22 are `math_batchnorm`, where C89's floor finds 3 — and even
+C89's rule on the same reference boxes gives 22 with a third set (`math_batchnorm` 1,
+`math_layernorm` 3). The totals coincide; the pages do not.
+
+**The floor is the real variable.** Sweeping the corridor width over the printed words: **37**
+pages at 5 pt, **34** at 8, **25** at both 10 and 12, **24** at 15. So 25 is not a knife-edge, but
+the 12 pt floor is a modelling choice with a document under it: `math_batchnorm`'s columns are
+9.8–10 pt apart (C34, C38), which leaves it 11 corridor pages at an 8 pt floor and 3 at 10–12 pt,
+and the engine's own `page_gutter` takes 5 pt (C47). C85's extra `math_batchnorm` pages are that
+floor difference, not a counting error.
+
+**The number A2 is sized against: 25 pages.** Of the 80 referenced pages, 25 carry a corridor under
+the census's definition (24 of them in C85's six documents, 22 when measured on the reference's own
+boxes), and **20** of the 25 are the pages where the corridor separates reference blocks and A2's
+ordering gain is measurable. Both records now carry the 25 as the corridor count, C85's 22 as its
+own rule's figure, and the C89 row's 1,154 / 39 / 1,126 figures attached to the 20 they were
+measured on. A2 therefore names its floor: it builds to the census's 12 pt, and the
+`math_batchnorm` question (3 pages at that floor, 11 below it) is a separate decision rather than
+part of its size.
+
+**Checks.** Read-only, no source file touched: `/tmp/reconcile.py` (both rules, both sources, per
+page) plus `c89_census2.py` and `c85_order2.py` re-run unchanged. `cargo fmt --all --check` clean,
+`cargo test -q -p pdfextractor-cli --test documentation_test` **4 passed**. No push.
