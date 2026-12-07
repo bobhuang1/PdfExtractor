@@ -6987,3 +6987,54 @@ from the preserved `/tmp/c91c-report.log` and held against `test-data/golden/com
 and `heading-baseline.json`; the continuation count is computed from the 62 committed
 references, with the boundary lines checked against `pdftotext -bbox-layout` of the two
 PDFs. `documentation_test` re-run after the edits (4 passed).
+
+## C100 — the closing gate over the tree this round left (2026-12-07)
+
+**Why.** The plan's cycles are spent: A1 measured (C89), A2 refused in three builds (C90),
+A3 taken at the owner's request and refused (C91, its continuations sized at C99), A4 dropped
+with A3 (C90b), B1 measured (C92, re-taken at C92b) and B2 landed twice (C93's font cache,
+C94's single LibreOffice start), with C95–C99 pricing the gate, OCR, the bridge, the corpus's
+uncovered features and C91's ratchet. Nothing in the plan remains to build, so the round
+closes the way C88 closed the last one: the whole gate over the tree these cycles left, and
+the numbers recorded.
+
+**What the gate found: a stale owner, not a regression.** `cargo fmt --all --check` and
+`cargo clippy --workspace --all-targets -- -D warnings` are clean. The runner self-test
+failed on its first run: nine rows of `scripts/fixture-owners.tsv` and three expectations in
+`scripts/test_runner_test.sh` still named `crates/ui/tests/corpus_report_test.rs` (package
+`pdfextractor-ui`) although the corpus report moved to `crates/cli/tests` in **3bff476**
+("Make the corpus report depend on the CLI binary it measures"), which landed *after* C88's
+closing gate — so C88's self-test was green legitimately and this was the first gate to see
+the move. The map's last edit was C84's (402a295), before it. All twelve now name
+`crates/cli/tests/corpus_report_test.rs` / `-p pdfextractor-cli`; the self-test's direct and
+clean-archive checks (the latter exports the staged tree, so a clean checkout is proven to
+select the report for `test-data/golden/docling/*`, `test-data/real/*` and the three
+baselines) both pass. The fix changes no test and no reading: it is the fixture ledger
+catching up with the report's home.
+
+**The full suite.** `scripts/test.sh --full` — one `cargo test --workspace --locked` at the
+default four threads — exited **0** in **2,323 s (38.7 min)**: **105 targets, 1,500 passed,
+0 failed, 1 ignored** (the ignored one is `preview_cost`, as C95 recorded). The 105 are the
+79 test executables plus 26 doctest targets, and the doctest targets hold no doctests — C95's
+census. The per-target times sum to **2,315.6 s**, within 8 s of the wall clock, so nothing
+ran twice. The corpus report is one of those targets and green within it.
+
+**The round's balance** (each cycle's row above holds its numbers):
+
+- **cost**: the corpus 45.52 → 18.73 s and 601 → 250 MiB (C93), a legacy batch 15.23 → 5.98 s
+  (C94), every output byte-identical and the ratchet unchanged;
+- **what the gate costs**: 2,346.7 s by C95's per-target census, 2,323 s in this single run,
+  67.1% of it OCR and five tests 38.3%;
+- **what cannot be cut**: the `.doc` bridge is the reading, not the speed (C97 — the built-in
+  reader loses `FloatingPictures`' table 1 → 0, its list items 16 → 0 and its headings 3 → 0),
+  and `--ocr auto` recognises no corpus PDF page (C96 — byte-identical outputs, ~0.28 s a
+  document for building the engine);
+- **what the ratchet cannot see**: fonts, rotation, form widgets, scans and page counts (C98);
+- **what A3 would still pay**: 11 cross-gutter continuations, 6 on `tracemonkey`, 2
+  hyphenated (C99) — necessary for a join rule, not sufficient for the build, which stays
+  refused behind C90b's admission test.
+
+**Checks.** fmt clean; clippy clean; runner self-test green (direct and clean-archive);
+`scripts/test.sh --full` exit 0 — 1,500 passed, 1 ignored, 0 failed, 105 targets, 2,323 s;
+`documentation_test` re-run after these edits (4 passed). No reading moved: the only source
+change this cycle is the fixture ledger and the runner's own expectations.

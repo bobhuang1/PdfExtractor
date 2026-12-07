@@ -511,7 +511,7 @@ for owner_test in \
     'cargo test -p pdfextractor-cli --test documentation_test --locked' \
     'cargo test -p pdfextractor-cli --test tracked_fixtures_test --locked' \
     'cargo test -p pdfextractor-ui --test compare_test --locked' \
-    'cargo test -p pdfextractor-ui --test corpus_report_test --locked'; do
+    'cargo test -p pdfextractor-cli --test corpus_report_test --locked'; do
     contains "$golden_output" "$owner_test" 'real golden wildcard'
 done
 does_not_contain "$golden_output" 'cargo test --workspace --locked' 'real golden wildcard'
@@ -555,7 +555,7 @@ for owner_test in \
     'cargo test -p pdfextractor-cli --test documentation_test --locked' \
     'cargo test -p pdfextractor-cli --test tracked_fixtures_test --locked' \
     'cargo test -p pdfextractor-ui --test compare_test --locked' \
-    'cargo test -p pdfextractor-ui --test corpus_report_test --locked'; do
+    'cargo test -p pdfextractor-cli --test corpus_report_test --locked'; do
     contains "$golden_archive_output" "$owner_test" 'clean archive golden wildcard'
 done
 does_not_contain "$golden_archive_output" 'cargo test --workspace --locked' \
@@ -568,7 +568,7 @@ contains "$pdf_archive_output" \
 # The corpus report converts every document in the corpus, so the table owns a real
 # PDF twice over: the layout suite's corpus and this report.
 contains "$pdf_archive_output" \
-    'cargo test -p pdfextractor-ui --test corpus_report_test --locked' \
+    'cargo test -p pdfextractor-cli --test corpus_report_test --locked' \
     'clean archive PDF wildcard'
 does_not_contain "$pdf_archive_output" 'cargo test --workspace --locked' \
     'clean archive PDF wildcard'
