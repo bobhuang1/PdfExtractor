@@ -7533,3 +7533,50 @@ clippy on the touched crates clean.
 
 
 
+## C117 — the form's 27 surplus and 4 missing checkbox rows (2026-12-07, read-only)
+
+**Why.** C107 put the form's widget count on the ratchet: 66 ours against the reference's 51.
+The row holds the pair but cannot say why they differ, and C98's "15 extra, 4 missing" was never
+itemised. This census pairs every row of the comparison (`compare_documents`, our `irs_f1040`
+reading against its reference) and classifies each non-agreed item.
+
+**Measured.** 66 ours, 51 theirs, **39 agree by label** (precision 39/54 answered, recall 47/51,
+as the panel prints). The surplus is **27 items, not 15**: 15 stand on rows where the reference
+answers with *text* rather than a checkbox and **12 on rows with nothing at all on the reference's
+side** — C98's 15 counts only the answered ones. The reference's 51 all sit on page 1 (its page 2
+publishes 550 text items and no checkbox); ours split **49 on page 1, 17 on page 2**.
+
+Per page the rows read: page 1 — 37 agreed, 1 answered by text, 11 alone, 3 of the reference's
+unanswered; page 2 — 2 "agreed" (only through the alignment pairing them with page-1 boxes by
+words), 14 answered by text, 1 alone, 1 of the reference's unanswered.
+
+**Where the 27 surplus items come from.**
+
+- **17 — page 2, where the reference types no checkbox at all.** The PDF carries 20 widgets
+  there (73 in all: 53 on page 1); the reference reads their captions as `text`. 14 are answered
+  by text (`b Spouse itemizes…`, `Is blind`, `8814 2`, `c Type: Checking`, `Yes. Complete below.
+  No`, …), 1 stands alone (`Spouse:`), and 2 count as agreed only because the row alignment
+  matched our page-2 caption to a page-1 box by its words.
+- **6 — page 1, alone.** `Combat zone` (the reference merges it into `Filed pursuant to section
+  301.9100-2 Combat zone`, one item for two boxes), `than half of 2025 (b)` (a fragment of `(5)`'s
+  line), and the radio captions `You`, `You Spouse`, `Single`, `Yes`.
+- **5 — page 1, alone: duplicate captions on the dependent table.** `student Full-time Permanently
+  and totally disabled` three times and `disabled and totally Permanently Full-time student`
+  twice — one line's words emitted for every box in the row, in two rotations of the same phrase.
+- **1 — page 1, answered by text.** `dI f you are married filing separately…`, where the
+  reference has a `list_item` and a `text` item.
+- **4 missing.** `Check here if your main home…`, `(5) Check if lived with you more than half of
+  2025`, `(6) Check if` (page 1) and `Single` (which this reading places on page 2) — C24's boxes,
+  each already refused three ways.
+
+**Verdict — what a fix could and could not be.** Nothing reaches 51. 17 of the surplus would have
+to be *withheld*: the page-2 fields the reference does not type. That is reading less of the form,
+and no ratchet row can call it an improvement. The page-1 merges and fragments are the reference's
+own itemisation, not defects to copy. **Five items are a defect on our side only** — the duplicate
+captions — and a fix for them is keepable in principle: only `irs_f1040` has widgets, so the blast
+radius is that one document. It is a measured build, not a census: it changes the held count
+(66 → 61) and moves the rows those captions sit on, so the baseline is regenerated deliberately
+and every other field on the document has to hold. Priced as **C118; not started.**
+
+**Checks.** Read-only: one conversion (`--ocr never`), one `--compare` run, and a throwaway
+example over `compare_documents` (deleted after the census; no source file left behind).
