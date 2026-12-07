@@ -20,7 +20,7 @@ use pdfextractor_layout::Span as LayoutSpan;
 use pdfextractor_limits::{LimitError, Limits};
 use pdfextractor_ocr_engine::{OcrEngine, QuarterTurn};
 use pdfextractor_pdf_parser::PdfDocument;
-use std::cell::RefCell;
+use std::cell::{RefCell, RefMut};
 use std::path::{Path, PathBuf};
 
 mod preview;
@@ -372,7 +372,7 @@ pub fn build_document_with_format(
             build_with_engine(path, detected, options, engine)
         })
     } else {
-        build_with_engine(path, detected, options, None)
+        build_with_engine(path, detected, options, &mut LazyOcr::off())
     };
     converted.map_err(PipelineError::classify)
 }
@@ -391,7 +391,7 @@ fn build_with_engine(
     path: &Path,
     detected: &Format,
     options: &ConvertOptions<'_>,
-    engine: Option<&mut OcrEngine>,
+    engine: &mut LazyOcr<'_>,
 ) -> Result<DoclingDocument> {
     let image_base = options.image_base;
     let doc = match detected {
@@ -704,29 +704,64 @@ thread_local! {
     static WORKER_OCR_ENGINE: RefCell<Option<CachedOcrEngine>> = const { RefCell::new(None) };
 }
 
+/// The OCR engine a conversion may need, built the first time a page asks for it.
+///
+/// C96 measured the eager build this replaces: every born-digital PDF paid roughly
+/// 0.28 s and 17–18 MiB for an engine no page used, because the worker's engine was
+/// built before the document was even parsed. The worker's cache is borrowed here and
+/// left untouched until [`LazyOcr::get`] is called; a conversion that recognises
+/// nothing never builds one.
+struct LazyOcr<'a> {
+    slot: Option<RefMut<'a, Option<CachedOcrEngine>>>,
+    lang: &'a str,
+    psm: Option<u8>,
+}
+
+impl<'a> LazyOcr<'a> {
+    /// A conversion that will not recognise anything: an image read with OCR off, or
+    /// a format that has no pages to recognise.
+    fn off() -> Self {
+        LazyOcr {
+            slot: None,
+            lang: "",
+            psm: None,
+        }
+    }
+
+    /// The worker's engine, building it when this is the first page that needs one.
+    fn get(&mut self) -> Option<&mut OcrEngine> {
+        let slot = self.slot.as_mut()?;
+        let reusable = slot
+            .as_ref()
+            .is_some_and(|cached| cached.lang == self.lang && cached.psm == self.psm);
+        if !reusable {
+            **slot = new_ocr_engine(self.lang, self.psm).map(|engine| CachedOcrEngine {
+                lang: self.lang.to_string(),
+                psm: self.psm,
+                engine,
+            });
+        }
+        (**slot).as_mut().map(|cached| &mut cached.engine)
+    }
+}
+
 /// Lend this worker's engine to `convert`, building it on first use.
 fn with_worker_ocr_engine<R>(
     ocr: OcrMode,
     lang: &str,
     psm: Option<u8>,
-    convert: impl FnOnce(Option<&mut OcrEngine>) -> R,
+    convert: impl FnOnce(&mut LazyOcr<'_>) -> R,
 ) -> R {
     if ocr == OcrMode::Never {
-        return convert(None);
+        return convert(&mut LazyOcr::off());
     }
     WORKER_OCR_ENGINE.with(|slot| {
-        let mut slot = slot.borrow_mut();
-        let reusable = slot
-            .as_ref()
-            .is_some_and(|cached| cached.lang == lang && cached.psm == psm);
-        if !reusable {
-            *slot = new_ocr_engine(lang, psm).map(|engine| CachedOcrEngine {
-                lang: lang.to_string(),
-                psm,
-                engine,
-            });
-        }
-        convert(slot.as_mut().map(|cached| &mut cached.engine))
+        let mut engine = LazyOcr {
+            slot: Some(slot.borrow_mut()),
+            lang,
+            psm,
+        };
+        convert(&mut engine)
     })
 }
 
@@ -777,7 +812,7 @@ fn convert_pdf(
     image_base: Option<&Path>,
     preview: Preview<'_>,
     limits: &Limits,
-    mut engine: Option<&mut OcrEngine>,
+    engine: &mut LazyOcr<'_>,
     // Whether a caption set inside a wide widget is that widget's caption (the
     // tree's reading); `false` reads the line only, which is not a reading the
     // tree offers and exists so the test pins what cutting the claim costs.
@@ -976,7 +1011,7 @@ fn convert_pdf(
                 rotated: span.rotated,
                 bold: span.bold,
             }));
-        } else if let Some(engine) = engine.as_mut() {
+        } else if let Some(engine) = engine.get() {
             // Prefer the actual placement box; fall back to the whole page for
             // images the content stream never referenced.
             let targets: Vec<(&pdfextractor_pdf_parser::PlacedImage, [f64; 4])> =
@@ -2977,7 +3012,7 @@ fn convert_image(
     despeckle: bool,
     deskew: bool,
     limits: &Limits,
-    mut engine: Option<&mut OcrEngine>,
+    engine: &mut LazyOcr<'_>,
 ) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
     let data = read_input(path, limits)?;
     let image = pdfextractor_image_parser::ImageDocument::parse_bytes(&data)?;
@@ -3056,7 +3091,7 @@ fn convert_image(
     let declared = image.orientation;
     let detected = if declared == pdfextractor_image_parser::Orientation::Normal {
         match engine
-            .as_mut()
+            .get()
             .map(|engine| engine.detect_upright(source, limits))
         {
             Some(Ok(turn)) => turn,
@@ -3215,7 +3250,7 @@ fn convert_image(
         builder.add_page(page.0, page.4, page.5);
     }
 
-    let Some(engine) = engine else {
+    let Some(engine) = engine.get() else {
         // Without recognition the pages are still the file's: one per frame or
         // directory, each at its own size — and only the ones asked for.
         return Ok(builder.build());
@@ -5391,7 +5426,7 @@ mod tests {
                 dpi: 72,
             },
             &limits,
-            None,
+            &mut LazyOcr::off(),
             true,
         )
         .expect("converting irs_f1040.pdf");
@@ -5451,7 +5486,7 @@ mod tests {
                     dpi: 72,
                 },
                 &pdfextractor_limits::Limits::default(),
-                None,
+                &mut LazyOcr::off(),
                 wide_widgets,
             )
             .unwrap_or_else(|error| panic!("converting {}: {error}", path.display()))

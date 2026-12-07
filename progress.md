@@ -7099,3 +7099,51 @@ reading change is argued with.
 `cargo fmt --all --check` clean; `cargo clippy --workspace --all-targets -- -D warnings`
 clean. Not run: the full workspace suite — only the two affected packages, as the change
 touches nothing outside `pdfextractor-ui`'s ratchet and `pdfextractor-cli`'s report.
+
+## C102 — the OCR engine is built when a page needs it (2026-12-07)
+
+**Why.** C96 measured the eager build and named its price: every born-digital PDF at
+`--ocr auto` paid **+0.24 to +0.34 s and 17–18 MiB** for an engine no page used — zero pages
+recognised, byte-identical outputs — because `with_worker_ocr_engine` built the worker's
+engine before the file was even parsed. `auto` is the CLI's default, so this was the default
+path of every PDF conversion.
+
+**What changed.** `with_worker_ocr_engine` now lends a **`LazyOcr`** holder rather than an
+`Option<&mut OcrEngine>`: it borrows the worker's cached engine and leaves the slot untouched
+until the conversion calls `get()`, which builds it (keyed by language and psm, as before) on
+the first page that actually needs it. `build_with_engine`, `convert_pdf` and `convert_image`
+take the holder; the only call that can build is the one behind `needs_ocr` — a page with no
+text layer, or `--ocr always` — so a born-digital PDF never builds one, while an image (whose
+orientation and text are read by the engine) and a scanned PDF still do. `LazyOcr::off()` is
+what a format with no pages, or OCR turned off, passes instead of `None`.
+
+**The measurement** (each of the 13 golden PDFs converted by one CLI invocation at
+`--ocr auto --parallel 1`, medians of three, `/tmp/cli-before` against `/tmp/cli-after`):
+
+| Measurement | Before | After |
+|---|---|---|
+| 13 one-document runs, total | **5.84 s** | **2.38 s** (−59%) |
+| Per document | 0.30–0.72 s | 0.03–0.47 s |
+| `dummy.pdf` peak RSS | 40,420 KiB | 21,560 KiB |
+| `dummy.pdf` wall | 0.39 s | 0.09 s |
+| `test-data/real` batch (49 documents, defaults) | 6.07 s | 5.83 s |
+
+The batch moves only a little because an engine is cached per worker: a batch builds it once
+and reuses it for every document, so C96's per-document figure was a per-*process* figure.
+The saving is therefore per invocation — one file converted by one process, which is the
+common case — and it is 0.28 s and ~19 MiB each.
+
+**Output and recognition.** All 13 PDFs' `auto` outputs are **byte-identical** to the old
+binary's and to `--ocr never` (`diff -r` empty over all 15 output entries). The engine still
+builds on demand where recognition is the reading: `invoice_scan.png` at `--ocr auto` takes
+18.4 s and reads `Invoice 12345`, and `invoice_scan_skewed.pdf` (one page, no text layer, no
+rotation tag) takes 17.2 s and reads the page's text (the skew's own misreadings:
+`IMvoice 12345`, `ACME SUPPLigg`).
+
+**Checks.** `pdfextractor-pipeline` 29 passed (1 ignored); `cli_test` 155 passed;
+`ocr_integration` 5 passed (76.0 s); `corpus_report_test` 16 passed (29.8 s);
+`cargo fmt --all --check` clean; `cargo clippy --workspace --all-targets -- -D warnings`
+clean. Not run: `ocr_quality_test` and `page_range_test`, the two long OCR suites — what they
+measure is recognition quality, which this change does not touch, and `ocr_integration` plus
+the image and scan runs above cover the engine being built on demand — and the full workspace
+suite.
