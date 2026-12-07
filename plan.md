@@ -7,6 +7,15 @@ and B, cycles C89–C105, every measurement — is kept unchanged in
 before it in [docs/history/plan-2026-11-19.md](docs/history/plan-2026-11-19.md). The monitor
 for this plan is [progress.md](progress.md).*
 
+**Where the round stands (2026-12-07).** Three cycles have run and each is in the cycles table below:
+C106 closed A3 as **refused** (a reorder that keeps the itemisation buys 0.02 points; the loss
+is inside merged items), C107 put a form's **widget count** in the ratchet (`irs_f1040` 66
+against the reference's 51, both directions), and C108 re-took C95's thread-count finding under
+C105's cap and **refused** it (one thread is 22–61% slower now; eight buys 3 s). The gate over
+the tree they leave is green — **105 targets, 1,502 passed, 1 ignored, 0 failed, 698 s**. What
+remains is workstream B: **C109** is B1's read-only orientation census and **C110** is B2, and
+B2 runs only if B1's margin admits it.
+
 ## Where the project stands
 
 A Rust workspace (27 crates) that converts PDF, DOCX, legacy `.doc`, ODT/ODS/ODP, EPUB,
