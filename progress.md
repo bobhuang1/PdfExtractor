@@ -7609,3 +7609,42 @@ and this round keeps documents, not items. Left as recorded; the ratchet still h
 byte-identical (`git status` clean) and the restored reading compares *at or above the whole
 ratchet* (66 widgets, 47/51, 99.9%, order 96.8%); the throwaway example is deleted. No source
 change kept.
+## C111 — the published-but-unheld fields: one holdable pair (2026-12-07, read-only)
+
+**Why.** C110's key census said the references carry fields the ratchet never sees. This cycle
+counts, per side and per document, which of those fields actually carry *values* — a key present
+but empty is not a reading to hold.
+
+**Method.** All 62 committed references converted beside them: our reading into `/tmp/c111-out`
+(`--ocr never`, 62/62 converted, no input missing), then every item of each `texts` array read for
+each field. Read-only.
+
+**Measured over the corpus (62 documents):** ours 2,328 items, the reference's 4,241.
+
+| field | ours (items / docs) | reference (items / docs) | holdable? |
+|---|---|---|---|
+| `content_layer` | 2,328 / 53 — body 2,218, furniture **95**, notes 15 | 4,241 / 54 — body 4,131, furniture **104**, notes 6 | **yes, both sides** |
+| `hyperlink` | 19 / 7 | 33 / 9 | **yes, both sides** |
+| `captions` | 0 | 3 / 1 | no — one side only |
+| `code_language` | 0 | 88 / 3 | no — one side only |
+| `annotations`, `references`, `footnotes`, `image`, `meta` | no values | no values | nothing to compare |
+
+**The furniture split, document by document** (ours → theirs), the 17 documents with any on
+either side: `FloatingPictures` 8 → 8, `arxiv_attention` 15 → 16, `basicapi` 3 → 3,
+`math_batchnorm` 12 → 11, `math_gan` 10 → 10, `math_layernorm` 14 → 14, `math_seq2seq` 31 → 31,
+`calibre_demo` 0 → 2, `irs_f1040` 1 → 5, `floatingtbl_with_formula` 1 → 0, `headerPic` 0 → 1,
+`late_header` 0 → 1, `late_merged_header` 0 → 1, `notes_odt` 0 → 1; the remaining four documents
+have none on either side.
+
+**The pair C112 holds: `content_layer`'s furniture count, per document.** Both readings publish
+it on every item, the two already nearly agree (95 against 104, exact on nine of the seventeen
+documents), and it is the one field whose value tracks a real reading decision — which lines are
+the page's furniture rather than its body — so a change that starts calling body text furniture,
+or stops finding a header, moves a number that is a comparison and not a placeholder. It is
+carried in the ratchet exactly like the page count: `furniture_ours` / `furniture_theirs`, held in
+both directions, with a memory that has no furniture on either side holding none.
+`hyperlink` (19 against 33) is a sound second pair if a later cycle wants it; it is not built
+first because its population is a quarter of the furniture's and a link regression is visible in
+the items' text as well.
+
+**Checks.** Read-only: 62 conversions, one census script, no source change.
