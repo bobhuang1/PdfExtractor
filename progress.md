@@ -7186,3 +7186,39 @@ threshold measured on the rotation fixtures and the four rotation tests as the g
 green (80.1 s) before it was reverted; after the revert the same 24 pass (76.8 s),
 `documentation_test` 4 passed (8.5 s), the release binary was rebuilt from the reverted tree,
 and `git status` is clean at HEAD. No source change is kept.
+
+## C104 — the orientation-reading cut, refused by the fixtures' own scores (2026-12-07)
+
+**Why.** C103 named the orientation readings as the OCR cost left on the table: three to five
+recognitions a page at `--ocr auto`, and a strong stored score looked like enough evidence
+that the page is already upright, so the 180° reading could be skipped.
+
+**The scores**, from the engine's own debug line (`RUST_LOG=debug`, the released CLI on each
+image; the last two are `01_flat.png` and `invoice_scan.png` rotated 180° by hand):
+
+| Image | Stored | 180° | 90° / 270° |
+|---|---:|---:|---|
+| `01_flat.png` (upright) | **9421** | 656 | not read (stored ≥ 1500) |
+| `invoice_scan.png` (upright) | **5546** | 464 | not read |
+| `07_sideways.jpg` | 482 | 384 | **9419** / 801 |
+| `08_upside_down.png` | **3484** | **10513** | not read |
+| `01_flat` rotated 180° | 593 | **9435** | 541 / 246 |
+| `invoice` rotated 180° | 464 | **5546** | 115 / 116 |
+
+**Why it is refused.** A threshold would have to sit above the highest stored score an
+upside-down page can reach and below the lowest upright page one would want to skip: here
+**3484 against 5546**, a 1.59× margin measured on a single photo. The synthetic flips score
+low (593, 464), so 3484 is not a hard ceiling for inverted text either — nothing in these six
+images shows where the ceiling is, and the price of setting it too low is a page read upside
+down, precisely the case the four rotation tests exist to catch. The saving would be the 180°
+recognition, the cheapest of a page's three (it reads the downscaled detection sample), while
+the final reading stays.
+
+**What would make it sound.** A signal that does not depend on Tesseract's own reading of the
+page: a `/Rotate` tag or EXIF orientation (the image path already trusts EXIF and skips
+detection when it is declared), or a second measure — the share of confident words that are
+dictionary words, say — calibrated on a corpus of inverted pages. Neither is available here.
+
+**Checks.** No source change; the probe is the released CLI with `RUST_LOG=debug` over the
+four orientation fixtures and the two flipped copies, `git status` clean at HEAD, and no
+tests were run because nothing was changed.
