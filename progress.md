@@ -6171,6 +6171,56 @@ in relative terms but only by tens of milliseconds, the largest being `equation`
 30–43 ms, so the startup sample is the noisy one. The hot spot and its size do not move: the
 recognition and writer prices in the table above are the first run's, on the same binary.
 
+**Re-taken on the tree C93 and C94 changed (2026-12-07, read-only).** Everything above was
+measured before C93 built each font's decoder once and before C94 gave a run's legacy documents
+one LibreOffice start, so it prices a tree that no longer exists; the reader split was implicit
+in it too. Same method — release binary, the report's 62 documents, `--ocr never`, a warm run
+then three timed, median wall and max peak RSS — at `--parallel 1` and with `--parallel` left
+off. The default is **1**, so those are the same setting and agree: **18.55 s** against
+**18.70 s**, the largest per-document gap 287 ms and the median 20 ms. A reader is the
+format the document actually is; the phases are measured separately below.
+
+| reader | docs | total | share | median | peak |
+|---|---:|---:|---:|---:|---:|
+| legacy Word, through the bridge | 4 | **13.65 s** | **73.6%** | 3.35 s | 251 MiB |
+| PDF | 13 | 2.37 s | 12.8% | 157 ms | 94 MiB |
+| Office packages (docx, odt, ods, odp, xlsx, pptx, epub, eml) | 40 | 2.29 s | 12.3% | 47 ms | 25 MiB |
+| flow text (md, html, txt, csv, rtf) | 4 | 0.21 s | 1.1% | 51 ms | 20 MiB |
+| image | 1 | 0.03 s | 0.2% | 34 ms | 20 MiB |
+| **the corpus** | **62** | **18.55 s** | | | **251 MiB** |
+
+The eight slowest, and the whole of the tail above a third of a second:
+`FloatingPictures` **3.713 s**, `testPictures` 3.367, `two_images` 3.326, `equation` 3.240 (all
+four the bridge), then `math_gan` **0.523 s**, `arxiv_attention` 0.417, `tracemonkey` 0.288,
+`math_layernorm` 0.243. **One process over `test-data/real`** (49 documents, the report's
+folder) costs **5.79 s at `--parallel 1`** (median of three 6.01) and **5.08 s at four threads**
+(median 5.16) — **1.14×**, 272 MiB both, because the four `.doc` now share a start (C94) and
+nothing else in the corpus is long enough to schedule around.
+
+**Phases.** The process floor is **44 ms / 18.9 MiB** (`--list-input-formats`). Recognition,
+with the report's `--ocr never` off: `math_gan` **387 ms → 69.36 s** and `arxiv_attention`
+**425 ms → 74.61 s**, `tracemonkey` only **280 → 512 ms** (born digital, nothing to recognise),
+and a `.doc` unchanged (`equation` 3.25 → 3.22 s). Writing, on C92's twelve-document sample,
+six writers instead of one add a median **16.7 ms** (min +3.9, max +58.8: `calibre_demo`
+122.5 → 181.3 ms, `arxiv_attention` 428.9 → 487.5 ms, `tracemonkey` 276.3 → 315.1 ms). And the
+bridge's share of a legacy document, measured by converting each `.doc` with `soffice` directly
+and then reading the converted package alone: 3.24–3.71 s total against **39–111 ms** for the
+package, so **96.7–98.8% of it is LibreOffice** (`FloatingPictures` 3713/77 ms, `equation`
+3240/39, `testPictures` 3367/111, `two_images` 3326/90).
+
+**The hot spot is the bridge, and now nothing else is close.** 73.6% of per-document corpus time
+and 4.2 s of the 5.8 s batch are the four legacy `.doc` — the same four, through a start-up that
+is 2.46 s with a warm profile and 3.16 s with a new one for a *one-line* document (C94), which
+is the whole of the cost. The second reader is PDF at 12.8%, whose slowest document is
+`math_gan` at **0.52 s** where it was 25.59 s before C93. No other document is above 0.6 s,
+and no reader's own work is above a tenth of a second.
+
+**Against the reading above:** corpus **45.52 → 18.55 s**, peak **601 → 251 MiB**; `math_gan`
+25.59 → 0.52 s; the PDF group 28.43 → 2.37 s; the four `.doc` 14.54 → 13.65 s (unchanged per
+document — C94's saving is in a run that holds several, 13.92 → 4.20 s); the flow and package
+documents 2.56 → 2.50 s; the image 49 → 34 ms. Read-only: no source file changed. Harness
+`/tmp/c92_retake.py`, numbers `/tmp/c92-retake/{docs-1,docs-default,batch,floor,writers,ocr,bridge-read}.json`.
+
 ## C89b — one corridor count: C89's 20 was its own filter, C85's 22 its own rule (2026-12-07)
 
 **Why.** C89 recorded "**20** pages carry a corridor" and C85 "**22** two-column pages" across the
