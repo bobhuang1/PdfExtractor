@@ -3409,6 +3409,7 @@ dependencies = [
  "pdfextractor-ui",
  "pdfextractor-xlsx-parser",
  "rayon",
+ "serde",
  "serde_json",
  "serde_yaml",
  "tiff",
@@ -3722,7 +3723,6 @@ name = "pdfextractor-ui"
 version = "0.2.0"
 dependencies = [
  "pdfextractor-core",
- "pdfextractor-formats",
  "pdfextractor-md-exporter",
  "rfd",
  "serde",

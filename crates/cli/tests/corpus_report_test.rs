@@ -38,14 +38,22 @@
 //! Run it with `--nocapture` to see the table:
 //!
 //! ```text
-//! cargo test -p pdfextractor-ui --test corpus_report_test -- --nocapture
+//! cargo test -p pdfextractor-cli --test corpus_report_test -- --nocapture
 //! ```
+//!
+//! It lives in the CLI's package because it drives the CLI's binary, and that is
+//! what makes the binary an artifact of the test: `CARGO_BIN_EXE_pdfextractor-cli`
+//! is Cargo's own path to the build of the package being tested, so `cargo test`
+//! rebuilds it from the tree before the run. A report that found
+//! `target/debug/pdfextractor-cli` by hand instead measured whatever build was
+//! left there — on a tree mid-change, the build from before the change — and a
+//! revert could look like a regression, or a regression look like nothing.
 //!
 //! and with `CORPUS_BASELINE=update` to rewrite the baseline from a run — which
 //! says "the panel is knowingly this much worse (or better)" and nothing else:
 //!
 //! ```text
-//! CORPUS_BASELINE=update cargo test -p pdfextractor-ui --test corpus_report_test
+//! CORPUS_BASELINE=update cargo test -p pdfextractor-cli --test corpus_report_test
 //! ```
 //!
 //! The rule, the numbers it reads, and the *gate* that applies them are not written
@@ -81,7 +89,7 @@ const MAX_LISTED_ROWS: usize = 2000;
 const BASELINE_UPDATE: &str = "CORPUS_BASELINE";
 
 /// What a reader who opens the baseline file should know before changing it.
-const BASELINE_NOTE: &str = "The Compare mode's numbers per document, as measured by crates/ui/tests/\
+const BASELINE_NOTE: &str = "The Compare mode's numbers per document, as measured by crates/cli/tests/\
      corpus_report_test.rs over test-data/real with --ocr never. No document may get worse than this file: \
      more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, a lower reading order over ten \
      or more block pairs, fewer of the reference's placed items, or a form line placed as more rows (or \
@@ -102,7 +110,7 @@ const HEADING_LABELS: [&str; 2] = ["section_header", "title"];
 /// What a reader who opens the heading baseline should know before changing it.
 const HEADING_NOTE: &str =
     "The reference's headings each document's reading holds, as measured by \
-     crates/ui/tests/corpus_report_test.rs over test-data/real with --ocr never. `kept` is the \
+     crates/cli/tests/corpus_report_test.rs over test-data/real with --ocr never. `kept` is the \
      number of the reference's heading items whose words one of our heading items carries (letters \
      and digits only, three or more of them); `theirs` is how many the reference wrote. A document \
      whose kept count falls below this file fails the test, so no change may lose a heading \
@@ -113,13 +121,23 @@ fn repository_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The command line binary, or `None` when it has not been built.
-fn locate_cli() -> Option<PathBuf> {
+/// The command line binary this report measures.
+///
+/// `CARGO_BIN_EXE_pdfextractor-cli` is the path Cargo gives a test to its own
+/// package's binary, and naming it is what makes the binary an artifact of this
+/// test: `cargo test -p pdfextractor-cli --test corpus_report_test` builds it
+/// from the tree first, so the report can never measure a build older than the
+/// source it is reporting on. It lives in this package for that reason alone —
+/// the variable does not exist anywhere else, and looking for
+/// `target/debug/pdfextractor-cli` by hand made a stale build invisible.
+///
+/// `PDFEXTRACTOR_CLI` still names a binary explicitly, which is how one build is
+/// measured against another; it is a deliberate choice, never a fallback.
+fn locate_cli() -> PathBuf {
     if let Some(path) = std::env::var_os("PDFEXTRACTOR_CLI") {
-        return Some(PathBuf::from(path));
+        return PathBuf::from(path);
     }
-    let candidate = repository_root().join("target/debug/pdfextractor-cli");
-    candidate.exists().then_some(candidate)
+    PathBuf::from(env!("CARGO_BIN_EXE_pdfextractor-cli"))
 }
 
 /// A scratch directory that removes itself.
@@ -961,10 +979,7 @@ fn a_document_only_the_bridge_can_read_is_left_out_before_the_conversion() {
     );
     assert_eq!(with_bridge.len(), 3);
 
-    let Some(cli) = locate_cli() else {
-        println!("skipped: build the CLI (`cargo build -p pdfextractor-cli`) to run this");
-        return;
-    };
+    let cli = locate_cli();
 
     // The reading the exclusion exists for: handed the workbook, the CLI stops on
     // the missing bridge and converts nothing, which is the failure a report that
@@ -1082,10 +1097,7 @@ fn a_document_whose_name_lies_about_its_format_is_held() {
 /// Compare every corpus document with its reference and print them worst first.
 #[test]
 fn the_whole_corpus_compared_worst_first() {
-    let Some(cli) = locate_cli() else {
-        println!("skipped: build the CLI (`cargo build -p pdfextractor-cli`) to run this");
-        return;
-    };
+    let cli = locate_cli();
 
     let scratch = Scratch::new("report");
     // What this machine can measure, decided **before** anything is converted —

@@ -125,7 +125,7 @@ jobs:
 
       # The four legacy `.doc` documents, read through the bridge and ratcheted.
       - name: The corpus report through the bridge
-        run: cargo test -p pdfextractor-ui --test corpus_report_test --locked
+        run: cargo test -p pdfextractor-cli --test corpus_report_test --locked
 
       # And the same four against Docling's own conversion of them.
       - name: The corpus comparison through the bridge

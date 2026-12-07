@@ -145,7 +145,7 @@ documents, and
 `cargo run -p pdfextractor-ui -- --selftest ../real/math-nary.docx --selftest-ref docling`
 does the same through the window — and writes what it converts into a temporary
 directory of its own rather than beside this folder's documents, so a smoke test over
-the corpus leaves both `real/` and the references exactly as it found them. `cargo test -p pdfextractor-ui --test corpus_report_test --
+the corpus leaves both `real/` and the references exactly as it found them. `cargo test -p pdfextractor-cli --test corpus_report_test --
 --nocapture` runs it over the whole corpus at once and prints the document-by-document
 verdict mix, worst first — the report in `progress.md`; the notes below explain the
 agreement figures it quotes for the four `.doc` references and for `README.md`.
@@ -202,7 +202,7 @@ file remembers, as it does in the row baseline. It is regenerated on its own, wh
 count is the thing being accepted:
 
 ```bash
-HEADING_BASELINE=update cargo test -p pdfextractor-ui --test corpus_report_test
+HEADING_BASELINE=update cargo test -p pdfextractor-cli --test corpus_report_test
 ```
 
 The **window**, the **corpus report** and the **command line** hold a reading to this
@@ -231,7 +231,7 @@ golden suite's OCR comparison, which runs the image the way a reader would. When
 trade is deliberate, accept it on purpose:
 
 ```bash
-CORPUS_BASELINE=update cargo test -p pdfextractor-ui --test corpus_report_test
+CORPUS_BASELINE=update cargo test -p pdfextractor-cli --test corpus_report_test
 ```
 
 which rewrites the file from that run — and the diff of `compare-baseline.json` is then

@@ -81,6 +81,8 @@ serde_json.workspace = true
 # A YAML golden is the whole document: the fixed-point test parses one back into
 # the model and renders it again, so the notation has to be readable here.
 serde_yaml.workspace = true
+# The corpus report reads the baselines and the goldens as serde types.
+serde = { workspace = true }
 # A package LibreOffice re-saved is inspected part by part, to see that the
 # hand-written SVG part was accepted rather than dropped.
 zip.workspace = true

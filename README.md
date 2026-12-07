@@ -961,7 +961,7 @@ The whole corpus can be run through the mode in one pass, worst first — which 
 reach for after a change, to see which documents it helped and which it did not:
 
 ```bash
-cargo test -p pdfextractor-ui --test corpus_report_test -- --nocapture
+cargo test -p pdfextractor-cli --test corpus_report_test -- --nocapture
 ```
 
 That converts the 61 documents the ratchet covers — the 37 corpus documents and 24 of the
@@ -1013,7 +1013,7 @@ item count may only fall on a document that placed nothing to begin with, and th
 names it (`form item(s) placed: 327 → 160 item(s) in 12 row(s)`). Nothing else in the file can
 tell "answered as text instead" from "lost", so that reading change is argued for the way
 every deliberate trade is, by regenerating the baseline and reading its diff. Accept a trade on purpose with
-`CORPUS_BASELINE=update cargo test -p pdfextractor-ui --test corpus_report_test`, and let
+`CORPUS_BASELINE=update cargo test -p pdfextractor-cli --test corpus_report_test`, and let
 the diff of that file be the argument for it. A document whose reading goes through
 LibreOffice — a legacy `.doc`, or any of the families the bridge is the only reader
 for — is **left out** of a run on a machine without it, before the corpus is converted
