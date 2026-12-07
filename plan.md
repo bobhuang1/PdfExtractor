@@ -6,6 +6,13 @@ gaps A1–A6/R1–R9, cycles C0–C88, every measurement — is kept unchanged i
 [docs/history/plan-2026-11-19.md](docs/history/plan-2026-11-19.md). The monitor for this plan
 is [progress.md](progress.md).*
 
+**Round 2 closed on 2026-12-07 at C105.** Every phase in this plan has an outcome in the
+results table: A1 measured, A2 refused in three builds, A3 held behind its admission test,
+A4 dropped, B1 measured, B2 kept — plus the follow-ups those outcomes opened (C94–C105). The
+gate over the tree the round leaves is green: 105 targets, 1,501 passed, 0 failed, 1 ignored,
+11.1 minutes. *How round 2 ended* below says what the round changed, what it refused and
+where a third round would start.
+
 ## Where the project stands
 
 A Rust workspace (27 crates) that converts PDF, DOCX, legacy `.doc`, ODT/ODS/ODP, EPUB,
@@ -145,7 +152,10 @@ of a test run.
 Each cycle's row lands in the table above with its numbers, or into a *Measured, no build* row
 if the measurement refuses it, exactly as C86 and C87 were recorded. The order changed at C90:
 A3 was the next cycle by A2's outcome, and A2's outcome is that the rebuild cannot be attempted
-blind, so the read-only measurement goes first.
+blind, so the read-only measurement goes first. C94–C105 are the follow-ups those outcomes
+opened — a shared bridge for a run's legacy documents, the cost and gate censuses, the word
+counts the corpus's features have no row for, two OCR refusals, the page ratchet and the
+gate's OCR cap — and they are in the results table with their measurements.
 
 ## Cycle results — round 2
 
@@ -175,6 +185,63 @@ blind, so the read-only measurement goes first.
 | C103 | C (follow-up) | **Measured, refused — the text and TSV getters share one recognition, so a scanned page's cost is its orientation readings plus the final one, not a doubled text pass.** C96 read the pair as two recognitions and put a page at "about six engine runs"; both tests of that reading refuse it. Asking Tesseract to recognise explicitly between the getters made the invoice slower (**18.4 → 20.6 s**), which is what an extra run costs rather than what one saves. Removing the UTF8 getter and building the full text from the TSV's lines — the reading uses only `lines`, orientation scores `words` — leaves every output **byte-identical** (invoice and skewed scan) and moves CPU time not at all (**29.40 → 29.33 s**, min of two; wall 21.1–21.8 s under a load average of 8.5), so the getters reuse the page's one recognition. Reverted byte-identical; `pdfextractor-ocr-engine` 19 unit + 5 integration green over the reverted tree. The cost a later cycle can attack is the orientation detector's **three to five readings a page** — a strong stored score is evidence the page is upright, so the 180° reading could be skipped — and that needs a measured threshold with the four rotation tests as its gate. |
 | C104 | C (follow-up) | **Measured, refused — the orientation readings cannot be trimmed by a stored-score threshold: an upside-down page scores 3484 where an upright one scores 5546.** The engine's own scores (`RUST_LOG=debug`): `01_flat.png` stored **9421** / 180° 656; `invoice_scan.png` **5546** / 464; `07_sideways.jpg` 482 / 384 / 90° **9419** / 270° 801; `08_upside_down.png` stored **3484** / 180° **10513**; `01_flat` and `invoice` rotated 180° by hand stored **593** and **464** / 180° 9435 and 5546. A threshold that skips the 180° reading on a strong stored score would have to sit above 3484 and below 5546 — a **1.59× margin from a single photo**, and the synthetic flips show inverted text can score low or (as in `08`) several thousand, so nothing here proves a threshold safe. The saving would be the 180° recognition, the cheapest of a page's three; the cost of being wrong is a page read upside down, the case the four rotation tests exist to catch. Refused; no source change. What would make it sound is a signal independent of Tesseract's own reading — a `/Rotate` or EXIF orientation (EXIF is already honoured) or a second signal measured on a corpus of inverted pages. |
 | C105 | B1 (follow-up) | **Kept — one recognition at a time: the whole gate falls 2,323 → 664 s (11.1 min) with every test green.** C95 saw the three OCR suites take 67.1% of the gate and get *cheaper* one test at a time; the cause is Tesseract's OpenMP pool multiplied by the harness's four tests, four cores thrashing instead of working. `scripts/test.sh` now exports `OMP_THREAD_LIMIT=1` (caller-overridable), and the two full-suite CI jobs carry the same variable. Measured pairs on this tree: `ocr_quality_test` **1,051.6 → 61.9 s** (5 passed), `page_range_test` **448.6 → 15.0 s** (16 passed, run back to back), `ocr_integration` **80.1 → 22.4 s**, `cli_test` unchanged (**149.1 → 154.0 s**). The full suite under the harness: **exit 0, 105 targets, 1,501 passed, 1 ignored, 0 failed, 664 s** (target times 656 s), the same target set and the same single ignored test (`preview_cost`). No product code changed: a single conversion keeps Tesseract's threads, where they help (invoice 29.40 s CPU against 21 s wall, C103), and a bare `cargo test` is unchanged. |
+
+## How round 2 ended
+
+**The plan is finished: every phase in it has an outcome, and no phase is unstarted.** The
+workstreams stopped where their own measurements said they should, and what those
+measurements opened is in the table above, not left as a promise.
+
+**Kept: four changes to what the corpus costs, and one to what the gate holds.** B2's decoder
+cache (C93) builds each font decoder once — byte-identical output, the corpus **45.52 →
+18.73 s** and **601 → 250 MiB**. The legacy batch (C94) gives a run's `.doc` documents one
+LibreOffice start — byte-identical, **15.23 → 5.98 s** for the batch, the four documents
+**13.92 → 4.20 s**. The ratchet learned the page count (C101): **26 documents** hold one in
+both directions, and the regeneration tightened five documents and worsened none. Lazy OCR
+(C102) builds the engine on the first page that needs it — **5.84 → 2.38 s** over the 13
+documents, byte-identical. The gate's OCR cap (C105) puts one recognition on a thread —
+**2,323 → 664 s** for the same 105 targets and the same assertions.
+
+**Refused, each by the number that refused it.** A2 was built three ways (C90) and the column
+set does reach the order the census promised — `tracemonkey` **85.18 → 96.6%** — only by
+re-cutting itemisation into **655 rows with 260 only-ours**, because the merge that builds a
+paragraph *is* the boundary the build would keep. A3 was taken first at the owner's request
+and refused over nine builds (C91); it is **held**, not scheduled, behind one run of its
+admission test (on `tracemonkey` before any ordering counts: **449 rows, `differs` 144,
+only-ours 97, form items 52**). A4 is **dropped** — no column set survives C90 on a page that
+holds a caption. The two OCR questions C96 opened are measured and refused: the text and TSV
+getters share one recognition (C103, byte-identical, **29.40 → 29.33 s** CPU), and no
+stored-score threshold can skip the 180° reading (C104, **3484 against 5546**, a 1.59×
+margin from one photo).
+
+**Where the round leaves the tree.** No kept change moves a reading: C93, C94 and C102 are
+byte-identical, C101 is the baseline's own arithmetic, and C105 touches the harness and two
+CI jobs. The gate is **105 targets, 1,501 passed, 0 failed, 1 ignored, 11.1 minutes**; the
+corpus costs **18.73 s and 250 MiB** for its 62 documents, a four-document legacy batch
+**5.98 s**; the workspace suite lists **1,502 tests**; and C89's finding stands — the page's
+own whitespace explains **97.4%** of the reference's two-column order, and the splice is why
+the reading cannot use it yet.
+
+**What a third round starts from**, in the order the round's numbers argue for:
+
+1. **A3, if a design passes its admission test.** C99 counted what a lane join would have to
+   do — **11 continuations, 6 on `tracemonkey`, 2 hyphenated** — and showed the join is
+   necessary and not sufficient: it removes at most 6 rows and touches none of C91's three
+   harmed documents, and C91's nine builds each failed the admission test on their own numbers.
+2. **A scanned page's cost.** C96's census put a page's cost in recognition, and C103 and C104
+   then closed the two easy cuts: the text and TSV getters never recognised twice, and no
+   stored-score threshold can skip the 180° reading. What is left is the orientation
+   detector's three to five readings, and it needs a signal independent of Tesseract's own
+   reading — a PDF `/Rotate`
+   (read when declared), EXIF orientation (honoured) or a second measure calibrated on a
+   corpus of inverted pages.
+3. **The bridge's start-up**, which C93 left at **74%** of the corpus's per-document cost and
+   C94 brought to **4.20 s** for four documents even shared; C97 shows the built-in reader is
+   **51× cheaper** and loses the structure (`FloatingPictures` headings 3 → 0, list-item
+   recall 16/16 → 0/16), so this is a cost to accept, not a swap to make.
+
+What is *not* a candidate: anything on the Deferred list below. Those items were priced in
+round 1 and are carried whole, not re-opened by this round's numbers.
 
 ## Suite facts (held by `documentation_test`)
 
