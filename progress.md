@@ -8761,3 +8761,46 @@ revert and the ratchet is the green baseline (**16 passed**).
 group it sits under **in its own x range** — the right column's code block — instead of by its top.
 The lane, its gate and the extents are now measured and understood; only the placement is left, and
 it is one comparison in the group ordering, not another rule about captions.
+
+## C135 — the caption's placement is not a paragraphing question (2026-12-08)
+
+**Why.** C134 priced the caption lane to one line: `tracemonkey` reading order 85.180% → 84.462%,
+because the caption was placed by its first line's top and landed among the left column's
+paragraphs. Its next step was named as a comparison in the group ordering — insert the caption
+after the group it sits under **in its own x range**.
+
+**The build.** C134's lane, unchanged, plus that rule: a caption goes after the last group whose
+first line starts at or right of it and above it, falling back to the `(top, left)` place when the
+leaf holds no such group.
+
+**What happened: nothing moved.** The caption is still at index 23 and the ratchet's line is
+identical, `tracemonkey: reading order 85.180% → 84.462% over 184 matched block(s)` — the same one
+line C134 measured. The reason is in the readings, not in the rule: the block the reference puts
+before its caption is the right column's **code listing** (its `code` element at x = 317, rows
+73–130), and our reading has no text element carrying that listing at all. Inside the caption's
+leaf there is no group at x ≈ 317 above it, so the insertion rule has nothing to move the caption
+after.
+
+**So the caption lane is finished, and its last cost is not local.** Five cycles have now measured
+it: C128 (cut, no extent), C129 (the lane is exact), C132 (ungated, splits `math_batchnorm`), C133
+(gutter gate, same cost), C134 (overrun gate — the caption exact, `math_batchnorm` untouched, one
+line of ordering), C135 (placement inside its leaf — no change, because the ordering is decided
+above the paragraphing). The lane's own rules are settled: `runs_of` breaks a caption cell whose
+box runs past the page, remembers its x, and `caption_lanes` collects the runs at it.
+
+**Refused and reverted byte-identical.** `pdfextractor-layout` **80 unit + 6 corpus tests passed**
+after the revert; tree clean.
+
+**What it leaves.** Two things, in order:
+
+1. The ordering half of C17a is a **block/leaf-order** change — a page read column by column, the
+   left column's text before the right column's, which is how the reference reads `tracemonkey` —
+   and it is where the caption lane has to be re-landed, because only then does its exact extent
+   also stand where the reference reads it.
+2. The right column's **code listing** is missing from our reading entirely, and it is the block
+   that precedes the reference's caption. Without it no ordering can put the caption at index 35.
+
+The plan's stopping rule has now had five cycles on this one item with a refusal each time. The
+caption lane should be parked at C134's measurement and the next cycle taken from another
+workstream — B's footer pass or C's `.doc` cache (the owner's decision) — unless the ordering half
+is scoped deliberately as its own cycle.
