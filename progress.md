@@ -8804,3 +8804,44 @@ The plan's stopping rule has now had five cycles on this one item with a refusal
 caption lane should be parked at C134's measurement and the next cycle taken from another
 workstream — B's footer pass or C's `.doc` cache (the owner's decision) — unless the ordering half
 is scoped deliberately as its own cycle.
+
+## C136 — the caption lane is worth zero on every held number (2026-12-08)
+
+**Why.** C128–C135 measured the caption lane six ways and refused each build, but always on the
+same question: what it costs. This cycle measures what it **buys**, so the trade can be decided on
+numbers rather than on the caption reading well.
+
+**The measurement.** C134's exact build (the overrun gate: `runs_of` breaks a caption cell whose
+box runs past the page, remembers its lane, `caption_lanes` collects it) run against the whole
+corpus, with the full label panel on both sides:
+
+| panel line | baseline | with the lane |
+|---|---|---|
+| `caption` — ours / refs | 60 / 56 | **60 / 56** |
+| `caption` — answered | 39 / 56 | **39 / 56** |
+| `caption` — agreed | 31 / 56 · 55.4% | **31 / 56 · 55.4%** |
+| reference captions no row answers | 17 | **17** |
+| `text`, `list_item` and every other label | — | **identical** |
+| `tracemonkey` reading order | 85.180% | **84.462%** |
+
+Not one held number improves. The six captions the lane makes exact were already counted as agreed
+while they were spliced into their paragraph — the panel matches them by position and most of
+their text — so the lane's whole effect on the ratchet is the one order line it costs, −0.72 points
+on `tracemonkey`, measured in C134 and unchanged here.
+
+**What that means.** The caption half of workstream A is not worth the ratchet's currency: the gain
+is that a reader gets `Figure 1. Sample program: sieve of Eratosthenes. primes is initialized to an
+array …` where it used to get the left column's sentence with the caption's words inside it, and
+that is a **quality** gain the panel cannot see. Its only measured effect is negative. The lane's
+rules are settled and its extent is exact (C134); what is left — the column-by-column block order
+and the missing code listing (C135) — is the ordering half of C17a, and it would have to be
+justified on its own.
+
+**Refused and reverted byte-identical.** `pdfextractor-layout` **80 unit + 6 corpus tests passed**
+after the revert; tree clean.
+
+**What it leaves.** Workstream A's caption half closes here, priced at zero on every held number and
+−0.72 order on one document. The next cycle comes from the panel's largest measured lever instead:
+`list_item` is **275 of the reference's 301 answered and only 70 agreed** — 205 items read as some
+other label, the largest single block of disagreement in the corpus, and C123 already explained its
+worst case (`irs_f1040`'s 34 form lines, read as `paragraph`).
