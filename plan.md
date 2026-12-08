@@ -32,19 +32,19 @@ cost" (B2, C93/C94) to "what does a page still cost". What the record has settle
 | C101's gate | Run after the fact over `2d1a441`: **exit 0, 105 targets, 1,501 passed, 1 ignored**, 2,561 s of test time on a pre-cap tree. Nothing was skipped. |
 
 What the tree reads, against Docling's 62 committed conversions of 61 documents (the C88 census;
-C141's reference-list reading has moved `text` and `list_item` since):
+C141's reference-list reading and C149's hanging split have moved `text` and `list_item` since):
 
 | Row | Ours | Of the reference's | Rate |
 |---|---|---|---|
-| `text` | 1,603 | 2,169 / 2,919 | 74.3% |
+| `text` | 1,559 | 2,152 / 2,919 | 73.7% |
 | `table` | 90 | 58 / 77 | 75.3% |
 | `caption` | 59 | 30 / 56 | 53.6% |
 | `formula` | 80 | 73 / 132 | 55.3% |
 | `section_header` | 235 | 187 / 220 | 85.0% |
-| `list_item` | 153 | 105 / 301 | 34.9% |
+| `list_item` | 184 | 136 / 301 | 45.2% |
 
 Headings: **227 of 234**. Reading order on `tracemonkey`: **85.2% of 183 matched blocks**. Census:
-**503** reference items on no row of ours (333 text, 172 bare; 59 formula, all bare). Corpus cost:
+**502** reference items on no row of ours (333 text, 172 bare; 59 formula, all bare). Corpus cost:
 **18.73 s / 250 MiB** for 62 documents (C93); a four-document legacy batch **5.98 s** (C94).
 
 ## What round 4 was for
@@ -286,6 +286,7 @@ reads the bibliography item for item, and `label_group` already folds `paragraph
 mistake, and not something `reference_list` can give back. C148 then tested the alignment reading (C148's row
 dump) and refuted it. |
 | C148 | panel | **Measured — the pair's 17 lost `text` rows are the reference's own fragments, on the wrong pages.** C147 sent the next cycle after the alignment; the code refutes that before a measurement does (`align` is a full global DP over `MAX_BLOCKS` 2,000, so math_gan's 194 blocks never truncate and a prefix optimum cannot move for items added later). A temporary `PDFEXTRACTOR_ROW_DUMP` in `compare_document` printed every row with a reference `text` item, for math_gan, at HEAD and with C145's patch. | the two dumps (**done**: the *same* 48 rows in both readings; across **eleven** rows — six on page 8, three on page 9, one each on pages 4 and 7 — **26** reference `text` items carry `prov` pages **3 and 6** while standing on a row our reading places on another page), and the account of the −17 (**done, and it closes to the item**: the row's rule gives **23** fragment agreements at HEAD and **6** under the pair, 23 − 6 = 17; at HEAD our block there is `paragraph@8`/`9` — body group, agreed; under the pair `list_item@8`/`9` — answered and not agreed. The other nine are rows the pair never relabels: six still agree because their block stays body text (2 in page 4's paragraph, 4 in the `paragraph@8` row whose words are just `z`), and three were already `list_item` at HEAD so were never agreed (2 on page 7, 1 on page 9)). | Read-only, probe reverted, tree byte-identical at `d422891`. The pair's cost is now accounted item for item: +31 `list_item` agreements against −17 on fragments of those same entries that the key labels `text` on the wrong page — so C147's alignment reading is withdrawn, and the accept's argument is that the reference is wrong on those rows. The recut itself is free: page 8's six fragment rows become five and page 9's three become four, but each page carries the same fragment total in both readings, so no agreement is made or lost by the regrouping. |
+| C149 | panel | **Landed — the `list_item` pair, the accept round 6 left open.** C145's patch re-applied clean to `65df38d`, and the baseline was rewritten from its run (`CORPUS_BASELINE=update`) — the owner's decision, taken with C148's item-for-item account in hand. | the panel (**done**: `list_item` 184 rows / 136 agreed of 301 — 84.5% precise / 45.2% recall, from 153 / 105; `text` 1,559 / 2,152 of 2,919 — 73.7%, from 1,603 / 2,169; the reference's answered count unchanged at 2,586 for `text` and up one for `list_item`) and the baseline diff (**done**: 29 lines in 2 documents — `math_gan` rows 218 → 206, `differs` 70 → 47, `contained` 14 → 36, characters 99.978%, order 93.71%, `list_item` 13/10 → 43/40 agreed, `text` 67 → 50; `math_seq2seq` rows 327 → 325, only ours 59 → 57, `list_item` 26/25 → 27/26; every other label and document identical, headings 227 of 234, census 503 → 502). | Landed: +31 `list_item` agreements for −17 `text`, the seventeen being C148's reference fragments mispaged to 3 and 6. The `formula` split is the only accept left, patch kept. |
 
 **Why it ran.** Round 5 closed with four things named for a round 6, and this round took the three
 that could be measured, leaving the two that need only the owner where they stood.
@@ -304,7 +305,8 @@ lane that reads the three costs C132/C133's rows. The ordering half of C17a stay
 paragraphing now reads it so — `text` **2176** against the accepted 2169 with **no document worse** —
 but the split cannot land alone, because C141's pass on the new structure un-earns its own accept
 (`list_item` 116 / 70) unless the two go together, and together they read 184 rows / **136** agreed
-for `text` 2152, `math_gan` the one document worse and its characters intact at 100.0%.
+for `text` 2152, `math_gan` the one document worse and its characters intact at 100.0%. C149 landed
+the pair on the owner's accept, with that cost accounted item for item by C148.
 
 **Where the suite stands at the close.** `list_item` 153 rows / 105 agreed, `text` 1,603 / 2,169 of
 2,919 (74.3%), `formula` 80 / 73, `caption` 59 / 30, `table` 90 / 58, `section_header` 235 / 187,
@@ -312,9 +314,10 @@ headings **227 of 234**, `tracemonkey` order **85.2% of 183 matched blocks**, ce
 in the round lowered every held number, so nothing landed: the round's work is three measured
 builds and the evidence for them.
 
-**What a round 7 needs, in order.** (1) **The three accept decisions, smallest argument first**: the
-`formula` split (+13 `formula`, +3 `text`, 12 one-sided rows, patch `/tmp/c143-display_split.patch`);
-`list_item`'s pair (+31 agreed for −17 `text`, characters intact, patch `/tmp/c145-hanging-list.patch`). (2) **The column-by-column block order** — C17a's ordering half, still a quality item
+**What a round 7 needs, in order.** (1) **The one accept decision left**: the `formula` split
+(+13 `formula`, +3 `text`, 12 one-sided rows, patch `/tmp/c143-display_split.patch`). `list_item`'s
+pair was accepted and landed at C149 (+31 agreed for −17 `text`, characters intact). (2) **The
+column-by-column block order** — C17a's ordering half, still a quality item
 and still worth the three code items C144 counted. (3) **`irs_f1040`'s 34 form labels**, which C123
 priced at −0.5 agreement and −1.7 order to close. (4) **The `.doc` conversion cache**, on the owner's
 decision. Each cycle still either lowers a held number or is refused and reverted byte-identical, as
@@ -361,11 +364,11 @@ because it puts extracted text at rest.
 - **Pushing the branch.** Everything recorded here and in `progress.md` is on `main` on top of
   `origin/main`, unpushed (142 commits at the close of round 2); nothing here pushes without the
   owner asking.
-- **The measured builds that need a baseline update.** `CORPUS_BASELINE=update` is the owner's, and
-  three builds from round 6 wait on it: the `formula` split (C143, +13 `formula` / +3 `text` for 12
-  one-sided rows) and `list_item`'s pair (C145/C146, +31 agreed for −17 `text` with characters intact;
-  C148 found those 17 are reference fragments the key labels `text` on the wrong page). Each patch is kept; neither
-  lands without that decision.
+- **The measured build that needs a baseline update.** `CORPUS_BASELINE=update` is the owner's, and
+  the `formula` split still waits on it (C143, +13 `formula` / +3 `text` for 12 one-sided rows, patch
+  kept). `list_item`'s pair was taken there at **C149** (+31 agreed for −17 `text` with characters
+  intact; C148 found those 17 are reference fragments the key labels `text` on the wrong page), so
+  that row is closed.
 - **Code signing** of the installers: needs signing identities that are not in this repository.
 - **macOS testing**: no Mac here; the release workflow's macOS job is the only check.
 - **Releasing** (tag, push, publish): the owner pushes after review.

@@ -1751,12 +1751,28 @@ pub struct DocumentHints<'a> {
 /// The shape is the leaf's own, which is what tells it from a **first-line
 /// indent**: an indented paragraph's first line is the farthest left its own leaf
 /// goes, so nothing under it is in from *it*, while a hanging entry's continuation
-/// is. And it is what keeps a **run** of entries out: a line back at the leaf's
-/// edge is a second entry, and where a leaf holds several the gaps between them
-/// are not there to be read, so the leaf stays as it was. Read the wrong way round,
-/// a bibliography's continuation is taken for a paragraph's opening and a
-/// multi-line entry comes apart into its lines.
-fn hanging_edge(lines: &[LogicalLine], left: f64) -> Option<f64> {
+/// is. Read the wrong way round, a bibliography's continuation is taken for a
+/// paragraph's opening and a multi-line entry comes apart into its lines.
+///
+/// The leaf may hold **several** entries, which is what a bibliography's page is:
+/// a line back at the leaf's edge begins another entry, and every entry's
+/// continuation stands at the one same x. C57 left such a leaf as it was, because
+/// the shape cannot say which of its lines begins an entry — but it can: the line
+/// that returns to the edge. `math_layernorm` pages 11–12 are the case, 32 entries
+/// at x = 108 with their continuations at 118, every one of them read as a
+/// paragraph that began with the *previous* entry's tail.
+/// A leaf's hanging indent read: the x its continuations stand at, and whether the
+/// leaf is a **run** of entries rather than one.
+#[derive(Clone, Copy)]
+struct Hanging {
+    edge: f64,
+    /// Several entries: the leaf is a reference list, so a line back at its edge is the
+    /// next entry and an indented line is that entry going on, whatever the line above
+    /// it measures.
+    entries: bool,
+}
+
+fn hanging_edge(lines: &[LogicalLine], left: f64) -> Option<Hanging> {
     let first = lines.first()?;
     // The entry has to *start* at the leaf's edge: a leaf whose first line is
     // already in from its own edge is a paragraph indented on its first line. Half
@@ -1766,23 +1782,54 @@ fn hanging_edge(lines: &[LogicalLine], left: f64) -> Option<f64> {
         return None;
     }
     let mut edge: Option<f64> = None;
+    // How often a continuation returns to the edge. One return is a paragraph whose
+    // neighbour is set with a first-line indent — the same three-geometry shape, and
+    // a shape that is not this one; a run of entries returns from the indent again
+    // and again.
+    let mut returns = 0usize;
+    let mut was_indented = false;
+    // A run of entries is a run of bibliography entries, not of any paragraph that
+    // hangs: the lines standing at the edge have to read as entries (an author list's
+    // comma and a year), or a list of definitions set with a hanging indent would be
+    // cut apart the same way. Measured over the corpus without this gate the split
+    // earned 49 `list_item` agreements and cost 21 `text` ones.
+    let mut entries = usize::from(looks_like_an_entry(&first.text));
     for line in &lines[1..] {
         let indent = line.bbox[0] - left;
-        // A line back at the edge begins another entry, and a line set anywhere
-        // else belongs to the page rather than to this entry — a second column's
-        // line begins out here. Neither is this leaf's shape.
+        // A line back at the edge begins another entry, and that is the shape this
+        // leaf is meant to have.
+        if indent.abs() <= HANGING_INDENT_TOLERANCE {
+            entries += usize::from(looks_like_an_entry(&line.text));
+            if was_indented {
+                returns += 1;
+            }
+            was_indented = false;
+            continue;
+        }
+        was_indented = true;
+        // A line set anywhere else belongs to the page rather than to this leaf — a
+        // second column's line, or a nested block, which nothing here reads.
         if indent < HANGING_INDENT_BASE * line.font_size || indent >= 4.0 * line.font_size {
             return None;
         }
         match edge {
-            // One x repeated is the entry's continuation; a second indent under it
+            // One x repeated is every entry's continuation; a second indent under it
             // is a nested block, and nothing here reads one.
             Some(at) if (line.bbox[0] - at).abs() > HANGING_INDENT_TOLERANCE => return None,
             Some(_) => {}
             None => edge = Some(line.bbox[0]),
         }
     }
-    edge
+    // One entry never returns to the edge (C57's shape); a run of entries returns
+    // again and again. Exactly one return is the paragraph whose neighbour is
+    // indented on its first line, and that shape is the indent rules' to read.
+    if returns == 1 || (returns >= 2 && entries < 3) {
+        return None;
+    }
+    Some(Hanging {
+        edge: edge?,
+        entries: returns >= 2,
+    })
 }
 
 /// Group a leaf's runs into paragraphs, then label them.
@@ -1954,10 +2001,21 @@ fn paragraphs_in(
         // continuation, which is what keeps two short labels in a column apart:
         // a label that ran out of room reaches the edge of its column, and one
         // that simply stopped does not.
-        let continues_an_entry = hanging.is_some_and(|edge| {
-            (next.bbox[0] - edge).abs() <= HANGING_INDENT_TOLERANCE
-                && prev.bbox[2] - prev.bbox[0] >= page_size[0] * WRAPPED_LINE_SHARE
+        let wrapped = prev.bbox[2] - prev.bbox[0] >= page_size[0] * WRAPPED_LINE_SHARE;
+        let continues_an_entry = hanging.is_some_and(|hanging| {
+            (next.bbox[0] - hanging.edge).abs() <= HANGING_INDENT_TOLERANCE
+                // A reference list's entries are read as a list in any case; one
+                // entry's continuation has to be shown to wrap, or two short labels
+                // in a column would be read as one entry.
+                && (hanging.entries || wrapped)
         });
+        // The line that comes back to the leaf's edge after an entry's continuation
+        // is the next entry, however little it is in from the line above it: the shift
+        // is *negative*, which no indent rule reads.
+        let starts_an_entry = !continues_an_entry
+            && hanging.is_some_and(|hanging| {
+                hanging.entries && (next.bbox[0] - leaf_left).abs() <= HANGING_INDENT_TOLERANCE
+            });
         // A paragraph ends where a line stops short *and the next one starts
         // full* — that is the only reliable signal in both justified and ragged
         // text. A short line followed by another short line is just the end of
@@ -2030,6 +2088,7 @@ fn paragraphs_in(
             || starts_item
             || formula_break
             || other_column
+            || starts_an_entry
         {
             groups.push(vec![next]);
         } else {

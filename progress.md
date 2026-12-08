@@ -9432,3 +9432,49 @@ the pair can take.
 then both stored dumps re-read row by row under `label_scores`' rule for the table above (no new build,
 no probe), probe reverted, tree byte-identical to `d422891`, `documentation_test` 4 passed after the
 record, nothing pushed.
+
+## C149 — the `list_item` pair lands, on the owner's accept (2026-12-08)
+
+**What landed.** The owner took the accept round 6 left open, so C145's build — `/tmp/c145-hanging-list.patch`,
+73 insertions and 14 deletions in `crates/layout/src/lib.rs` — re-applied clean to `65df38d`
+(`git apply --check` first, then `git apply`), and the baseline was rewritten from the run it produced
+with `CORPUS_BASELINE=update`. This is the repository's second deliberate accept after C141, and the
+first whose cost was accounted item for item before the decision (C148).
+
+**The panel, as the corpus report prints it.** `list_item` **184** rows / **136** agreed of the
+reference's 301 — 84.5% precise, **45.2%** recall, from 153 / 105 (80.8%, 34.9%) — and `text`
+**1,559** / **2,152** of 2,919 — 73.7%, from 1,603 / 2,169 (74.3%). The reference's own answered count
+is **unchanged at 2,586** for `text` and **rose by one** for `list_item` (275 → 276), so nothing the
+reference wrote lost its row: the whole `text` loss is agreement on items still answered, which is the
+distinction a fragment accounting has to make.
+
+**The trade, against C148's count.** +31 `list_item` agreements for −17 `text` ones, and the seventeen
+are the fragments C148 named: of the 26 reference `text` items carrying `prov` pages 3 and 6 on rows
+our reading places elsewhere, 23 agreed at HEAD and 6 under the pair; the nine that do not move are
+six on rows that stay body text and three already `list_item` at HEAD (C148's table). The rest of the
+panel's move is our own counts: `text` loses 44 blocks (1,603 → 1,559) because the hanging split reads
+a library's leaf as a run of entries rather than of lines, and 31 of them are the new `list_item`s
+(`oursAnswered` 130 → 161, `oursAgreed` 105 → 136).
+
+**What the baseline diff says.** 29 lines in 2 documents, each an improvement or the accepted relabel:
+
+- `math_gan`: rows 218 → 206, `differs` 70 → 47, `contained` 14 → 36, only ours 88 → 77, only the
+  reference 11 → 10, `joined` 8 → 6; characters 99.968% → **99.978%**, order 93.66% → 93.71% over
+  115 pairs (from 112). Its `list_item` 13 / 10 → 43 / 40 agreed and its `text` 67 → 50 — the corpus's
+  one document worse on `text`, and the seventeen are those.
+- `math_seq2seq`: rows 327 → 325, only ours 59 → 57, `list_item` 26 → 27 ours / 25 → 26 agreed, `text`
+  ours 160 → 157.
+- Nothing else moved: headings 227 of 234, `tracemonkey` order 85.2% of 183 matched blocks, and
+  `formula`, `caption`, `table`, `section_header` identical to the digit. Census 503 → **502**, one
+  fewer unanswered reference `list_item`.
+
+**What it closes.** Round 6's first accept decision: `list_item` is no longer a held row waiting on an
+owner. What remains of it is `irs_f1040`'s 34 form labels (C123: −0.5 agreement and −1.7 order to
+close) and `math_layernorm`'s merged bibliography, both already refused by measurement. The `formula`
+split stays blocked on the same decision it was, with its patch kept.
+
+**Checks.** `git apply --check` clean, one corpus run with `CORPUS_BASELINE=update` (**16 passed**, 26 s)
+that rewrote `test-data/golden/compare-baseline.json` (29 lines, 2 documents), a plain run over the
+written file (**16 passed**), `pdfextractor-layout` **80 unit + 6 corpus**, `pdfextractor-ui` **139 + 5
++ 1 + 7 + 16** (its compare-mode suite among them), `documentation_test` **4 passed** after this
+record. Nothing pushed.

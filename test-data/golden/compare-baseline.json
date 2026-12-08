@@ -2411,22 +2411,22 @@
       ]
     },
     "math_gan": {
-      "rows": 218,
-      "same": 33,
+      "rows": 206,
+      "same": 34,
       "notation": 2,
-      "differs": 70,
-      "contained": 14,
-      "oursOnly": 88,
-      "insideOurs": 25,
-      "theirsOnly": 11,
+      "differs": 47,
+      "contained": 36,
+      "oursOnly": 77,
+      "insideOurs": 22,
+      "theirsOnly": 10,
       "placed": 0,
       "placedItems": 0,
       "placedBoxes": 0,
       "placedPagePictures": 0,
-      "joined": 8,
-      "agreement": 0.9996872486819766,
-      "order": 0.9366151866151866,
-      "orderPairs": 112,
+      "joined": 6,
+      "agreement": 0.9997766062014118,
+      "order": 0.9371472158657513,
+      "orderPairs": 115,
       "pagesOurs": 9,
       "pagesTheirs": 9,
       "widgetsOurs": 0,
@@ -2465,12 +2465,12 @@
         },
         {
           "label": "list_item",
-          "ours": 13,
-          "oursAnswered": 10,
-          "oursAgreed": 10,
+          "ours": 43,
+          "oursAnswered": 40,
+          "oursAgreed": 40,
           "theirs": 41,
-          "theirsAnswered": 40,
-          "theirsAgreed": 10
+          "theirsAnswered": 41,
+          "theirsAgreed": 40
         },
         {
           "label": "page_footer",
@@ -2519,12 +2519,12 @@
         },
         {
           "label": "text",
-          "ours": 144,
-          "oursAnswered": 73,
-          "oursAgreed": 46,
+          "ours": 103,
+          "oursAnswered": 43,
+          "oursAgreed": 39,
           "theirs": 70,
           "theirsAnswered": 70,
-          "theirsAgreed": 67
+          "theirsAgreed": 50
         },
         {
           "label": "title",
@@ -2665,13 +2665,13 @@
       ]
     },
     "math_seq2seq": {
-      "rows": 327,
+      "rows": 325,
       "same": 93,
       "notation": 7,
       "differs": 80,
       "contained": 52,
-      "oursOnly": 59,
-      "insideOurs": 18,
+      "oursOnly": 57,
+      "insideOurs": 16,
       "theirsOnly": 26,
       "placed": 10,
       "placedItems": 12,
@@ -2719,12 +2719,12 @@
         },
         {
           "label": "list_item",
-          "ours": 26,
-          "oursAnswered": 25,
-          "oursAgreed": 25,
+          "ours": 27,
+          "oursAnswered": 26,
+          "oursAgreed": 26,
           "theirs": 29,
           "theirsAnswered": 29,
-          "theirsAgreed": 25
+          "theirsAgreed": 26
         },
         {
           "label": "page_footer",
@@ -2773,8 +2773,8 @@
         },
         {
           "label": "text",
-          "ours": 160,
-          "oursAnswered": 115,
+          "ours": 157,
+          "oursAnswered": 114,
           "oursAgreed": 109,
           "theirs": 268,
           "theirsAnswered": 261,
