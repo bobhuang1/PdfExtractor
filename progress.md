@@ -9780,3 +9780,36 @@ same column model C17a named, and its first slice is the parser's span cut, pric
 **Checks.** Layout **80 + 6** with the build, the corpus **16 passed** and a byte-identical baseline
 (both reverted afterwards), one instrumented conversion of `tracemonkey.pdf`, and `git status`
 clean.
+
+## C157 — the lane cut, three thresholds, all refused: the splice is inside one string (2026-12-08)
+
+**Why.** C156 priced the twelve swallowed headings at the PDF reader: a gap inside a span is a pen
+jump, so the run should end at it. This cycle built that cut in each operator that can carry the
+jump, and measured all three.
+
+**1. A `TJ` offset past 1.5 em ends the run.** The parser's `TJ` arm already reads a wide offset as a
+word gap (`SPACE_KERNING`, 0.12 em); at 1.5 em the run was ended instead. Refused: `math_batchnorm`
+headings held **19 → 17** of the reference's 19, `math_seq2seq` order 97.821% → **97.1%**, rows moved
+in three math documents.
+
+**2. The same cut at 8 em.** A dump of every jump the parser sees shows `tracemonkey`'s at 2–9 em
+(90 of them at 3 em, 84 at 5 em) and `math_batchnorm`'s at 2–5 em, so 8 em was tried as the band
+above the maths documents' spacing. Refused: `math_gan` rows that differ 48 → **49** and rows only
+ours 79 → **83**, `math_seq2seq` order 97.821% → **97.666%**, caption recall 3 → **2** of 5, placed
+items 12 → **10**.
+
+**3. A same-line `Td` past 8 em ends the run.** The jump that joins the heading to its neighbour is
+not a `TJ` at all (the probe never saw 13 em), so the cut moved to `Td`, which keeps a span open
+across a pen move. Refused: `irs_f1040` headings **6 → 5**, the corpus **227 → 226 of 234**, and the
+math documents' rows moved again (`math_seq2seq` rows 326 → 336 at 8 em). `tracemonkey` did not move
+at all: its headings stood where they were.
+
+**What the three refusals settle.** The heading and the neighbouring column's line are not separated
+by a pen move the reader can see in `TJ` or `Td`: they arrive in one shown string, so their gap is a
+space or a kerning a producer wrote inside the string, and no rule can tell that space from the
+document's own. Docling's finer itemization is not reproduceable from the operators here without
+guessing.
+
+**Reverted byte-identical** after each measurement; `git status` clean. Round 7's item (1) is closed
+by this: not a heading rule (C156), not a lane jump (C157). The round moves to the eight headings our
+reading does not have at all.
