@@ -1,6 +1,6 @@
 # Plan: rounds 4, 5 and 6 — the fields Docling publishes and we do not hold, A3's denominator, the costs still open, and the column model
 
-*Written 2026-12-07, no cycle started. Round 5 (C128–C142) and round 6 (C143–C146) ran on this
+*Written 2026-12-07, no cycle started. Round 5 (C128–C142) and round 6 (C143–C153) ran on this
 plan and closed on 2026-12-08; every round is kept here as it was planned and run. Round 3 — the two debts round 2 left, cycles C106–C111 —
 is kept unchanged in [docs/history/plan-2026-12-07-round3.md](docs/history/plan-2026-12-07-round3.md);
 round 2 (C89–C105) in [docs/history/plan-2026-12-07.md](docs/history/plan-2026-12-07.md); round 1
@@ -264,7 +264,7 @@ which cost agreement and order to close. (4) **The `.doc` conversion cache**, on
 decision. Each cycle still either lowers a held number or is refused and reverted byte-identical,
 as C130, C132–C135, C137–C140 and C142 were.
 
-## Round 6 — closed (C143–C146)
+## Round 6 — closed (C143–C153)
 
 | Cycle | Workstream | What it measured or built | Its own check | Where it stopped |
 |---|---|---|---|---|
@@ -317,6 +317,15 @@ the pair on the owner's accept, with that cost accounted item for item by C148.
 headings **227 of 234**, `tracemonkey` order **85.2% of 183 matched blocks**, census **503**. No cycle
 in the round lowered every held number, so nothing landed: the round's work is three measured
 builds and the evidence for them.
+
+**What the close's builds became.** The five cycles after the close (C149–C153) took the owner's two
+accepts and one measure correction, and refused three builds. `list_item`'s pair landed at **C149**
+(184 rows / 136 agreed of 301, `text` 1,559 / 2,152); the `formula` split at **C151** (101 / 86 of
+132, `text` 1,567 / 2,155, census **487**); **C152** corrected what the order score reads — seven
+documents rose, `tracemonkey` 85.2% → **98.6%**, one form fell five crossings on cells the reference
+never ordered (`irs_f1040` 96.832% → 96.733%); and **C153** priced what order is left (2,955
+crossings, 40% at headings) and refused the figure-order build. The panel above is that state; the
+close just above it is how the round ended.
 
 **What a round 7 needs, in order.** (1) **No measured build waits on a decision any more**: the
 `list_item` pair landed at C149 and the `formula` split at C151, and C152 corrected the order score's
