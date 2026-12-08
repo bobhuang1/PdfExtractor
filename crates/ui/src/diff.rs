@@ -1017,8 +1017,8 @@ fn matched_order(
     // order, and re-ranking it by boxes would replace the reading with the geometry.
     // The reference's side is read in its tree's order too, except for the blocks the
     // tree never reached, which take the place their own boxes name (see
-    // [`display_ranks`]): `blocks()` leaves those at the end so the alignment still
-    // sees them, but "after every page" is the comparator's claim, not the document's,
+    // [`display_ranks`]): `blocks_with_walked` leaves those at the end so the alignment
+    // still sees them, but "after every page" is the comparator's claim, not the document's,
     // and C150 measured 96–100% of the discordant pairs over most documents coming
     // from it.
     let theirs_ranks = display_ranks(theirs, theirs_walked);
@@ -1040,6 +1040,8 @@ fn matched_order(
 /// did (C150). Insertion goes after an equal place, so the reference's own array order
 /// survives where two items share a box, and a block with no box stays at the end.
 fn display_ranks(blocks: &[Block], walked: usize) -> Vec<usize> {
+    // The truncation to `MAX_BLOCKS` cuts the walk's own tail after the count is taken,
+    // so the count is clamped to what this slice still holds.
     let walked = walked.min(blocks.len());
     let mut order: Vec<usize> = (0..walked).collect();
     for index in walked..blocks.len() {
@@ -4952,6 +4954,77 @@ mod tests {
         assert!(note.contains("paired by position"), "{note}");
         assert!(note.contains("page 1"), "{note}");
         assert_eq!(rows[1].note, None, "the paired row says nothing extra");
+    }
+
+    #[test]
+    fn a_block_the_tree_never_reached_is_ranked_where_its_own_box_stands() {
+        // C150: `blocks_with_walked` appends what the tree never reached, so the order
+        // score read those blocks as standing after every page. Their boxes are all the
+        // document states about them, and `display_ranks` is what puts each one back.
+        let first = [50.0, 40.0, 300.0, 60.0];
+        let middle = [50.0, 200.0, 300.0, 220.0];
+        let last = [50.0, 400.0, 300.0, 420.0];
+        let doc = document(&[
+            at(text("text", "One."), 1, first, "TOPLEFT"),
+            at(text("text", "Two."), 1, last, "TOPLEFT"),
+            at(text("text", "Three."), 1, middle, "TOPLEFT"),
+        ]);
+        let read = blocks(&doc);
+
+        // A document the tree reached whole keeps the tree's own order, even where the
+        // boxes would read differently: this is the reading, not the geometry.
+        assert_eq!(display_ranks(&read, 3), vec![0, 1, 2]);
+
+        // Reaching only the first two leaves the third unplaced. Its box stands between
+        // the two the tree did name, so the score reads it there.
+        assert_eq!(display_ranks(&read, 2), vec![0, 2, 1]);
+
+        // A box is not invented: blocks that share one keep the array's order, and a
+        // document whose blocks carry none keeps it too.
+        let same_box = document(&[
+            text("text", "One."),
+            text("text", "Two."),
+            text("text", "Three."),
+        ]);
+        assert_eq!(display_ranks(&blocks(&same_box), 2), vec![0, 1, 2]);
+        let mut no_box = blocks(&same_box);
+        for block in &mut no_box {
+            block.place = None;
+        }
+        assert_eq!(display_ranks(&no_box, 2), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn a_tree_that_forgets_a_block_scores_it_where_the_page_put_it() {
+        // The reference's tree names the first and last lines and never names the middle
+        // one, though it is in the reference's `texts` and carries a box between them.
+        // Our reading puts it between them too, so all three pairs agree.
+        let (first, middle, last) = (
+            [50.0, 40.0, 300.0, 60.0],
+            [50.0, 200.0, 300.0, 220.0],
+            [50.0, 400.0, 300.0, 420.0],
+        );
+        let ours = document(&[
+            at(text("paragraph", "First line."), 1, first, "TOPLEFT"),
+            at(text("paragraph", "Middle line."), 1, middle, "TOPLEFT"),
+            at(text("paragraph", "Last line."), 1, last, "TOPLEFT"),
+        ]);
+        let mut theirs = document(&[
+            at(text("text", "First line."), 1, first, "TOPLEFT"),
+            at(text("text", "Last line."), 1, last, "TOPLEFT"),
+            at(text("text", "Middle line."), 1, middle, "TOPLEFT"),
+        ]);
+        theirs["body"]["children"] = json!([
+            { "$ref": "#/texts/0" },
+            { "$ref": "#/texts/1" }
+        ]);
+
+        // Read at the end, the forgotten middle line crosses the line after it: 2 of 3.
+        // Read where its box stands, nothing crosses.
+        let compared = summary(&ours, &theirs);
+        assert_eq!(compared.order.pairs, 3, "{compared:#?}");
+        assert_eq!(compared.order.out_of_order, 0, "{compared:#?}");
+        assert_eq!(compared.order.score, 1.0);
     }
 
     #[test]
