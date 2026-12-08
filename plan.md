@@ -1,7 +1,7 @@
-# Plan: rounds 4 and 5 — the fields Docling publishes and we do not hold, A3's denominator, the costs still open, and the column model
+# Plan: rounds 4, 5 and 6 — the fields Docling publishes and we do not hold, A3's denominator, the costs still open, and the column model
 
-*Written 2026-12-07, no cycle started. Round 5 (C128–C142) ran on this plan and closed on
-2026-12-08; both rounds are kept here as they were planned and run. Round 3 — the two debts round 2 left, cycles C106–C111 —
+*Written 2026-12-07, no cycle started. Round 5 (C128–C142) and round 6 (C143–C146) ran on this
+plan and closed on 2026-12-08; every round is kept here as it was planned and run. Round 3 — the two debts round 2 left, cycles C106–C111 —
 is kept unchanged in [docs/history/plan-2026-12-07-round3.md](docs/history/plan-2026-12-07-round3.md);
 round 2 (C89–C105) in [docs/history/plan-2026-12-07.md](docs/history/plan-2026-12-07.md); round 1
 in [docs/history/plan-2026-12-06.md](docs/history/plan-2026-12-06.md) and the finishing round
@@ -264,15 +264,7 @@ which cost agreement and order to close. (4) **The `.doc` conversion cache**, on
 decision. Each cycle still either lowers a held number or is refused and reverted byte-identical,
 as C130, C132–C135, C137–C140 and C142 were.
 
-## Round 6 — started (C143–)
-
-**Why.** Round 5 closed with four things named for a round 6 and the first was the split C142
-priced as the whole of its residual cost. C143 built it and measured what stands on the key's
-side of that line, which changes the shape of the question: the reference holds **one** `formula`
-where the split reads three, so the family is an accept decision (86 of 132 against 73, for 12
-one-sided rows) rather than another rule — the same place `list_item` reached at C140. C144 then
-counted the second item's prerequisite and found it worth **three** placeable agreements rather
-than a workstream. The order of what a round 6 needs, in the round 5 closure above, is unchanged.
+## Round 6 — closed (C143–C146)
 
 | Cycle | Workstream | What it measured or built | Its own check | Where it stopped |
 |---|---|---|---|---|
@@ -280,6 +272,42 @@ than a workstream. The order of what a round 6 needs, in the round 5 closure abo
 | C144 | panel | **Measured, read-only — the code listing is worth three items, not eighty-eight.** Round 6's second item is the block order, and C135's prerequisite for it is `tracemonkey`'s code listing. The census: the reference holds **88** `code` items — `README` 84, `tracemonkey` 3, `drawing` 1 — and **85 of them carry `prov: []`**, no page and no box, so no reading can pair them (the panel has no `code` row and the no-row census excludes them for the same reason); `drawing`'s one is a Russian digest the reference mislabels. | the three placeable items (**done**: `tracemonkey` pages 2 and 3, numbered listings x 317–505, page 2's lines 1–6 at y 72.8–130.0) and where we hold them (**done**: all three inside our paragraphs — page 2 splits lines 3/5/6 into paragraphs at x = 317 and splices lines 1/2/4 into the left column, `required4 for (v`). | No build. Reaching them needs the lane C132/C133 measured at **+10…12 one-sided rows** (and −4 items, 1.2 points of order), or C134's gated lane at −0.7 points of order; three agreements do not pay for either. `Run` also carries no face, so a monospaced rule needs new plumbing from the parser for the same three items. The ordering half of C17a stays a quality item. |
 | C145 | panel | **Measured, and refused on one document — the bibliography's leaf is read as a run of entries.** `math_layernorm`'s 32 entries stand at x = 108 with continuations at 118, and the paragraphing broke on that indent, so each paragraph began with the previous entry's tail; `hanging_edge` only knew C57's one-entry leaf. The build reads a leaf whose lines return to its edge from one indent as a run, with repetition as the discriminator (one return is the first-line-indent paragraph). | three builds (**done**): no content test `list_item` 153 → 185 rows / 105 → 154 agreed but 5 documents worse; + a reference-list gate 171 / 133 and 2 worse; + continuations of any length **184 / 136** (84.5% precise) with `text` 2169 → 2152 and **one** document worse (`math_gan` 67 → 50). | Reverted byte-identical, patch at `/tmp/c145-hanging-list.patch`. The cost is C141's post-pass reaching runs it was never measured on — `math_gan`'s algorithm steps, a crop label and its advantages prose read as entries — so the next gate belongs on that pass, not on the edge. |
 | C146 | panel | **Measured — the two rules isolated, and the trade belongs to the pair.** C145's hanging split run with C141's reference-list pass short-circuited: `text` agreed **2176** (baseline 2169) and **no document worse**, `list_item` back to 116 / 70 because the pass is off. | the isolation (**done**: the split is a pure gain on `text`; all of `math_gan`'s loss is the pass on the new paragraphing) and the pair (**done**: `list_item` 153 → 184 / 105 → 136 agreed, `text` 2169 → 2152, `math_gan` the only document worse at 67 → 50 with **character agreement 100.0%** and rows 192 → 206). | Refused, patch kept at `/tmp/c145-hanging-list.patch`. The split cannot land alone — with the pass off `list_item` returns to 116 / 70 and un-earns C141's accept — so `list_item`'s remainder is now a paired accept decision, not a gate. |
+
+**Why it ran.** Round 5 closed with four things named for a round 6, and this round took the three
+that could be measured, leaving the two that need only the owner where they stood.
+
+**`formula` (C143).** The split C142 named as the whole of its residual cost was built and measured:
+86 of 132 formula items against 73, and three more `text` ones, for 12 one-sided rows and 4 differing
+ones in four documents. It also found what stands on the key's side — the reference holds **one**
+item at `math_layernorm` page 2's line, carrying all three parts — so the family is an accept
+decision and its cost is the key's merging, not our line builder.
+
+**The block order's prerequisite (C144).** The code listing is worth **three** placeable agreements,
+not the 88 the label suggests: 85 of the 88 reference `code` items carry no provenance at all, and the
+lane that reads the three costs C132/C133's rows. The ordering half of C17a stays a quality item.
+
+**`list_item`'s remainder (C145–C146).** A bibliography's leaf is a run of entries and the
+paragraphing now reads it so — `text` **2176** against the accepted 2169 with **no document worse** —
+but the split cannot land alone, because C141's pass on the new structure un-earns its own accept
+(`list_item` 116 / 70) unless the two go together, and together they read 184 rows / **136** agreed
+for `text` 2152, `math_gan` the one document worse and its characters intact at 100.0%.
+
+**Where the suite stands at the close.** `list_item` 153 rows / 105 agreed, `text` 1,603 / 2,169 of
+2,919 (74.3%), `formula` 80 / 73, `caption` 59 / 30, `table` 90 / 58, `section_header` 235 / 187,
+headings **227 of 234**, `tracemonkey` order **85.2% of 183 matched blocks**, census **503**. No cycle
+in the round lowered every held number, so nothing landed: the round's work is three measured
+builds and the evidence for them.
+
+**What a round 7 needs, in order.** (1) **The three accept decisions, smallest argument first**: the
+`formula` split (+13 `formula`, +3 `text`, 12 one-sided rows, patch `/tmp/c143-display_split.patch`);
+`list_item`'s pair (+31 agreed for −17 `text`, characters intact, patch `/tmp/c145-hanging-list.patch`);
+and, if the pass can be excluded from non-bibliography pages, C146's isolation alone (+7 `text`, no
+document worse). (2) **The column-by-column block order** — C17a's ordering half, still a quality item
+and still worth the three code items C144 counted. (3) **`irs_f1040`'s 34 form labels**, which C123
+priced at −0.5 agreement and −1.7 order to close. (4) **The `.doc` conversion cache**, on the owner's
+decision. Each cycle still either lowers a held number or is refused and reverted byte-identical, as
+C143, C145 and C146 were.
+
 
 ## Round 4 — closed (C111–C127)
 
@@ -321,6 +349,11 @@ because it puts extracted text at rest.
 - **Pushing the branch.** Everything recorded here and in `progress.md` is on `main` on top of
   `origin/main`, unpushed (142 commits at the close of round 2); nothing here pushes without the
   owner asking.
+- **The measured builds that need a baseline update.** `CORPUS_BASELINE=update` is the owner's, and
+  three builds from round 6 wait on it: the `formula` split (C143, +13 `formula` / +3 `text` for 12
+  one-sided rows), `list_item`'s pair (C145/C146, +31 agreed for −17 `text` with characters intact),
+  and C146's isolation if the pass can be excluded from pages that are not reference lists (+7
+  `text`, no document worse). Each patch is kept; none of them lands without that decision.
 - **Code signing** of the installers: needs signing identities that are not in this repository.
 - **macOS testing**: no Mac here; the release workflow's macOS job is the only check.
 - **Releasing** (tag, push, publish): the owner pushes after review.
