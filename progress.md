@@ -7858,3 +7858,53 @@ whole page upside down. Not ours to accept silently.
 **Checks.** Read-only: `pdftoppm -r 150` renders, the surviving C109 probe
 (`/tmp/c109-probe`, release), five `--ocr auto` runs at `--parallel 1` with `RUST_LOG=debug`.
 No source change, no test run.
+## C120 — C112 reviewed: one walk for the three counts, one rule for the four holds (2026-12-07)
+
+**Why.** C112 added the furniture pair by copying the widget pair twice: a third identical
+traversal of `texts`, and a fourth identical pair of `worse_than` clauses. Read with fresh eyes
+against three questions — is the counting the simplest form, is the exact-hold rule, and do the
+new rows duplicate what the page and widget rows already do.
+
+**The counting.** `widgets`, `formatted` and `furniture` were three copies of the same nine-line
+walk, differing only in the predicate — and each copy handled `texts` absent on its own. They now
+keep only their predicate under one walk:
+
+| count | keeps |
+|---|---|
+| `widgets` | `label` starts with `checkbox` |
+| `formatted` | `formatting` present and not null |
+| `furniture` | `content_layer` is `furniture` |
+
+`pages` is a different one-liner (the length of the `pages` map) and stays as it was.
+
+**The rule.** Pages, widgets, styled items and furniture each spelled out the same ten lines:
+hold ours both ways inside a zero-memory gate, and hold the reference's own count. That is now one
+`hold` closure called four times, with the bytes of every message unchanged —
+`furniture read: 95 → 96 (the reference has 104)`, `styled items in the reference: 515 → 514` —
+which is why the baseline did not move.
+
+**The tests.** C112's test was necessary: it pins the refusal wording, the argument order and the
+zero-memory rule, and the four rule tests together are what keeps `hold` honest. It was not
+sufficient: **nothing exercised the counters themselves.** A `furniture` that counted `body`, or a
+`widgets` that kept every label, would have left all four rule tests passing and only the corpus
+baseline (`95/104`) to catch it — a slow, whole-corpus palingenesis for a one-key mistake. One test
+now builds six items (a header, body text, a page number, a background watermark, a checkbox, a
+styled run) and reads the three pairs off `compare_documents`: **2/0 furniture, 1/0 widgets, 1/0
+styled**, with the watermark counted as neither furniture nor body.
+
+**Two limits recorded, not changed.**
+
+1. The zero-memory gate is kept as the page rule has it, so a document whose memory is `0/0` that
+   starts emitting furniture reads `0 → n` without a refusal. That exists so a memory written
+   before the row did not refuse its whole corpus; after C112's regeneration a `0/0` entry means
+   genuinely nothing, so on that one input the furniture row is looser than its own argument. It is
+   the same shape as pages, widgets and styling, and changing one of the four alone would be the
+   inconsistency.
+2. `BASELINE_NOTE` now enumerates four "a … count that moves either way" clauses where one would
+   read better. The note is written into `compare-baseline.json`, so rewording it means
+   regenerating the baseline for a wording change; left alone deliberately.
+
+**Checks.** `cargo fmt --all --check` clean. `pdfextractor-ui` **138** tests (137 + the counter
+test), `compare_mode_test` **18**, `cargo test --workspace --list` **1,506** (was 1,505).
+`test-data/golden/compare-baseline.json` **byte-identical** — the refactor changed no reading.
+The full workspace suite was not re-run; only the crates this touched.

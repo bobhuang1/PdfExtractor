@@ -1376,6 +1376,26 @@ impl Numbers {
                 worse.push(format!("{name} {before} → {now}"));
             }
         };
+        // A page-like count — pages, form widgets, styled items, furniture — is held in
+        // both directions rather than allowed to rise or fall: `now` is ours and the
+        // reference's, `before` the memory's. A memory with no number on either side holds
+        // nothing, so one written before the row existed does not refuse its whole corpus;
+        // the reference's own count is held too, so an edited reference is argued for.
+        let hold = |worse: &mut Vec<String>,
+                    name: &str,
+                    (ours, theirs): (usize, usize),
+                    (before_ours, before_theirs): (usize, usize)| {
+            if (before_ours > 0 || before_theirs > 0) && ours != before_ours {
+                worse.push(format!(
+                    "{name} read: {before_ours} → {ours} (the reference has {theirs})"
+                ));
+            }
+            if before_theirs > 0 && theirs != before_theirs {
+                worse.push(format!(
+                    "{name} in the reference: {before_theirs} → {theirs}"
+                ));
+            }
+        };
         count(&mut worse, "rows that differ", self.differs, was.differs);
         if self.ours_only > was.ours_only {
             // Say what the extra rows are, when they are the boundary: a run of `ours_only`
@@ -1418,81 +1438,46 @@ impl Numbers {
                 prec = ORDER_DECIMALS
             ));
         }
-        // Pages have no better direction, so the count is held rather than allowed to
-        // rise or fall: a page lost is text gone and a page gained is a page the reading
-        // invented. The reference's own count is held too, so a swapped or edited
-        // reference has to be argued for as well. A memory that recorded no page at all
-        // holds nothing: a flow document publishes no pages either side, and a memory
-        // written before this row existed must not refuse its whole corpus.
-        let remembered_pages = was.pages_ours > 0 || was.pages_theirs > 0;
-        if remembered_pages && self.pages_ours != was.pages_ours {
-            worse.push(format!(
-                "pages read: {} → {} (the reference has {})",
-                was.pages_ours, self.pages_ours, self.pages_theirs
-            ));
-        }
-        if was.pages_theirs > 0 && self.pages_theirs != was.pages_theirs {
-            worse.push(format!(
-                "pages in the reference: {} → {}",
-                was.pages_theirs, self.pages_theirs
-            ));
-        }
+        // Pages have no better direction: a page lost is text gone and a page gained is a
+        // page the reading invented.
+        hold(
+            &mut worse,
+            "pages",
+            (self.pages_ours, self.pages_theirs),
+            (was.pages_ours, was.pages_theirs),
+        );
         // Form widgets are the page rule's twin, and C98 found them unheld: `irs_f1040`
-        // is the corpus's only AcroForm, 51 reference widgets against our 66, and no row
-        // saw either count. A widget the reading stops publishing is a field gone and one
-        // it starts publishing is a field it invented, so neither direction is ours to
-        // accept silently; the reference's own count is held too, so an edited reference
-        // has to be argued for the same way.
-        let remembered_widgets = was.widgets_ours > 0 || was.widgets_theirs > 0;
-        if remembered_widgets && self.widgets_ours != was.widgets_ours {
-            worse.push(format!(
-                "form widgets read: {} → {} (the reference has {})",
-                was.widgets_ours, self.widgets_ours, self.widgets_theirs
-            ));
-        }
-        if was.widgets_theirs > 0 && self.widgets_theirs != was.widgets_theirs {
-            worse.push(format!(
-                "form widgets in the reference: {} → {}",
-                was.widgets_theirs, self.widgets_theirs
-            ));
-        }
+        // is the corpus's only AcroForm, 51 reference widgets against our 66. A widget the
+        // reading stops publishing is a field gone and one it starts publishing is a field
+        // it invented, so neither direction is ours to accept silently.
+        hold(
+            &mut worse,
+            "form widgets",
+            (self.widgets_ours, self.widgets_theirs),
+            (was.widgets_ours, was.widgets_theirs),
+        );
         // Styled items are the third cell of the same kind: C98 found that neither side's
         // bold, italic, underline, strikethrough or script is compared. The reference
-        // publishes 515 of them and this reading publishes none, so the accepted reading
-        // is 0 on our side; a reading that starts to emit styling is a deliberate
-        // regeneration, exactly as a widget fix is, and the reference's count is held so
-        // an edited reference is argued for the same way.
-        let remembered_formatting = was.formatted_ours > 0 || was.formatted_theirs > 0;
-        if remembered_formatting && self.formatted_ours != was.formatted_ours {
-            worse.push(format!(
-                "styled items read: {} → {} (the reference has {})",
-                was.formatted_ours, self.formatted_ours, self.formatted_theirs
-            ));
-        }
-        if was.formatted_theirs > 0 && self.formatted_theirs != was.formatted_theirs {
-            worse.push(format!(
-                "styled items in the reference: {} → {}",
-                was.formatted_theirs, self.formatted_theirs
-            ));
-        }
-        // Furniture is the fourth cell of the same kind: C111 found `content_layer` on every
-        // item of both readings and compared nowhere. Unlike the widgets and the styling it
-        // is a comparison with content on both sides — 95 against 104 today — and it moves
-        // with a real reading decision: a header this reading stops calling furniture, or a
-        // body line it starts calling furniture, changes a count that says why.
-        let remembered_furniture = was.furniture_ours > 0 || was.furniture_theirs > 0;
-        if remembered_furniture && self.furniture_ours != was.furniture_ours {
-            worse.push(format!(
-                "furniture read: {} → {} (the reference has {})",
-                was.furniture_ours, self.furniture_ours, self.furniture_theirs
-            ));
-        }
-        if was.furniture_theirs > 0 && self.furniture_theirs != was.furniture_theirs {
-            worse.push(format!(
-                "furniture in the reference: {} → {}",
-                was.furniture_theirs, self.furniture_theirs
-            ));
-        }
+        // publishes 515 of them and this reading publishes none, so the accepted reading is
+        // 0 on our side; a reading that starts to emit styling is a deliberate
+        // regeneration, exactly as a widget fix is.
+        hold(
+            &mut worse,
+            "styled items",
+            (self.formatted_ours, self.formatted_theirs),
+            (was.formatted_ours, was.formatted_theirs),
+        );
+        // Furniture is the fourth: C111 found `content_layer` on every item of both
+        // readings and compared nowhere. Unlike the widgets and the styling it is content
+        // on both sides — 95 against the reference's 104 — and it moves with a real reading
+        // decision: a header this reading stops calling furniture has moved into the body,
+        // and a body line it starts calling furniture has been claimed for the page.
+        hold(
+            &mut worse,
+            "furniture",
+            (self.furniture_ours, self.furniture_theirs),
+            (was.furniture_ours, was.furniture_theirs),
+        );
         if self.placed_items * was.placed < was.placed_items * self.placed {
             worse.push(format!(
                 "form line(s) placed: {} row(s) for {} item(s) → {} row(s) for {} item(s)",
@@ -1887,24 +1872,29 @@ pub fn compare_documents(ours: &Value, reference: &Value) -> (Vec<Row>, Summary,
     (rows, counted, placed_pages)
 }
 
+/// How many of a reading's text items a predicate keeps.
+///
+/// Each count below is a reading the block rows cannot carry — a form's box, a styled run,
+/// a page's header — so each walks the same `texts` array and keeps its own predicate. The
+/// walk lives here so the three cannot drift apart, and so a document with no `texts` at
+/// all reads as zero on every one of them.
+fn count_texts(document: &Value, keep: impl Fn(&Value) -> bool) -> usize {
+    document
+        .get("texts")
+        .and_then(Value::as_array)
+        .map_or(0, |items| items.iter().filter(|item| keep(item)).count())
+}
+
 /// How many AcroForm widgets a reading publishes: the items Docling labels `checkbox_*`.
 ///
 /// They are form fields, not text, and no row in the comparison counts them: a box the
 /// reading stops emitting leaves the rows without moving any count that says why.
 fn widgets(document: &Value) -> usize {
-    document
-        .get("texts")
-        .and_then(Value::as_array)
-        .map_or(0, |items| {
-            items
-                .iter()
-                .filter(|item| {
-                    item.get("label")
-                        .and_then(Value::as_str)
-                        .is_some_and(|label| label.starts_with("checkbox"))
-                })
-                .count()
-        })
+    count_texts(document, |item| {
+        item.get("label")
+            .and_then(Value::as_str)
+            .is_some_and(|label| label.starts_with("checkbox"))
+    })
 }
 
 /// How many items a reading set in a named style: the ones carrying Docling's
@@ -1914,18 +1904,10 @@ fn widgets(document: &Value) -> usize {
 /// counts them: a run that stops being read as bold leaves the rows without moving any
 /// count that says why.
 fn formatted(document: &Value) -> usize {
-    document
-        .get("texts")
-        .and_then(Value::as_array)
-        .map_or(0, |items| {
-            items
-                .iter()
-                .filter(|item| {
-                    item.get("formatting")
-                        .is_some_and(|format| !format.is_null())
-                })
-                .count()
-        })
+    count_texts(document, |item| {
+        item.get("formatting")
+            .is_some_and(|format| !format.is_null())
+    })
 }
 
 /// How many items a reading set as the page's furniture: the items whose `content_layer`
@@ -1936,18 +1918,10 @@ fn formatted(document: &Value) -> usize {
 /// from the body, so the count is a reading of what belongs to the page rather than to the
 /// text — 95 of ours against the reference's 104.
 fn furniture(document: &Value) -> usize {
-    document
-        .get("texts")
-        .and_then(Value::as_array)
-        .map_or(0, |items| {
-            items
-                .iter()
-                .filter(|item| {
-                    item.get("content_layer")
-                        .is_some_and(|layer| layer == "furniture")
-                })
-                .count()
-        })
+    count_texts(document, |item| {
+        item.get("content_layer")
+            .is_some_and(|layer| layer == "furniture")
+    })
 }
 
 /// The blocks of a document, in the order its own body tree puts them.
@@ -6986,6 +6960,37 @@ mod tests {
         let mut now = nothing.clone();
         now.furniture_theirs = 8;
         assert_eq!(now.worse_than(&nothing), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_cells_count_what_each_reading_says_belongs_to_the_page() {
+        // The counts are read from the items, not from the rows: `content_layer` says
+        // whether an item belongs to the page, `label` whether it is a form's box, and a
+        // `formatting` block whether it carries a style. No row can say any of the three,
+        // which is why C98 and C111 found them unheld — and a count that read the wrong key
+        // would leave every rule test above passing.
+        let mut header = text("section_header", "Quarterly report");
+        header["content_layer"] = json!("furniture");
+        let mut body = text("text", "The figures are provisional.");
+        body["content_layer"] = json!("body");
+        let mut page_number = text("page_footer", "1");
+        page_number["content_layer"] = json!("furniture");
+        let mut watermark = text("text", "DRAFT");
+        watermark["content_layer"] = json!("background");
+        let mut boxed = text("checkbox_unselected", "");
+        boxed["content_layer"] = json!("body");
+        let mut bold = text("text", "Headline");
+        bold["content_layer"] = json!("body");
+        bold["formatting"] = json!({ "bold": true });
+        let ours = document(&[header, body, page_number, watermark, boxed, bold]);
+        let reference = document(&[text("text", "The figures are provisional.")]);
+
+        let counted = summary(&ours, &reference);
+        // Two items are the page's furniture, one is a form's box and one carries a style;
+        // the background watermark is neither furniture nor body text.
+        assert_eq!((counted.furniture_ours, counted.furniture_theirs), (2, 0));
+        assert_eq!((counted.widgets_ours, counted.widgets_theirs), (1, 0));
+        assert_eq!((counted.formatted_ours, counted.formatted_theirs), (1, 0));
     }
 
     #[test]

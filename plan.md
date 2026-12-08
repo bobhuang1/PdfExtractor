@@ -141,6 +141,8 @@ C3 is last because C97 already showed the bridge cannot be replaced, only made c
 | C116 | C3 | The bridge re-taken and decided. | Per-run and per-document `.doc` seconds. | A byte-identical build that lowers it, or the accept recorded. |
 | C117 | A (the widget row) | **Measured, read-only — the form's widget row itemised:** 66 vs 51 is 39 agreed, 15 answered by the reference's *text* and 12 alone; 17 of the surplus is page 2, where the reference types no checkbox at all, and the 4 missing are C24's boxes. | the row-by-row pairing of `compare_documents`. | the classification, and one keepable candidate (C118). |
 | C118 | A (the widget row) | **Measured, refused —** giving each box of the dependent table its own phrase (nearest owner) is more precise per item and reads worse per document: twice built, twice reverted. Nearest owner alone drops 9 boxes (66 → 57, recall 47 → 38); with the line walk as a fallback it holds 66 and lifts precision 39/54 → 44/59, but agreement 99.9 → 99.4%, order 96.832 → 95.109% and placed items 359 → 346, and the compare mode refuses it. | the five duplicated captions and the rows they sit on (**done**). | The corpus report green on the expanded rows — it is not: the duplicates are what the row's block alignment is made of. |
+| C119 | C1 (C109 re-run) | **Measured, refused —** B2's one-pass form: the detector is 62–72% of a scanned page (one pass 9.6–18.5 s, five pages in the corpus), but the aligned-edge measure identifies the flush edge, not the top — every turned copy has the opposite edge at 1.00, so the symmetric margin is 1.0×, and only the left edge separates (3.0× on the photograph and `scanned`, 1.1–1.5× on justified text), not well clear of C104's 1.59×. `ccitt_scan` renders flat and carries no signal. | the measure over all eleven fixtures (**done**) and the detector's per-page cost (**done**). | Refused; no build. |
+| C120 | A (C112 reviewed) | **Kept — one walk and one hold, no reading changed.** The three `texts` counts share `count_texts`; the four page-like holds share one `hold` closure, messages byte-identical. C112's tests were necessary but not sufficient: nothing exercised the counters, so a count reading the wrong key left all four rule tests passing. | the counters' own reading of `content_layer`, `label` and `formatting` (**done**: 2/0, 1/0, 1/0). | The suite green (ui **138**, +1; `compare_mode_test` 18), fmt clean, `compare-baseline.json` byte-identical. |
 
 C111 opens the round because it decides what the rest can hold; B1 follows because it is
 read-only and turns A3's refusal into a scope; the cost cycles come last because the reading's
@@ -153,7 +155,7 @@ unstarted.
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,505 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,506 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
