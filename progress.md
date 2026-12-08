@@ -8717,3 +8717,47 @@ runs, and `math_batchnorm`'s spliced body is left exactly as it is.
 **15 passed, 1 failed** on the lines above. After the revert the library is byte-identical to
 `HEAD` (`git checkout`), `pdfextractor-layout` **80 + 6 passed** again, and the ratchet is the green
 baseline C132 recorded (**16 passed**).
+
+## C134 — the caption is exact and its column's ordering is the last cost (2026-12-08)
+
+**Why.** C133 left one step: the column test should ignore a caption cell's right edge, so the
+caption's row can be a lane's. This cycle took the simpler version of that idea — read the lane at
+the **run** level, and let a cell whose box runs past the page be a lane's first cell.
+
+**The build.** Three rules, no change to the merge or to any page's column cut:
+
+1. `runs_of` breaks before a cell that opens a caption **when its box runs past the page** — the
+   shape C129 measured, `[317.0→781.9]` on a 612 pt page — and remembers that cell's x as a lane
+   for the rest of the page, so a cell at that x opens its own run on the rows below.
+2. `caption_lanes` takes, from the sorted runs, each cut-or-overrunning run that opens a caption
+   and has another run on its row, plus the runs at the same x in the rows below until a row has
+   none — and builds the caption's line from them directly.
+3. The caption is put back among the paragraphs by its first line's `(top, left)`.
+
+**What it gets exactly right.** `tracemonkey`'s `Figure 1` at x = 317.01 over rows 140.7–170.2,
+carrying the reference's text character for character. And — the gate C132 and C133 lacked — the
+box-runs-past-the-page test leaves `math_batchnorm` **untouched**: its rows, recall and reading
+order are identical to the baseline (`69 / 97 / 45`, 64%), because its captions' boxes stop inside
+the page (543.5, 542.1, 534.0).
+
+**The one number that falls.**
+
+```
+tracemonkey: reading order 85.180% → 84.462% over 184 matched block(s)
+```
+
+Nothing else moves, on any document. The reason is visible in the two readings' item order: the
+reference puts the caption at index 35, **after** the right column's code block (rows 73–130) and
+after the left column's text (rows 66–164); we put it at index 23, among the left column's
+paragraphs, because a group is placed by its first line's top. The caption's extent is right; what
+is missing is the ordering half of the column model — a caption belongs to the column it stands in,
+not to the row it starts at.
+
+**Refused and reverted byte-identical** (`git checkout crates/layout/src/lib.rs`). The pinned test is
+back to the splice contract; `pdfextractor-layout` **80 unit + 6 corpus tests passed** after the
+revert and the ratchet is the green baseline (**16 passed**).
+
+**What it leaves.** One step, and it is the ordering half of C17a: insert the caption after the
+group it sits under **in its own x range** — the right column's code block — instead of by its top.
+The lane, its gate and the extents are now measured and understood; only the placement is left, and
+it is one comparison in the group ordering, not another rule about captions.
