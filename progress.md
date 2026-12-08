@@ -8352,3 +8352,44 @@ call is a single process and is what the workspace-member count is held to.
 **Checks.** The two full gates above (both exit 0, 1,507 passed, 1 ignored), the four
 `documentation_test` timings, one `cargo test --workspace -- --list` (1,508 lines, no compilation),
 and `git status` clean with `Cargo.toml` byte-identical to `04062b8` — the profile stays.
+
+## C127 — the footer rule refused by the ratchet, and round 4 closed (2026-12-08)
+
+**Why.** Workstream A's last frozen row: on `irs_f1040` the reference's 5 `page_footer` items are
+**answered 5 of 5 and agreed 0 of 5**. C123's `list_item` row turned out to be a naming
+difference; this one looked like a rule this reader lacks, so it was built rather than argued.
+
+**The row first.** All five of the reference's footers are in our output as **paragraphs**:
+`For Disclosure, Privacy Act, and Paperwork Reduction Act Notice…`, `Cat. No. 11320B`, `Form 1040
+(2025) Created 9/5/25`, `Go to www.irs.gov/Form1040 for instructions…`, `Form 1040 (2025)`. Ours
+labels exactly one item `page_header` (`Form1 040`) and no `page_footer` at all. Across the whole
+corpus the reference states **70 footers in 7 documents**, so a rule would be worth something.
+
+**The build.** A line is the page's footer when it is words, at most 140 characters, and stands in
+the bottom 5.5% of its page (`FOOTER_BAND`; an inch of bottom margin is 9% on 792 pt, so the band
+sits inside the margin every fixture keeps). Placed just before the `paragraph` fallback, so a
+footer cannot take a heading's or a caption's label.
+
+**The ratchet refused it, and named the cost.** `corpus_report_test`: **2 documents read worse than
+the baseline**.
+
+```
+basicapi:   rows that differ 1 → 2, furniture read: 3 → 4 (the reference has 3), text recall: agreed 1 → 0 of the reference's 1
+irs_f1040:  furniture read: 1 → 6 (the reference has 5), text recall: agreed 315 → 310 of the reference's 457
+```
+
+On the form the rule does what it was built for — furniture 1 → 6, and the reference has exactly 5
+footers — but it takes **five of the reference's `text` items with it**: five body lines at the
+bottom of the form's pages stand inside the band too, and are demoted from paragraph. `basicapi`
+loses its one text agreement the same way. Five agreements for five recalls is not a trade to
+accept on purpose, and the band cannot tell a stamp from the last line of a column: what separates
+them is that a footer **returns** on the next page, and that is document-level state the page
+analyser does not hold.
+
+**Refused, reverted byte-identical** (`git checkout crates/layout/src/lib.rs`, `git status` clean).
+What a later round would need: a document pass that reads the bottom band of every page and labels
+a line a footer when it recurs there (modulo the page number and date) — the same repeat evidence
+`page_header` already has on the header side.
+
+**Checks.** `pdfextractor-layout` 80 unit tests green with the rule in; `corpus_report_test` **15
+passed, 1 failed** — the ratchet above; the tree reverted, so nothing is held by this cycle.

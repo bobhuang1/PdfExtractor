@@ -149,6 +149,7 @@ C3 is last because C97 already showed the bridge cannot be replaced, only made c
 | C124 | A (the caption row) | **Measured, read-only — `tracemonkey`'s 12 captions: 6 agreed, 1 spurious, 5 spliced.** Five (`Figure 1`, `2`, `6`, `9`, `11`) sit **inside our paragraphs** — the left column's sentence, the caption's words and the right column's, with no boundary at either gutter — which is the splice `a_caption_beside_column_text_is_spliced_into_it` pins and `RUN_GAP_EM` (1.5 em) causes in `runs_of`. The spurious one is `Figure 7 shows…`, a sentence about a figure. Two priced builds: cut the run at the caption's lane (needs the ratchet regenerated and read); require a marker number on the caption rule (45 of the 56 committed captions start word+number, and the 11 that do not are Office chart titles on another path). | the per-caption whereabouts (**done**) and the recipe-label census (**done**: 45/56). | The census and both prices; nothing built. |
 | C125 | A (the caption row) | **Refused, both builds measured.** The cut is not a threshold: the caption and the right column's first line are **one PDF span** (`[317.0→781.9]` holding `Figure 1. … primes is`), and the caption's continuation interleaves with the column's lines in reading order (ours `primes is records a trace tree…` against the reference's `primes is initialized…`), so recovering the item is C17a's column model. The marker number is refused on our own side: **16 of our 59 captions carry no number and 11 of those agree** with a reference caption, so the rule trades 11 agreements for 1 spurious caption. | both prices re-derived from measurement (**done**: the span dump and the 62-document caption census). | Refused with its scope — `tracemonkey`'s caption row stays as C121 froze it. |
 | C126 | C2 (C122 re-run) | **Measured — the profile's own 49 s, and C122's `documentation_test` claim corrected.** One tree, two gates: **674.58 s / 665.9 s summed without the tables against 611.93 / 604.5 with them** (both exit 0, 1,507 passed, 1 ignored). The 61.3 s summed includes 12.2 s of `documentation_test` cold start, so the profile is worth **49.1 s** — `real_corpus_test` −22.9, `docling_golden_test` −12.8, `determinism_test` −12.0, `corpus_report_test` −3.4, `cli_test` −3.0. `documentation_test` is 8.67 s alone, 8.82 s in workspace context, 8.44 s in a warm gate, 20.66 s on the first gate after a rebuild and 33.0 s at C122: its nested `--list` calls cost ~8.5 s and the rest was the cold target directory. No cut: list mode prints no `Running` headers, so the calls cannot be merged. | like-for-like wall and per-target times (**done**), and the nested-call audit (**done**). | Both gates green; the 49 s recorded; C122's 33 s explanation superseded. |
+| C127 | A (the footer row) | **Refused by the ratchet.** `irs_f1040`'s 5 `page_footer` items are answered 5/5, agreed 0/5 — all five read as paragraphs (the corpus states 70 footers in 7 documents). A bottom-band rule (words, ≤140 chars, bottom 5.5% of the page) caught them — furniture 1 → 6 against the reference's 5 — but took five of the reference's `text` items with it (recall 315 → 310) and regressed `basicapi` (rows that differ 1 → 2, furniture 3 → 4, recall 1 → 0). The band cannot separate a stamp from a column's last line; that needs the footer to **return** on the next page. | the row, the corpus footer count and the rule's exact cost (**done**). | Refused and reverted byte-identical; the ratchet's message recorded. |
 
 C111 opens the round because it decides what the rest can hold; B1 follows because it is
 read-only and turns A3's refusal into a scope; the cost cycles come last because the reading's
@@ -175,6 +176,41 @@ as a regression.
 There are 155 end-to-end tests in `cli_test` that run the built binary as a child process.
 The golden binary `docling_golden_test` has forty-four tests in the binary: the corpus-wide conformance check, nineteen fixture checks, a version check, twenty-one comparison units and two acceptance tests.
 62 real Docling conversions are committed under `test-data/golden/docling/`.
+
+## Round 4 — closed (C111–C127)
+
+**Workstream A — the ratchet.** C112 holds the page's furniture (`furniture_ours` /
+`furniture_theirs`, 95 against 104); C121 holds every label's answered and agreed counts (206
+pairs over 61 documents); C120 makes the three `texts` counts and the four page-like holds share
+one walk, with the counters' own reading tested. The three frozen gaps are now each stated with
+its scope: `irs_f1040`'s `list_item` is a **naming** difference (C123 — all 34 are ours, 22 as
+paragraphs and 12 in a table); `tracemonkey`'s captions are **refused** (C124, C125 — five sit
+inside one PDF span and interleave with the column's lines, so they need the column model, and
+the marker-number rule would trade eleven agreements for one caption); `irs_f1040`'s
+`page_footer` is **refused by the ratchet** (C127 — a bottom band catches the five and loses five
+of the reference's `text` items; it needs the footer to return on the next page).
+
+**Workstream B — A3's denominator.** C113 measured it: 27 corridor pages hold **89 splices**
+against 284 crossing items of ours. A3 stays refused: the restated admission test — lower the 89
+without raising rows, differs or only-ours on any document — has no design that passes it, and
+C106's reason (the loss is inside items a reorder may not split) still holds.
+
+**Workstream C — the costs.** C114 censused the gate; C122 optimised the debug binary the
+end-to-end tests spawn, and C126 attributed that at **49.1 s** on one tree (674.58 → 611.93 s
+wall, 665.9 → 604.5 s summed); C115 skips the half turn on a page flush on its left (`scanned.pdf`
+**57.8 → 37.8 s**, `invoice_scan` 20.7 → 11.8 s, 166 outputs byte-identical); C116 accepts the
+legacy bridge at 76.3% of the corpus with both candidates priced. `documentation_test`'s apparent
+growth was a cold target directory, not its nested listings (C126).
+
+**Where the suite stands.** 1,508 tests (1 ignored), 105 targets, gate **exit 0** at **611.93 s
+wall / 604.5 s summed** on this machine, `compare-baseline.json` unchanged since C121.
+
+**What a round 5 needs, in order.** (1) The column model C17a — the only route to
+`tracemonkey`'s five captions and its 84.1% block order, and the largest single item the plan has
+ever deferred. (2) The document-level footer pass: label a bottom-band line when it returns on
+the next page, which is the evidence a page analyser cannot hold. (3) The `.doc` cross-process
+conversion cache — the whole 13.12 s after the first run, and a decision only the owner can make,
+because it puts extracted text at rest.
 
 ## Blocked — needs a decision only the owner can make
 
