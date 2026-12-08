@@ -9325,3 +9325,41 @@ the pair, not the hypothesis.
 **Checks.** `pdfextractor-layout` **80 + 6 green** with the patch and with the pass short-circuited;
 the three ratchet runs quoted (C145's builds 1–3 and this isolation); tree byte-identical to
 `a30b3c5` after `git checkout --`, `documentation_test` unaffected, nothing pushed.
+
+## C147 — where the pair's text loss is, and why a gate cannot reach it (2026-12-08)
+
+**Why.** Round 6's closure named C146's isolation as the next thing to build: exclude the pass from
+pages that are not reference lists, keep the bibliography's relabels, and take `text` **2176** with
+no document worse. The first question is what a gate could even change, so the cycle measures
+where the pair's −17 sits, item by item, before building one.
+
+**What the gate cannot be.** A printed marker would have been ideal, and the corpus has none: of
+the reference's `list_item`s, **0** begin with `[n]` in any document — `arxiv_attention` 43,
+`math_seq2seq` 29, `math_layernorm` 32, `math_gan` 41, `tracemonkey` 39, `irs_f1040` 34, all prose
+beginnings, because Docling strips the enumeration. `math_gan` is the one document whose entries are
+printed `[2] Bengio…` *in our own reading*, so a bracket test would keep that page and lose
+`arxiv_attention`, `math_seq2seq` and `math_layernorm` entirely.
+
+**Where the pair's items move.** Page by page, `math_gan` at HEAD against the pair: pages 1–6 are
+**identical** (`paragraph` 6/6/16/19/14/8, the five `list_item`s on page 4, the two `formula`s).
+Page 7 goes 30 → 27 `paragraph`s, page 8 **3 → 18 `list_item`s and 27 → 7 `paragraph`s**, page 9
+**2 → 17 `list_item`s and 18 → 0 `paragraph`s**. The reference's own page 8 holds 18 `list_item`s
+and 2 `text`, page 9 holds 16 and none — so the bibliography is read item for item, and the 40 new
+items on one page are the only structural change in the document.
+
+**Why the 17 is not a label effect.** `label_group` folds `paragraph`, `text`, `code` and
+`reference` into one group, so a paragraph read as `text` is *not* a lost agreement (C137's note in
+`diff.rs`). Re-pairing the reference's 70 `text` items by place over both readings answers **58** of
+them with a body-labelled block in *both* — the same rows unmet in both — so no word moved and no
+row changed owner. The fall is therefore produced by the comparison's document-wide sequence
+alignment reacting to four hundred extra items' worth of change on page 8, not by the reading.
+
+**So the accept question stands as C146 put it**, with one correction to how the next cycle reads it:
+a gate on `reference_list` cannot recover those 17 rows, because they were never a labelling
+mistake. What the next cycle should measure is the alignment itself — `pair_by_place` runs *after*
+the order alignment, and a 40-item insertion on one page is the case that keeps it from re-joining
+what it should.
+
+**Checks.** Read-only: two readings compared item by item (`/tmp/c146/out` at HEAD, `/tmp/c145/out`
+from C145's build 3), the reference's `list_item` markers counted in six documents, no build, no
+patch, tree unchanged at `2d0af0e`.

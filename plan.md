@@ -272,6 +272,19 @@ as C130, C132–C135, C137–C140 and C142 were.
 | C144 | panel | **Measured, read-only — the code listing is worth three items, not eighty-eight.** Round 6's second item is the block order, and C135's prerequisite for it is `tracemonkey`'s code listing. The census: the reference holds **88** `code` items — `README` 84, `tracemonkey` 3, `drawing` 1 — and **85 of them carry `prov: []`**, no page and no box, so no reading can pair them (the panel has no `code` row and the no-row census excludes them for the same reason); `drawing`'s one is a Russian digest the reference mislabels. | the three placeable items (**done**: `tracemonkey` pages 2 and 3, numbered listings x 317–505, page 2's lines 1–6 at y 72.8–130.0) and where we hold them (**done**: all three inside our paragraphs — page 2 splits lines 3/5/6 into paragraphs at x = 317 and splices lines 1/2/4 into the left column, `required4 for (v`). | No build. Reaching them needs the lane C132/C133 measured at **+10…12 one-sided rows** (and −4 items, 1.2 points of order), or C134's gated lane at −0.7 points of order; three agreements do not pay for either. `Run` also carries no face, so a monospaced rule needs new plumbing from the parser for the same three items. The ordering half of C17a stays a quality item. |
 | C145 | panel | **Measured, and refused on one document — the bibliography's leaf is read as a run of entries.** `math_layernorm`'s 32 entries stand at x = 108 with continuations at 118, and the paragraphing broke on that indent, so each paragraph began with the previous entry's tail; `hanging_edge` only knew C57's one-entry leaf. The build reads a leaf whose lines return to its edge from one indent as a run, with repetition as the discriminator (one return is the first-line-indent paragraph). | three builds (**done**): no content test `list_item` 153 → 185 rows / 105 → 154 agreed but 5 documents worse; + a reference-list gate 171 / 133 and 2 worse; + continuations of any length **184 / 136** (84.5% precise) with `text` 2169 → 2152 and **one** document worse (`math_gan` 67 → 50). | Reverted byte-identical, patch at `/tmp/c145-hanging-list.patch`. The cost is C141's post-pass reaching runs it was never measured on — `math_gan`'s algorithm steps, a crop label and its advantages prose read as entries — so the next gate belongs on that pass, not on the edge. |
 | C146 | panel | **Measured — the two rules isolated, and the trade belongs to the pair.** C145's hanging split run with C141's reference-list pass short-circuited: `text` agreed **2176** (baseline 2169) and **no document worse**, `list_item` back to 116 / 70 because the pass is off. | the isolation (**done**: the split is a pure gain on `text`; all of `math_gan`'s loss is the pass on the new paragraphing) and the pair (**done**: `list_item` 153 → 184 / 105 → 136 agreed, `text` 2169 → 2152, `math_gan` the only document worse at 67 → 50 with **character agreement 100.0%** and rows 192 → 206). | Refused, patch kept at `/tmp/c145-hanging-list.patch`. The split cannot land alone — with the pass off `list_item` returns to 116 / 70 and un-earns C141's accept — so `list_item`'s remainder is now a paired accept decision, not a gate. |
+| C147 | panel | **Measured, read-only — the 17 rows are the alignment's, and no gate on the reading can
+reach them.** The next thing round 6 named was a gate excluding the pass from pages that are not
+reference lists, so the cycle first asked what a gate could change. A printed marker does not exist:
+**0** of the reference's `list_item`s begin with `[n]` in six documents (43 / 29 / 32 / 41 / 39 / 34
+items, Docling strips the enumeration), so a bracket test would keep `math_gan` and lose the other
+three bibliographies. | the item counts page by page (**done**: `math_gan` pages 1–6 identical, page 7
+30 → 27 `paragraph`s, page 8 **3 → 18 `list_item`s** / 27 → 7, page 9 **2 → 17** / 18 → 0, against the
+reference's 18 + 2 and 16 + 0); and the words' places (**done**: re-pairing the reference's 70 `text`
+items by place answers **58** in *both* readings, the same rows unmet). | Read-only, no build. The pair
+reads the bibliography item for item, and `label_group` already folds `paragraph` into `text`, so the
+−17 is the document-wide sequence alignment reacting to 40 new items on one page — not a labelling
+mistake, and not something `reference_list` can give back. The next cycle's target is the alignment,
+not another gate. |
 
 **Why it ran.** Round 5 closed with four things named for a round 6, and this round took the three
 that could be measured, leaving the two that need only the owner where they stood.
@@ -300,9 +313,7 @@ builds and the evidence for them.
 
 **What a round 7 needs, in order.** (1) **The three accept decisions, smallest argument first**: the
 `formula` split (+13 `formula`, +3 `text`, 12 one-sided rows, patch `/tmp/c143-display_split.patch`);
-`list_item`'s pair (+31 agreed for −17 `text`, characters intact, patch `/tmp/c145-hanging-list.patch`);
-and, if the pass can be excluded from non-bibliography pages, C146's isolation alone (+7 `text`, no
-document worse). (2) **The column-by-column block order** — C17a's ordering half, still a quality item
+`list_item`'s pair (+31 agreed for −17 `text`, characters intact, patch `/tmp/c145-hanging-list.patch`). (2) **The column-by-column block order** — C17a's ordering half, still a quality item
 and still worth the three code items C144 counted. (3) **`irs_f1040`'s 34 form labels**, which C123
 priced at −0.5 agreement and −1.7 order to close. (4) **The `.doc` conversion cache**, on the owner's
 decision. Each cycle still either lowers a held number or is refused and reverted byte-identical, as
@@ -351,9 +362,9 @@ because it puts extracted text at rest.
   owner asking.
 - **The measured builds that need a baseline update.** `CORPUS_BASELINE=update` is the owner's, and
   three builds from round 6 wait on it: the `formula` split (C143, +13 `formula` / +3 `text` for 12
-  one-sided rows), `list_item`'s pair (C145/C146, +31 agreed for −17 `text` with characters intact),
-  and C146's isolation if the pass can be excluded from pages that are not reference lists (+7
-  `text`, no document worse). Each patch is kept; none of them lands without that decision.
+  one-sided rows) and `list_item`'s pair (C145/C146, +31 agreed for −17 `text` with characters intact;
+  C147 found those 17 are the comparison's alignment, not the reading). Each patch is kept; neither
+  lands without that decision.
 - **Code signing** of the installers: needs signing identities that are not in this repository.
 - **macOS testing**: no Mac here; the release workflow's macOS job is the only check.
 - **Releasing** (tag, push, publish): the owner pushes after review.
