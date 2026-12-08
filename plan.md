@@ -164,7 +164,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,513 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,514 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -352,6 +352,17 @@ word: the `.doc` conversion cache, keyed by the document's bytes and the LibreOf
 under the platform cache directory, 30 days unused or 512 MiB and the oldest goes. Four `.doc` in one
 run fall **7.59 → 2.95 s** and the output is byte-identical. Nothing here waits on a cycle now.
 
+**The cache reviewed (C159).** The owner asked for fresh eyes on C154 before a push. A cached
+package is now checked against the run's `--max-bridge-output` before it is served — the cache
+answered first, so a flag lowered after the entry was written could not refuse the reading; the
+cache directory is made `0700` and each entry `0600`, because what is kept is a copy of a document
+the user opened, where it was `0644` under a `0755` tree; and `store_entry`'s unused return value is
+gone. The key, the atomic rename, the pruning and the seams the tests need are unchanged: the
+input's bytes and the LibreOffice that read them are what make an edited document a different entry
+and the same document in two folders one entry. A path-and-mtime key would save one read of each
+legacy document (milliseconds against a 2.5 s start-up) and would serve a stale entry after a copy
+that keeps its mtime, so it is not taken.
+
 
 ## Round 4 — closed (C111–C127)
 
@@ -378,7 +389,7 @@ wall, 665.9 → 604.5 s summed); C115 skips the half turn on a page flush on its
 legacy bridge at 76.3% of the corpus with both candidates priced. `documentation_test`'s apparent
 growth was a cold target directory, not its nested listings (C126).
 
-**Where the suite stands.** 1,513 tests (1 ignored), 105 targets, gate **exit 0** at **611.93 s
+**Where the suite stands.** 1,514 tests (1 ignored), 105 targets, gate **exit 0** at **611.93 s
 wall / 604.5 s summed** on this machine, `compare-baseline.json` unchanged since C121.
 
 **What a round 5 needs, in order.** (1) The column model C17a — the only route to

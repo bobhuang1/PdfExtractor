@@ -879,14 +879,15 @@ fn bridge_with_program(
     disk: Option<&Path>,
 ) -> Result<Arc<Bridged>> {
     // A conversion of these bytes by this LibreOffice is the same package, so the
-    // cache answers before another start-up is paid.
-    if let Some(dir) = disk {
-        if let Some(path) = cached_entry(dir, input, target, soffice) {
-            return Ok(Arc::new(Bridged {
-                path,
-                _scratch: None,
-            }));
-        }
+    // cache answers before another start-up is paid. It is still held to this run's
+    // output budget: a limit lowered since the entry was written refuses the reading
+    // warm as it would cold.
+    if let Some((path, size)) = disk.and_then(|dir| cached_entry(dir, input, target, soffice)) {
+        budget.check_bridge_output(size)?;
+        return Ok(Arc::new(Bridged {
+            path,
+            _scratch: None,
+        }));
     }
 
     let scratch = Scratch::new("bridge")?;
@@ -1117,15 +1118,21 @@ fn cache_key(input: &Path, target: BridgeTarget, soffice: &Path) -> Option<Strin
     )
 }
 
-/// `input`'s conversion, when the cache holds one. A hit is a use: the entry's modified
-/// time is what the pruning reads.
-fn cached_entry(dir: &Path, input: &Path, target: BridgeTarget, soffice: &Path) -> Option<PathBuf> {
+/// `input`'s conversion and its size, when the cache holds one. A hit is a use: the
+/// entry's modified time is what the pruning reads.
+fn cached_entry(
+    dir: &Path,
+    input: &Path,
+    target: BridgeTarget,
+    soffice: &Path,
+) -> Option<(PathBuf, u64)> {
     let path = dir.join(format!(
         "{}.{}",
         cache_key(input, target, soffice)?,
         target.extension()
     ));
-    if !std::fs::metadata(&path).ok()?.is_file() {
+    let metadata = std::fs::metadata(&path).ok()?;
+    if !metadata.is_file() {
         return None;
     }
     if let Ok(file) = File::options().write(true).open(&path) {
@@ -1136,42 +1143,71 @@ fn cached_entry(dir: &Path, input: &Path, target: BridgeTarget, soffice: &Path) 
                 .set_modified(now),
         );
     }
-    Some(path)
+    Some((path, metadata.len()))
 }
 
 /// Keep `produced` as the conversion of `input`, and tidy the cache afterwards.
 ///
 /// The copy lands under a name of its own and takes the entry's name in one rename, so a
 /// reader never sees half a package; a copy that fails leaves no entry, and the run that
-/// made it reads its own scratch file as before.
-fn store_entry(
-    dir: &Path,
-    produced: &Path,
-    input: &Path,
-    target: BridgeTarget,
-    soffice: &Path,
-) -> Option<PathBuf> {
-    std::fs::create_dir_all(dir).ok()?;
-    let key = cache_key(input, target, soffice)?;
+/// made it reads its own scratch file as before. The directory and the entry are private:
+/// what is kept there is a copy of a document the user read.
+fn store_entry(dir: &Path, produced: &Path, input: &Path, target: BridgeTarget, soffice: &Path) {
+    let Some(key) = cache_key(input, target, soffice) else {
+        return;
+    };
+    if create_cache_dir(dir).is_err() {
+        return;
+    }
     let path = dir.join(format!("{key}.{}", target.extension()));
     if path.is_file() {
-        return Some(path);
+        return;
     }
     let staging = dir.join(format!(
         "{key}.{}.{}",
         std::process::id(),
         target.extension()
     ));
-    if std::fs::copy(produced, &staging).is_err() {
+    if std::fs::copy(produced, &staging).is_err() || keep_private(&staging).is_err() {
         let _ = std::fs::remove_file(&staging);
-        return None;
+        return;
     }
     if std::fs::rename(&staging, &path).is_err() {
         let _ = std::fs::remove_file(&staging);
-        return None;
+        return;
     }
     prune_cache(dir, CACHE_MAX_AGE, CACHE_MAX_BYTES);
-    Some(path)
+}
+
+/// Make the cache directory if it is not there, private to the user: what it holds is a
+/// copy of a document the user read.
+fn create_cache_dir(dir: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt as _;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::create_dir_all(dir)
+    }
+}
+
+/// Make a file readable and writable only by its owner.
+fn keep_private(path: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        Ok(())
+    }
 }
 
 /// Remove entries nobody has used for `max_age`, then the oldest until the cache is
@@ -2048,6 +2084,71 @@ mod tests {
             "the edited document was served from the old entry"
         );
         assert_eq!(std::fs::read_dir(&cache).expect("the cache").count(), 2);
+
+        // What is kept is a copy of the user's document: only the user may read it.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = |path: &Path| {
+                std::fs::metadata(path)
+                    .expect("the entry")
+                    .permissions()
+                    .mode()
+                    & 0o777
+            };
+            assert_eq!(mode(&cache), 0o700, "the cache directory is not private");
+            for entry in std::fs::read_dir(&cache).expect("the cache").flatten() {
+                assert_eq!(mode(&entry.path()), 0o600, "{:?}", entry.path());
+            }
+        }
+    }
+
+    /// A package kept under a larger budget is still held to this run's: a limit that would
+    /// refuse the reading cold must refuse it warm, and the cache is not asked to convert
+    /// again to say so.
+    #[cfg(unix)]
+    #[test]
+    fn a_cached_package_over_this_runs_budget_is_refused() {
+        let scratch = TempDir::new("budget");
+        let doc = scratch.path.join("letter.doc");
+        std::fs::write(&doc, b"a legacy document").expect("write the input");
+        let package = scratch.path.join("converted.docx");
+        std::fs::write(&package, vec![b'x'; 4096]).expect("write the conversion");
+        let log = scratch.path.join("calls.log");
+        let soffice = fake_soffice(&scratch.path, &log, &package);
+        let cache = scratch.path.join("cache");
+        let read = |budget: &Limits| {
+            bridge_with_program(
+                &doc,
+                BridgeTarget::Docx,
+                "a legacy .doc",
+                budget,
+                &soffice,
+                Some(&cache),
+            )
+        };
+
+        read(&Limits::default()).expect("the first read keeps its conversion");
+        let calls = std::fs::read_to_string(&log)
+            .unwrap_or_default()
+            .lines()
+            .count();
+        let small = Limits {
+            max_bridge_output_bytes: 1024,
+            ..Limits::default()
+        };
+        match read(&small) {
+            Ok(_) => panic!("a package over the budget was served from the cache"),
+            Err(error) => assert!(error.to_string().contains("1024"), "{error}"),
+        }
+        assert_eq!(
+            std::fs::read_to_string(&log)
+                .unwrap_or_default()
+                .lines()
+                .count(),
+            calls,
+            "the refusal started LibreOffice again"
+        );
     }
 
     /// Unused entries go by age, and the oldest-used go when the cache is over its size:

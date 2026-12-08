@@ -9849,3 +9849,32 @@ the round landed a code change, and the panel stands where C154 left it.
 
 **Checks.** A conversion of the five documents and a lookup of the eight headings' words in our
 reading. No build, no suite — nothing changed.
+
+## C159 — the `.doc` cache reviewed: a budget on a hit, private entries, nothing else (2026-12-08)
+
+**Why.** The owner asked for fresh eyes on C154's cache before a push: a better alternative where
+there is one, less code, and nothing kept that is not needed.
+
+**What changed.**
+
+- **A cached package is held to this run's output budget.** `--max-bridge-output` is a flag, so a
+  limit lowered after an entry was written could not refuse the reading: the cache answered first.
+  `cached_entry` now returns the entry and its size, and `bridge_with_program` checks
+  `check_bridge_output` before serving it. The refusal names the limit and starts no conversion.
+- **The entries are the user's alone.** The directory is created `0700` and each entry is copied
+  `0600` (`create_cache_dir`, `keep_private`); it was `0644` inside a `0755` tree, so another local
+  user could read a converted document the user had opened.
+- **`store_entry` returns nothing.** Its `Option<PathBuf>` was built for every entry and used by
+  nobody: both callers read their own scratch file or their own path.
+
+**What did not change, and why.** The key stays the input's bytes plus the LibreOffice that read
+them: that is what makes an edited document a different entry and the same document in two folders
+one entry. A path-and-mtime key is cheaper by one read of each legacy file — milliseconds against a
+2.5 s start-up — and would serve a stale entry after a copy that keeps its mtime. The lookup still
+hashes once per read and the store hashes again; that second read of the document does not reach the
+measured cost. The in-memory map, the atomic rename, the age and size pruning, and the seams the
+tests need all stay.
+
+**Checks.** `pdfextractor-formats` **32 passed**, the new one being a cached package over this run's
+budget refused with no conversion started; clippy `-D warnings` clean; fmt clean; the workspace
+builds with no warning; `corpus_report_test` 16 passed; `documentation_test` 4 passed.
