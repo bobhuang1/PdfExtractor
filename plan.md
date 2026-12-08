@@ -196,7 +196,7 @@ The golden binary `docling_golden_test` has forty-four tests in the binary: the 
 | C139 | panel | Read a bibliography's `[7]` as the entry's marker rather than its text, in three placements: the generic marker split, the split guarded inside the reference-list pass, and the split inside the post-pass alone. | the panel for all three (**done**: 199 rows/142 agreed but the layout invariant red; 162/114 with the invariant red then green; 153/105 — identical to C137 — with the layout suite green) and the invariant's own lesson (**done**: a marker on a paragraph is dropped, so brackets leave the document unless the item is an entry). | All three refused. The third earns nothing and the family is exhausted: five predicates, three cycles, the same seven unmatchable rows. `list_item` is blocked on the owner's baseline decision, not on another predicate. |
 | C140 | panel | Find where `formula`'s 59 unanswered reference items are and what holds them: the golden writes every display equation with empty `text`, so the report pairs by position, and the census flips its bottom-left boxes into our frame to ask which of our blocks stands there. | the census (**done**: 58 inside one of our paragraphs, 25 already formulas, 8 nothing, 2 list items, 1 caption) and the shape rule's three blockers (**done**: the bracket blacklist, the 90-character cap, the flattened-subscript word rule; a probe showed the reader sees the spans, so the loss is the cut). | One build — brackets no longer disqualify a formula — moved `formula` 80 → 86 rows, 73 → 75 agreed, `text` held, and cost a caption (60/31 → 59/30) and a `math_seq2seq` row only ours. Refused and reverted; `formula` sits above the caption test, so widening the shape reaches captions first. |
 | C141 | panel | **Landed — C137's reference-list build, with the baseline accept taken deliberately.** The patch (unformatted since the cycle it was refused in) re-applies clean to `b39c162`; `looks_like_an_entry` (a comma inside the first 20 characters and a four-digit year) and `reference_list` (three or more `paragraph` items at one left edge, each an entry) label a page's bibliography `list_item` with no marker, in a post-pass, on **2 of 62** documents. | the ratchet's refusal by name (**done**: `list_item` 117 → 153 rows, 70 → 105 agreed, 73.7% / 23.3% → 80.8% / 34.9%; `arxiv_attention` text recall 373 → 368, `math_seq2seq` 248 → 246) and the baseline diff it was accepted with (**done**: 20 lines in 2 documents — `arxiv_attention` `differs` 95 → 87 and `contained` 19 → 27, `math_seq2seq` `same` 84 → 93 and `differs` 89 → 80; headings 227 of 234, census 503, every other label line identical), re-run plain over the written file (**16 passed**). | **Accepted: +35 `list_item` agreements for −7 `text`.** The seven are unmatchable key entries (C138), not misreadings: an item answered by our `list_item` no longer agrees at `text`, and the reference's own text for them is the `[7]` numbering the golden does not carry and `Merri ¨ enboer` against `Merrienboer`. What is left of the row: `math_layernorm`'s merged bibliography and `irs_f1040`'s form labels (the reference's reading of a grid). |
-| C142 | panel | **Measured, and refused on the per-document holds — the cut is right and too wide.** C140's alternative route to its 58 merged equations: cut by position rather than by shape. A line carrying a relation, set in from the body's left edge and short of its right one, breaks the group and is `formula`; `formula_shaped` untouched, so the caption cascade is not reopened. | three builds (**done**): position alone `formula` 80 → 132 rows / 73 → 99 agreed but 5 documents worse (tracemonkey only ours 97 → 110); + a display ends no sentence 119 / 93; + `set_apart_equation_shaped` (brackets allowed, no cap, one unknown long word, mis-decoding marks still out, hanging indent out) **88 rows / 81 agreed, `text` 2169 → 2172**, cost 5 one-sided rows in 4 documents (`math_batchnorm` differs 97 → 98; `math_gan` 70 → 71 and only ours 88 → 90; `math_layernorm` 76 → 78 and 72 → 73; `math_seq2seq` only ours 59 → 60). | Reverted byte-identical, patch at `/tmp/c142-display_cut.patch`. The rows are structural: our line builder sets several displays on one baseline where the reference has one item each (`math_layernorm` page 2: three equations in one line against three reference formulas). Next: split a line at its second relation. |
+| C142 | panel | **Measured, and refused on the per-document holds — the cut is right and too wide.** C140's alternative route to its 58 merged equations: cut by position rather than by shape. A line carrying a relation, set in from the body's left edge and short of its right one, breaks the group and is `formula`; `formula_shaped` untouched, so the caption cascade is not reopened. | three builds (**done**): position alone `formula` 80 → 132 rows / 73 → 99 agreed but 5 documents worse (tracemonkey only ours 97 → 110); + a display ends no sentence 119 / 93; + `set_apart_equation_shaped` (brackets allowed, no cap, one unknown long word, mis-decoding marks still out, hanging indent out) **88 rows / 81 agreed, `text` 2169 → 2172**, cost 5 one-sided rows in 4 documents (`math_batchnorm` differs 97 → 98; `math_gan` 70 → 71 and only ours 88 → 90; `math_layernorm` 76 → 78 and 72 → 73; `math_seq2seq` only ours 59 → 60). | Reverted byte-identical, patch at `/tmp/c142-display_cut.patch`. The rows are structural: our line builder sets several displays on one baseline. Next: split a line where the page sets the gap between two displays — and C143 found what the key holds there (one item, not three). |
 
 ## Round 5 — closed (C128–C142)
 
@@ -240,7 +240,9 @@ paragraphs** and refused the shape route (it reaches the caption test first); C1
 route in three measured builds, the last reading `formula` **80 → 88 rows / 73 → 81 agreed** and
 `text` 2169 → 2172 for five one-sided rows in four documents — refused as a trade, with the cause
 named: our line builder sets several displays on one baseline where the reference has one item each
-(`math_layernorm` page 2 holds three equations in one line against three reference formulas).
+(`math_layernorm` page 2 holds three equations on one line). C143 then found the key's side of that
+line: it holds **one** formula carrying all three parts, so the two rows the split adds are the key's
+merging, not our misreading.
 
 **Where the suite stands at the close.** `list_item` 153 rows / 105 agreed, `text` 1,603 / 2,169 of
 2,919 (74.3%), `formula` 80 / 73, `caption` 59 / 30, `table` 90 / 58, `section_header` 235 / 187,
@@ -248,15 +250,30 @@ headings **227 of 234**, `tracemonkey` order **85.2% of 183 matched blocks**, ce
 reference items on no row. The baseline was rewritten once in the round (C141) and every other
 cycle reverted byte-identical; the plan's own counts are the ones `documentation_test` holds.
 
-**What a round 6 needs, in order.** (1) **Split a line at its second relation.** C142's cut lands
-as one item where the reference has three, and that is the whole of its residual cost; with the
-split, the position cut is the cheapest route to the census's 58. (2) **The column-by-column block
+**What a round 6 needs, in order.** (1) **The `formula` accept.** C143 built the split C142 named and
+measured it: the position cut with the split reads **86 of 132** `formula` items against 73, and
+three more `text` ones, for **12 one-sided rows and 4 differing rows** in four documents. The reading
+is right — C143 showed the reference merges the same three parts we were merging — so what is left is
+the owner's decision on the rows, exactly as `list_item` was at C140. (2) **The column-by-column block
 order** — C17a's ordering half, and the missing code listing before the caption, because without it
 the caption has nothing to follow. (3) **`list_item`'s remainder**: `math_layernorm`'s merged
 bibliography and `irs_f1040`'s 34 form labels, which C123 showed are answered and unagreed and
 which cost agreement and order to close. (4) **The `.doc` conversion cache**, on the owner's
 decision. Each cycle still either lowers a held number or is refused and reverted byte-identical,
 as C130, C132–C135, C137–C140 and C142 were.
+
+## Round 6 — started (C143–)
+
+**Why.** Round 5 closed with four things named for a round 6 and the first was the split C142
+priced as the whole of its residual cost. C143 built it and measured what stands on the key's
+side of that line, which changes the shape of the question: the reference holds **one** `formula`
+where the split reads three, so the family is an accept decision (86 of 132 against 73, for 12
+one-sided rows) rather than another rule — the same place `list_item` reached at C140. The order
+of what a round 6 needs, in the round 5 closure above, is unchanged by it.
+
+| Cycle | Workstream | What it measured or built | Its own check | Where it stopped |
+|---|---|---|---|---|
+| C143 | panel | **Measured, and refused — the split is right about the page and finer than the key.** C142's cut plus the line-assembly rule the round asked for: two equation-bearing runs are not joined across a ≥ 1.5 em gap, so the three parts of `math_layernorm` page 2's equation (x 155.05 / 250.87 / 341.73, gaps of 2.1 em) are three lines and three `formula` items. | the geometry first (**done**: one printed line at y ≈ 402, the number `(2)` at the margin) and the ratchet (**done**: `formula` 80 → **101** rows / 73 → **86** agreed, `text` 2169 → 2172, cost 12 one-sided rows and 4 differing rows in 4 documents — `math_batchnorm` only ours 69 → 73, `math_layernorm` 72 → 77, `math_gan` 88 → 90, `math_seq2seq` 59 → 60). | Reverted byte-identical, both patches together at `/tmp/c143-display_split.patch`. **The finding corrects C142:** the reference holds **one** `formula` at that line (t 394.1–420.5) carrying all three parts, so the split earns one agreement and adds two rows the key does not have. The `formula` family is now an accept decision, like `list_item`'s after C140. |
 
 ## Round 4 — closed (C111–C127)
 

@@ -9096,7 +9096,7 @@ ratchet **refused it by name** (`arxiv_attention: text recall: agreed 373 → 36
 `docling_golden_test` 44, `compare_mode` 18, `documentation_test` 4, `real_corpus_test` 1;
 `cargo fmt --all --check` clean. Nothing pushed.
 
-**What is left of `list_item`.** The row is now 105 of 301 agreed. What still stands behind it is
+**What is left of `list_item`.** The row is 105 of 301 agreed. What still stands behind it is
 the rest of C137's census: `math_layernorm`'s 32 and `irs_f1040`'s 34, the first a bibliography whose
 entries arrive merged into fewer leaves than the run rule needs, the second a form's field labels,
 which are the reference's own reading of a grid rather than a list the page draws.
@@ -9142,18 +9142,64 @@ itself is not touched, so the caption cascade is not reopened.
 Refused and reverted byte-identical; patch kept at `/tmp/c142-display_cut.patch`. The accept would
 be the owner's call, as C141's was, and it is a much smaller argument than C137's.
 
-**Why the rows are structural.** Our line builder sets several displays on **one baseline** where
-the reference has one item each. `math_layernorm` page 2's cut line holds **three** equations
-(`ali = σ… μli = … σil = …`) and the reference has three formula items on that page; so the cut
-earns one agreement, leaves the reference's other two where they were, and stops the paragraph it
-came out of agreeing. The same shape on `math_gan` page 4 (5 reference formulas, one merged line of
-ours), `math_batchnorm` page 1 (5) and `math_seq2seq` page 13 (8). The position is right; the line
-is too wide.
+**Why the rows are structural.** Our line builder sets several displays on **one baseline**.
+`math_layernorm` page 2's cut line holds **three** equations (`ali = σ… μli = … σil = …`) on one
+printed line at y ≈ 402, and the row cut had already run through the 2 em gaps between them before
+`paragraphs_in` joined the runs back; so one cut earns one agreement, and the paragraph it came out
+of stops agreeing. The same shape on `math_gan` page 4, `math_batchnorm` page 1 and `math_seq2seq`
+page 13. The position is right; the line is too wide. **C143 then measured what is on the key's side
+of that line, and it is not three items:** the reference holds one `formula` there, its text
+carrying all three parts, so the split is right about the page and finer than the key.
 
 **Checks.** `pdfextractor-layout` **80 + 6 green** on all three builds; the ratchet refused each
 with the lines quoted above; after `git checkout -- crates/layout/src/lib.rs` the tree is
 byte-identical to `9542979`, whose ratchet passes 16. Nothing pushed.
 
-**What the next cycle can take from this.** The merge, not the label: split a line that carries
-more than one relation at its second, so three displays set on one baseline are three items. Build
-3's numbers are the price of the cut; the merge is what decides how many items it yields.
+**What the next cycle can take from this.** The merge, not the label: split a line at the gap the
+page sets between two displays, so a line holding three is three items. Build 3's numbers are the
+price of the cut; **C143** built the split and found what the key does with the three parts.
+
+## C143 — the split, and what the key does with three parts (2026-12-08)
+
+**Why.** C142 closed with the merge named as the whole of its residual cost, and the round's first
+item for a round 6 was the split: break a line where the page breaks it, so three equations set on
+one baseline are three items.
+
+**The geometry, first.** `math_layernorm` page 2's merged line is one printed line at y ≈ 402 with
+the three parts at x **155.05**, **250.87** and **341.73** — gaps of ~21 pt, 2.1 em at 10 pt — and
+the equation number `(2)` at x 492.4. The row cut already runs through those gaps (`RUN_GAP_EM` =
+1.5 em); `paragraphs_in` was joining the runs back on their shared baseline.
+
+**The build.** C142's position cut, plus a line-assembly rule: two runs are not joined when the gap
+between them is at least 1.5 em and both carry an equation (`carries_equation`), so a display the
+page sets beside another is a line of its own. A number the display carries is no equation and stays
+with the equation it numbers. With both rules the three parts become three `formula` items.
+
+**The measurement.** `formula` 80 → **101** rows and 73 → **86** agreed (97.7% precise, recall 55.3%
+→ 65.2%), `text` agreed 2169 → **2172**; and the ratchet refused it on four documents —
+`math_batchnorm` `differs` 97 → 98 and only ours 69 → **73**, `math_gan` 70 → 71 and 88 → 90,
+`math_layernorm` 76 → 78 and 72 → **77**, `math_seq2seq` only ours 59 → 60: **12 one-sided rows and
+4 differing rows**.
+
+**What the split found, and what it corrects in C142.** The split reads the page right and lands its
+target — page 2 now holds `¯ali = σgilil (ali − μli)`, `μli = x∼P (x)E [ali]` and
+`σil = √x∼P (x)E [(ali − μli)2] (2)` as three items at y 386.3–419.2 where it held one. **The
+reference holds one item there too**: a single `formula` at t 394.1–420.5 whose text carries all
+three parts. So the finer reading is two rows the key does not have, and only one of the three can
+agree. C142 recorded "three reference formulas" on that page; that was the page's total formula
+count, not this line's, and the sentence above it is corrected. **The residual cost of the position
+cut is the answer key's tolerance for a merged display, not our line builder.**
+
+**The refusal.** Thirteen `formula` agreements and three `text` ones for twelve one-sided rows and
+four differing rows in four documents: a held number falls, so the build is revoked byte-identical —
+C142's patch and the split kept together at `/tmp/c143-display_split.patch` (137 lines), which the
+ratchet will accept only as a deliberate `CORPUS_BASELINE=update`.
+
+**Checks.** `pdfextractor-layout` **80 + 6 green** with both rules; the ratchet refused it with the
+lines quoted above; after `git checkout -- crates/layout/src/lib.rs` the tree is byte-identical to
+`4dcc2ec`, whose ratchet passes 16. Nothing pushed.
+
+**What this leaves.** The `formula` family now stands where `list_item`'s did after C140: the
+reading is better on both sides of the panel (`formula` 86 of 132 against 73, `text` +3) and every
+rule that reaches it costs one-sided rows, because the comparison's key merges what we read apart.
+What is left is the owner's accept decision, not another predicate.
