@@ -7908,3 +7908,63 @@ styled**, with the watermark counted as neither furniture nor body.
 test), `compare_mode_test` **18**, `cargo test --workspace --list` **1,506** (was 1,505).
 `test-data/golden/compare-baseline.json` **byte-identical** — the refactor changed no reading.
 The full workspace suite was not re-run; only the crates this touched.
+## C116 — the legacy bridge re-taken: 13.12 s of a 17.19 s corpus, accepted (2026-12-07)
+
+**Why.** C3's last cycle, and the only number round 4 had never re-taken on the current tree:
+C93 left the bridge at 74% of the corpus and C94 bought the one-run case, but the per-document
+sweep did not move, so the price of a `.doc` had not been measured since C120's changes.
+
+**The current tree** (release binary, `--ocr never`, one run per document, medians of three):
+
+| measurement | seconds |
+|---|---:|
+| `equation.doc` | 3.16 |
+| `FloatingPictures.doc` | 3.89 |
+| `testPictures.doc` | 3.39 |
+| `two_images.doc` | 3.27 |
+| **four legacy documents, one invocation** (median of 3: 4.28 / 4.45 / 4.46) | **4.45** |
+| **corpus, one run per document** (62 documents, summed / wall) | **17.19 / 18.65** |
+| of which the four legacy documents | **13.12 — 76.3%** |
+
+So the tree has not drifted: C93 measured 18.73 s total and 13.92 s of it bridge, C94's one-run
+case 4.20 s. What has not changed is the per-document floor — **two conversions cannot share a
+start-up**, and 3.0–3.6 s of each 3.2–3.9 s is LibreOffice arriving.
+
+**Two builds measured, both refused.**
+
+| candidate | measurement | verdict |
+|---|---|---|
+| server-start flags (`--invisible --nodefault --nolockcheck --nologo --nofirststartwizard`) | 3.68 s fresh against **3.68 s** with them (median of 3, `FloatingPictures`) | **0.00 s** — no flag buys anything on a headless start |
+| one profile reused by later conversions | 3.83 s fresh against **3.23 s warm**, five interleaved pairs — **0.60 s a conversion, 15.7%** | refused: see below |
+
+The profile is the only real saving, and it cannot be taken safely. **Two conversions at once on
+one profile lose one of them:** the second process exited 1 and its output directory was empty —
+exactly the lock the per-conversion profile exists to avoid (`UserInstallation` is fresh because a
+locked profile makes `--headless` exit without converting). The CLI offers `--parallel` up to 1000
+and the gate runs four harness threads, so a shared profile would silently drop legacy documents.
+Copying the 556 KiB warm profile per process would avoid the lock, but it needs a persistent,
+LibreOffice-version-keyed template directory that a run writes and never removes — against the
+design's rule that a run leaves nothing behind — for 2.4 s of a 30 s corpus report.
+
+**Two facts that had to be measured before the refusal was honest.**
+
+1. LibreOffice's `.docx` is **not reproducible run to run**: two fresh conversions of
+   `FloatingPictures` differ in the OLE object's `ObjectID` (`_2098896507` against `_539404983`)
+   and in the embedded workbook. Byte-identity in this project has always meant *our* output, and
+   C93/C94's `diff -r` was over that.
+2. A warm profile's conversion **reads identically through our reader**: `FloatingPictures` and
+   `equation` converted with a reused profile parse to the same document as the bridge's own
+   output (name and origin aside). So the refusal rests on the lock, not on a suspected change of
+   reading — a distinction worth recording, because it is what a later cycle would have to undo.
+
+**The accept.** The bridge costs **13.12 s of the 17.19 s corpus and 4.45 s a run**, and the only
+saving left is a persistent profile cache (2.4 s of a corpus report) or a cross-process conversion
+cache: the latter would remove the whole 13.12 s from every run after the first, and it is a
+different kind of change — a document's converted text left at rest in a directory the user did
+not ask for, keyed by content and LibreOffice version. That is the owner's decision, not a cost
+tweak, and it is not built here. Recorded as the accept C3 allows, with 76.3% of the corpus.
+
+**Checks.** Read-only plus one release build (`cargo build --release -p pdfextractor-cli`, 1 m 34 s):
+twelve per-document runs, three per-run runs, the 62-document sweep, twelve raw `soffice`
+conversions for the flag and profile probes, two concurrent conversions on one profile, and two
+reader comparisons. No source change, no test run. Load 6.5 during the measurements.
