@@ -8950,3 +8950,40 @@ costs are unmatchable key entries.
 
 **Checks.** `pdfextractor-layout` 80 unit + 6 corpus tests green with the openers test and after the
 revert; the ratchet ran once (15 passed, 1 failed — the two `text recall` lines). Tree clean.
+
+## C139 — the bracketed number is structure, and that is all it is (2026-12-08)
+
+C138 left one defect on the table: `arxiv_attention`'s entries are read as `[7]Junyoung Chung, …`,
+with the bibliography's number glued into the text, where the reference has `Junyoung Chung, …`.
+Three builds this cycle, all refused.
+
+**1. The number as a marker in `split_marker`.** Adding a bracketed-number branch (one to four
+characters, first a digit, followed by a letter) looked like the obvious shape, and it moved the
+panel a long way: `list_item` 117 → **199** rows, agreed 70 → **142**, precision 83.5%. It also
+broke a layout invariant: `layout_never_loses_or_duplicates_a_character` caught
+`arxiv_attention.pdf` page 7 losing a `[` — a paragraph's marker is deliberately dropped ("a
+heading's numbering is structure, its bullet is not"), so a `[7]` on a paragraph that the cascade
+then declines to call an item takes its brackets out of the document with it. `math_gan` paid too
+(rows only ours 88 → 112: 24 paragraphs relabelled as entries).
+
+**2. The number as a marker only inside the reference-list pass.** With the generic list arm
+guarding against `[` markers, the panel read `list_item` 162 rows / 114 agreed, `text` unchanged,
+and the tournament still refused it: `math_gan` lost a `list_item` agreement (10 → 9) and
+`tracemonkey` gained three differing rows. The layout suite went red on the same invariant, then
+green — the build stayed refused on the panel.
+
+**3. The number split off in the post-pass, where the marker is kept.** This is the version that
+respects the invariant: `reference_number` strips `[7]` from an entry's text into its `marker`
+after the pass has decided it is an entry, so the brackets survive in the marker the invariant
+counts (`text_of` reads marker and text together). `pdfextractor-layout` **80 unit + 6 corpus tests
+green**. The panel is **identical to C137's** — `list_item` 153 rows, 105 agreed, 80.8%, `text`
+2169 — so the strip earns nothing the ratchet can see, and the same two `text recall` lines refuse.
+
+**Why the family stops here.** The number, the comma, the year, the sentence openers, the run
+length: five predicates across three cycles, and every version that fires earns `list_item` and
+loses the same seven rows — items the answer key cannot match under any label (C138). The
+`list_item` line is now blocked on the baseline decision, not on another predicate.
+
+**Checks.** Per build: `pdfextractor-layout` (80 + 6) and the full ratchet. Build 1 failed
+`layout_never_loses_or_duplicates_a_character`; builds 2 and 3 passed the layout suite and failed
+the ratchet's `text recall` lines (15 passed, 1 failed). Tree clean; nothing pushed.
