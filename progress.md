@@ -8184,3 +8184,52 @@ and that the reference splits it into 34 labelled lines.
 
 **Checks.** A conversion of `test-data/real/irs_f1040.pdf` and the label census over both JSON
 documents. No build, no test suite — this cycle changes nothing.
+
+## C124 — `tracemonkey`'s five missing captions are one splice, and one spurious caption (2026-12-08)
+
+**Why.** C121 froze the form's `list_item` row and left this one beside it: on `tracemonkey` the
+reference's 12 captions are **4 answered and 1 agreed** — the worst coverage row in the ratchet,
+and unlike C123's it is not a naming difference. This cycle finds where the eight are.
+
+**The counts.** Ours labels 7 items `caption`; the reference 12. Six of our seven agree with a
+reference caption; the seventh is **spurious**. Of the reference's 12, **five are inside our
+paragraphs**, spliced into the neighbouring column's words:
+
+| page | the reference's caption | where it is for us |
+|---|---|---|
+| 2 | `Figure 1. Sample program: sieve of Eratosthenes.` | inside a 259-character paragraph |
+| 2 | `Figure 2. State machine describing the major activities of T…` | inside a paragraph |
+| 6 | `Figure 6. We handle type-unstable loops by allowing traces t…` | inside a paragraph |
+| 8 | `Figure 9. Tagged values in the SpiderMonkey JS interpreter.` | inside a paragraph |
+| 10 | `Figure 11. Fraction of dynamic bytecodes executed by interpr…` | inside a paragraph |
+
+The splice is visible in the text: `…In this way, the VM Figure 1. Sample program: sieve of
+Eratosthenes.` — the left column's sentence, then the caption's words, then the right column's,
+with no boundary at either gutter.
+
+**It is a known defect, pinned by a test.** `crates/layout`'s
+`a_caption_beside_column_text_is_spliced_into_it` asserts exactly this shape and says the column
+model must turn that page into "the left column's words, the caption and the right column's words
+— three items, the middle one a `caption`". The mechanism is `runs_of` (`RUN_GAP_EM` = 1.5 em):
+the gutter between a column and the caption's lane is narrower than the run cut, so the row is
+one run and the caption never becomes an item of its own. Both of `tracemonkey`'s first two
+captions are that shape.
+
+**Two priced builds, neither taken this cycle.**
+
+1. **Cut the run at a caption's own lane** (`runs_of`): a row whose cells hold a caption marker
+   inside the run, with column text on both sides, becomes three runs. Price: the layout change
+   and the pinned test rewritten to expect three items; the risk is that every page with a
+   `Figure`/`Table` word mid-row changes its block structure, so it needs `docling_golden_test`,
+   `determinism_test`, `real_corpus_test` and the corpus ratchet regenerated and read. This is
+   what recovers the five.
+2. **Require a marker number on the caption rule** (the `starts_with_word` arm): our spurious
+   caption is `Figure 7 shows basic trace tree compilation (11) applied to…` — a sentence *about*
+   Figure 7, labelled a caption because it begins with the word. Measured over the committed
+   Docling references: 56 captions, **45 start with the word and a number**, and the 11 that do
+   not are all Office chart titles (`Revenue by region`, `my chart looks nice`), which reach
+   `caption` through the docx/ods/odp parsers and not through this rule — so the number can be
+   required on the PDF path without touching them.
+
+**Checks.** A conversion of `test-data/real/tracemonkey.pdf` and a census of both JSON documents
+against every committed reference's caption labels. No build, no test suite — nothing changed.
