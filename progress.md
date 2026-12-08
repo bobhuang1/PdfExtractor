@@ -8285,3 +8285,70 @@ scope stated: one caption's worth of precision, eleven captions' worth of risk.
 **Checks.** The 62-document corpus converted (`--ocr never`, 62 files written) and censused; the
 instrumented layout dump, then `git checkout` of the instrumented file (`git status` clean before
 this record). No test suite run — the tree is unchanged.
+
+## C126 — the profile's own 49 s, and `documentation_test` was never the profile (2026-12-08)
+
+**Why.** C122 banked 47 s for the dev-profile `opt-level` tables against C114's 666 s — a
+different tree, a different load, and a different suite (C120, C121, C123–C125 all landed since).
+This cycle re-measures it as an A/B on one tree, two runs, one file differing, and audits C122's
+own claim that `documentation_test`'s 8.7 → 33.0 s came from its nested `cargo test -- --list`
+calls.
+
+**The A/B.** Both runs are `scripts/test.sh --full` at `04062b8` plus nothing but `Cargo.toml`;
+the tree was warmed with `cargo test --workspace --locked --no-run` before each (46 s at the dev
+profile, 1.1 s with the tables re-applied, whose artifacts cargo had kept). Both exit 0, both
+**1,507 passed, 1 ignored, 105 targets**, both 79 test-result lines.
+
+| | no profile tables | with them | difference |
+|---|---:|---:|---:|
+| wall | **674.58 s** | **611.93 s** | **−62.7 s** |
+| summed over targets | **665.9 s** | **604.5 s** | **−61.3 s** |
+
+**Per target, the same tree both ways:**
+
+| target | no profile | with | difference |
+|---|---:|---:|---:|
+| `real_corpus_test` | 48.1 | **25.2** | **−22.9** |
+| `docling_golden_test` | 63.0 | **50.2** | **−12.8** |
+| `determinism_test` | 31.8 | **19.8** | **−12.0** |
+| `corpus_report_test` | 29.4 | 26.1 | −3.4 |
+| `cli_test` | 144.0 | 140.9 | −3.0 |
+| `documentation_test` | 20.7 | **8.4** | **−12.2** (cold start, not the profile — below) |
+| `ocr_quality_test` | 61.5 | 61.3 | −0.2 |
+| `ui_process_test` | 41.7 | 40.6 | −1.0 |
+| `limits_matrix_test` | 21.8 | 20.5 | −1.3 |
+| `picture_fixed_point_test` | 26.1 | 25.1 | −0.9 |
+| `md_golden_test` | 15.4 | 15.7 | +0.3 |
+| `ocr_integration` | 20.6 | 21.4 | +0.8 |
+
+**The attribution.** 61.3 s summed, of which `documentation_test`'s 12.2 s is the cold target
+directory both runs inherited (it is 8.4 s on a warm tree, and 20.7 s on the first run after a
+rebuild, with or without the profile). The conversion suites — `real_corpus_test`,
+`docling_golden_test`, `determinism_test`, `corpus_report_test`, and `cli_test`'s tail — are
+**49.1 s**. So the profile is worth about **49 s**, not 47 and not the ~90 s the candidate
+implied: C122's number was roughly right by luck, and its explanation of the `cli_test` flatness
+stands (144.0 against 140.9 here).
+
+**`documentation_test` was never the profile, and there is nothing to cut.** Measured four ways
+with the profile applied:
+
+| context | time |
+|---|---|
+| the suite alone, 4 tests in parallel | **8.67 s** |
+| the suite alone, `--test-threads=1` | **8.95 s** |
+| in the workspace's context (`--workspace -p … --test documentation_test`, warm) | **8.82 s** |
+| inside a warm full gate (C126's second run) | **8.44 s** |
+| inside a full gate on the first run after a rebuild | **20.66 s** (no profile) / **33.0 s** (C122) |
+
+Its cost is four cargo processes — `--list` for the workspace, for `cli_test`, for
+`docling_golden_test`, and `cargo metadata --no-deps` for the member count — at about 2 s each,
+the same with or without the tables. The 33.0 s C122 reported was that first gate after the 3 m 33 s
+profile rebuild, when the nested cargo had a cold target directory to re-fingerprint; it never
+returned. A cut was considered and refused: `cargo test … -- --list` prints **no** `Running
+<target>` headers (checked: zero lines), so one workspace listing cannot be split into
+`cli_test`'s and `docling_golden_test`'s counts, and the three calls cannot be merged; the metadata
+call is a single process and is what the workspace-member count is held to.
+
+**Checks.** The two full gates above (both exit 0, 1,507 passed, 1 ignored), the four
+`documentation_test` timings, one `cargo test --workspace -- --list` (1,508 lines, no compilation),
+and `git status` clean with `Cargo.toml` byte-identical to `04062b8` — the profile stays.
