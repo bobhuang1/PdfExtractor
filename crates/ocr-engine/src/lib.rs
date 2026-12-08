@@ -130,6 +130,24 @@ const DETECT_SETTLED_SCORE: f64 = 1500.0;
 #[cfg(feature = "tesseract")]
 const DETECT_MARGIN: f64 = 1.35;
 
+/// How close to the page's own edge a line has to stand to count as flush with it, as a
+/// share of the page's width. Two per cent is a scan's registration error, not a margin.
+const DETECT_EDGE_TOLERANCE: f64 = 0.02;
+
+/// The fewest lines a page can have and still have an edge share that means anything.
+const DETECT_EDGE_LINES: usize = 4;
+
+/// How much more often the lines must stand flush on the left than on the right before the
+/// stored reading is believed without reading the half turn: three times. C109 measured a
+/// page of running text at 1.00 on the left against 0.20–0.33 on the right, and its flipped
+/// copy at the mirror of that, so 3× separates the two with room. A page flush on neither
+/// side — centred, or ragged both ways — keeps the half turn.
+const DETECT_EDGE_MARGIN: f64 = 3.0;
+
+/// At least this share of the lines flush on the left, so two flush lines out of twenty
+/// cannot authorize the skip on their own.
+const DETECT_EDGE_MIN_SHARE: f64 = 0.5;
+
 /// An OCR engine bound to one language.
 ///
 /// `LepTess` is not `Sync`, so each worker owns its own engine. Construction is
@@ -225,11 +243,15 @@ impl OcrEngine {
     /// and one this cannot decode all answer [`QuarterTurn::AsStored`], so a
     /// page is never turned on a difference that is only noise.
     ///
-    /// The half turn is always read with the stored one: upside-down text has
-    /// horizontal baselines, so Tesseract reads it as other words rather than
-    /// as a turned page, and only a stronger reading the right way round shows
-    /// it. The two quarter turns are read only when the stored reading is weak
-    /// (`DETECT_SETTLED_SCORE`), which is the shape a sideways page makes.
+    /// The half turn is what catches upside-down text: its baselines are
+    /// horizontal, so Tesseract reads it as other words rather than as a turned
+    /// page, and only a stronger reading the right way round shows it. It is not
+    /// read when the stored reading's own edges say the page is already the right
+    /// way up — at least half its lines flush on the left, three times as often as
+    /// on the right (`DETECT_EDGE_MARGIN`) — because a recognition is the expensive
+    /// half of this check. The two quarter turns are read only when the stored
+    /// reading is weak (`DETECT_SETTLED_SCORE`), which is the shape a sideways page
+    /// makes.
     /// The detector reduces the page by decoding it, so its `limits` are the
     /// run's image budgets: `--max-image-pixels`, `--max-image-dimension` and
     /// `--max-image-alloc-bytes` govern this decode like every other. A page the
@@ -245,17 +267,33 @@ impl OcrEngine {
         {
             let sample = detection_sample(image_bytes, limits)?;
 
-            let stored = self.read_turn(&sample, QuarterTurn::AsStored)?;
-            let mut readings = vec![
-                (QuarterTurn::AsStored, stored),
-                (
-                    QuarterTurn::Clockwise180,
-                    self.read_turn(&sample, QuarterTurn::Clockwise180)?,
-                ),
-            ];
+            let stored = reading_score(&self.read_turn(&sample, QuarterTurn::AsStored)?);
+            // The half turn is the cheap half of this check only in principle: it is one more
+            // full recognition of the page, and a page's own ink says whether it is needed.
+            // A page whose lines stand flush on the left `DETECT_EDGE_MARGIN` times as often
+            // as on the right is a page of running text the right way up, so the half turn is
+            // not read at all — and the quarter turns are still read below when the stored
+            // reading is weak, which is the shape a sideways page makes.
+            let edges = aligned_edges(&sample);
+            if let Some((left, right)) = edges {
+                tracing::debug!("the stored page's edges: left {left:.2}, right {right:.2}");
+            }
+            let cleared = edges.filter(|(left, right)| edges_clear(*left, *right));
+            if let Some((left, right)) = cleared {
+                tracing::debug!(
+                    "the stored reading stands flush on the left {left:.2} against {right:.2} \
+                     on the right: the half turn is not read"
+                );
+            }
+            let mut readings = vec![(QuarterTurn::AsStored, stored)];
+            if cleared.is_none() {
+                let turned = self.read_turn(&sample, QuarterTurn::Clockwise180)?;
+                readings.push((QuarterTurn::Clockwise180, reading_score(&turned)));
+            }
             if stored < DETECT_SETTLED_SCORE {
                 for turn in [QuarterTurn::Clockwise90, QuarterTurn::Clockwise270] {
-                    readings.push((turn, self.read_turn(&sample, turn)?));
+                    let read = self.read_turn(&sample, turn)?;
+                    readings.push((turn, reading_score(&read)));
                 }
             }
             tracing::debug!("orientation readings (turn, score): {readings:?}");
@@ -268,9 +306,9 @@ impl OcrEngine {
         }
     }
 
-    /// Recognise the reduced page in one turn and score what came back.
+    /// Recognise the reduced page in one turn, as stored or turned.
     #[cfg(feature = "tesseract")]
-    fn read_turn(&mut self, sample: &image::GrayImage, turn: QuarterTurn) -> Result<f64> {
+    fn read_turn(&mut self, sample: &image::GrayImage, turn: QuarterTurn) -> Result<OcrResult> {
         let turned = match turn {
             QuarterTurn::AsStored => sample.clone(),
             QuarterTurn::Clockwise90 => image::imageops::rotate90(sample),
@@ -281,7 +319,7 @@ impl OcrEngine {
         image::DynamicImage::ImageLuma8(turned)
             .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
             .context("failed to encode the image for its orientation check")?;
-        Ok(reading_score(&self.recognize(&png)?))
+        self.recognize(&png)
     }
 
     /// Recognise text in an encoded image (PNG, JPEG, TIFF, BMP...).
@@ -341,6 +379,111 @@ fn downscale_for_detection(bitmap: &image::DynamicImage) -> image::GrayImage {
     let width = ((gray.width() as f64 * scale).round() as u32).max(1);
     let height = ((gray.height() as f64 * scale).round() as u32).max(1);
     image::imageops::resize(&gray, width, height, image::imageops::FilterType::Triangle)
+}
+
+/// A pixel darker than this is ink: text or a rule.
+const INK: u8 = 160;
+
+/// A row of the page counts as a text line when it holds this share of the darkest row's
+/// ink: the gap between two lines is blank, and a descender must not split one in two.
+const LINE_SHARE: f64 = 0.15;
+
+/// The page's text lines as their ink's `(left, right)` columns, top to bottom.
+fn ink_lines(sample: &image::GrayImage) -> Vec<(u32, u32)> {
+    let (width, height) = sample.dimensions();
+    let ink = |x: u32, y: u32| sample.get_pixel(x, y)[0] < INK;
+    let profile: Vec<u64> = (0..height)
+        .map(|y| (0..width).filter(|x| ink(*x, y)).count() as u64)
+        .collect();
+    let darkest = profile.iter().copied().max().unwrap_or(0) as f64;
+    if darkest <= 0.0 {
+        return Vec::new();
+    }
+    let threshold = darkest * LINE_SHARE;
+    let mut lines = Vec::new();
+    let mut start: Option<u32> = None;
+    for y in 0..=height {
+        // The row past the page closes a line still open on it.
+        let on = y < height && profile[y as usize] as f64 >= threshold;
+        match (on, start) {
+            (true, None) => start = Some(y),
+            (false, Some(from)) => {
+                if let Some(span) = ink_span(sample, &profile, from, y, threshold) {
+                    lines.push(span);
+                }
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    lines
+}
+
+/// One line band's ink columns: the leftmost and rightmost ink between two rows, or `None`
+/// when the band holds none.
+fn ink_span(
+    sample: &image::GrayImage,
+    profile: &[u64],
+    from: u32,
+    to: u32,
+    threshold: f64,
+) -> Option<(u32, u32)> {
+    let (width, _) = sample.dimensions();
+    let mut left = u32::MAX;
+    let mut right = 0;
+    for y in from..to {
+        if (profile[y as usize] as f64) < threshold * 0.5 {
+            continue;
+        }
+        for x in 0..width {
+            if sample.get_pixel(x, y)[0] < INK {
+                left = left.min(x);
+                right = right.max(x);
+            }
+        }
+    }
+    (left != u32::MAX).then_some((left, right))
+}
+
+/// The share of the page's text lines whose left edge stands within
+/// `DETECT_EDGE_TOLERANCE` of the page's own leftmost line, and whose right edge stands that
+/// close to its rightmost: two numbers in `0..=1`.
+///
+/// Which side a page of running text is flush on does not change when the page is turned —
+/// the turned copy is flush on the other side — so the ratio of the two shares says whether
+/// the page is the right way up, without recognising it at all. `None` when the page has too
+/// few lines for a share to mean anything.
+///
+/// The measure is the ink's, not a reading's: Tesseract trims a line's box to the glyphs it
+/// is sure of, which is why C109 measured this on the pixels. It is the same reduction the
+/// detector already holds, so it costs one pass over the sample.
+fn aligned_edges(sample: &image::GrayImage) -> Option<(f64, f64)> {
+    let lines = ink_lines(sample);
+    if lines.len() < DETECT_EDGE_LINES {
+        return None;
+    }
+    let tolerance = (f64::from(sample.width()) * DETECT_EDGE_TOLERANCE).max(3.0);
+    let leftmost = lines.iter().map(|(left, _)| *left).min()? as f64;
+    let rightmost = lines.iter().map(|(_, right)| *right).max()? as f64;
+    let total = lines.len() as f64;
+    let left = lines
+        .iter()
+        .filter(|(left, _)| (f64::from(*left) - leftmost).abs() <= tolerance)
+        .count() as f64
+        / total;
+    let right = lines
+        .iter()
+        .filter(|(_, right)| (rightmost - f64::from(*right)).abs() <= tolerance)
+        .count() as f64
+        / total;
+    Some((left, right))
+}
+
+/// Whether the stored reading's edges are decisive enough to believe it without reading the
+/// half turn: at least half its lines flush on the left, and three times as many there as on
+/// the right (see `DETECT_EDGE_MARGIN`).
+fn edges_clear(left: f64, right: f64) -> bool {
+    left >= DETECT_EDGE_MIN_SHARE && left >= DETECT_EDGE_MARGIN * right
 }
 
 /// How much this reading looks like a page: the characters of each confident
@@ -587,6 +730,83 @@ mod tests {
             ],
         );
         assert_eq!(choose_upright(&scores), QuarterTurn::Clockwise90);
+    }
+
+    /// A page this wide with one ink run per line, at these `(left, right)` columns.
+    fn page(width: u32, edges: &[(u32, u32)]) -> image::GrayImage {
+        let mut img =
+            image::GrayImage::from_pixel(width, 4 + edges.len() as u32 * 6, image::Luma([255]));
+        for (line, (left, right)) in edges.iter().enumerate() {
+            let y = 2 + line as u32 * 6;
+            for x in *left..*right {
+                img.put_pixel(x, y, image::Luma([0]));
+            }
+        }
+        img
+    }
+
+    #[test]
+    fn a_page_flush_on_the_left_is_believed_without_the_half_turn() {
+        // C109's measurement on the corpus's scans: a page of running text stands flush on the
+        // left 1.00 of the time and on the right 0.20-0.33, and its flipped copy is the mirror
+        // of that. The ratio is what says which way up the page is, and which side the lines
+        // share is what the ratio reads.
+        let running = page(
+            1000,
+            &[
+                (20, 700),
+                (20, 780),
+                (20, 760),
+                (20, 650),
+                (20, 820),
+                (20, 700),
+            ],
+        );
+        let (left, right) = aligned_edges(&running).expect("six lines are a page");
+        assert!(left >= 0.99, "every line starts at one column: {left}");
+        assert!(right < 0.3, "the right edge is ragged: {right}");
+        assert!(edges_clear(left, right));
+
+        // The same text stored upside down: the lines share their *right* edge instead.
+        let flipped = page(
+            1000,
+            &[
+                (180, 980),
+                (100, 980),
+                (120, 980),
+                (250, 980),
+                (60, 980),
+                (100, 980),
+            ],
+        );
+        let (left, right) = aligned_edges(&flipped).expect("six lines are a page");
+        assert!(right >= 0.99 && left < 0.3, "left {left}, right {right}");
+        assert!(
+            !edges_clear(left, right),
+            "an upside-down page keeps the half turn"
+        );
+
+        // Centred text is flush on neither side, so the half turn is still read.
+        let centred = page(
+            1000,
+            &[
+                (300, 700),
+                (320, 680),
+                (280, 720),
+                (300, 700),
+                (310, 690),
+                (290, 710),
+            ],
+        );
+        let (left, right) = aligned_edges(&centred).expect("six lines are a page");
+        assert!(!edges_clear(left, right), "left {left}, right {right}");
+
+        // Too few lines to have an edge, and a blank page, say nothing at all.
+        assert_eq!(
+            aligned_edges(&page(1000, &[(20, 700), (20, 780), (20, 760)])),
+            None
+        );
+        assert_eq!(aligned_edges(&page(1000, &[])), None);
     }
 
     #[test]

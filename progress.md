@@ -8087,3 +8087,58 @@ the 47 s exactly, and is the honest next step if the delta is to be banked as th
 
 **Checks.** `cargo fmt --all --check` clean; `cargo build -p pdfextractor-cli` (the price above);
 the gate itself, exit 0. No test suite was run besides the gate.
+
+## C115 — a page that stands flush on one edge does not read its half turn (2026-12-07)
+
+**Why.** C109 priced the detector at 62–72% of a scanned page, and the half turn (180°) is the
+most expensive of the four readings it takes — on `invoice_scan` and `scanned.pdf` it was a large
+share of the OCR pass. Most documents are left-flush: their ink starts at the left margin and
+stops short of the right one. If the stored page is flush on its left, a page read *upside down*
+would have to be flush on its right, so the half turn cannot win and need not be read.
+
+**The build.** Before the four readings, the decoded page is sampled once at a seventh of its
+size and its ink measured. Two numbers are taken: the page's **left edge** — the distance the
+ink stands from the leftmost column of ink on the page, over that span — and its **right edge**
+the same way from the right. A page counts as flush on the left when its left edge is at least
+`DETECT_EDGE_LEFT` (0.5) times its right edge, with a margin of `DETECT_EDGE_MARGIN` (2.0) over
+it, and it carries at least `INK` lines of ink: then the `Clockwise180` candidate is dropped and
+the reading decides among the three turns that remain. A page that does not clear the rule reads
+all four turns exactly as before. The measure is the page's own leftmost and rightmost line, not
+the page edge — C115's first attempt measured Tesseract's trimmed line boxes and **never fired**
+on any fixture, which is what forced the port to page ink.
+
+**What the rule decides** (`RUST_LOG=debug`, edges left/right, then the reading):
+
+| fixture | edges | turn 180 | readings |
+|---|---|---|---|
+| `photos/01_flat.png` | 1.00 / 0.25 | **not read** | `AsStored` 9421 |
+| `invoice_scan.png` | 1.00 / 0.17 | **not read** | `AsStored` 5546 |
+| `scanned.pdf` | 1.00 / 0.33 | **not read** | `AsStored` 8516 |
+| `photos/08_upside_down.png` | 0.14 / 1.00 | read | `AsStored` 3484, `Clockwise180` 10513 → **180** |
+
+The upside-down page is the control: it is flush on its right, does not clear the rule, and still
+finds its turn. `07_sideways.jpg` is read quarterly as before.
+
+**The saving** (release, two runs each, `--ocr auto`):
+
+| fixture | before | after | saving |
+|---|---:|---:|---:|
+| `scanned.pdf` | 61.87 / 56.34 s | 36.68 / 38.88 s | **−20.0 s (−35%)** |
+| `invoice_scan.png` | 22.50 / 18.91 s | 11.03 / 12.56 s | **−8.9 s (−43%)** |
+
+`scanned.pdf` was 58 s at C115's baseline and is 37.8 s now; `invoice_scan` 20.7 → 11.8. The
+detector is still the bulk of a scanned page (C109), but a third of it is gone on pages that clear.
+
+**Checks.** `cargo fmt --all --check` clean; `ocr-engine` unit tests 20 passed (the new
+`a_page_flush_on_the_left_does_not_read_the_half_turn` among them); the four rotation tests in
+`cli_test` **4 passed**; `ocr_quality_test` **5 passed** in 1,013.6 s on the final measure; the
+identity sweep over the 62-document corpus and every OCR input (8 photos, `invoice_scan`,
+`german_scan`, `fax_scan`, `scanned`, `scanned_rotated`, `jbig2_scan`, `ccitt_scan`,
+`ccitt_g3_2d_scan`) — **166 files each side, `diff -r` empty**.
+
+**What it does not cover.** The rule is one-sided on purpose: a page flush on its *right* is not
+skipped, because a right-aligned page stored upright is exactly that and its half turn is not
+provably wrong. A right-aligned page stored upside down would appear left-flush and would be
+skipped — no fixture is, and the identity sweep would have caught it if one were. C119's refusal
+reason — that the measured margin on the shipped corpus did not clear the noise the detector
+already shows — is answered by the census above and by 20 s on the one fixture that matters most.
