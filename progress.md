@@ -9377,14 +9377,47 @@ row whose reference side carries a `text` item — run for `math_gan` at HEAD an
 reverted after:
 
 - **48** such rows in both readings, and they are the *same* 48 rows.
-- Seven are **grouped** rows (`contained_runs` / `CONTAINED_SCORE`): one block of ours holding a run of
-  reference items. Across those runs **26** reference `text` items carry `prov` pages **3 and 6** while
-  they sit inside entries our reading places on pages **8 and 9** — Docling's own fragments of
-  bibliography entries, split off and given the wrong page.
-- At HEAD our block on those rows is `paragraph@8` / `paragraph@9`, the body label group, so every one
-  of the fragments counts as a `text` agreement. Under the pair the same block is `list_item@8` /
-  `list_item@9`, a different group, so the same fragments become *answered and not agreed*: that is
-  the −17.
+- **26** reference `text` items carry `prov` pages **3 and 6** while standing on a row our reading
+  places on another page — Docling's own fragments of bibliography entries, split off and given the
+  wrong page. They span **eleven** rows: six on page 8, three on page 9, and one each on pages 4 and 7.
+- At HEAD our block on the page-8/9 rows is `paragraph@8` / `paragraph@9`, the body label group, so the
+  fragments on them count as `text` agreements. Under the pair the same block is `list_item@8` /
+  `list_item@9`, a different group, so the same fragments become *answered and not agreed*.
+
+**Where the other nine go.** Twenty-six fragments and a loss of seventeen means nine never move, and
+`label_scores`' own rule says which (a reference item is agreed when *any* block of ours on its row
+shares its grouped label), so both dumps re-read row by row give:
+
+| our row's page | fragments | agreed at HEAD | agreed under the pair |
+| --- | --- | --- | --- |
+| 4 | 2 | 2 | 2 |
+| 7 | 2 | 0 | 0 |
+| 8 | 15 | 15 | 4 |
+| 9 | 7 | 6 | 0 |
+| **total** | **26** | **23** | **6** |
+
+23 − 6 is the ratchet's 67 → 50 of the reference's 70, and the nine that do not move fall in two
+shapes:
+
+- **Six stay agreed because the pair never relabels their row.** Two are page-6 fragments in page 4's
+  "Note that the training objective…" paragraph, and four are page-3 fragments in the `paragraph@8`
+  row whose own words are just `z`, a table remnant our reading leaves as a paragraph. Neither block
+  is a bibliography entry — page 4 carries no reference list, and a lone `z` is not an entry — so the
+  pass leaves both as body text and both readings agree on all six.
+- **Three were never agreements at HEAD.** The page-7 entry's two fragments stand in a row already
+  labelled `list_item@7` — `looks_like_an_entry` takes it at HEAD — and Smolensky's page-9 fragment
+  stands in `list_item@9`. Answered and unagreed in *both* readings: in the 26, outside the loss.
+
+The other seventeen sit on the seven rows the pair relabels — Bengio 2, Breuleux 2, Glorot 4, Hinton 2,
+LeCun 3, Tieleman 3 and the single `O` row. That is where the "seven" came from: it was the number of
+rows the relabel reaches, not the number of rows carrying one of the 26.
+
+**The rows the pair re-cuts.** The recut moves fragments between rows without making or losing one:
+page 8's six fragment rows become five (the `O` row is gone, and the only run that grew is Breuleux's
+2 → 3, which is where the arithmetic puts it), and page 9's three become four (3 / 1 / 3 →
+3 / 1 / 1 / 2, the three-fragment run now on the Rezende row). Page 8 carries 15 fragments either way
+and page 9 seven, so the regrouping itself costs nothing: the seventeen are the same items, read on a
+row of the other label group.
 
 **The correction, and why it matters.** C147's inference was wrong: the loss is neither the alignment
 nor the reading. It is seventeen reference fragments the key labels `text` on the wrong page, and our
@@ -9396,5 +9429,6 @@ right that a held number falls and wrong about what it means, which is the stron
 the pair can take.
 
 **Checks.** Two corpus runs with the dump (26 s each, `/tmp/c148-head.dump` and `/tmp/c148-pair.log`),
-probe reverted, tree byte-identical to `d422891`, `documentation_test` 4 passed after the record,
-nothing pushed.
+then both stored dumps re-read row by row under `label_scores`' rule for the table above (no new build,
+no probe), probe reverted, tree byte-identical to `d422891`, `documentation_test` 4 passed after the
+record, nothing pushed.
