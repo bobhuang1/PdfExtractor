@@ -8496,3 +8496,56 @@ build has a byte-exact target to hit rather than a fuzzy one.
 **Checks.** The row dump (temporary instrumentation, reverted with `git checkout`; `git status`
 clean), and the concatenation compared against the committed reference. No build, no test suite:
 nothing changed. C130 implements the lane pass.
+
+## C130 — the document-level footer rule: 2 footers gained, 1 text agreement lost (2026-12-08)
+
+**Why.** Round 5's workstream B, scoped by C127: a bottom-band line is a `page_footer` when it
+**returns on the next page**, which is the evidence a page analyser cannot hold.
+
+**What already existed.** `crates/layout/src/furniture.rs` runs exactly this pass — `mark_furniture`
+keeps a set of (key, side) pairs that stand in a page's margin on **two or more** pages, where the key
+folds case, spacing and every digit run to `#`. That is why the seven real PDFs' page numbers and
+running heads are furniture. It is what leaves `irs_f1040`'s five footers as paragraphs: each is on
+one page, and the two that come back differ in their tail — `Form 1040 (2025) Created 9/5/25` under
+page 1 against `Form 1040 (2025)` under page 2.
+
+**The build.** A foot line is furniture when, on **neighbouring** pages, its key and the other's
+share a **run of whole words**: eight characters, two words, either key inside the other. Only the
+foot band (7% of the page) and only page *n* against page *n+1*: those are the two things a page's
+own foot leaves behind. Two unit tests were added (the form's revision stamp pairs; the form's
+disclosure line and its `Go to www.irs.gov…` line do not), and the existing
+`a_margin_line_on_one_page_only_is_left_as_text` still passes untouched — its two lines share no
+opening words, which is exactly the pair the rule must not invent.
+
+**What it fires on.** **1 of the 62 corpus documents** — `irs_f1040`, which gains **2 `page_footer`
+items**: page 2's `Form 1040 (2025)`, and page 1's foot, which this reader files as one paragraph
+carrying three of the reference's five (`For Disclosure…`, `Cat. No. 11320B`, `Form 1040 (2025)
+Created 9/5/25`). Every other document's output is byte-identical.
+
+**Two things the diagnosis had to learn first.** The form's foot is **one merged paragraph**, not
+three items, so a prefix rule had nothing to pair — the stamp is *inside* page 1's line, which is why
+the test is a word-run rather than a `starts_with`. And `furniture_key` drops the space before a
+digit run (`Form 1040` → `form#`, `form# (#)` = 9 characters and 2 words), so the thresholds are
+eight characters and two words, not ten and three.
+
+**The gate refused it on one held number.**
+
+```
+irs_f1040: furniture read: 1 → 3 (the reference has 5), text recall: agreed 315 → 314 of the reference's 457
+```
+
+`corpus_report_test` **15 passed, 1 failed**; `pdfextractor-layout` **82 passed** (both new tests
+among them). The trade is **+2 furniture (page_footer recall 0 → 2 of the reference's 5, furniture
+1 → 3 of 5) against −1 text agreement**: the page-1 block that becomes a footer was, until then,
+holding one of the reference's `text` rows. The criterion set for this cycle was *keep only if no
+held number falls*, and one did.
+
+**Refused, reverted byte-identical** (`git checkout crates/layout/src/furniture.rs`). The build is
+recorded here in full, and the deliberate-accept path is the repository's own:
+`CORPUS_BASELINE=update` on `corpus_report_test`, with the `compare-baseline.json` diff as the
+argument. The argument it would make is two footers for one body row — the owner's call, not a
+cycle's.
+
+**Checks.** `pdfextractor-layout` 82 green with the rule; `corpus_report_test` 15/1 with the exact
+line above; the 62-document corpus converted and compared byte-for-byte (1 changed); the tree
+reverted.
