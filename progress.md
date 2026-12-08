@@ -8987,3 +8987,54 @@ loses the same seven rows — items the answer key cannot match under any label 
 **Checks.** Per build: `pdfextractor-layout` (80 + 6) and the full ratchet. Build 1 failed
 `layout_never_loses_or_duplicates_a_character`; builds 2 and 3 passed the layout suite and failed
 the ratchet's `text recall` lines (15 passed, 1 failed). Tree clean; nothing pushed.
+
+## C140 — where the formula gap is, and the shape that holds it (2026-12-08)
+
+**Why.** `formula` is the panel's widest remaining gap without a decision attached: 132 items in
+the reference, 80 of ours, 73 answered and **73 agreed** (97.3% precision) — the missing 59 are rows
+nothing of ours answers at all, and every one of them, the report says, has "no letters".
+
+**The answer key.** Docling writes a display equation as a `formula` item whose `text` is **empty**
+and whose `orig` holds the reading (`ali = wli⊤hl hl+1i = f (ali + bli) (1)`). Of the corpus's 132
+formula items **94 have no text at all**, so the comparison can only pair them by position — which
+is why the panel's 73 agreements are 73 matches by place, and why 59 rows stand where our reading
+has no block to put beside them.
+
+**The census.** Flipping the golden's bottom-left boxes into our top-left frame (page height minus
+the y) and asking which of our blocks stands under each of the 94:
+
+| what stands where the reference has the equation | count |
+|---|---:|
+| one of our **paragraphs** (the equation is inside the prose) | **58** |
+| one of our **formula** items (already right) | 25 |
+| nothing at all | 8 |
+| a `list_item` | 2 |
+| a `caption` | 1 |
+
+So the lever is not the label but the **cut**: a display equation set between prose lines stays in
+the paragraph, and the paragraph swallows it.
+
+**Why it stays there.** `formula_shaped` is what a line must pass to be `is_formula_line`, and the
+merged equations in the census fail it three ways: the bracket blacklist (`Ex∼pdata(x)[log D(x)]` —
+`[` `]` are treated as marks a mis-decoded font leaves), the 90-character cap (a GAN objective), and
+the word rule (`pdata` is a flattened subscript, five letters, not one of the sixteen allowed
+names).
+
+**The build, and its refusal.** One relaxation, the most defensible of the three: brackets no longer
+disqualify a line. It moved `formula` 80 → **86** rows and 73 → **75** agreed (97.4%), held `text`
+at 2176 — and cost a `caption` (60 rows / 31 agreed → 59 / 30: a bracketed caption line is a
+`formula` by the cascade's order) and a `math_seq2seq` row only ours (59 → 60). Two held numbers
+fall for two agreements, so it is **refused and reverted byte-identical**.
+
+**Checks.** `pdfextractor-layout` **80 unit + 6 corpus tests green** with the build and after the
+revert; the ratchet failed on the two lines above. A throwaway probe in
+`crates/pdf-parser/tests/tmp_spans_probe.rs` confirmed the reader *does* see the layernorm equation's
+spans (`ali = wil⊤hl …` at y 256–272) — the loss is in the layout's cut, not in extraction — and was
+deleted afterwards; the tree is clean.
+
+**What the next cycle can take from this.** The remaining 58 need the cut, and the constraint the
+build showed is that `formula` sits **above** the caption test in the cascade: any widening of
+`formula_shaped` reaches captions first. Either the caption test moves above the formula test (a
+change of its own, with its own measurement), or the cut is made by line position — an equation
+centred or indented inside a paragraph breaks the group — which regroups without widening the shape
+rule at all.
