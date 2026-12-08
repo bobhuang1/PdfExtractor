@@ -8233,3 +8233,55 @@ captions are that shape.
 
 **Checks.** A conversion of `test-data/real/tracemonkey.pdf` and a census of both JSON documents
 against every committed reference's caption labels. No build, no test suite — nothing changed.
+
+## C125 — both caption builds refused, one on a span and one on eleven good captions (2026-12-08)
+
+**Why.** C124 priced two builds for `tracemonkey`'s five spliced captions and one spurious one:
+cut the run at the caption's lane, and require a marker number on the PDF caption rule. This
+cycle built enough of each to measure it, and refused both.
+
+**The first is not a threshold at all.** C124 read the splice as `runs_of`'s `RUN_GAP_EM` (1.5 em)
+being wider than the gutter beside a caption. Instrumenting `runs_of` to dump the rows that carry
+`Figure 1`/`Figure 2`, the row is **two cells**, not three:
+
+```
+ROW 7  cells=2  size=9.0
+  [54.0->311.4 @9.0]  trace starting at the exit to cover the new path. In this way, the VM
+  [317.0->781.9 @9.0] Figure 1. Sample program: sieve of Eratosthenes. primes is
+```
+
+The caption and the right column's first line arrive as **one PDF span** — no gap exists between
+them for any cut to find, whatever `RUN_GAP_EM` is set to. And the caption's own continuation is
+not beside them: the reference's Figure 1 caption reads `…Eratosthenes. primes is initialized to
+an array of 100 false values…`, while our flow reads `…Eratosthenes. primes is records a trace
+tree covering all the hot paths…`. The caption's lines and the neighbouring column's lines share
+baselines and interleave in reading order, so recovering the reference's item is not a split but a
+reconstruction — the column model the pinned test names (C17a, plan.md), and the reason that test
+asserts the defect rather than the fix. **Refused: not a narrow build.**
+
+**The second costs eleven captions to gain one.** C124 measured the marker number over the
+*reference's* captions (45 of 56 start word+number, and the eleven that do not are Office chart
+titles). Measuring our own side over the whole corpus — 62 documents converted with `--ocr never`
+and every `caption` item censused — **16 of our 59 captions carry no marker number**, and **11 of
+those 16 agree with a reference caption**:
+
+| without a number | agrees with the reference? |
+|---|---|
+| `Revenue by region`, `Cross-sheet revenue`, `Units by region` (×2), `Quarterly trend`, `Signal by sample`, `my chart looks nice`, `This is a line chart I just made`, `This is a radar chart`, `This is a stock chart` | **yes, 11** |
+| `scientific I`, `Equation 1`, `Equation 2`, `this is a box and whisker chart`, `this is a sunburst chart` | no, 5 |
+
+The rule would demote all 16 to reach the one spurious caption this cycle started from
+(`Figure 7 shows basic trace tree compilation…`, `tracemonkey` page 6, which agrees with nothing).
+Eleven agreements lost for nothing held: **refused, no build**. C124's reading of that price was
+taken from the reference's side and does not survive our own; the 45-of-56 figure is right and
+irrelevant, because the Office chart titles reach `caption` through the same label rule in the
+pipeline's flow, not only through the format parsers.
+
+**What this settles.** `tracemonkey`'s caption row (4 answered, 1 agreed of 12) cannot be closed
+inside this round: five captions need C17a's column model and the sixth is a sentence this reader
+cannot tell from a caption by its opening word alone. The row stays as C121 froze it, now with its
+scope stated: one caption's worth of precision, eleven captions' worth of risk.
+
+**Checks.** The 62-document corpus converted (`--ocr never`, 62 files written) and censused; the
+instrumented layout dump, then `git checkout` of the instrumented file (`git status` clean before
+this record). No test suite run — the tree is unchanged.
