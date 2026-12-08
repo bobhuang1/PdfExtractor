@@ -8895,8 +8895,20 @@ one document and two on another.
 re-apply). `pdfextractor-layout` **80 unit + 6 corpus tests passed** with the build and after the
 revert; tree clean.
 
+**Where the census was wrong.** Reading the two documents the build cost, the reference does not
+call their entries `list_item` at all: `arxiv_attention`'s and `math_seq2seq`'s bibliographies are
+read by Docling as **`page_footer`** — the footer band of the page, where a reference list that runs
+off the body sits. So five of the seven documents' gaps are `list_item` (the rule earns its +35
+there) and two are footer furniture it cannot earn: every entry it relabels there was a body
+paragraph (`In "encoder-decoder attention" layers, the queries …`, five in `arxiv_attention`) or an
+already-unanswered footer row. `page_footer` itself is unchanged at 65 rows, 60 agreed, with the
+build and without it, which is why the panel could look like a pure win and the ratchet still
+refuse it.
+
 **The decision this leaves is the owner's**, exactly as C130's was: the trade is +35 `list_item`
 for −7 `text` (and a precision gain on the label), so keeping it means re-applying the patch and
 accepting the baseline move with `CORPUS_BASELINE=update`. The alternative — tightening the entry
 test until the seven bodies fall out — gives up `arxiv_attention`'s entries, whose author lists
-carry no initials, and its 20 items are the largest single gain in the set.
+carry no initials, and its 20 items are the largest single gain in the set — and its entries are not `list_item` in
+the reference anyway, so a rule scoped to entries the footer band did not take is the version
+worth building next.
