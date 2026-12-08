@@ -8662,3 +8662,58 @@ form to try, and `tracemonkey`'s `Figure 2` (rows 32–?) is the second target i
 rewritten three-item test among them — the caption, the left column and the right column as three
 items), `corpus_report_test` **15 passed, 1 failed** on the two lines above. After the revert:
 `corpus_report_test` **16 passed** and `git status` clean.
+
+## C133 — the lane gated by the gutter, and why the gate cannot work yet (2026-12-08)
+
+**Why.** C132 refused the ungated lane and named the narrow form: register a lane only where the
+caption stands at or past a **known gutter**, since `math_batchnorm`'s captions sit inside
+columns whose own x is the lane. This cycle built that gate — and, when it did not hold, the
+stricter one it implies.
+
+**The build.** `caption_beside(gutter, left)` (`left >= band.left - GUTTER_TOLERANCE`) on every
+caption rule: the row break at `runs_of`, the line-assembly merge guard, and `caption_lanes`. A
+new test, `a_caption_across_the_gutter_is_an_item_of_its_own`, builds a two-column page whose
+caption wraps over two rows and requires one `caption` item reading
+`Figure 1. Sample program: sieve of Eratosthenes. primes is` with the left column as its own item.
+
+**The target, again exact.** `tracemonkey`'s `Figure 1` comes back at x = 317.01 over its three
+rows, character for character the reference's caption — the second build to hit C129's design
+exactly. The ratchet still refuses it:
+
+```
+math_batchnorm: rows only ours 69 → 79, 18 of them a piece of one item of the reference's,
+                text recall: agreed 105 → 104 of the reference's 136
+tracemonkey:    rows that differ 144 → 146, rows only ours 97 → 101, reading order
+                85.180% → 83.992% over 187 matched block(s), picture recall: answered 5 → 4,
+                form item(s) placed: 52 → 51 item(s) in 44 row(s)
+```
+
+**Why the gutter does not separate the two pages.** `math_batchnorm`'s captions are measured at
+**311.0, 319.3 and 328.7** — genuinely at or past its own gutter, so the gate lets them through.
+What actually separates the pages is that `math_batchnorm`'s body rows are **spliced across two
+columns** — its gutter is never cut — so every caption split also separates the row's left column
+from its right column, and the 10 new items are that separation, not the caption. The lane does
+not break that page; it exposes that the page's columns were never cut.
+
+**The stricter gate, measured in the same cycle.** Registering a lane only where the column cut
+**already ran** (`run.cut` on the caption's own run, and `cut` on every lane line) is the gate that
+would make the lane cost-free — and it makes the caption disappear. `tracemonkey`'s caption rows
+are *not* cut: the caption's box reaching past the page (`[317.0→781.9]`) is exactly what makes
+`reads_as_columns` reject those rows, so the rows that need the lane are the rows the cut refuses.
+The gate is unsatisfiable where it is needed.
+
+**Refused and reverted byte-identical**, both gates (`git checkout crates/layout/src/lib.rs`); the
+pinned test is back to the splice contract, the tree is as committed.
+
+**What it leaves.** A caption's box has no width authority (C38's finding), and this cycle shows
+its consequence at the cut rather than in the item: the caption's row is refused as a column row
+*because the caption's box runs on*, so the row is never cut, so no lane can be a consequence of
+the cut. The next form starts one step earlier: let the column test ignore a **caption cell's**
+right edge when it reads a row (a caption has no column of its own past its lane), so the caption's
+row is cut at the gutter like the rows around it. Then the lane has rows that are already two
+runs, and `math_batchnorm`'s spliced body is left exactly as it is.
+
+**Checks.** Each build: `pdfextractor-layout` **80 unit + 6 corpus tests passed**, `corpus_report_test`
+**15 passed, 1 failed** on the lines above. After the revert the library is byte-identical to
+`HEAD` (`git checkout`), `pdfextractor-layout` **80 + 6 passed** again, and the ratchet is the green
+baseline C132 recorded (**16 passed**).
