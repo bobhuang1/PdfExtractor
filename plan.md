@@ -339,6 +339,17 @@ priced at −0.5 agreement and −1.7 order to close. (4) **The `.doc` conversio
 decision. Each cycle still either lowers a held number or is refused and reverted byte-identical, as
 C143, C145 and C146 were.
 
+**Disposition.** (1) Done — both accepts landed (C149, C151), and no traded build waits on a decision.
+(2) Closed at C153: the comparator's artifact is gone (C152), and the residual is the readings' own
+order — 2,955 crossings over 16 documents — with the one cheap candidate measured and refused.
+(3) Closed without a build: C123 showed the 34 form items are **answered 34 of 34** (22 inside our
+paragraphs, 12 inside one of our tables) and only the label differs, and C118 measured what adopting
+the reference's marker heuristic costs that document — agreement 99.9 → **99.4%**, order 96.832 →
+**95.109%**, placed items 359 → **346**. It is a naming difference this repository does not pay a
+document for, and it is recorded rather than measured a third time. (4) **Open, and the only item in
+this plan that is**: the `.doc` conversion cache, which needs the owner's decision on where it lives
+and how long it persists. Nothing else here waits on a cycle.
+
 
 ## Round 4 — closed (C111–C127)
 
