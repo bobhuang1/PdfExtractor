@@ -445,6 +445,12 @@ exit if the prope…`, `5.1 Optimizations Tag JS Type Description…` — the he
 block carries the paragraph after it, which also makes the real paragraph a spurious heading
 elsewhere (`acknowledgments` reads as a body sentence in our reading).
 
+**Round 7 — closed (C155–C158).** Its first item, the twelve swallowed headings, was measured three
+ways and closed: not a heading rule (C156, baseline byte-identical) and not a lane jump (C157, three
+cuts refused). Its second, the eight "absent" headings, turned out to be six spellings where our text
+is the better one, the title's label, and one word (`вкратце`) genuinely absent from `drawing`'s
+reading (C158). Its third is carried below. No code change landed in the round.
+
 **What round 7 takes, in order.** (1) **The heading that swallows what follows** — 12 of the 34, **closed by measurement, not by a
 build.** Not a heading rule (C156: the baseline did not move by a byte) and not a lane jump (C157:
 three cuts — `TJ` at 1.5 em, `TJ` at 8 em, `Td` at 8 em — each refused on the maths documents'

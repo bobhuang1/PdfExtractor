@@ -9813,3 +9813,39 @@ guessing.
 **Reverted byte-identical** after each measurement; `git status` clean. Round 7's item (1) is closed
 by this: not a heading rule (C156), not a lane jump (C157). The round moves to the eight headings our
 reading does not have at all.
+
+## C158 — the eight "absent" headings are six spellings and a title; round 7 closes (2026-12-08)
+
+**Why.** Round 7's second item was the eight reference headings our reading was said not to have:
+`drawing` 3, `math_batchnorm` 2, `tracemonkey` 2, `math_layernorm` 1, and README's empty string.
+This cycle looks for their words in our reading, read-only.
+
+**What they are.**
+
+- `tracemonkey`'s `8. RelatedWork` and `10. FutureWork`: **ours reads `8. Related Work` and
+  `10. Future Work`** as `section_header`. The reference runs the number into the word, and no
+  reading should reproduce that.
+- `math_layernorm`'s `6.4 modeling binarizedmnist using draw`: **ours reads `6.4 Modeling
+  binarized MNIST using DRAW`**. The reference's item is the same heading without its spaces.
+- `math_batchnorm`'s `3.1 training and inference with batchnormalized networks`: ours reads `3.1
+  Training and Inference with Batch-Normalized Networks` — the reference's own text writes the
+  compound without its hyphen.
+- `math_batchnorm`'s `Batch Normalization: Accelerating…`: ours is the same words labelled
+  **`title`** — C155's six-title class, a naming difference.
+- `drawing`'s `Ведомости и Мазай` and `Moody’s …`: our items read `Ведомости` and the Moody's
+  sentence as **paragraphs**, with the reference's heading carrying more of the line than its own
+  heading line. One of the three, `вкратце`, is genuinely not in our reading.
+- README's heading is the empty string on the reference's side.
+
+**So it is not a build.** Six of the eight are spellings where our text is the better one, one is the
+title's label, and one word (`вкратце`) does not appear in `drawing`'s reading at all. A rule that
+made our headings agree with the reference here would reproduce its typos and truncations — the
+opposite of what the row is for.
+
+**Round 7 closes.** Its first item was closed by measurement (C156, C157: the heading that swallows a
+line is a splice inside one string, unreachable from the reading side), its second by this census,
+and its third — the census tail and the order residual — is carried, priced, into round 8. Nothing in
+the round landed a code change, and the panel stands where C154 left it.
+
+**Checks.** A conversion of the five documents and a lookup of the eight headings' words in our
+reading. No build, no suite — nothing changed.
