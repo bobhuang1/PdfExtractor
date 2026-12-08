@@ -8912,3 +8912,41 @@ test until the seven bodies fall out — gives up `arxiv_attention`'s entries, w
 carry no initials, and its 20 items are the largest single gain in the set — and its entries are not `list_item` in
 the reference anyway, so a rule scoped to entries the footer band did not take is the version
 worth building next.
+
+## C138 — the seven losses are the answer key, not the labels (2026-12-08)
+
+C137 left the reference-list pass refused on seven `text` agreements (`arxiv_attention` −5,
+`math_seq2seq` −2). This cycle went after them.
+
+**One predicate tried and refused.** An entry opens with its author; a body paragraph that
+happens to carry a year opens with a sentence. Adding forty sentence openers (`in`, `the`, `this`,
+`we`, `…`) to the entry test changed **nothing** on the panel — the same 153 `list_item` rows, the
+same 2169 `text` agreements — so the seven were not body paragraphs at all, and the predicate went
+with them.
+
+**What the seven are.** Diffing the patched build's labels against the baseline's, item by item,
+says the losses are matching artifacts of the answer key:
+
+- `arxiv_attention` — the ten relabelled items are the numbered entries `[7]Junyoung Chung, Çaglar
+  Gülçehre, …`, and the reference's own text carries no `[7]`: nothing in the golden file can
+  match them, whatever label we give. We were reading them as `paragraph`, which the key also
+  cannot match, so the item leaves the `text` answerable set when it becomes a `list_item`.
+- `math_seq2seq` — the two are `Cho, K., van Merri ¨ enboer, B., …`: the glyph cluster that our
+  reading keeps as `Merri ¨ enboer` and the reference sets as `Merrienboer`. Same text, different
+  bytes, no match either way.
+
+So the label is right where the key can see it (`math_seq2seq` agrees 24 of its 26 relabelled
+entries) and the −7 measures the key's reach, not a mislabelling. That is a better case for the
+owner's accept than C137 could make — but it is still the owner's, and the ratchet still refuses,
+so the build is **reverted byte-identical** again.
+
+**Correcting C137.** C137's note said the reference reads `arxiv_attention`'s and
+`math_seq2seq`'s bibliographies as `page_footer`. It does not necessarily: the prefix matcher used
+there took the first golden text that contained our prefix, and for the numbered `arxiv` entries
+that finds nothing at all. `math_seq2seq`'s 24 matching entries are `list_item` in the reference;
+the footer reading came from the duplicate Docling keeps for the same page. The conclusion that
+stands is the measured one — the pass earns on five of the seven documents and the seven rows it
+costs are unmatchable key entries.
+
+**Checks.** `pdfextractor-layout` 80 unit + 6 corpus tests green with the openers test and after the
+revert; the ratchet ran once (15 passed, 1 failed — the two `text recall` lines). Tree clean.
