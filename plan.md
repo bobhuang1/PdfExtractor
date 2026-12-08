@@ -445,11 +445,12 @@ exit if the prope…`, `5.1 Optimizations Tag JS Type Description…` — the he
 block carries the paragraph after it, which also makes the real paragraph a spurious heading
 elsewhere (`acknowledgments` reads as a body sentence in our reading).
 
-**What round 7 takes, in order.** (1) **The heading that swallows what follows** — 12 of the 34,
-and the one class with a narrow mechanism: the paragraphing's `bold_continuation` and
-`heading_shaped` rules, and `join_wrapped_headings` after them. A heading keeps the lines in its own
-face and size; what follows is the text after it. Price: a `layout` build and its pinned tests, then
-the ratchet — the rows of the paragraphs that give the words back change, and the headings' rows too.
+**What round 7 takes, in order.** (1) **The heading that swallows what follows** — 12 of the 34, and **not a heading rule** (C156):
+the block's first line is one span across the page's width, the heading and the neighbouring
+column's line in it, so the split belongs in the PDF reader — at a `TJ` adjustment past the 1.5 em
+cut the run rules use — and the same splice is why C125 could not recover the five captions. That is
+the column model C17a named, with its first slice priced one layer down. The numbered-heading rule
+was built, measured and refused:** the baseline did not move by a byte.
 (2) **The eight headings our reading does not have**, read one at a time: `drawing`'s three are
 Russian headings its DOCX sets in a table-like area, and README's is empty. (3) **The census tail**
 (487 items no row answers) and **the order residual** (2,955 crossings, 40% headings) as carried

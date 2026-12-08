@@ -9740,3 +9740,43 @@ candidate, with its cost named: the rows of twelve paragraphs change, and the co
 
 **Checks.** A conversion of the eleven documents and a census of both sides' JSON documents. No
 build, no suite — nothing changed.
+
+## C156 — the heading that swallows a line is the column splice, not the heading rule (2026-12-08)
+
+**Why.** C155 named the round's first build: twelve reference headings that live inside one of our
+headings, and the paragraphs whose words they took. The plan priced it at the paragraphing's
+`bold_continuation` and `heading_shaped` rules.
+
+**The build, and its measurement.** Both rules join a heading to a continuation line only when that
+line is bold, and a run-in phrase under a numbered heading usually is. So the first build was one
+condition: a numbered heading never takes a tail (`split_marker(&prev.text).is_none()`). Layout **80 +
+6** passed, the corpus **16 passed** — and the baseline came back **byte-identical**: not one of the
+61 documents moved, so the join is not in that rule at all.
+
+**The probe, and what it found.** A dump of the multi-line blocks showed `tracemonkey` page 7's
+`4.1 Nesting Algorithm` block:
+
+```
+GROUP "Nesting Algorithm the call, and side exi" page 7 lines 12
+   8.97pt bold=false [54.0,357.7-556.1,369.2] "4.1 Nesting Algorithm the call, and side"
+   8.97pt bold=false [317.0,367.6-556.1,376.6] "reason for the inner tree not to return "
+```
+
+The heading and the neighbouring column's line arrive as **one span across the page's width**
+(54.0 → 556.1) — the same splice C125 found under `tracemonkey`'s captions, now on a heading. The
+run cut cannot see a gap inside one span, and [`TextSpan`] carries a text and a box, not a position
+per glyph: there is nothing in the layout to cut at. `3.1 Traces Type specialization.` is the same
+shape on one line.
+
+**Refused, reverted byte-identical.** The rule that changes nothing is not kept, and the probe with
+it. The price is now named one layer down: a gap inside a span is a `TJ` adjustment, so the split
+belongs in the PDF reader, at the same cut the run rules use (1.5 em), and it is a build that
+touches the reading of every document with a wide kerning jump — the corpus ratchet decides.
+
+**What this changes in round 7.** The twelve are not a heading defect but the column splice, which
+is also C125's reason the five captions cannot be recovered. The round's first item is therefore the
+same column model C17a named, and its first slice is the parser's span cut, priced above.
+
+**Checks.** Layout **80 + 6** with the build, the corpus **16 passed** and a byte-identical baseline
+(both reverted afterwards), one instrumented conversion of `tracemonkey.pdf`, and `git status`
+clean.
