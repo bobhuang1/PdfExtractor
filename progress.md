@@ -9603,3 +9603,49 @@ changed document.
 passed** plain, `pdfextractor-layout` **80 + 6**, `pdfextractor-ui` **139 + 5 + 1 + 7 + 16**,
 `documentation_test` 4 passed after the records. The two patches landed this cycle are archived under
 `docs/history/patches/` with their status.
+
+## C153 — the order loss left after the fix is the readings' own, and the figure order is refused (2026-12-08)
+
+**Why.** C152 took the comparator's append out of the order score and seven documents rose, but
+`tracemonkey` still reads 98.6% — 239 crossings over 183 pairs. This cycle asks what the residual is,
+and whether the reading side has a cheap way to take it.
+
+**The map, measured read-only.** The order probe re-run over the corpus after C152 names **2,955
+crossings across 16 documents**, spread as:
+
+| document | crossings | of them letterless |
+|---|---:|---:|
+| `drawing.docx` | 762 | 196 (26%) |
+| `calibre_demo.docx` | 509 | 0 |
+| `math_seq2seq.pdf` | 408 | 0 |
+| `FloatingPictures.doc` | 257 | 2 |
+| `tracemonkey.pdf` | 239 | 0 |
+| `math_layernorm.pdf` | 207 | 0 |
+| `irs_f1040.pdf` | 165 | 0 |
+| `arxiv_attention.pdf` | 116 | 0 |
+
+By the labels of the pair: **headings 1,183 (40%)**, tables 633 (21%), pictures 340 (12%),
+paragraph against paragraph 384 (13%). It is not one artifact but the page assembly's own order
+against Docling's — every document's remaining loss is here, and no single build closes a quarter of
+it.
+
+**The build, and its refusal.** `tracemonkey`'s crossings are figures: our page 2 sets the drawing
+first, the reference sets it after a paragraph. So the build places each picture where its own top
+falls among the group's blocks instead of before every line of the group. Refused:
+
+- `tracemonkey`: order **98.565% → 98.415%**, rows that differ 144 → **148**, `list_item` agreed
+  8 → **7** of 39, `picture` answered and agreed 5 → **4** of 7 — the one figure moved is one the
+  reference does state first.
+- `math_layernorm`: order 99.000% → **98.995%**, rows only ours 77 → 78.
+
+The reference's convention is the one we already had: a figure introduces the text after it. The
+crossings where a picture is involved are pairing differences (any figure pairs with any figure on
+the page), not placement. Reverted byte-identical.
+
+**What this settles.** The comparator's half of C17a is done (C152); the reading's half is a
+column-model question whose first candidate is priced and refused, and whose remaining loss is
+headings and tables — 40% and 21% of 2,955 — not pictures. The plan's item (2) has no comparator
+artifact left in it, and no cheap reading-side build either.
+
+**Checks.** Layout **80 + 6** with the build in place, the corpus **15 passed, 1 failed** on the
+build's two documents (the refusal), and after the revert `git status` clean. No source change kept.
