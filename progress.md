@@ -8142,3 +8142,45 @@ provably wrong. A right-aligned page stored upside down would appear left-flush 
 skipped — no fixture is, and the identity sweep would have caught it if one were. C119's refusal
 reason — that the measured margin on the shipped corpus did not clear the noise the detector
 already shows — is answered by the census above and by 20 s on the one fixture that matters most.
+
+## C123 — `irs_f1040`'s `list_item` row is a label, not a miss (2026-12-08)
+
+**Why.** C121 froze one row that still reads as a loss: on `irs_f1040` the reference's 34
+`list_item` items are **answered 34 of 34 and agreed 0 of 34**. Every one of them stands beside
+one of our blocks, and none of our blocks carries that label, so either our reader drops the
+form's list items or the difference is in the naming. This cycle finds out which, read-only.
+
+**The counts on both sides.**
+
+| label | ours | the reference |
+|---|---:|---:|
+| `text` / `paragraph` | 69 `paragraph` | 816 `text` |
+| `checkbox_unselected` | 66 | 51 |
+| `list_item` | **2** | **34** |
+| `list` (container) | 0 | 30 |
+| `section_header` | 11 | 6 |
+| `table` | 8 | — |
+| `page_footer` | 0 | 5 |
+
+**What the reference's 34 are.** All on page 1: the dependents block's four headings (`First
+name`, `Last name`, `SSN`, `Relationship`) and the income lines `1 a Total amount from Form(s)
+W-2…` through `d Medicaid waiver payments…`, `7a Capital gain or (loss)…`, `8 Additional income…`,
+`9 Add lines 1z, 2b…`, `10 Adjustments to income…`, `11a Subtract line 10 from line 9…`. They are
+the form's numbered lines, two per row on the paper, and Docling's list heuristic numbers them
+from their `1 a` / `b` / `c` markers.
+
+**Where they are for us.** 22 of the 34 are words our **paragraphs** carry. The other 12 are
+inside **one of our eight tables** — the block the form's income section is read as — which is
+why they answer: the row alignment finds them, in a cell, not in a paragraph. Not one of the 34
+is missing from our output.
+
+**So the row cannot be closed by a reading fix.** Reading those lines as list items would mean
+adopting the reference's marker heuristic (`1 a`, `b …`) on form lines, and C118 already measured
+what a per-item relabelling of a form costs the document: agreement 99.9 → 99.4%, order 96.832 →
+95.109%, placed items 359 → 346 — the compare mode itself refused it. Our own two `list_item`
+blocks are page 2 fragments (`Single or Married filing…`) and are not the reference's items at
+all; the honest reading of the row is that our form reader keeps the income section as a table,
+and that the reference splits it into 34 labelled lines.
+
+**Checks.** A conversion of `test-data/real/irs_f1040.pdf` and the label census over both JSON
+documents. No build, no test suite — this cycle changes nothing.
