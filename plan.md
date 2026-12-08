@@ -363,6 +363,20 @@ and the same document in two folders one entry. A path-and-mtime key would save 
 legacy document (milliseconds against a 2.5 s start-up) and would serve a stale entry after a copy
 that keeps its mtime, so it is not taken.
 
+**Round 8's first cycle (C160) — the census tail taken apart.** The **487** are half bookkeeping:
+**238** items carry no letter at all — **189** of them in documents with no geometry
+(`FloatingPictures` 64, `drawing` 37, `README` 27, `testPictures` 26) and **49** on pages (**46**
+empty formula placeholders and **3** table placeholders). Of the **249** that carry words, **10**
+are a contiguous run of one block of ours left unpaired, **108** have all their words somewhere in
+our reading but never as one block, and **131** are words we do not hold at all — **57** in flow
+documents, **24** inside one of our pictures (14 of them `arxiv_attention`'s diagram labels), **25**
+inside a text block of ours, **17** beside one and **8** on a page with nothing of ours there. One
+build is priced: place a letterless item when a block of ours already answers its box, even though
+that block is paired, which reads nothing new and takes the census **487 → 438** while lowering
+`theirs_only` on six documents. Refused: joining several of our blocks onto one reference item
+(**15 of 97** join exactly in our order and **1** has adjacent blocks), and relaxing the fold to
+take the ten (`comparable` excludes tables and pictures, and `run_of_words` asks a strict subset).
+
 
 ## Round 4 — closed (C111–C127)
 

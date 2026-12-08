@@ -9878,3 +9878,67 @@ tests need all stay.
 **Checks.** `pdfextractor-formats` **32 passed**, the new one being a cached package over this run's
 budget refused with no conversion started; clippy `-D warnings` clean; fmt clean; the workspace
 builds with no warning; `corpus_report_test` 16 passed; `documentation_test` 4 passed.
+
+## C160 — the census tail: what the 487 are, and the one build worth pricing (2026-12-08)
+
+**Why.** Round 8's first item was the census: **487** reference items stand on no row of ours
+(331 `text`, 46 `formula`, 25 `list_item`, 25 `picture`, 19 `table`, 18 `caption`,
+16 `section_header`, 3 `title`, 2 `footnote`, 2 `code`, 1 `document_index`, 1
+`checkbox_unselected`). This cycle asks what they are and prices the build that would take them.
+
+**How it was read.** A temporary `CENSUS_ITEMS` dump in `corpus_report_test.rs` printed one line per
+item — document, label, the row's placement as page fractions, text — and the harness was reverted
+byte-identical afterwards. 62 documents were converted with the CLI to `/tmp/c159/out` (`--ocr
+never`), and each item was measured against our own blocks' boxes and words: is it a run of one
+block, are all its words somewhere in our reading, and does its box lie inside one of our blocks?
+
+**What they are.**
+
+| | a run of one block | words spread | words absent | no letters |
+|---|---|---|---|---|
+| no geometry (flow) | 1 | 0 | 57 | 189 |
+| inside one of our text blocks | 7 | 56 | 25 | 35 |
+| inside one of our other blocks | 0 | 2 | 24 | 1 |
+| partly over one of our blocks | 2 | 40 | 17 | 13 |
+| on a page with nothing of ours there | 0 | 10 | 8 | 0 |
+
+- **238 have no letters at all** — nothing to read. 189 are in the documents that publish no
+  geometry (`FloatingPictures` 64, `drawing` 37, `README` 27, `testPictures` 26, `calibre_demo` 9),
+  so there is no box to place them by; the other 49 are on pages and are **46 empty formula
+  placeholders and 3 table placeholders**.
+- **131 are words our reading does not hold**: 57 in flow documents (`README`'s code lines,
+  `FloatingPictures`' picture entries, `drawing`'s Cyrillic headings), 24 inside one of our pictures
+  — 14 of them `arxiv_attention`'s diagram labels (`Add & Norm`, `Nx`, `Masked`), which are text in
+  a figure we read as a picture — 25 inside a text block of ours (`tracemonkey` 11), 17 beside one
+  (`tracemonkey` 11), 8 on a page with nothing of ours there (`irs_f1040`'s `$15,750`).
+- **108 hold all their words somewhere in our reading but never as one block.** Joining our blocks
+  onto the reference's item is not a build: only **15 of 97** join exactly in our order, and only
+  **1** of those has blocks adjacent to each other. The rest are a fragment of the item in a long
+  paragraph of ours, which is a boundary the comparison should keep showing.
+- **10 are a contiguous run of one block of ours and still unpaired.** The fold cannot take them:
+  `comparable` wants a text item in a text or table block (so `tracemonkey`'s table and the captions
+  inside our pictures are out), and `run_of_words` asks for a strict subset, so an item that is the
+  whole block is out too. Relaxing either takes ten items and risks pairing a caption with the
+  paragraph it sits in.
+
+**The priced build: the 49 placeholders.** `placed_place` refuses a letterless item that is not text
+and a letterless item labelled `formula`, and `place_letterless` never asks what stands at the box;
+so a placeholder that lies inside an equation or a chart table of ours stays on a row that says we
+read nothing there, only because the block of ours it lies in is already paired with something else.
+The build: place a letterless item where a block of ours already covers its box, paired or not.
+
+- **Takes:** the census **487 → 438** (−49), `theirs_only` down on `math_seq2seq` 16,
+  `math_batchnorm` 11, `math_layernorm` 10, `math_gan` 5, `arxiv_attention` 4, `chart_sheet_calc` 2,
+  `chart_cross_sheet_calc` 1.
+- **Costs:** about twenty-five lines in `diff.rs` (a pass over the rows' own blocks by
+  `place_overlap`, the note naming the box, and the two guards in `placed_place`), one test that
+  pins a placeholder in a paired block, and the corpus report's numbers on those six documents. No
+  output changes: the comparison moves rows, not the reading.
+- **Why it needs no accept:** every held direction is favourable — `theirs_only` falls and
+  `placed` rises — so the ratchet passes without a baseline update, and the owner's decision is
+  whether the census should count a placeholder our equation answers as an item we did not read.
+
+**Checks.** The corpus report with the temporary dump: **16 passed**; the census printed **487** and
+the dump's 487 lines summed to the report's 487. Harness reverted (`git status` clean); `cargo build --workspace`
+**0 warnings**; the corpus report again **16 passed**; `documentation_test` **4 passed**. No build
+landed, so no output and no baseline changed.
