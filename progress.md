@@ -8020,3 +8020,70 @@ but agreed **0/34**, and its `page_footer` 5/5 answered, **0/5** agreed; `tracem
 corpus report **16 passed** after the regeneration; `compare_mode_test` **18**; `documentation_test`
 **4** (after `plan.md`'s suite count moved to 1,507); `cargo clippy --workspace --all-targets --
 -D warnings` clean.
+## C122 — the debug binary optimized: the gate at 619 s, and 47 s of it is not where C114 said (2026-12-07)
+
+**Why.** C114's priced candidate: every `cli_test` case spawns `target/debug/pdfextractor-cli`,
+a debug conversion is 6.1× the release one (`tracemonkey` 1.87 s against 0.31 s), and `cli_test`
+was the gate's largest target at **147.2 s**. The build: an `opt-level` for the conversion crates
+in the dev profile only.
+
+**The change.** Four `[profile.dev.package.*]` tables in the root `Cargo.toml` — `core`,
+`pdf-parser`, `layout`, `pipeline` — each `opt-level = 3`. Nothing else changes: the release
+profile, the test crates' own compilation and every dependency outside those four stay as they
+were.
+
+**It works on the document it was priced on.** The debug binary on `tracemonkey`, three runs
+each: **2.99 s → 0.56 s** (5.3×; release is 0.31 s). On a one-page document it is unchanged
+(0.03–0.04 s), so process start-up was never the cost and the lever is exactly the conversion.
+
+**The price.** An incremental debug rebuild after the profile changes: **3 m 10 s** (the four
+crates plus every dependent, the 357 MB binary included); warming every test binary with
+`cargo test --workspace --locked --no-run`: **3 m 33 s**. C114's 9.7 s was an incremental rebuild
+of one crate without the new profile, so it under-priced this by a little more than 3 minutes,
+once.
+
+**The gate.** `scripts/test.sh --full`, `DOCLING_PY` set: **exit 0 — 105 targets, 1,506 passed,
+1 ignored, 0 failed**, **619.04 s wall** and **609.0 s summed over the targets**. C114's run was
+**666 s / 658.5 s**. So the gate is **47 s faster (−7.1%)**.
+
+| target | tests | now | C114 | change |
+|---|---:|---:|---:|---:|
+| `tests/cli_test.rs` | 155 | **144.5** | 147.2 | **−2.7** |
+| `tests/ocr_quality_test.rs` | 5 | 63.6 | 61.8 | +1.8 |
+| `tests/docling_golden_test.rs` | 44 | **50.7** | 63.1 | **−12.4** |
+| `tests/ui_process_test.rs` | 16 | 41.0 | 40.4 | +0.6 |
+| `tests/documentation_test.rs` | 4 | **33.0** | 8.7 | **+24.3** |
+| `tests/corpus_report_test.rs` | 16 | 27.3 | 29.3 | −2.0 |
+| `tests/picture_fixed_point_test.rs` | 5 | 25.8 | 26.5 | −0.7 |
+| `tests/real_corpus_test.rs` | 6 | **24.9** | 48.1 | **−23.2** |
+| `tests/ocr_integration.rs` | 5 | 22.2 | 22.4 | −0.2 |
+| `tests/determinism_test.rs` | 1 | **20.6** | 32.2 | **−11.6** |
+| `tests/limits_matrix_test.rs` | 3 | 20.1 | 21.7 | −1.6 |
+| `tests/md_golden_test.rs` | 17 | 15.8 | 16.1 | −0.3 |
+| `tests/page_range_test.rs` | 16 | 14.8 | 15.3 | −0.5 |
+| `ui` lib unittests | 139 | 7.0 | 7.1 | — |
+| the other 64 targets | — | 52.8 in all | 44.7 | +8.1 in all |
+
+**The candidate's premise did not hold.** `cli_test` — the target the lever was priced on — is
+**flat at 144.5 s**, 2.7 s better than C114's 147.2. Its 155 cases average 0.93 s, and a
+one-page conversion is 0.03 s either way, so its time is not the debug conversion of a large
+document: it is the `.doc` bridge, the OCR cases and the fixture work, which the profile does not
+touch. What did fall is where the binary converts *big* documents in bulk: `real_corpus_test`
+48.1 → 24.9, `determinism_test` 32.2 → 20.6, `docling_golden_test` 63.1 → 50.7 — 47 s between
+them, which is the whole of the gate's gain.
+
+**One target grew, and it is the arithmetic.** `documentation_test` **8.7 → 33.0 s**. Its four
+tests each shell out to `cargo test <args> -- --list` (they hold the documentation's test counts
+against the real list), so they take the target directory's lock from inside a test binary. Alone
+the suite takes **8.4 s** on this tree; inside the gate it takes 33 s. The profile change is what
+the nested invocations now have to look at: their `--list` builds carry the same dev profile, and
+the first of the four pays for whatever the outer run has not written yet.
+
+**Caveats on the comparison.** C114's 666 s was measured before C120's ratchet review and C121's
+label rows, so this is not a controlled A/B of the profile alone: the tree also grew one test and
+206 held label rows in the corpus report. The machine's load was 8–12 during this run, which
+C114 did not record. A same-tree A/B — revert the four tables, rebuild, re-run — would attribute
+the 47 s exactly, and is the honest next step if the delta is to be banked as this change's.
+
+**Checks.** `cargo fmt --all --check` clean; `cargo build -p pdfextractor-cli` (the price above);
+the gate itself, exit 0. No test suite was run besides the gate.
