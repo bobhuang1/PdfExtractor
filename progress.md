@@ -8845,3 +8845,58 @@ after the revert; tree clean.
 `list_item` is **275 of the reference's 301 answered and only 70 agreed** — 205 items read as some
 other label, the largest single block of disagreement in the corpus, and C123 already explained its
 worst case (`irs_f1040`'s 34 form lines, read as `paragraph`).
+
+## C137 — the reference list is `list_item`, and the trade is the owner's (2026-12-08)
+
+**Why.** C136 closed the caption half of A and pointed the next cycle at the panel's largest lever:
+`list_item`, 301 items in the reference, 275 answered and only **70 agreed** — 205 read as another
+label.
+
+**The census.** The gap is not spread over the corpus: 184 of it sits in seven documents, and every
+one is a **bibliography**:
+
+| document | ours | reference | gap |
+|---|---:|---:|---:|
+| `arxiv_attention` | 3 | 43 | +40 |
+| `irs_f1040` | 2 | 34 | +32 |
+| `math_layernorm` | 2 | 32 | +30 |
+| `math_seq2seq` | 0 | 29 | +29 |
+| `math_gan` | 13 | 41 | +28 |
+| `tracemonkey` | 22 | 39 | +17 |
+| `math_batchnorm` | 5 | 17 | +12 |
+
+Docling reads every reference entry as a `list_item`; we read every one as a `paragraph`. The
+entries are each a block of their own and reach the paragraphing as **separate leaves**, so no
+paragraph rule can see a list — which is why three variants of a leaf-level rule (hanging edge,
+entry shape, two-in-three) fired on nothing in a build.
+
+**The build.** A post-pass on the page's elements (`reference_list`): three or more consecutive
+`paragraph` items at one left edge, each carrying an entry's comma within its first 20 characters
+and a four-digit year, are relabelled `list_item`. The first-20-characters comma is the measured
+discriminator: a comma anywhere in the paragraph is 45% precise over both readings (54 of 98
+relabels are not the reference's list items), the same test on the first 20 characters is 70%
+(10 of 33).
+
+**What the ratchet says.**
+
+| panel line | baseline | with the build |
+|---|---|---|
+| `list_item` — ours | 117 | **153** |
+| `list_item` — agreed | 70 / 301 · 23.3% | **105 / 301 · 34.9%** (+35) |
+| `list_item` — precision | 73.7% | **80.8%** |
+| `text` — agreed | 2176 / 2919 | **2169 / 2919** (−7) |
+| and the two lines it costs: | | `arxiv_attention` text recall 373 → 368, `math_seq2seq` 248 → 246 |
+
+Net **+28 agreements** across the corpus, but the ratchet holds each label's agreement per
+document, so the seven bodies it relabels as entries are a refusal: `text recall` falls by five on
+one document and two on another.
+
+**Refused and reverted byte-identical** (the patch is kept at `/tmp/c137-list_item.patch` for a
+re-apply). `pdfextractor-layout` **80 unit + 6 corpus tests passed** with the build and after the
+revert; tree clean.
+
+**The decision this leaves is the owner's**, exactly as C130's was: the trade is +35 `list_item`
+for −7 `text` (and a precision gain on the label), so keeping it means re-applying the patch and
+accepting the baseline move with `CORPUS_BASELINE=update`. The alternative — tightening the entry
+test until the seven bodies fall out — gives up `arxiv_attention`'s entries, whose author lists
+carry no initials, and its 20 items are the largest single gain in the set.
