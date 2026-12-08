@@ -8447,3 +8447,52 @@ extent of its lane rather than the extent of its cell.
 **Checks.** `pdfextractor-layout` **80 passed** with both rules in (the rewritten test among
 them); `corpus_report_test` **15 passed, 1 failed** — the ratchet's three lines above; the tree
 reverted, so nothing is held. No suite beyond those two, and no gate: nothing changed.
+
+## C129 — the caption's lane is exact, and it is what C128's cut was missing (2026-12-08)
+
+**Why.** C128 refused the row cut because the caption's item kept the whole cell's extent — the
+caption's words and the right column's together — so it never stood beside the reference's caption.
+This cycle dumps the rows around the splice and asks whether the caption's own extent can be read
+from the page's geometry at all.
+
+**The rows** (`LAYOUT_DUMP=1`, `tracemonkey` page 2, `--ocr never`; the dump is temporary and was
+reverted):
+
+```
+ROW 7  y=140.7  [54.0->311.4] trace starting at the exit to cover the new path. In this way, the VM  |  [317.0->781.9] Figure 1. Sample program: sieve of Eratosthenes. primes is
+ROW 8  y=150.7  [54.0->346.1] records a trace tree covering all the hot paths through the loop.     |  [317.0->686.1] initialized to an array of 100 false values on entry to this code
+ROW 9  y=160.7  [66.0->293.1] Nested loops can be difficult to optimize for tracing VMs. In        |  [317.0->345.2] snippet.
+```
+
+Three things fall out of it.
+
+1. **The caption is complete in our data.** The lane at x = 317 holds `Figure 1. Sample program:
+   sieve of Eratosthenes. primes is`, then `initialized to an array of 100 false values on entry to
+   this code`, then `snippet.` — and their concatenation is **byte-identical to the reference's
+   caption**, character for character (checked against `test-data/golden/docling/tracemonkey.json`).
+   Nothing is missing from the page; only the item boundary is.
+2. **Our assembler crosses the lane.** After `primes is` it takes the *next row's left column*
+   (`records a trace tree covering all the hot paths…`) rather than the caption's continuation at
+   the same x. That is the splice: a paragraph that reads `… In this way, the VM Figure 1. Sample
+   program: sieve of Eratosthenes. primes is records a trace tree covering all the hot paths …`.
+3. **The lane is a left edge, and it is stable.** 317.0 on every row of the caption; the left
+   column's own lines start at 54.0 or 66.0. The right column's cells on the figure rows above stop
+   at 470, 505, 430 — so the *ends* are unreliable (a span's box can run past the page), and the
+   *starts* are what the page lets a reader trust (C38's finding, and the same rule the gutter cut
+   already uses).
+
+**The design this settles.** C128's row cut stays, and the caption's extent comes from the lane: a
+line that opens a caption collects the following lines whose left edge is the same x, in row order,
+until a row has no line at that x — then it ends. On this page that is rows 7, 8 and 9, and the
+item is the reference's caption exactly. The caption's bbox becomes the union of those three cells
+(317 → the lane's own extent), which is the extent C128's item lacked.
+
+**What it is worth.** The caption half of the column model is 7 captions in 2 documents (C128):
+`tracemonkey`'s `Figure 1` (rows 7–9) and `Figure 2` (rows 32–?) are this shape, and the four others
+in that paper plus `math_batchnorm`'s one are to be checked against the lane rule when it is built.
+The reference's own text is no cleaner — its caption is precisely what the lane says — so a lane
+build has a byte-exact target to hit rather than a fuzzy one.
+
+**Checks.** The row dump (temporary instrumentation, reverted with `git checkout`; `git status`
+clean), and the concatenation compared against the committed reference. No build, no test suite:
+nothing changed. C130 implements the lane pass.
