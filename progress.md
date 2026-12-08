@@ -9478,3 +9478,61 @@ that rewrote `test-data/golden/compare-baseline.json` (29 lines, 2 documents), a
 written file (**16 passed**), `pdfextractor-layout` **80 unit + 6 corpus**, `pdfextractor-ui` **139 + 5
 + 1 + 7 + 16** (its compare-mode suite among them), `documentation_test` **4 passed** after this
 record. Nothing pushed.
+
+## C150 — the order number's loss is the comparator's append, not the reading (2026-12-08)
+
+**Why, and what it measured first.** Round 7's second item is the column-by-column block order,
+C17a's ordering half, and C144 priced its prerequisite — `tracemonkey`'s code listing — at three
+placeable agreements against a lane that costs 10–12 one-sided rows. Before paying that, the cycle
+asked *where* the order score loses. A temporary `PDFEXTRACTOR_ORDER_DUMP` in `matched_order` printed
+every discordant pair-of-pairs (both blocks' pages, our label, the clipped text) for the whole corpus,
+run once (28 s) and reverted:
+
+- **9,531** discordant pairs over 61 documents, and the pages say the loss is not inside a page: the
+  eight largest signatures on `tracemonkey` are one page-7 block against pages **8, 10, 13, 9, 7, 14,
+  11, 12** — 2,280 of its 2,468 — with pages 8–14 standing *after* page 7 in the reference's body
+  (its runs are 1 → 14, in order) but *before* it in the pairs.
+- The cause is `blocks()`: items the body tree never reaches — a figure's axis labels, a caption
+  inside a picture group — are **appended at the end**, after every page. The reference holds 209 such
+  texts in `tracemonkey` (of 471), 293 in `math_layernorm` (of 487), 348 in `arxiv_attention`, 173 in
+  `math_seq2seq`, 31 in `math_gan`. Each appended item pairs by identical words, and every pair it
+  makes crosses every pair whose block of ours stands before it. Measured by index against the walked
+  block list: **96.3%** of `tracemonkey`'s discordant pairs have an appended item on the early side,
+  **97.9%** of `math_layernorm`'s, 100% of `math_gan`'s, `drawing`'s, `calibre_demo`'s and `README`'s,
+  95.3% of `math_batchnorm`'s, 80.5% of `arxiv_attention`'s, 75.5% of `math_seq2seq`'s — against 6.2%
+  of `irs_f1040`'s, the one form whose items the tree reaches.
+
+**The build.** Insert an unreached item where its own box says it stands: the first block standing
+after it on its page (or the first of a later page) is where it goes, keyed by `(page, top, left)`,
+after an equal place so the reference's array order survives; a block with no box, or one standing
+after everything, stays at the end. Nothing in the reading changes.
+
+**What it did to the order score, and why it was refused.** Order rose in **eight** documents and fell
+in **none** — `tracemonkey` **85.2% → 98.6%**, `math_layernorm` 85.1 → 99.5, `math_seq2seq` 94.4 →
+99.3, `math_batchnorm` 94.4 → 99.7, `arxiv_attention` 95.8 → 99.2, `math_gan` 93.7 → 98.3, over 1,713
+matched blocks (from 1,708) — and the ratchet still refused it, in five documents:
+
+- `irs_f1040`: rows only the reference 23 → 25, `text` answered 438 → 436, agreed 315 → 311.
+- `math_batchnorm`: rows only ours 69 → 72 (19 a piece of one reference item), `text` answered 110 →
+  109, agreed 105 → 104.
+- `math_layernorm`: `text` answered 354 → 353.
+- `math_seq2seq`: rows only the reference 26 → 27, `caption` agreed 3 → 2, placed 10 rows for 12 items
+  → **2 rows for 2 items**.
+- `tracemonkey`: rows only the reference 79 → 82, `text` answered 275 → 268.
+
+The losses are the alignment's, not the reading's: an item that stood at the end paired there by its
+words alone, and standing among the body text the sequence DP pairs it differently — the seven
+`tracemonkey` reference items it stops answering are that, and the placed collapse on `math_seq2seq`
+is `place_letterless` no longer finding those rows alone. Fifteen of sixteen corpus tests passed; the
+report's own line names the five.
+
+**Refused and reverted byte-identical** (`git checkout -- crates/ui/src/diff.rs`; `git status
+--porcelain` empty at `753646b`), the probe with it. The corpus passes 16 again on the reverted tree.
+
+**What it leaves.** The order number is not measuring our column order first — it is measuring where
+the comparator put items the reference's tree forgot — so C144's listing cannot be the lever for it,
+and the listing stays priced at three items and unbuilt. Two ways forward, both needing the record
+rather than another predicate: order *the score's pairs* by box while the compared sequences stay as
+they are (a measurement change, so the owner's, beside `formula`'s accept), or find a rule that puts
+the forgotten items in place without changing what the alignment is offered (an insertion that leaves
+the DP's sequence alone). Neither is taken here; this cycle's work is the cause, priced.
