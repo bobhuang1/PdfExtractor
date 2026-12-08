@@ -1,5 +1,5 @@
 {
-  "note": "The Compare mode's numbers per document, as measured by crates/cli/tests/corpus_report_test.rs over test-data/real with --ocr never. No document may get worse than this file: more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, a lower reading order over ten or more block pairs, a page count that moves either way, a form-widget count that moves either way, a styled-item count that moves either way, a furniture count that moves either way, fewer of the reference's placed items, or a form line placed as more rows (or drawn as more page pictures) for the same items fails the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the argument. See test-data/golden/README.md.",
+  "note": "The Compare mode's numbers per document, as measured by crates/cli/tests/corpus_report_test.rs over test-data/real with --ocr never. No document may get worse than this file: more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, a lower reading order over ten or more block pairs, a page count that moves either way, a form-widget count that moves either way, a styled-item count that moves either way, a furniture count that moves either way, fewer of the reference's placed items, or a form line placed as more rows (or drawn as more page pictures) for the same items, or a lower answered or agreed count for a label the file already knows, fails the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the argument. See test-data/golden/README.md.",
   "measured": {
     "by": "crates/cli/tests/corpus_report_test.rs",
     "corpus": "test-data/real",
@@ -31,7 +31,36 @@
       "formattedOurs": 0,
       "formattedTheirs": 1,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "formula",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 0,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "EquationWithAboveAndBelowCaption": {
       "rows": 6,
@@ -57,7 +86,36 @@
       "formattedOurs": 0,
       "formattedTheirs": 2,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "formula",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "text",
+          "ours": 0,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 4,
+          "theirsAnswered": 2,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "FloatingPictures": {
       "rows": 203,
@@ -83,7 +141,63 @@
       "formattedOurs": 0,
       "formattedTheirs": 115,
       "furnitureOurs": 8,
-      "furnitureTheirs": 8
+      "furnitureTheirs": 8,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "list_item",
+          "ours": 16,
+          "oursAnswered": 16,
+          "oursAgreed": 16,
+          "theirs": 16,
+          "theirsAnswered": 16,
+          "theirsAgreed": 16
+        },
+        {
+          "label": "picture",
+          "ours": 20,
+          "oursAnswered": 19,
+          "oursAgreed": 19,
+          "theirs": 20,
+          "theirsAnswered": 19,
+          "theirsAgreed": 19
+        },
+        {
+          "label": "section_header",
+          "ours": 3,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 3,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "table",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 92,
+          "oursAnswered": 90,
+          "oursAgreed": 90,
+          "theirs": 162,
+          "theirsAnswered": 95,
+          "theirsAgreed": 94
+        }
+      ]
     },
     "README": {
       "rows": 144,
@@ -109,7 +223,54 @@
       "formattedOurs": 0,
       "formattedTheirs": 34,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "list_item",
+          "ours": 16,
+          "oursAnswered": 15,
+          "oursAgreed": 0,
+          "theirs": 15,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "section_header",
+          "ours": 7,
+          "oursAnswered": 4,
+          "oursAgreed": 3,
+          "theirs": 7,
+          "theirsAnswered": 3,
+          "theirsAgreed": 3
+        },
+        {
+          "label": "table",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "text",
+          "ours": 74,
+          "oursAnswered": 53,
+          "oursAgreed": 53,
+          "theirs": 232,
+          "theirsAnswered": 207,
+          "theirsAgreed": 106
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "VariousPictures": {
       "rows": 12,
@@ -135,7 +296,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 2,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "picture",
+          "ours": 5,
+          "oursAnswered": 5,
+          "oursAgreed": 5,
+          "theirs": 5,
+          "theirsAnswered": 5,
+          "theirsAgreed": 5
+        },
+        {
+          "label": "text",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 7,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        }
+      ]
     },
     "annotations_calc": {
       "rows": 4,
@@ -161,7 +342,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "table",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 2,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 2,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "arxiv_attention": {
       "rows": 279,
@@ -187,7 +388,108 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 15,
-      "furnitureTheirs": 16
+      "furnitureTheirs": 16,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 9,
+          "oursAnswered": 8,
+          "oursAgreed": 5,
+          "theirs": 9,
+          "theirsAnswered": 6,
+          "theirsAgreed": 5
+        },
+        {
+          "label": "footnote",
+          "ours": 5,
+          "oursAnswered": 5,
+          "oursAgreed": 5,
+          "theirs": 5,
+          "theirsAnswered": 5,
+          "theirsAgreed": 5
+        },
+        {
+          "label": "formula",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 6,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "list_item",
+          "ours": 3,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 43,
+          "theirsAnswered": 43,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "page_footer",
+          "ours": 14,
+          "oursAnswered": 11,
+          "oursAgreed": 11,
+          "theirs": 15,
+          "theirsAnswered": 15,
+          "theirsAgreed": 11
+        },
+        {
+          "label": "page_header",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "picture",
+          "ours": 8,
+          "oursAnswered": 6,
+          "oursAgreed": 6,
+          "theirs": 8,
+          "theirsAnswered": 6,
+          "theirsAgreed": 6
+        },
+        {
+          "label": "section_header",
+          "ours": 30,
+          "oursAnswered": 30,
+          "oursAgreed": 26,
+          "theirs": 30,
+          "theirsAnswered": 29,
+          "theirsAgreed": 26
+        },
+        {
+          "label": "table",
+          "ours": 12,
+          "oursAnswered": 3,
+          "oursAgreed": 3,
+          "theirs": 4,
+          "theirsAnswered": 3,
+          "theirsAgreed": 3
+        },
+        {
+          "label": "text",
+          "ours": 167,
+          "oursAnswered": 118,
+          "oursAgreed": 77,
+          "theirs": 401,
+          "theirsAnswered": 386,
+          "theirsAgreed": 373
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "basicapi": {
       "rows": 9,
@@ -213,7 +515,54 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 3,
-      "furnitureTheirs": 3
+      "furnitureTheirs": 3,
+      "labels": [
+        {
+          "label": "document_index",
+          "ours": 0,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 1,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "page_footer",
+          "ours": 3,
+          "oursAnswered": 3,
+          "oursAgreed": 3,
+          "theirs": 3,
+          "theirsAnswered": 3,
+          "theirsAgreed": 3
+        },
+        {
+          "label": "section_header",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 3,
+          "theirsAnswered": 3,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "text",
+          "ours": 2,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "booleans_calc": {
       "rows": 1,
@@ -239,7 +588,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "table",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "brief_odt": {
       "rows": 12,
@@ -265,7 +625,63 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "list_item",
+          "ours": 4,
+          "oursAnswered": 4,
+          "oursAgreed": 4,
+          "theirs": 4,
+          "theirsAnswered": 4,
+          "theirsAgreed": 4
+        },
+        {
+          "label": "picture",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "section_header",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "table",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 3,
+          "oursAnswered": 3,
+          "oursAgreed": 3,
+          "theirs": 7,
+          "theirsAnswered": 7,
+          "theirsAgreed": 5
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "calibre_demo": {
       "rows": 117,
@@ -291,7 +707,72 @@
       "formattedOurs": 0,
       "formattedTheirs": 87,
       "furnitureOurs": 0,
-      "furnitureTheirs": 2
+      "furnitureTheirs": 2,
+      "labels": [
+        {
+          "label": "footnote",
+          "ours": 2,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 2,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "list_item",
+          "ours": 21,
+          "oursAnswered": 21,
+          "oursAgreed": 19,
+          "theirs": 19,
+          "theirsAnswered": 19,
+          "theirsAgreed": 19
+        },
+        {
+          "label": "picture",
+          "ours": 5,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 4,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "section_header",
+          "ours": 17,
+          "oursAnswered": 17,
+          "oursAgreed": 16,
+          "theirs": 16,
+          "theirsAnswered": 16,
+          "theirsAgreed": 16
+        },
+        {
+          "label": "table",
+          "ours": 6,
+          "oursAnswered": 6,
+          "oursAgreed": 6,
+          "theirs": 6,
+          "theirsAnswered": 6,
+          "theirsAgreed": 6
+        },
+        {
+          "label": "text",
+          "ours": 47,
+          "oursAnswered": 47,
+          "oursAgreed": 47,
+          "theirs": 76,
+          "theirsAnswered": 63,
+          "theirsAgreed": 61
+        },
+        {
+          "label": "title",
+          "ours": 0,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "chart_cross_sheet_calc": {
       "rows": 5,
@@ -317,7 +798,36 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "picture",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "table",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 3,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        }
+      ]
     },
     "chart_sheet_calc": {
       "rows": 7,
@@ -343,7 +853,36 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "picture",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "table",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 4,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        }
+      ]
     },
     "chart_types_impress": {
       "rows": 11,
@@ -369,7 +908,45 @@
       "formattedOurs": 0,
       "formattedTheirs": 1,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 3,
+          "oursAnswered": 3,
+          "oursAgreed": 3,
+          "theirs": 3,
+          "theirsAnswered": 3,
+          "theirsAgreed": 3
+        },
+        {
+          "label": "picture",
+          "ours": 3,
+          "oursAnswered": 3,
+          "oursAgreed": 3,
+          "theirs": 3,
+          "theirsAnswered": 3,
+          "theirsAgreed": 3
+        },
+        {
+          "label": "text",
+          "ours": 4,
+          "oursAnswered": 4,
+          "oursAgreed": 4,
+          "theirs": 4,
+          "theirsAnswered": 4,
+          "theirsAgreed": 4
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "chartex": {
       "rows": 19,
@@ -395,7 +972,36 @@
       "formattedOurs": 0,
       "formattedTheirs": 1,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 6,
+          "oursAnswered": 4,
+          "oursAgreed": 4,
+          "theirs": 4,
+          "theirsAnswered": 4,
+          "theirsAgreed": 4
+        },
+        {
+          "label": "picture",
+          "ours": 0,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 6,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "text",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 7,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "cjk_chinese": {
       "rows": 3,
@@ -421,7 +1027,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "section_header",
+          "ours": 1,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "text",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        }
+      ]
     },
     "cjk_japanese": {
       "rows": 3,
@@ -447,7 +1073,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "section_header",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        }
+      ]
     },
     "drawing": {
       "rows": 248,
@@ -473,7 +1119,45 @@
       "formattedOurs": 0,
       "formattedTheirs": 238,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "picture",
+          "ours": 16,
+          "oursAnswered": 11,
+          "oursAgreed": 11,
+          "theirs": 16,
+          "theirsAnswered": 11,
+          "theirsAgreed": 11
+        },
+        {
+          "label": "section_header",
+          "ours": 15,
+          "oursAnswered": 8,
+          "oursAgreed": 8,
+          "theirs": 19,
+          "theirsAnswered": 12,
+          "theirsAgreed": 8
+        },
+        {
+          "label": "table",
+          "ours": 12,
+          "oursAnswered": 8,
+          "oursAgreed": 7,
+          "theirs": 7,
+          "theirsAnswered": 7,
+          "theirsAgreed": 7
+        },
+        {
+          "label": "text",
+          "ours": 157,
+          "oursAnswered": 152,
+          "oursAgreed": 152,
+          "theirs": 271,
+          "theirsAnswered": 235,
+          "theirsAgreed": 221
+        }
+      ]
     },
     "dummy": {
       "rows": 1,
@@ -499,7 +1183,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "section_header",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "equation": {
       "rows": 1,
@@ -525,7 +1220,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "picture",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "filler_rows_calc": {
       "rows": 2,
@@ -551,7 +1257,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "table",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        }
+      ]
     },
     "filler_rows_over_cap_calc": {
       "rows": 2,
@@ -577,7 +1294,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "table",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        }
+      ]
     },
     "floatingtbl_with_formula": {
       "rows": 9,
@@ -603,7 +1331,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 7,
       "furnitureOurs": 1,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "table",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 3,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 11,
+          "theirsAnswered": 6,
+          "theirsAgreed": 4
+        }
+      ]
     },
     "headerPic": {
       "rows": 3,
@@ -629,7 +1377,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 1
+      "furnitureTheirs": 1,
+      "labels": [
+        {
+          "label": "picture",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 0,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 2,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "header_footer_odt": {
       "rows": 3,
@@ -655,7 +1423,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "section_header",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        }
+      ]
     },
     "inventory": {
       "rows": 5,
@@ -681,7 +1469,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "table",
+          "ours": 5,
+          "oursAnswered": 5,
+          "oursAgreed": 5,
+          "theirs": 5,
+          "theirsAnswered": 5,
+          "theirsAgreed": 5
+        }
+      ]
     },
     "inventory_calc": {
       "rows": 4,
@@ -707,7 +1506,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "table",
+          "ours": 4,
+          "oursAnswered": 4,
+          "oursAgreed": 4,
+          "theirs": 4,
+          "theirsAnswered": 4,
+          "theirsAgreed": 4
+        }
+      ]
     },
     "irs_f1040": {
       "rows": 210,
@@ -733,7 +1543,90 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 1,
-      "furnitureTheirs": 5
+      "furnitureTheirs": 5,
+      "labels": [
+        {
+          "label": "checkbox_unselected",
+          "ours": 66,
+          "oursAnswered": 54,
+          "oursAgreed": 39,
+          "theirs": 51,
+          "theirsAnswered": 50,
+          "theirsAgreed": 47
+        },
+        {
+          "label": "list_item",
+          "ours": 2,
+          "oursAnswered": 1,
+          "oursAgreed": 0,
+          "theirs": 34,
+          "theirsAnswered": 34,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "page_footer",
+          "ours": 0,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 5,
+          "theirsAnswered": 5,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "page_header",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "picture",
+          "ours": 0,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 2,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "section_header",
+          "ours": 11,
+          "oursAnswered": 10,
+          "oursAgreed": 3,
+          "theirs": 6,
+          "theirsAnswered": 5,
+          "theirsAgreed": 3
+        },
+        {
+          "label": "table",
+          "ours": 8,
+          "oursAnswered": 8,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "text",
+          "ours": 69,
+          "oursAnswered": 63,
+          "oursAgreed": 58,
+          "theirs": 457,
+          "theirsAnswered": 438,
+          "theirsAgreed": 315
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "late_header": {
       "rows": 4,
@@ -759,7 +1652,36 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 1
+      "furnitureTheirs": 1,
+      "labels": [
+        {
+          "label": "table",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 2,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "late_merged_header": {
       "rows": 4,
@@ -785,7 +1707,36 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 1
+      "furnitureTheirs": 1,
+      "labels": [
+        {
+          "label": "table",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 2,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "master_animations_impress": {
       "rows": 8,
@@ -811,7 +1762,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "text",
+          "ours": 7,
+          "oursAnswered": 3,
+          "oursAgreed": 3,
+          "theirs": 3,
+          "theirsAnswered": 3,
+          "theirsAgreed": 3
+        },
+        {
+          "label": "title",
+          "ours": 0,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 1,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "math-accents": {
       "rows": 1,
@@ -837,7 +1808,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "formula",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "math-bold-italic": {
       "rows": 9,
@@ -863,7 +1845,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "formula",
+          "ours": 6,
+          "oursAnswered": 6,
+          "oursAgreed": 6,
+          "theirs": 6,
+          "theirsAnswered": 6,
+          "theirsAgreed": 6
+        },
+        {
+          "label": "text",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 3,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "math-escaping": {
       "rows": 1,
@@ -889,7 +1891,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "formula",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "math-lim": {
       "rows": 1,
@@ -915,7 +1928,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "formula",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "math-literal": {
       "rows": 1,
@@ -941,7 +1965,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "formula",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "math-matrix": {
       "rows": 1,
@@ -967,7 +2002,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "formula",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "math-mso2k7": {
       "rows": 10,
@@ -993,7 +2039,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "formula",
+          "ours": 9,
+          "oursAnswered": 9,
+          "oursAgreed": 9,
+          "theirs": 9,
+          "theirsAnswered": 9,
+          "theirsAgreed": 9
+        },
+        {
+          "label": "text",
+          "ours": 0,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 1,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "math-nary": {
       "rows": 3,
@@ -1019,7 +2085,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "formula",
+          "ours": 3,
+          "oursAnswered": 3,
+          "oursAgreed": 3,
+          "theirs": 3,
+          "theirsAnswered": 3,
+          "theirsAgreed": 3
+        }
+      ]
     },
     "math-overstrike": {
       "rows": 2,
@@ -1045,7 +2122,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "formula",
+          "ours": 1,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "text",
+          "ours": 0,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 1,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "math-placeholders": {
       "rows": 1,
@@ -1071,7 +2168,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "formula",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "math-rad": {
       "rows": 2,
@@ -1097,7 +2205,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "formula",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        }
+      ]
     },
     "math-subscripts": {
       "rows": 6,
@@ -1123,7 +2242,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "formula",
+          "ours": 6,
+          "oursAnswered": 5,
+          "oursAgreed": 5,
+          "theirs": 5,
+          "theirsAnswered": 5,
+          "theirsAgreed": 5
+        }
+      ]
     },
     "math-vertical_stacks": {
       "rows": 4,
@@ -1149,7 +2279,18 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "formula",
+          "ours": 4,
+          "oursAnswered": 4,
+          "oursAgreed": 4,
+          "theirs": 4,
+          "theirsAnswered": 4,
+          "theirsAgreed": 4
+        }
+      ]
     },
     "math_batchnorm": {
       "rows": 259,
@@ -1175,7 +2316,99 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 12,
-      "furnitureTheirs": 11
+      "furnitureTheirs": 11,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 6,
+          "oursAnswered": 6,
+          "oursAgreed": 4,
+          "theirs": 5,
+          "theirsAnswered": 4,
+          "theirsAgreed": 4
+        },
+        {
+          "label": "formula",
+          "ours": 4,
+          "oursAnswered": 4,
+          "oursAgreed": 4,
+          "theirs": 19,
+          "theirsAnswered": 4,
+          "theirsAgreed": 4
+        },
+        {
+          "label": "list_item",
+          "ours": 5,
+          "oursAnswered": 2,
+          "oursAgreed": 1,
+          "theirs": 17,
+          "theirsAnswered": 15,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "page_footer",
+          "ours": 11,
+          "oursAnswered": 10,
+          "oursAgreed": 10,
+          "theirs": 10,
+          "theirsAnswered": 10,
+          "theirsAgreed": 10
+        },
+        {
+          "label": "page_header",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "picture",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "section_header",
+          "ours": 25,
+          "oursAnswered": 18,
+          "oursAgreed": 17,
+          "theirs": 19,
+          "theirsAnswered": 19,
+          "theirsAgreed": 17
+        },
+        {
+          "label": "table",
+          "ours": 6,
+          "oursAnswered": 3,
+          "oursAgreed": 2,
+          "theirs": 3,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "text",
+          "ours": 153,
+          "oursAnswered": 98,
+          "oursAgreed": 84,
+          "theirs": 136,
+          "theirsAnswered": 110,
+          "theirsAgreed": 105
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "math_gan": {
       "rows": 218,
@@ -1201,7 +2434,108 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 10,
-      "furnitureTheirs": 10
+      "furnitureTheirs": 10,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 6,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 5,
+          "theirsAnswered": 5,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "footnote",
+          "ours": 4,
+          "oursAnswered": 4,
+          "oursAgreed": 4,
+          "theirs": 4,
+          "theirsAnswered": 4,
+          "theirsAgreed": 4
+        },
+        {
+          "label": "formula",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 10,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "list_item",
+          "ours": 13,
+          "oursAnswered": 10,
+          "oursAgreed": 10,
+          "theirs": 41,
+          "theirsAnswered": 40,
+          "theirsAgreed": 10
+        },
+        {
+          "label": "page_footer",
+          "ours": 9,
+          "oursAnswered": 9,
+          "oursAgreed": 9,
+          "theirs": 9,
+          "theirsAnswered": 9,
+          "theirsAgreed": 9
+        },
+        {
+          "label": "page_header",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "picture",
+          "ours": 12,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "section_header",
+          "ours": 14,
+          "oursAnswered": 14,
+          "oursAgreed": 14,
+          "theirs": 16,
+          "theirsAnswered": 15,
+          "theirsAgreed": 14
+        },
+        {
+          "label": "table",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 2,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 144,
+          "oursAnswered": 73,
+          "oursAgreed": 46,
+          "theirs": 70,
+          "theirsAnswered": 70,
+          "theirsAgreed": 67
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "math_layernorm": {
       "rows": 353,
@@ -1227,7 +2561,108 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 14,
-      "furnitureTheirs": 14
+      "furnitureTheirs": 14,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 9,
+          "oursAnswered": 9,
+          "oursAgreed": 4,
+          "theirs": 9,
+          "theirsAnswered": 4,
+          "theirsAgreed": 4
+        },
+        {
+          "label": "footnote",
+          "ours": 5,
+          "oursAnswered": 5,
+          "oursAgreed": 5,
+          "theirs": 5,
+          "theirsAnswered": 5,
+          "theirsAgreed": 5
+        },
+        {
+          "label": "formula",
+          "ours": 22,
+          "oursAnswered": 20,
+          "oursAgreed": 20,
+          "theirs": 35,
+          "theirsAnswered": 20,
+          "theirsAgreed": 20
+        },
+        {
+          "label": "list_item",
+          "ours": 2,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 32,
+          "theirsAnswered": 29,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "page_footer",
+          "ours": 13,
+          "oursAnswered": 13,
+          "oursAgreed": 13,
+          "theirs": 13,
+          "theirsAnswered": 13,
+          "theirsAgreed": 13
+        },
+        {
+          "label": "page_header",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "picture",
+          "ours": 9,
+          "oursAnswered": 6,
+          "oursAgreed": 6,
+          "theirs": 6,
+          "theirsAnswered": 6,
+          "theirsAgreed": 6
+        },
+        {
+          "label": "section_header",
+          "ours": 35,
+          "oursAnswered": 33,
+          "oursAgreed": 28,
+          "theirs": 29,
+          "theirsAnswered": 29,
+          "theirsAgreed": 28
+        },
+        {
+          "label": "table",
+          "ours": 6,
+          "oursAnswered": 6,
+          "oursAgreed": 1,
+          "theirs": 3,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 216,
+          "oursAnswered": 152,
+          "oursAgreed": 125,
+          "theirs": 363,
+          "theirsAnswered": 354,
+          "theirsAgreed": 280
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "math_seq2seq": {
       "rows": 327,
@@ -1253,7 +2688,108 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 31,
-      "furnitureTheirs": 31
+      "furnitureTheirs": 31,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 5,
+          "oursAnswered": 3,
+          "oursAgreed": 3,
+          "theirs": 5,
+          "theirsAnswered": 4,
+          "theirsAgreed": 3
+        },
+        {
+          "label": "footnote",
+          "ours": 9,
+          "oursAnswered": 9,
+          "oursAgreed": 9,
+          "theirs": 9,
+          "theirsAnswered": 9,
+          "theirsAgreed": 9
+        },
+        {
+          "label": "formula",
+          "ours": 10,
+          "oursAnswered": 9,
+          "oursAgreed": 7,
+          "theirs": 24,
+          "theirsAnswered": 7,
+          "theirsAgreed": 7
+        },
+        {
+          "label": "list_item",
+          "ours": 0,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 29,
+          "theirsAnswered": 29,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "page_footer",
+          "ours": 15,
+          "oursAnswered": 14,
+          "oursAgreed": 14,
+          "theirs": 15,
+          "theirsAnswered": 15,
+          "theirsAgreed": 14
+        },
+        {
+          "label": "page_header",
+          "ours": 16,
+          "oursAnswered": 16,
+          "oursAgreed": 16,
+          "theirs": 16,
+          "theirsAnswered": 16,
+          "theirsAgreed": 16
+        },
+        {
+          "label": "picture",
+          "ours": 11,
+          "oursAnswered": 3,
+          "oursAgreed": 3,
+          "theirs": 3,
+          "theirsAnswered": 3,
+          "theirsAgreed": 3
+        },
+        {
+          "label": "section_header",
+          "ours": 36,
+          "oursAnswered": 35,
+          "oursAgreed": 33,
+          "theirs": 35,
+          "theirsAnswered": 35,
+          "theirsAgreed": 33
+        },
+        {
+          "label": "table",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 3,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "text",
+          "ours": 186,
+          "oursAnswered": 140,
+          "oursAgreed": 111,
+          "theirs": 268,
+          "theirsAnswered": 261,
+          "theirsAgreed": 248
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "mathtype": {
       "rows": 3,
@@ -1279,7 +2815,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 1,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "picture",
+          "ours": 1,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 1,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "text",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "merged_table": {
       "rows": 9,
@@ -1305,7 +2861,45 @@
       "formattedOurs": 0,
       "formattedTheirs": 5,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "section_header",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "table",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 3,
+          "oursAnswered": 3,
+          "oursAgreed": 3,
+          "theirs": 7,
+          "theirsAnswered": 5,
+          "theirsAgreed": 3
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "nested_table": {
       "rows": 4,
@@ -1331,7 +2925,36 @@
       "formattedOurs": 0,
       "formattedTheirs": 3,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "section_header",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "table",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "text",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 3,
+          "theirsAnswered": 3,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "notes_odt": {
       "rows": 6,
@@ -1357,7 +2980,45 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 1
+      "furnitureTheirs": 1,
+      "labels": [
+        {
+          "label": "footnote",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "section_header",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "table",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "text",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        }
+      ]
     },
     "q3_review": {
       "rows": 20,
@@ -1383,7 +3044,63 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "list_item",
+          "ours": 6,
+          "oursAnswered": 6,
+          "oursAgreed": 6,
+          "theirs": 6,
+          "theirsAnswered": 6,
+          "theirsAgreed": 6
+        },
+        {
+          "label": "picture",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "table",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 7,
+          "oursAnswered": 7,
+          "oursAgreed": 7,
+          "theirs": 7,
+          "theirsAnswered": 7,
+          "theirsAgreed": 7
+        },
+        {
+          "label": "title",
+          "ours": 3,
+          "oursAnswered": 3,
+          "oursAgreed": 3,
+          "theirs": 3,
+          "theirsAnswered": 3,
+          "theirsAgreed": 3
+        }
+      ]
     },
     "q3_review_impress": {
       "rows": 21,
@@ -1409,7 +3126,63 @@
       "formattedOurs": 0,
       "formattedTheirs": 2,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "list_item",
+          "ours": 6,
+          "oursAnswered": 5,
+          "oursAgreed": 5,
+          "theirs": 6,
+          "theirsAnswered": 5,
+          "theirsAgreed": 5
+        },
+        {
+          "label": "picture",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        },
+        {
+          "label": "table",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 7,
+          "oursAnswered": 5,
+          "oursAgreed": 5,
+          "theirs": 20,
+          "theirsAnswered": 20,
+          "theirsAgreed": 8
+        },
+        {
+          "label": "title",
+          "ours": 3,
+          "oursAnswered": 3,
+          "oursAgreed": 3,
+          "theirs": 3,
+          "theirsAnswered": 3,
+          "theirsAgreed": 3
+        }
+      ]
     },
     "rtl_arabic": {
       "rows": 3,
@@ -1435,7 +3208,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "section_header",
+          "ours": 1,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "text",
+          "ours": 2,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "rtl_hebrew": {
       "rows": 3,
@@ -1461,7 +3254,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "section_header",
+          "ours": 1,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "text",
+          "ours": 2,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
     },
     "shapes-with-text": {
       "rows": 12,
@@ -1487,7 +3300,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 5,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "picture",
+          "ours": 7,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 5,
+          "oursAnswered": 5,
+          "oursAgreed": 5,
+          "theirs": 5,
+          "theirsAnswered": 5,
+          "theirsAgreed": 5
+        }
+      ]
     },
     "testPictures": {
       "rows": 44,
@@ -1513,7 +3346,36 @@
       "formattedOurs": 0,
       "formattedTheirs": 9,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "list_item",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "picture",
+          "ours": 8,
+          "oursAnswered": 7,
+          "oursAgreed": 7,
+          "theirs": 8,
+          "theirsAnswered": 7,
+          "theirsAgreed": 7
+        },
+        {
+          "label": "text",
+          "ours": 8,
+          "oursAnswered": 8,
+          "oursAgreed": 8,
+          "theirs": 35,
+          "theirsAnswered": 9,
+          "theirsAgreed": 8
+        }
+      ]
     },
     "tracemonkey": {
       "rows": 449,
@@ -1539,7 +3401,81 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "caption",
+          "ours": 7,
+          "oursAnswered": 4,
+          "oursAgreed": 1,
+          "theirs": 12,
+          "theirsAnswered": 4,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "footnote",
+          "ours": 0,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 2,
+          "theirsAnswered": 2,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "list_item",
+          "ours": 22,
+          "oursAnswered": 13,
+          "oursAgreed": 8,
+          "theirs": 39,
+          "theirsAnswered": 35,
+          "theirsAgreed": 8
+        },
+        {
+          "label": "picture",
+          "ours": 5,
+          "oursAnswered": 5,
+          "oursAgreed": 5,
+          "theirs": 7,
+          "theirsAnswered": 5,
+          "theirsAgreed": 5
+        },
+        {
+          "label": "section_header",
+          "ours": 28,
+          "oursAnswered": 27,
+          "oursAgreed": 26,
+          "theirs": 28,
+          "theirsAnswered": 28,
+          "theirsAgreed": 27
+        },
+        {
+          "label": "table",
+          "ours": 1,
+          "oursAnswered": 0,
+          "oursAgreed": 0,
+          "theirs": 2,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        },
+        {
+          "label": "text",
+          "ours": 261,
+          "oursAnswered": 178,
+          "oursAgreed": 150,
+          "theirs": 338,
+          "theirsAnswered": 275,
+          "theirsAgreed": 238
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 0,
+          "theirs": 0,
+          "theirsAnswered": 0,
+          "theirsAgreed": 0
+        }
+      ]
     },
     "two_images": {
       "rows": 6,
@@ -1565,7 +3501,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 2,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "picture",
+          "ours": 2,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 2,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 2,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
+          "theirs": 3,
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
+        }
+      ]
     },
     "worksheet_pictures_calc": {
       "rows": 15,
@@ -1591,7 +3547,27 @@
       "formattedOurs": 0,
       "formattedTheirs": 0,
       "furnitureOurs": 0,
-      "furnitureTheirs": 0
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "picture",
+          "ours": 5,
+          "oursAnswered": 5,
+          "oursAgreed": 5,
+          "theirs": 5,
+          "theirsAnswered": 5,
+          "theirsAgreed": 5
+        },
+        {
+          "label": "table",
+          "ours": 3,
+          "oursAnswered": 3,
+          "oursAgreed": 3,
+          "theirs": 10,
+          "theirsAnswered": 3,
+          "theirsAgreed": 3
+        }
+      ]
     }
   }
 }

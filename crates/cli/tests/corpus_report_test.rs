@@ -93,7 +93,8 @@ const BASELINE_NOTE: &str = "The Compare mode's numbers per document, as measure
      corpus_report_test.rs over test-data/real with --ocr never. No document may get worse than this file: \
      more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, a lower reading order over ten \
      or more block pairs, a page count that moves either way, a form-widget count that moves either way, a styled-item count that moves either way, a furniture count that moves either way, fewer of the reference's placed items, or a form line placed as more rows (or \
-     drawn as more page pictures) for the same items fails the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the \
+     drawn as more page pictures) for the same items, or a lower answered or agreed count for a label \
+     the file already knows, fails the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the \
      argument. See test-data/golden/README.md.";
 
 /// The environment variable that rewrites the heading baseline instead of checking it.
@@ -365,6 +366,7 @@ impl Line {
             formatted_theirs: self.formatted_theirs,
             furniture_ours: self.furniture_ours,
             furniture_theirs: self.furniture_theirs,
+            labels: self.labels.clone(),
         }
     }
 
@@ -1741,6 +1743,7 @@ mod placed_rows {
             formatted_theirs: 0,
             furniture_ours: 0,
             furniture_theirs: 0,
+            labels: Vec::new(),
         }
     }
 

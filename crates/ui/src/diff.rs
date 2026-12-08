@@ -1271,6 +1271,17 @@ pub struct Numbers {
     pub furniture_ours: usize,
     #[serde(default)]
     pub furniture_theirs: usize,
+    /// How each label fared, from [`Summary::labels`]: for every label, the reference's
+    /// items carrying it, how many of them this reading answered at all, and how many it
+    /// answered with the same label.
+    ///
+    /// Held per label because no document-level count can see a label swap: a caption
+    /// answered as body text keeps the row, the one-sided counts and the agreement where
+    /// they were — the row already disagreed — so the caption's own recall is the only
+    /// number that moves. C97 measured the shape on the built-in `.doc` reader, whose
+    /// `list_item 0/16` and `section_header 0/3` moved no held count on two documents.
+    #[serde(default)]
+    pub labels: Vec<LabelScore>,
 }
 
 impl Numbers {
@@ -1317,6 +1328,7 @@ impl Numbers {
             formatted_theirs: summary.formatted_theirs,
             furniture_ours: summary.furniture_ours,
             furniture_theirs: summary.furniture_theirs,
+            labels: summary.labels.clone(),
         }
     }
 
@@ -1478,6 +1490,31 @@ impl Numbers {
             (self.furniture_ours, self.furniture_theirs),
             (was.furniture_ours, was.furniture_theirs),
         );
+        // The labels, label by label: `answered` is how many of the reference's items
+        // carrying the label stand on a row this reading answered at all, `agreed` how many
+        // it answered with the same label. A fall is an item that went unread or one this
+        // reading renamed, and only the label's own pair of counts sees it — the row it
+        // sits on was already one that differs. Only the labels the memory knows are held:
+        // a label it does not have has nothing to fall from, and one that rises is a reading
+        // that answered more.
+        for before in &was.labels {
+            let now = self.labels.iter().find(|score| score.label == before.label);
+            let (answered, agreed) = now
+                .map(|score| (score.theirs_answered, score.theirs_agreed))
+                .unwrap_or_default();
+            if answered < before.theirs_answered {
+                worse.push(format!(
+                    "{} recall: answered {} → {} of the reference's {}",
+                    before.label, before.theirs_answered, answered, before.theirs
+                ));
+            }
+            if agreed < before.theirs_agreed {
+                worse.push(format!(
+                    "{} recall: agreed {} → {} of the reference's {}",
+                    before.label, before.theirs_agreed, agreed, before.theirs
+                ));
+            }
+        }
         if self.placed_items * was.placed < was.placed_items * self.placed {
             worse.push(format!(
                 "form line(s) placed: {} row(s) for {} item(s) → {} row(s) for {} item(s)",
@@ -6682,6 +6719,20 @@ mod tests {
 
     /// The numbers a memory would remember for a document: `lines` lines of a form standing
     /// for `items` of the reference, drawn as two pages, which is the shape the rules read.
+    /// A per-label score with our side at zero: the ratchet reads the reference's pair, and
+    /// the tests here are about that pair.
+    fn label(name: &str, theirs: usize, answered: usize, agreed: usize) -> LabelScore {
+        LabelScore {
+            label: name.to_string(),
+            ours: 0,
+            ours_answered: 0,
+            ours_agreed: 0,
+            theirs,
+            theirs_answered: answered,
+            theirs_agreed: agreed,
+        }
+    }
+
     fn remembered(lines: usize, items: usize) -> Numbers {
         Numbers {
             rows: lines,
@@ -6708,6 +6759,7 @@ mod tests {
             formatted_theirs: 0,
             furniture_ours: 0,
             furniture_theirs: 0,
+            labels: Vec::new(),
         }
     }
 
@@ -6991,6 +7043,53 @@ mod tests {
         assert_eq!((counted.furniture_ours, counted.furniture_theirs), (2, 0));
         assert_eq!((counted.widgets_ours, counted.widgets_theirs), (1, 0));
         assert_eq!((counted.formatted_ours, counted.formatted_theirs), (1, 0));
+    }
+
+    #[test]
+    fn a_label_that_loses_recall_is_a_regression() {
+        // C97's shape: the built-in `.doc` reader answered none of the reference's 16 list
+        // items and none of its 3 headings, and no count the ratchet held moved on two of
+        // the four documents. The label's own pair says it where nothing else does.
+        let mut was = remembered(10, 5);
+        was.labels = vec![label("list_item", 16, 16, 16), label("caption", 3, 3, 2)];
+        assert!(was.clone().worse_than(&was).is_empty());
+
+        // One list item went unanswered: the reading stopped answering it at all.
+        let mut unanswered = was.clone();
+        unanswered.labels[0].theirs_answered = 15;
+        assert_eq!(
+            unanswered.worse_than(&was),
+            vec!["list_item recall: answered 16 → 15 of the reference's 16"]
+        );
+
+        // One caption was answered with another label: answered, not agreed.
+        let mut renamed = was.clone();
+        renamed.labels[1].theirs_agreed = 1;
+        assert_eq!(
+            renamed.worse_than(&was),
+            vec!["caption recall: agreed 2 → 1 of the reference's 3"]
+        );
+
+        // A label that disappears from the reading falls to nothing, both counts named.
+        let mut gone = was.clone();
+        gone.labels.remove(0);
+        assert_eq!(
+            gone.worse_than(&was),
+            vec![
+                "list_item recall: answered 16 → 0 of the reference's 16",
+                "list_item recall: agreed 16 → 0 of the reference's 16",
+            ]
+        );
+
+        // One that answers more is a better reading, and one the memory never knew has
+        // nothing to fall from: only a fall is refused.
+        let mut better = was.clone();
+        better.labels[1].theirs_answered = 3;
+        better.labels[1].theirs_agreed = 3;
+        assert!(better.worse_than(&was).is_empty());
+        let mut newcomer = was.clone();
+        newcomer.labels.push(label("section_header", 4, 4, 4));
+        assert!(newcomer.worse_than(&was).is_empty());
     }
 
     #[test]

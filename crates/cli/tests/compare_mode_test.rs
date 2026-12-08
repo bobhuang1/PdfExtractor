@@ -298,6 +298,7 @@ fn a_memory_no_reading_can_meet(stem: &str) -> Memory {
                 formatted_theirs: 0,
                 furniture_ours: 0,
                 furniture_theirs: 0,
+                labels: Vec::new(),
             },
         )]),
     }
@@ -332,6 +333,7 @@ fn dummy_as_read() -> Numbers {
         formatted_theirs: 0,
         furniture_ours: 0,
         furniture_theirs: 0,
+        labels: Vec::new(),
     }
 }
 

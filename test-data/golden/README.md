@@ -189,6 +189,15 @@ both directions like the page count (`furniture read: 95 → 96 (the reference h
 because a header that stops being furniture has moved into the body, and a body line that
 starts being furniture has been claimed for the page.
 
+The **label rows** are held label by label: for every label the file knows, how many of the
+reference's items carrying it this reading answered at all, and how many it answered with the
+same label. A fall in either is refused — `list_item recall: answered 16 → 15 of the
+reference's 16` — because no other number in this file can see it: a caption answered as body
+text keeps its row, the one-sided counts and the agreement where they were, the row already
+being one that differs, so the caption's own recall is the only count that moves. A label the
+file does not know holds nothing, there being nothing to fall from, and a count that rises is
+a reading that answered more.
+
 The **placed rows** are ratcheted too, as a *rate* rather than a count: a form's
 letterless items are placed one row per line of the form and drawn one picture per page,
 and what the baseline records is how many items those rows stand for. More rows for the

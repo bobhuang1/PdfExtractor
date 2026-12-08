@@ -7968,3 +7968,55 @@ tweak, and it is not built here. Recorded as the accept C3 allows, with 76.3% of
 twelve per-document runs, three per-run runs, the 62-document sweep, twelve raw `soffice`
 conversions for the flag and profile probes, two concurrent conversions on one profile, and two
 reader comparisons. No source change, no test run. Load 6.5 during the measurements.
+## C121 — the label rows held: 206 per-label counts over 61 documents (2026-12-07)
+
+**Why.** C97 measured the built-in `.doc` reader answering **0 of `FloatingPictures`' 16 list
+items and 0 of its 3 headings**, and C117 found 15 of our surplus boxes answered by the
+reference's *text* — both visible only in the label table, which no ratchet held. A caption
+answered as body text keeps its row, the one-sided counts and the agreement exactly where they
+were, the row already being one that differs, so the reading could lose a label's recall with
+every held number standing still. The owner asked for the per-label answered and agreed counts
+to be held, with the corpus report as the gate.
+
+**What is held.** Per label, the reference's pair: **answered** (items carrying the label standing
+on a row this reading answered at all) and **agreed** (answered with the same label). A fall in
+either is a refused document, named in the label table's own words:
+
+```
+list_item recall: answered 16 → 15 of the reference's 16
+caption recall: agreed 2 → 1 of the reference's 3
+```
+
+A label that disappears from the reading falls to nothing and is named twice (both counts); a
+count that rises is a reading that answered more, and passes; a label the memory does not know
+holds nothing. The pair lives in [`diff::Numbers`] beside the page, widget, styled and furniture
+counts, so the window, the command line's gate and this test hold a document through the same
+rule.
+
+**Why only the reference's pair.** Our side's counts move with itemisation: `ours_agreed` counts
+our blocks on a row, so splitting one caption into two moves it without losing anything to read
+(C90c and C118 are that territory), and `ours_answered` is precision's denominator, where a fall
+is an improvement in precision. Recall is the reference's pair, and recall is what C97 lost.
+
+**The baseline.** 61 documents, **206 label rows**, 2,038 lines added; the only lines removed are
+the note — which now names the rule — and the `furnitureTheirs` lines whose comma moved. A
+scripted comparison of every previously held field against `HEAD`'s file: **none moved.**
+
+**The gate proved it refuses.** With `irs_f1040`'s `list_item` agreed edited to 12:
+
+```
+irs_f1040: list_item recall: agreed 12 → 0 of the reference's 34
+test result: FAILED. 15 passed; 1 failed
+```
+
+restored byte-identical from `/tmp` afterwards, and the restored file is green (16 passed).
+
+**What it freezes today, as real gaps now written down:** `irs_f1040` `list_item` answered 34/34
+but agreed **0/34**, and its `page_footer` 5/5 answered, **0/5** agreed; `tracemonkey`'s `caption`
+4/12 answered, **1/12** agreed and its `list_item` 8/39; `FloatingPictures`' `section_header`
+**1/3** agreed. Those are the next readings to take, and they can no longer drift silently.
+
+**Checks.** `cargo fmt --all --check` clean; `pdfextractor-ui` **139** (138 + the label test);
+corpus report **16 passed** after the regeneration; `compare_mode_test` **18**; `documentation_test`
+**4** (after `plan.md`'s suite count moved to 1,507); `cargo clippy --workspace --all-targets --
+-D warnings` clean.
