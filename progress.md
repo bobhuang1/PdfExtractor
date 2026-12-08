@@ -9245,3 +9245,54 @@ the three documents.
 caption has nothing to follow only because the listing is fragments — and its panel value is three
 agreements, not the 88 the label suggests. The next item with a real number behind it is
 `list_item`'s remainder: `math_layernorm`'s merged bibliography and `irs_f1040`'s 34 form labels.
+
+## C145 — the bibliography's hanging indent, split by its returns (2026-12-08)
+
+**Why.** `list_item`'s remainder: `math_layernorm`'s **32** reference entries on pages 11–12, every
+one read as a paragraph. The census shows why C141's pass could not reach them. The entries stand at
+x = 108 with their continuations at 118, and our paragraphing **broke on that 108 → 118 indent**, so
+each paragraph began with the previous entry's tail and swallowed the next entry's first line:
+`'networks. In NIPS, 2012. Geoffrey Hinton, Li Deng, Dong Yu, Georg…'`. `hanging_edge` could not help
+because it is C57's reading of a leaf that is **one** entry, and a bibliography's page is thirty.
+
+**The shape, and what separates it from the other one.** A leaf whose lines return to its edge from
+one indent is a run of entries; the line that comes back to the edge begins the next entry, and that
+shift is *negative*, which no indent rule reads. Geometry alone cannot tell it from a paragraph whose
+neighbour is indented on its first line — both are edge, indent, edge — so the discriminator had to
+be **repetition**: exactly one return is the paragraph shape (`a_first_line_indent_starts_a_paragraph`
+holds that), no return is C57's single entry (`a_bibliography_entry_keeps_its_continuation` holds
+that), and two or more is a run.
+
+**Three builds, each measured.**
+
+1. **The multi-entry leaf, with no content test.** `list_item` 153 → **185** rows and 105 → **154**
+   agreed (85.0% precise, recall 34.9% → 51.2%), `text` agreed 2169 → 2148. Refused on **five**
+   documents: `math_gan` `text` 67 → 48 and order 93.662% → 93.471%, `math_seq2seq` only ours
+   59 → 75 and `differs` 80 → 84, `tracemonkey` only ours 97 → 121 and `differs` 144 → 150,
+   `arxiv_attention` −1, `math_layernorm` −1.
+2. **+ the leaf must read as a reference list** (three of its edge lines with an author list's comma
+   and a year). `list_item` 171 / **133** (83.2%), `text` 2154; two documents worse — `math_gan`
+   and `math_seq2seq`.
+3. **+ a reference list keeps continuations of any length** (`Hanging.entries`, so the `wrapped`
+   guard C57 needs for two short labels does not apply). `list_item` **184** rows / **136** agreed
+   (84.5% precise, 45.2% recall), `text` agreed 2152; **one** document worse — `math_gan` `text`
+   67 → 50.
+
+**Why the last one is refused, and where its cost is.** In `math_gan` the new paragraphing puts the
+**algorithm's steps** (`Sample minibatch of m noise samples…`, `Update the discriminator by
+ascending…`), a crop label (`d)`) and the advantages prose (`Learned approximate inference can be
+performed…`, `Efficiency improvements: training could…`) each on its own line at one edge, and C141's
+reference-list pass then reads those runs as entries too: 43 `list_item` items against the
+reference's 41, where the reference calls that text. So the cost is not the paragraphing but
+**C141's pass reaching runs it was never measured on**, and the +31 agreements it earned elsewhere
+are real. A held number falls, so the build is reverted byte-identical; the patch is at
+`/tmp/c145-hanging-list.patch`.
+
+**Checks.** `pdfextractor-layout` **80 + 6 green** on all three builds and after the revert, both of
+C57's and C128's pinned shapes among them; the ratchet refused each with the lines quoted; the tree
+is byte-identical to `b4f6888`. Nothing pushed.
+
+**What the next cycle should take.** The gate belongs on C141's post-pass, not on the hanging edge:
+require the run to stand under a reference heading, or to reach the page's right margin as a set of
+entries does, so a page's algorithm steps and its advantages list stay prose. Build 3's numbers are
+what that gate has to keep.
