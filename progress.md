@@ -9363,3 +9363,38 @@ what it should.
 **Checks.** Read-only: two readings compared item by item (`/tmp/c146/out` at HEAD, `/tmp/c145/out`
 from C145's build 3), the reference's `list_item` markers counted in six documents, no build, no
 patch, tree unchanged at `2d0af0e`.
+
+## C148 — where the 17 are: the reference's own fragments, on the wrong pages (2026-12-08)
+
+**Why, and what it refuted first.** C147 put the pair's −17 on the comparison's document-wide
+alignment and named confirming that against the aligner as the next job. The code refutes it before
+any measurement did: `align` is a full global DP over up to `MAX_BLOCKS` **2,000** blocks and
+`MAX_ROWS` is **2,000**, so math_gan's 194 blocks are never truncated, and a global optimum's prefix
+(for pages 1–6, identical in both readings) cannot move because of items inserted later on page 8.
+
+**The measurement.** A temporary dump in `compare_document` — `PDFEXTRACTOR_ROW_DUMP`, printing every
+row whose reference side carries a `text` item — run for `math_gan` at HEAD and with C145's patch, and
+reverted after:
+
+- **48** such rows in both readings, and they are the *same* 48 rows.
+- Seven are **grouped** rows (`contained_runs` / `CONTAINED_SCORE`): one block of ours holding a run of
+  reference items. Across those runs **26** reference `text` items carry `prov` pages **3 and 6** while
+  they sit inside entries our reading places on pages **8 and 9** — Docling's own fragments of
+  bibliography entries, split off and given the wrong page.
+- At HEAD our block on those rows is `paragraph@8` / `paragraph@9`, the body label group, so every one
+  of the fragments counts as a `text` agreement. Under the pair the same block is `list_item@8` /
+  `list_item@9`, a different group, so the same fragments become *answered and not agreed*: that is
+  the −17.
+
+**The correction, and why it matters.** C147's inference was wrong: the loss is neither the alignment
+nor the reading. It is seventeen reference fragments the key labels `text` on the wrong page, and our
+relabel tells the truth about them. Nothing on our side recovers them except keeping a wrong label.
+
+**What that does to the accept.** The pair's cost is now accounted item for item: +31 `list_item`
+agreements (35 entries read one to one) against −17 on fragments of those same entries. The ratchet is
+right that a held number falls and wrong about what it means, which is the strongest form the case for
+the pair can take.
+
+**Checks.** Two corpus runs with the dump (26 s each, `/tmp/c148-head.dump` and `/tmp/c148-pair.log`),
+probe reverted, tree byte-identical to `d422891`, `documentation_test` 4 passed after the record,
+nothing pushed.

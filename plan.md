@@ -283,8 +283,9 @@ reference's 18 + 2 and 16 + 0); and the words' places (**done**: re-pairing the 
 items by place answers **58** in *both* readings, the same rows unmet). | Read-only, no build. The pair
 reads the bibliography item for item, and `label_group` already folds `paragraph` into `text`, so the
 −17 is the document-wide sequence alignment reacting to 40 new items on one page — not a labelling
-mistake, and not something `reference_list` can give back. The next cycle's target is the alignment,
-not another gate. |
+mistake, and not something `reference_list` can give back. C148 then tested the alignment reading (C148's row
+dump) and refuted it. |
+| C148 | panel | **Measured — the pair's 17 lost `text` rows are the reference's own fragments, on the wrong pages.** C147 sent the next cycle after the alignment; the code refutes that before a measurement does (`align` is a full global DP over `MAX_BLOCKS` 2,000, so math_gan's 194 blocks never truncate and a prefix optimum cannot move for items added later). A temporary `PDFEXTRACTOR_ROW_DUMP` in `compare_document` printed every row with a reference `text` item, for math_gan, at HEAD and with C145's patch. | the two dumps (**done**: the *same* 48 rows in both readings; across seven **grouped** rows **26** reference `text` items carry `prov` pages **3 and 6** while sitting inside entries our reading puts on pages **8 and 9**), and the account of the −17 (**done**: at HEAD our block there is `paragraph@8`/`9` — body group, agreed; under the pair `list_item@8`/`9` — answered and not agreed). | Read-only, probe reverted, tree byte-identical at `d422891`. The pair's cost is now accounted item for item: +31 `list_item` agreements against −17 on fragments of those same entries that the key labels `text` on the wrong page — so C147's alignment reading is withdrawn, and the accept's argument is that the reference is wrong on those rows. |
 
 **Why it ran.** Round 5 closed with four things named for a round 6, and this round took the three
 that could be measured, leaving the two that need only the owner where they stood.
@@ -363,7 +364,7 @@ because it puts extracted text at rest.
 - **The measured builds that need a baseline update.** `CORPUS_BASELINE=update` is the owner's, and
   three builds from round 6 wait on it: the `formula` split (C143, +13 `formula` / +3 `text` for 12
   one-sided rows) and `list_item`'s pair (C145/C146, +31 agreed for −17 `text` with characters intact;
-  C147 found those 17 are the comparison's alignment, not the reading). Each patch is kept; neither
+  C148 found those 17 are reference fragments the key labels `text` on the wrong page). Each patch is kept; neither
   lands without that decision.
 - **Code signing** of the installers: needs signing identities that are not in this repository.
 - **macOS testing**: no Mac here; the release workflow's macOS job is the only check.
