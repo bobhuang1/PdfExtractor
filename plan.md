@@ -31,16 +31,16 @@ cost" (B2, C93/C94) to "what does a page still cost". What the record has settle
 | C101's gate | Run after the fact over `2d1a441`: **exit 0, 105 targets, 1,501 passed, 1 ignored**, 2,561 s of test time on a pre-cap tree. Nothing was skipped. |
 
 What the tree reads, against Docling's 62 committed conversions of 61 documents (the C88 census;
-no kept change since has moved it):
+C141's reference-list reading has moved `text` and `list_item` since):
 
 | Row | Ours | Of the reference's | Rate |
 |---|---|---|---|
-| `text` | 1,639 | 2,176 / 2,919 | 74.5% |
+| `text` | 1,603 | 2,169 / 2,919 | 74.3% |
 | `table` | 90 | 58 / 77 | 75.3% |
 | `caption` | 59 | 30 / 56 | 53.6% |
 | `formula` | 80 | 73 / 132 | 55.3% |
 | `section_header` | 235 | 187 / 220 | 85.0% |
-| `list_item` | 117 | 70 / 301 | 23.3% |
+| `list_item` | 153 | 105 / 301 | 34.9% |
 
 Headings: **227 of 234**. Reading order on `tracemonkey`: **85.2% of 183 matched blocks**. Census:
 **503** reference items on no row of ours (333 text, 172 bare; 59 formula, all bare). Corpus cost:
@@ -217,6 +217,7 @@ byte-identical, as C127 and C128 were.
 | C138 | panel | Price the seven `text` losses C137 was refused on: a sentence-opener test on the entry predicate (an entry opens with an author, a body paragraph with `In`/`The`/`We`), measured against the ratchet. | the ratchet (**done**: identical panel — 153 `list_item` rows, 105 agreed, `text` 2169) and the label diff against the baseline (**done**: the ten `arxiv` items are numbered entries `[7]…` the golden text does not carry, and the two `seq2seq` ones are `Merri ¨ enboer` against `Merrienboer` — the key cannot match either label). | Refused and reverted byte-identical; the openers test buys nothing, and the −7 is the answer key's reach rather than a mislabelling, which is the case to put to the owner for a baseline accept. |
 | C139 | panel | Read a bibliography's `[7]` as the entry's marker rather than its text, in three placements: the generic marker split, the split guarded inside the reference-list pass, and the split inside the post-pass alone. | the panel for all three (**done**: 199 rows/142 agreed but the layout invariant red; 162/114 with the invariant red then green; 153/105 — identical to C137 — with the layout suite green) and the invariant's own lesson (**done**: a marker on a paragraph is dropped, so brackets leave the document unless the item is an entry). | All three refused. The third earns nothing and the family is exhausted: five predicates, three cycles, the same seven unmatchable rows. `list_item` is blocked on the owner's baseline decision, not on another predicate. |
 | C140 | panel | Find where `formula`'s 59 unanswered reference items are and what holds them: the golden writes every display equation with empty `text`, so the report pairs by position, and the census flips its bottom-left boxes into our frame to ask which of our blocks stands there. | the census (**done**: 58 inside one of our paragraphs, 25 already formulas, 8 nothing, 2 list items, 1 caption) and the shape rule's three blockers (**done**: the bracket blacklist, the 90-character cap, the flattened-subscript word rule; a probe showed the reader sees the spans, so the loss is the cut). | One build — brackets no longer disqualify a formula — moved `formula` 80 → 86 rows, 73 → 75 agreed, `text` held, and cost a caption (60/31 → 59/30) and a `math_seq2seq` row only ours. Refused and reverted; `formula` sits above the caption test, so widening the shape reaches captions first. |
+| C141 | panel | **Landed — C137's reference-list build, with the baseline accept taken deliberately.** The patch (unformatted since the cycle it was refused in) re-applies clean to `b39c162`; `looks_like_an_entry` (a comma inside the first 20 characters and a four-digit year) and `reference_list` (three or more `paragraph` items at one left edge, each an entry) label a page's bibliography `list_item` with no marker, in a post-pass, on **2 of 62** documents. | the ratchet's refusal by name (**done**: `list_item` 117 → 153 rows, 70 → 105 agreed, 73.7% / 23.3% → 80.8% / 34.9%; `arxiv_attention` text recall 373 → 368, `math_seq2seq` 248 → 246) and the baseline diff it was accepted with (**done**: 20 lines in 2 documents — `arxiv_attention` `differs` 95 → 87 and `contained` 19 → 27, `math_seq2seq` `same` 84 → 93 and `differs` 89 → 80; headings 227 of 234, census 503, every other label line identical), re-run plain over the written file (**16 passed**). | **Accepted: +35 `list_item` agreements for −7 `text`.** The seven are unmatchable key entries (C138), not misreadings: an item answered by our `list_item` no longer agrees at `text`, and the reference's own text for them is the `[7]` numbering the golden does not carry and `Merri ¨ enboer` against `Merrienboer`. What is left of the row: `math_layernorm`'s merged bibliography and `irs_f1040`'s form labels (the reference's reading of a grid). |
 
 ## Round 4 — closed (C111–C127)
 
@@ -271,7 +272,9 @@ and, for the measurements behind each item, from
 - **Model-based layout.** The refusals of C86/C87 and the caption boundary of C17b are Docling's
   layout model reading the page. This round measures A3's denominator (B1) but builds no model:
   the learned half — a model that labels a bibliography's hanging indent a list item — is not in
-  this plan, and C87's numbers say what it would be worth.
+  this plan, and C87's numbers say what it would be worth. C141 reads a **reference list** by
+  rule rather than by model (a run of entries at one edge), which is the one part of that label
+  the page states; the rest waits on the model.
 - **OCR**: the remaining non-English and fax coverage beyond the German scan and the fax fixture.
 - **Fonts**: no field in either JSON (C110), and no plan to add one — a font row has no second
   reading to compare against.

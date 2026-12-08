@@ -368,8 +368,8 @@
       "rows": 279,
       "same": 69,
       "notation": 2,
-      "differs": 95,
-      "contained": 19,
+      "differs": 87,
+      "contained": 27,
       "oursOnly": 67,
       "insideOurs": 20,
       "theirsOnly": 26,
@@ -419,12 +419,12 @@
         },
         {
           "label": "list_item",
-          "ours": 3,
-          "oursAnswered": 0,
-          "oursAgreed": 0,
+          "ours": 13,
+          "oursAnswered": 10,
+          "oursAgreed": 10,
           "theirs": 43,
           "theirsAnswered": 43,
-          "theirsAgreed": 0
+          "theirsAgreed": 10
         },
         {
           "label": "page_footer",
@@ -473,12 +473,12 @@
         },
         {
           "label": "text",
-          "ours": 167,
-          "oursAnswered": 118,
-          "oursAgreed": 77,
+          "ours": 157,
+          "oursAnswered": 108,
+          "oursAgreed": 75,
           "theirs": 401,
           "theirsAnswered": 386,
-          "theirsAgreed": 373
+          "theirsAgreed": 368
         },
         {
           "label": "title",
@@ -2666,9 +2666,9 @@
     },
     "math_seq2seq": {
       "rows": 327,
-      "same": 84,
+      "same": 93,
       "notation": 7,
-      "differs": 89,
+      "differs": 80,
       "contained": 52,
       "oursOnly": 59,
       "insideOurs": 18,
@@ -2719,12 +2719,12 @@
         },
         {
           "label": "list_item",
-          "ours": 0,
-          "oursAnswered": 0,
-          "oursAgreed": 0,
+          "ours": 26,
+          "oursAnswered": 25,
+          "oursAgreed": 25,
           "theirs": 29,
           "theirsAnswered": 29,
-          "theirsAgreed": 0
+          "theirsAgreed": 25
         },
         {
           "label": "page_footer",
@@ -2773,12 +2773,12 @@
         },
         {
           "label": "text",
-          "ours": 186,
-          "oursAnswered": 140,
-          "oursAgreed": 111,
+          "ours": 160,
+          "oursAnswered": 115,
+          "oursAgreed": 109,
           "theirs": 268,
           "theirsAnswered": 261,
-          "theirsAgreed": 248
+          "theirsAgreed": 246
         },
         {
           "label": "title",

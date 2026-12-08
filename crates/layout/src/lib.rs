@@ -836,6 +836,63 @@ fn is_note_block(rows: &[Row]) -> bool {
 /// One or two characters: a superscript number up to `99`, or the symbol a document uses
 /// for its notes — including one our reading got wrong (`†` that came out as `y`, which
 /// is the marker column all the same).
+/// Whether a text is a bibliography entry's: an author list's comma and a four-digit year.
+fn looks_like_an_entry(text: &str) -> bool {
+    // The comma of the first author's initials stands within the first 20 characters of every
+    // entry (`Axelrod, A.`, `Bengio, Y., Simard, P.`); the year can be anywhere, because the
+    // styles in the corpus put it in brackets after the authors or at the end of the entry.
+    // Measured over the corpus, a comma anywhere in the paragraph is 45% precise and this
+    // 70%: a body paragraph that mentions a year usually reaches its first comma later.
+    text.chars().take(20).any(|c| c == ',')
+        && text
+            .split(|c: char| !c.is_ascii_digit())
+            .any(|run| run.len() == 4 && (run.starts_with("19") || run.starts_with("20")))
+}
+
+/// The run of consecutive paragraphs that is a page's reference list, if it has one.
+///
+/// A bibliography's entries are each a block of their own, so no paragraph rule sees them as a
+/// list — they reach the reading pages apart, one leaf each. C137 measured where the corpus's
+/// `list_item` gap is and it is here: `math_seq2seq` 29 entries, `math_layernorm` 32,
+/// `arxiv_attention` 20, and we read every one as a paragraph. Three in a row at one left edge,
+/// each with an author list's comma and a year, is what a reference list is and what a paragraph
+/// is not.
+fn reference_list(elements: &[Element]) -> Vec<usize> {
+    let mut list = Vec::new();
+    let mut run: Vec<usize> = Vec::new();
+    for (index, element) in elements.iter().enumerate() {
+        let Element::Text {
+            text, label, bbox, ..
+        } = element
+        else {
+            run.clear();
+            continue;
+        };
+        let entry = label == "paragraph" && looks_like_an_entry(text);
+        let same_edge = run.last().is_some_and(|last| {
+            let Element::Text { bbox: last, .. } = &elements[*last] else {
+                return false;
+            };
+            (last[0] - bbox[0]).abs() <= COLUMN_TOLERANCE
+        });
+        if entry && (run.is_empty() || same_edge) {
+            run.push(index);
+        } else {
+            if run.len() >= 3 {
+                list.extend(run.iter().copied());
+            }
+            run.clear();
+            if entry {
+                run.push(index);
+            }
+        }
+    }
+    if run.len() >= 3 {
+        list.extend(run.iter().copied());
+    }
+    list
+}
+
 fn is_marker_cell(text: &str) -> bool {
     let marker = text.trim();
     !marker.is_empty() && marker.chars().count() <= 2 && !marker.contains(char::is_whitespace)
@@ -2539,6 +2596,21 @@ pub fn analyze_page_with_headings(
             | Element::Picture { bbox, .. } => {
                 *bbox = clamp(*bbox, page_size);
             }
+        }
+    }
+
+    // A page's reference list is a list, and the reference reads each entry as one (C137).
+    for index in reference_list(&out) {
+        if let Element::Text {
+            label,
+            marker,
+            level,
+            ..
+        } = &mut out[index]
+        {
+            *label = "list_item".to_string();
+            *marker = None;
+            *level = None;
         }
     }
     out

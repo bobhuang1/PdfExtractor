@@ -978,7 +978,7 @@ onto that line's row, and a leader whose line our reading produced no block for 
 to have missed. Those rows are
 listed separately rather than ranked. Below the table it prints every label with its
 precision and recall over the corpus (`checkbox_unselected 47/51`, `caption 30/56`,
-`text 2176/2919`), and then the reference's items no row answers at all, grouped by label
+`text 2169/2919`), and then the reference's items no row answers at all, grouped by label
 with a sample — the two measurements that used to be findings typed from the output text.
 [progress.md](progress.md) has the report as it stands and what it found.
 

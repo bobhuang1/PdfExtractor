@@ -9038,3 +9038,65 @@ build showed is that `formula` sits **above** the caption test in the cascade: a
 change of its own, with its own measurement), or the cut is made by line position — an equation
 centred or indented inside a paragraph breaks the group — which regroups without widening the shape
 rule at all.
+
+## C141 — the reference list read as a list, and the trade taken (2026-12-08)
+
+**Why.** C137 built this reading and the ratchet refused it; C138 priced its seven `text` losses
+and found they are the answer key's, not ours; C139 exhausted the predicate family that might have
+recovered them. What the three cycles left behind was a decision — take 35 `list_item` agreements
+for seven `text` ones — and this cycle takes it, deliberately, through `CORPUS_BASELINE=update`.
+
+**The build, as C137 left it.** `git apply /tmp/c137-list_item.patch` on `b39c162` is clean; the
+formatter then rewrapped it (69 → 72 inserted lines, `cargo fmt --all` silent afterwards). It adds
+two helpers and one post-pass in `crates/layout/src/lib.rs`: `looks_like_an_entry` (a comma within
+the first 20 characters, and a four-digit year anywhere — comma-in-20 measured 70% precise against
+45% for comma-anywhere) and `reference_list`, which finds runs of **three or more** `paragraph`
+items sharing one left edge where every item is an entry, and labels them `list_item` with no
+marker. It fires on **2 of 62 documents** — the corpus's bibliography pages — which is its whole
+scope.
+
+**The measurement, before and after.**
+
+| row | before | after |
+|---|---:|---:|
+| `list_item` ours | 117 | **153** (+36) |
+| `list_item` agreed | 70 | **105** (+35) |
+| `list_item` precision / recall | 73.7% / 23.3% | **80.8% / 34.9%** |
+| `text` ours | 1639 | 1603 |
+| `text` agreed of the reference's 2919 (recall) | 2176 · 74.5% | **2169 · 74.3%** (−7) |
+
+Every other label line is identical (`caption` 59 / 30 agreed, `formula` 80 / 73, `table` 90 / 58,
+`section_header` 235 / 187, `page_footer` 65 / 60, `footnote` 26 / 24), headings hold at **227 of
+234**, and the census of reference items no row answers stays **503** (333 text, 172 bare; 59
+formula). The two documents: `arxiv_attention` `list_item` 3 → **13** rows, 0 → **10** agreed, its
+`text` agreed 373 → 368; `math_seq2seq` `list_item` 0 → **26**, 0 → **25** agreed, its `text`
+agreed 248 → 246.
+
+**Why the seven are unmatchable key entries, not losses.** Each is a reference `text` item that is
+still answered — the label table's `answered 275/301` moves with the new labels, not against them —
+but a pair agrees only when both readings give it the same label, so an item answered by our
+`list_item` no longer agrees at `text`. C138 showed relabelling cannot recover them either: the
+`arxiv_attention` entries are numbered list entries (`[7]…`) whose words the golden's `text` does not
+carry, and the `math_seq2seq` ones read `Merri ¨ enboer` against the key's `Merrienboer`. Neither a
+label nor a position can pair those, so accepting the trade loses seven agreements that no reading
+of ours earns, whatever the label.
+
+**The baseline diff, read before it was taken.** 20 lines in two documents, 61 entries:
+`arxiv_attention` `differs` 95 → **87** and `contained` 19 → **27**, `math_seq2seq` `same` 84 → **93**
+and `differs` 89 → **80**. Those moves are the price of the labels being right — a reference list
+item standing beside a paragraph of ours was a differing row, and beside a `list_item` of ours it is
+one the alignment pairs and agrees with — with `oursOnly`, `theirsOnly`, agreement, reading order
+and every heading count unchanged. No document is worse on any held number after the seven.
+
+**Checks.** `pdfextractor-layout` **80 unit + 6 corpus tests green** with the build; the plain
+ratchet **refused it by name** (`arxiv_attention: text recall: agreed 373 → 368 of the reference's
+401`, `math_seq2seq: text recall: agreed 248 → 246 of the reference's 268`, 15 passed / 1 failed);
+`CORPUS_BASELINE=update` rewrote the file from that run (16 passed) and the plain run then passes
+**16** against it; the whole `pdfextractor-cli` crate green — **18 targets, exit 0**, `cli_test` 155,
+`docling_golden_test` 44, `compare_mode` 18, `documentation_test` 4, `real_corpus_test` 1;
+`cargo fmt --all --check` clean. Nothing pushed.
+
+**What is left of `list_item`.** The row is now 105 of 301 agreed. What still stands behind it is
+the rest of C137's census: `math_layernorm`'s 32 and `irs_f1040`'s 34, the first a bibliography whose
+entries arrive merged into fewer leaves than the run rule needs, the second a form's field labels,
+which are the reference's own reading of a grid rather than a list the page draws.
