@@ -9100,3 +9100,60 @@ ratchet **refused it by name** (`arxiv_attention: text recall: agreed 373 → 36
 the rest of C137's census: `math_layernorm`'s 32 and `irs_f1040`'s 34, the first a bibliography whose
 entries arrive merged into fewer leaves than the run rule needs, the second a form's field labels,
 which are the reference's own reading of a grid rather than a list the page draws.
+
+## C142 — the display cut, measured by position (2026-12-08)
+
+**Why.** C140's census: 58 of the reference's 94 textless formulas sit inside one of our paragraphs,
+and the shape route to them — relaxing `formula_shaped` — reached the caption test first and was
+refused. This cycle takes the other route C140 named: **cut by position**. A line that carries a
+relation or a notation mark, is set in from the body's left edge and stops short of its right one,
+breaks the group, and a one-line group at that position is labelled `formula`. `formula_shaped`
+itself is not touched, so the caption cascade is not reopened.
+
+**Three builds, each measured.**
+
+1. **Position alone** (`carries_equation`, a left inset of an em, not full width). `formula`
+   80 → **132** rows and 73 → **99** agreed (precision 96.1%, recall 55.3% → 75.0%), `text` agreed
+   2169 → 2170 over 2916 reference items (three of them moved to `formula`). **Refused on five
+   documents:** `math_batchnorm` `differs` 97 → 99, only ours 69 → 70, agreement 100.0% → 99.9%;
+   `math_gan` 70 → 72 and 88 → 92; `math_layernorm` 76 → 78 and 72 → 75; `math_seq2seq` 80 → 83
+   and 59 → 66; `tracemonkey` only ours 97 → 110, text agreed 238 → 234, agreement 99.1% → 98.3%.
+   Read off its 13 new formulas, the false positives are two kinds: prose lines that happen to hold
+   an `=` (`i=2. This is the first iteration of the outer loop…`) and page 13's mis-decoded code
+   (`4:<8+=7/,<6:F+?564#0D1(23#`), which is indented and short exactly as a display is.
+2. **With `formula_shaped`'s own ending rule** (a display ends no sentence: no trailing `.:;,!?`).
+   `formula` 80 → **119** rows, 73 → **93** agreed, `text` back to 2169; still five documents worse,
+   `tracemonkey` only ours 97 → 108 and three `text` agreements, so the guard is right and not
+   enough.
+3. **With the shape a set-apart equation has** — `set_apart_equation_shaped`, which is
+   `formula_shaped` with exactly C140's three blockers relaxed and nothing else: a bracket is a
+   mark rather than a mis-decoding, there is no 90-character cap (a GAN objective is longer than a
+   line of prose), and one unknown long word is a name (`pdata`) while two make a sentence. The
+   mis-decoding marks (`<>?$%&{}\\`) stay disqualifying, and a line at a hanging indent's edge is
+   excluded — it is an entry's continuation, not a display (the first build read a bibliography's
+   `5(2), 157–166.` as a call). **`formula` 80 → 88 rows, 73 → 81 agreed** (97.6% precise, recall
+   61.4%), **`text` agreed 2169 → 2172**, ours 1603 → 1610.
+
+**The refusal, and what it is worth.** Build 3's cost is four documents and five one-sided rows:
+`math_batchnorm` `differs` 97 → 98; `math_gan` 70 → 71 and only ours 88 → 90; `math_layernorm`
+76 → 78 and 72 → 73; `math_seq2seq` only ours 59 → 60. Every new formula is a real display — `σ`,
+`μ`, `E`, `Var`, `tanh`, `V(G, D)` — so this is not a misreading, it is the row count: eight
+`formula` agreements and three `text` ones bought with five rows the reference does not have.
+Refused and reverted byte-identical; patch kept at `/tmp/c142-display_cut.patch`. The accept would
+be the owner's call, as C141's was, and it is a much smaller argument than C137's.
+
+**Why the rows are structural.** Our line builder sets several displays on **one baseline** where
+the reference has one item each. `math_layernorm` page 2's cut line holds **three** equations
+(`ali = σ… μli = … σil = …`) and the reference has three formula items on that page; so the cut
+earns one agreement, leaves the reference's other two where they were, and stops the paragraph it
+came out of agreeing. The same shape on `math_gan` page 4 (5 reference formulas, one merged line of
+ours), `math_batchnorm` page 1 (5) and `math_seq2seq` page 13 (8). The position is right; the line
+is too wide.
+
+**Checks.** `pdfextractor-layout` **80 + 6 green** on all three builds; the ratchet refused each
+with the lines quoted above; after `git checkout -- crates/layout/src/lib.rs` the tree is
+byte-identical to `9542979`, whose ratchet passes 16. Nothing pushed.
+
+**What the next cycle can take from this.** The merge, not the label: split a line that carries
+more than one relation at its second, so three displays set on one baseline are three items. Build
+3's numbers are the price of the cut; the merge is what decides how many items it yields.
