@@ -9296,3 +9296,32 @@ is byte-identical to `b4f6888`. Nothing pushed.
 require the run to stand under a reference heading, or to reach the page's right margin as a set of
 entries does, so a page's algorithm steps and its advantages list stay prose. Build 3's numbers are
 what that gate has to keep.
+
+## C146 — what the pass costs on the new paragraphing, isolated (2026-12-08)
+
+**Why.** C145 named the gate as the next cycle's opening measurement, but the first question is
+which of the two rules the `math_gan` loss belongs to. So the cycle isolates them: C145's hanging
+split alone, with C141's reference-list pass switched off.
+
+**The isolation.** `reference_list`'s loop short-circuited (`take(0)`) over C145's patch, and the
+ratchet run: `text` agreed **2176** — seven better than the accepted baseline's 2169, and **no
+document reads worse** (the only two refusals are `arxiv_attention` and `math_seq2seq`, and both
+only because the pass is off: `list_item` recall 10 → 0 and 25 → 0). `list_item` falls to 116 rows /
+70 agreed for the same reason. **So the hanging split is a pure gain on `text`, and the whole of
+`math_gan`'s loss is the pass's behaviour on the new paragraphing.**
+
+**The pair, and why it cannot be split.** C145's build 3 over the pass: `list_item` 153 → 184 rows /
+105 → **136** agreed, `text` 2169 → 2152 with `math_gan` the only document worse. `math_gan`'s own
+**character agreement stays 100.0%** and its rows go 192 → 206: every character the reference holds
+is still read, and 17 `text` pairs became `list_item` ones. And the split cannot land alone: with
+the pass off, `list_item` returns to 116 / 70, which un-earns C141's accepted 153 / 105.
+
+**The refusal, and the decision it leaves.** The pair is +31 `list_item` agreements for −17 `text`
+agreements with math_gan's characters intact — a trade the ratchet holds, so it is **refused and
+reverted byte-identical**; C145's patch stays at `/tmp/c145-hanging-list.patch` and is the build an
+accept would take. The `list_item` family now couples two rules, and the question for the owner is
+the pair, not the hypothesis.
+
+**Checks.** `pdfextractor-layout` **80 + 6 green** with the patch and with the pass short-circuited;
+the three ratchet runs quoted (C145's builds 1–3 and this isolation); tree byte-identical to
+`a30b3c5` after `git checkout --`, `documentation_test` unaffected, nothing pushed.
