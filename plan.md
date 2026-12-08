@@ -255,8 +255,10 @@ measured it: the position cut with the split reads **86 of 132** `formula` items
 three more `text` ones, for **12 one-sided rows and 4 differing rows** in four documents. The reading
 is right — C143 showed the reference merges the same three parts we were merging — so what is left is
 the owner's decision on the rows, exactly as `list_item` was at C140. (2) **The column-by-column block
-order** — C17a's ordering half, and the missing code listing before the caption, because without it
-the caption has nothing to follow. (3) **`list_item`'s remainder**: `math_layernorm`'s merged
+order** — C17a's ordering half, and the code listing before the caption, because without it
+the caption has nothing to follow. C144 priced that listing: **88** reference `code` items, **85 of
+them without a box**, so three can ever be scored, and the lane that reads them costs C132/C133's
+rows — a quality item, not a panel win. (3) **`list_item`'s remainder**: `math_layernorm`'s merged
 bibliography and `irs_f1040`'s 34 form labels, which C123 showed are answered and unagreed and
 which cost agreement and order to close. (4) **The `.doc` conversion cache**, on the owner's
 decision. Each cycle still either lowers a held number or is refused and reverted byte-identical,
@@ -268,12 +270,14 @@ as C130, C132–C135, C137–C140 and C142 were.
 priced as the whole of its residual cost. C143 built it and measured what stands on the key's
 side of that line, which changes the shape of the question: the reference holds **one** `formula`
 where the split reads three, so the family is an accept decision (86 of 132 against 73, for 12
-one-sided rows) rather than another rule — the same place `list_item` reached at C140. The order
-of what a round 6 needs, in the round 5 closure above, is unchanged by it.
+one-sided rows) rather than another rule — the same place `list_item` reached at C140. C144 then
+counted the second item's prerequisite and found it worth **three** placeable agreements rather
+than a workstream. The order of what a round 6 needs, in the round 5 closure above, is unchanged.
 
 | Cycle | Workstream | What it measured or built | Its own check | Where it stopped |
 |---|---|---|---|---|
 | C143 | panel | **Measured, and refused — the split is right about the page and finer than the key.** C142's cut plus the line-assembly rule the round asked for: two equation-bearing runs are not joined across a ≥ 1.5 em gap, so the three parts of `math_layernorm` page 2's equation (x 155.05 / 250.87 / 341.73, gaps of 2.1 em) are three lines and three `formula` items. | the geometry first (**done**: one printed line at y ≈ 402, the number `(2)` at the margin) and the ratchet (**done**: `formula` 80 → **101** rows / 73 → **86** agreed, `text` 2169 → 2172, cost 12 one-sided rows and 4 differing rows in 4 documents — `math_batchnorm` only ours 69 → 73, `math_layernorm` 72 → 77, `math_gan` 88 → 90, `math_seq2seq` 59 → 60). | Reverted byte-identical, both patches together at `/tmp/c143-display_split.patch`. **The finding corrects C142:** the reference holds **one** `formula` at that line (t 394.1–420.5) carrying all three parts, so the split earns one agreement and adds two rows the key does not have. The `formula` family is now an accept decision, like `list_item`'s after C140. |
+| C144 | panel | **Measured, read-only — the code listing is worth three items, not eighty-eight.** Round 6's second item is the block order, and C135's prerequisite for it is `tracemonkey`'s code listing. The census: the reference holds **88** `code` items — `README` 84, `tracemonkey` 3, `drawing` 1 — and **85 of them carry `prov: []`**, no page and no box, so no reading can pair them (the panel has no `code` row and the no-row census excludes them for the same reason); `drawing`'s one is a Russian digest the reference mislabels. | the three placeable items (**done**: `tracemonkey` pages 2 and 3, numbered listings x 317–505, page 2's lines 1–6 at y 72.8–130.0) and where we hold them (**done**: all three inside our paragraphs — page 2 splits lines 3/5/6 into paragraphs at x = 317 and splices lines 1/2/4 into the left column, `required4 for (v`). | No build. Reaching them needs the lane C132/C133 measured at **+10…12 one-sided rows** (and −4 items, 1.2 points of order), or C134's gated lane at −0.7 points of order; three agreements do not pay for either. `Run` also carries no face, so a monospaced rule needs new plumbing from the parser for the same three items. The ordering half of C17a stays a quality item. |
 
 ## Round 4 — closed (C111–C127)
 

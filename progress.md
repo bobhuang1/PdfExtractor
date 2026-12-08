@@ -9203,3 +9203,45 @@ lines quoted above; after `git checkout -- crates/layout/src/lib.rs` the tree is
 reading is better on both sides of the panel (`formula` 86 of 132 against 73, `text` +3) and every
 rule that reaches it costs one-sided rows, because the comparison's key merges what we read apart.
 What is left is the owner's accept decision, not another predicate.
+
+## C144 — the code listing, counted (2026-12-08)
+
+**Why.** The round's second item is the column-by-column block order, and C135 named its first
+prerequisite: the block the reference puts before `tracemonkey`'s caption is the right column's code
+listing, which our reading holds only as paragraph fragments. This cycle counts what that block is
+worth before anything is built.
+
+**What the reference has.** `code` is the one Docling label we never emit, and the corpus's
+reference holds **88** of them in three documents: `README` **84**, `tracemonkey` **3**, `drawing`
+**1**. But **85 of the 88 carry `prov: []`** — no page and no box — so no reading of ours can pair
+them at all: the panel has no `code` row, the report's "items no row answers at all" census (503)
+excludes them for the same reason, and `drawing`'s one is not even a listing (a Russian news digest
+the reference calls code). **Three items can ever be scored**: `tracemonkey` page 2 (one, lines 1–6
+at x 317–505, y 72.8–130.0) and page 3 (two), each a numbered listing the reference holds whole.
+
+**What we hold there.** All three sit inside one of our paragraphs. Page 2 shows the shape: lines
+3, 5 and 6 are paragraphs of their own at x = 317 (`5 primes[k] = false;`), while lines 1, 2 and 4
+are spliced into the left column's prose — the row `Every compiled trace contains all the guards
+(checks) required4 for (v…` is the sentence and the listing's line 4 on one baseline. So the block
+is neither missing nor read: it is cut by the page's gutter and rejoined by `paragraphs_in`, which
+is C132's lane problem exactly.
+
+**Why no build is taken.** Reaching those three needs the lane that cuts them from the column, and
+C132/C133 measured it: `math_batchnorm` rows only ours 69 → **81** and 69 → **79**, `math_seq2seq`
+59 → 60, `tracemonkey` −4 items and 1.2 points of order; C134's gated lane costs 0.7 points of
+`tracemonkey` order instead. Three placeable agreements do not pay for either, so item (2)'s
+prerequisite closes as **priced, not built**.
+
+**A second reason, and the plumbing it would need.** `Run` carries `font_size`, `bold`, `rotated`,
+`row` and `cut` — **no face** — so a monospaced-listing rule is not available where the paragraphing
+decides. The face is known to the parser (`/BaseFont` is read, and `standard14::face` recognises
+Courier), but carrying it to the layout is new plumbing across two crates for the same three items.
+
+**Checks.** Read-only: no source changed, the tree is byte-identical to `58595d2`, nothing rebuilt
+and nothing pushed. Every figure above is read off the committed references and the C115 reading of
+the three documents.
+
+**What this leaves for the plan.** The ordering half of C17a remains a **quality** item — the
+caption has nothing to follow only because the listing is fragments — and its panel value is three
+agreements, not the 88 the label suggests. The next item with a real number behind it is
+`list_item`'s remainder: `math_layernorm`'s merged bibliography and `irs_f1040`'s 34 form labels.
