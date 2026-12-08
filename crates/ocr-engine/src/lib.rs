@@ -130,22 +130,36 @@ const DETECT_SETTLED_SCORE: f64 = 1500.0;
 #[cfg(feature = "tesseract")]
 const DETECT_MARGIN: f64 = 1.35;
 
-/// How close to the page's own edge a line has to stand to count as flush with it, as a
-/// share of the page's width. Two per cent is a scan's registration error, not a margin.
+/// How close to the detector's sample edge a line has to stand to count as flush with it, as
+/// a share of the sample's width. Two per cent is a scan's registration error, not a margin.
+#[cfg(feature = "tesseract")]
 const DETECT_EDGE_TOLERANCE: f64 = 0.02;
 
-/// The fewest lines a page can have and still have an edge share that means anything.
+/// The same tolerance in pixels: a sample narrow enough that two per cent is under three
+/// pixels keeps three, which is the thinnest a stroke is once the page is reduced.
+#[cfg(feature = "tesseract")]
+const DETECT_EDGE_FLOOR_PX: f64 = 3.0;
+
+/// The fewest lines a page can have and still have an edge share that means anything. With
+/// `DETECT_EDGE_MIN_SHARE` below, four lines are two flush ones — the least that can say a
+/// page is set to one edge rather than centred. Every scanned fixture here has tens of lines.
+#[cfg(feature = "tesseract")]
 const DETECT_EDGE_LINES: usize = 4;
 
-/// How much more often the lines must stand flush on the left than on the right before the
-/// stored reading is believed without reading the half turn: three times. C109 measured a
-/// page of running text at 1.00 on the left against 0.20–0.33 on the right, and its flipped
-/// copy at the mirror of that, so 3× separates the two with room. A page flush on neither
-/// side — centred, or ragged both ways — keeps the half turn.
+/// How much more often the lines must stand flush on the left than on the right: three times.
+///
+/// The *turned* class is excluded by `DETECT_EDGE_MIN_SHARE`, not by this: C109 measured a page
+/// of running text at 1.00 on the left against 0.20–0.33 on the right, and its turned copy at
+/// the mirror (0.20–0.33 on the left). What this rejects is justified text, flush on both sides
+/// (1.0 against 1.0 fails here) and measured at 1.1–1.5×. It is calibrated to the tightest true
+/// positive, `scanned.pdf`'s 1.00 against 0.33 — 3.03 — so a narrower page of running text still
+/// clears it.
+#[cfg(feature = "tesseract")]
 const DETECT_EDGE_MARGIN: f64 = 3.0;
 
-/// At least this share of the lines flush on the left, so two flush lines out of twenty
-/// cannot authorize the skip on their own.
+/// At least this share of the lines flush on the left, so two flush lines out of twenty cannot
+/// authorize the skip on their own, and so a turned page (0.14–0.33) never does.
+#[cfg(feature = "tesseract")]
 const DETECT_EDGE_MIN_SHARE: f64 = 0.5;
 
 /// An OCR engine bound to one language.
@@ -267,33 +281,29 @@ impl OcrEngine {
         {
             let sample = detection_sample(image_bytes, limits)?;
 
-            let stored = reading_score(&self.read_turn(&sample, QuarterTurn::AsStored)?);
-            // The half turn is the cheap half of this check only in principle: it is one more
-            // full recognition of the page, and a page's own ink says whether it is needed.
-            // A page whose lines stand flush on the left `DETECT_EDGE_MARGIN` times as often
-            // as on the right is a page of running text the right way up, so the half turn is
-            // not read at all — and the quarter turns are still read below when the stored
-            // reading is weak, which is the shape a sideways page makes.
+            let stored = self.read_turn(&sample, QuarterTurn::AsStored)?;
+            // The half turn is the expensive half of this check in practice: one more full
+            // recognition of the page. The page's own ink says whether it is needed — a page
+            // whose lines stand flush on the left `DETECT_EDGE_MARGIN` times as often as on
+            // the right is running text the right way up, so the half turn is not read. The
+            // quarter turns are still read below when the stored reading is weak, which is
+            // the shape a sideways page makes.
             let edges = aligned_edges(&sample);
-            if let Some((left, right)) = edges {
-                tracing::debug!("the stored page's edges: left {left:.2}, right {right:.2}");
-            }
-            let cleared = edges.filter(|(left, right)| edges_clear(*left, *right));
-            if let Some((left, right)) = cleared {
-                tracing::debug!(
-                    "the stored reading stands flush on the left {left:.2} against {right:.2} \
-                     on the right: the half turn is not read"
-                );
-            }
+            let flush = edges.is_some_and(|(left, right)| edges_clear(left, right));
+            tracing::debug!(
+                "the page's own edges (left, right): {edges:?}; half turn read: {}",
+                !flush
+            );
             let mut readings = vec![(QuarterTurn::AsStored, stored)];
-            if cleared.is_none() {
-                let turned = self.read_turn(&sample, QuarterTurn::Clockwise180)?;
-                readings.push((QuarterTurn::Clockwise180, reading_score(&turned)));
+            if !flush {
+                readings.push((
+                    QuarterTurn::Clockwise180,
+                    self.read_turn(&sample, QuarterTurn::Clockwise180)?,
+                ));
             }
             if stored < DETECT_SETTLED_SCORE {
                 for turn in [QuarterTurn::Clockwise90, QuarterTurn::Clockwise270] {
-                    let read = self.read_turn(&sample, turn)?;
-                    readings.push((turn, reading_score(&read)));
+                    readings.push((turn, self.read_turn(&sample, turn)?));
                 }
             }
             tracing::debug!("orientation readings (turn, score): {readings:?}");
@@ -306,9 +316,9 @@ impl OcrEngine {
         }
     }
 
-    /// Recognise the reduced page in one turn, as stored or turned.
+    /// Recognise the reduced page in one turn and score what came back.
     #[cfg(feature = "tesseract")]
-    fn read_turn(&mut self, sample: &image::GrayImage, turn: QuarterTurn) -> Result<OcrResult> {
+    fn read_turn(&mut self, sample: &image::GrayImage, turn: QuarterTurn) -> Result<f64> {
         let turned = match turn {
             QuarterTurn::AsStored => sample.clone(),
             QuarterTurn::Clockwise90 => image::imageops::rotate90(sample),
@@ -319,7 +329,7 @@ impl OcrEngine {
         image::DynamicImage::ImageLuma8(turned)
             .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
             .context("failed to encode the image for its orientation check")?;
-        self.recognize(&png)
+        Ok(reading_score(&self.recognize(&png)?))
     }
 
     /// Recognise text in an encoded image (PNG, JPEG, TIFF, BMP...).
@@ -382,67 +392,63 @@ fn downscale_for_detection(bitmap: &image::DynamicImage) -> image::GrayImage {
 }
 
 /// A pixel darker than this is ink: text or a rule.
-const INK: u8 = 160;
+///
+/// The detector measures on a *downscale*, whose glyph edges are antialiased grey, so this is
+/// higher than `preprocess::INK`'s 128 — that one asks a different question of full-resolution
+/// pixels (a speck is paper or ink, with nothing in between).
+#[cfg(feature = "tesseract")]
+const SAMPLE_INK: u8 = 160;
 
-/// A row of the page counts as a text line when it holds this share of the darkest row's
-/// ink: the gap between two lines is blank, and a descender must not split one in two.
-const LINE_SHARE: f64 = 0.15;
+/// A row counts as a line of text when it holds this share of the page's darkest row: the gap
+/// between two lines is blank, and a descender must not split one line in two.
+#[cfg(feature = "tesseract")]
+const LINE_INK_SHARE: f64 = 0.15;
 
-/// The page's text lines as their ink's `(left, right)` columns, top to bottom.
+/// The page's lines, each as its ink's `(left, right)` columns, top to bottom.
+///
+/// One pass over the sample: a row's ink is counted and its extent found together, and a band
+/// of rows between two blanks is one line.
+#[cfg(feature = "tesseract")]
 fn ink_lines(sample: &image::GrayImage) -> Vec<(u32, u32)> {
     let (width, height) = sample.dimensions();
-    let ink = |x: u32, y: u32| sample.get_pixel(x, y)[0] < INK;
-    let profile: Vec<u64> = (0..height)
-        .map(|y| (0..width).filter(|x| ink(*x, y)).count() as u64)
-        .collect();
-    let darkest = profile.iter().copied().max().unwrap_or(0) as f64;
+    let raw = sample.as_raw();
+    let mut ink = vec![0u64; height as usize];
+    let mut extent: Vec<Option<(u32, u32)>> = Vec::with_capacity(height as usize);
+    for y in 0..height as usize {
+        let row = &raw[y * width as usize..][..width as usize];
+        let mut left = u32::MAX;
+        let mut right = 0;
+        for (x, value) in row.iter().enumerate() {
+            if *value < SAMPLE_INK {
+                let x = x as u32;
+                left = left.min(x);
+                right = right.max(x);
+                ink[y] += 1;
+            }
+        }
+        extent.push((left != u32::MAX).then_some((left, right)));
+    }
+    let darkest = ink.iter().copied().max().unwrap_or(0) as f64;
     if darkest <= 0.0 {
         return Vec::new();
     }
-    let threshold = darkest * LINE_SHARE;
+    let threshold = darkest * LINE_INK_SHARE;
     let mut lines = Vec::new();
-    let mut start: Option<u32> = None;
-    for y in 0..=height {
+    let mut open: Option<(u32, u32)> = None;
+    for y in 0..=height as usize {
         // The row past the page closes a line still open on it.
-        let on = y < height && profile[y as usize] as f64 >= threshold;
-        match (on, start) {
-            (true, None) => start = Some(y),
-            (false, Some(from)) => {
-                if let Some(span) = ink_span(sample, &profile, from, y, threshold) {
-                    lines.push(span);
-                }
-                start = None;
-            }
-            _ => {}
+        if y < height as usize && ink[y] as f64 >= threshold {
+            open = Some(match (open, extent[y]) {
+                (Some((left, right)), Some((from, to))) => (left.min(from), right.max(to)),
+                (Some(edge), None) => edge,
+                (None, Some(edge)) => edge,
+                (None, None) => (u32::MAX, 0),
+            });
+        } else if let Some(line) = open.take() {
+            lines.push(line);
         }
     }
     lines
-}
-
-/// One line band's ink columns: the leftmost and rightmost ink between two rows, or `None`
-/// when the band holds none.
-fn ink_span(
-    sample: &image::GrayImage,
-    profile: &[u64],
-    from: u32,
-    to: u32,
-    threshold: f64,
-) -> Option<(u32, u32)> {
-    let (width, _) = sample.dimensions();
-    let mut left = u32::MAX;
-    let mut right = 0;
-    for y in from..to {
-        if (profile[y as usize] as f64) < threshold * 0.5 {
-            continue;
-        }
-        for x in 0..width {
-            if sample.get_pixel(x, y)[0] < INK {
-                left = left.min(x);
-                right = right.max(x);
-            }
-        }
-    }
-    (left != u32::MAX).then_some((left, right))
 }
 
 /// The share of the page's text lines whose left edge stands within
@@ -455,14 +461,14 @@ fn ink_span(
 /// few lines for a share to mean anything.
 ///
 /// The measure is the ink's, not a reading's: Tesseract trims a line's box to the glyphs it
-/// is sure of, which is why C109 measured this on the pixels. It is the same reduction the
-/// detector already holds, so it costs one pass over the sample.
+/// is sure of, which is why C109 measured this on the pixels.
+#[cfg(feature = "tesseract")]
 fn aligned_edges(sample: &image::GrayImage) -> Option<(f64, f64)> {
     let lines = ink_lines(sample);
     if lines.len() < DETECT_EDGE_LINES {
         return None;
     }
-    let tolerance = (f64::from(sample.width()) * DETECT_EDGE_TOLERANCE).max(3.0);
+    let tolerance = (f64::from(sample.width()) * DETECT_EDGE_TOLERANCE).max(DETECT_EDGE_FLOOR_PX);
     let leftmost = lines.iter().map(|(left, _)| *left).min()? as f64;
     let rightmost = lines.iter().map(|(_, right)| *right).max()? as f64;
     let total = lines.len() as f64;
@@ -479,9 +485,10 @@ fn aligned_edges(sample: &image::GrayImage) -> Option<(f64, f64)> {
     Some((left, right))
 }
 
-/// Whether the stored reading's edges are decisive enough to believe it without reading the
-/// half turn: at least half its lines flush on the left, and three times as many there as on
-/// the right (see `DETECT_EDGE_MARGIN`).
+/// Whether the page's own edges are decisive enough to believe it without reading the half
+/// turn: at least half its lines flush on the left, and `DETECT_EDGE_MARGIN` times as many
+/// there as on the right.
+#[cfg(feature = "tesseract")]
 fn edges_clear(left: f64, right: f64) -> bool {
     left >= DETECT_EDGE_MIN_SHARE && left >= DETECT_EDGE_MARGIN * right
 }

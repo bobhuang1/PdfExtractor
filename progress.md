@@ -8549,3 +8549,54 @@ cycle's.
 **Checks.** `pdfextractor-layout` 82 green with the rule; `corpus_report_test` 15/1 with the exact
 line above; the 62-document corpus converted and compared byte-for-byte (1 changed); the tree
 reverted.
+
+## C131 — the half-turn check's own weight (2026-12-08)
+
+**Why.** C115's rule was kept on its numbers, not on its diff. Read for what it carried, the
+254-line change held one real defect and four things to cut:
+
+| what it carried | what replaces it |
+|---|---|
+| `read_turn` widened to `Result<OcrResult>`, and all three call sites re-scored it with `reading_score(&…)` | `Result<f64>` again: the score is the only thing anyone reads |
+| `ink_span` walked every line band a second time, keeping rows above `threshold * 0.5` — a 7.5% cutoff with no measurement behind it | folded into `ink_lines`: one pass counts a row's ink and finds its extent together, so the second threshold has nothing left to do |
+| `.max(3.0)` pixel floor, unnamed | `DETECT_EDGE_FLOOR_PX` |
+| `edges` then `cleared` — the same `Option` before and after a filter — with two `debug!` lines | one `is_some_and` and one line that prints the pair and the verdict |
+| consts and four helpers outside `#[cfg(feature = "tesseract")]` | gated like everything that uses them: a no-feature build had gained `aligned_edges` and `edges_clear` `never used` warnings |
+| `INK = 160` beside `preprocess::INK = 128` | `SAMPLE_INK`, with the reason it differs — the detector measures a downscale, whose glyph edges are grey |
+
+The comments were the other half: `DETECT_EDGE_MARGIN` now says that the *turned* class is
+excluded by `DETECT_EDGE_MIN_SHARE` and that what the margin rejects is justified text (1.0
+against 1.0, and 1.1–1.5× measured), calibrated to the tightest true positive — `scanned.pdf`'s
+1.00 against 0.33, 3.03. `DETECT_EDGE_LINES` now says four lines are two flush ones.
+`DETECT_EDGE_TOLERANCE` is stated as a share of the **sample**, which is what it measures.
+
+**The proof that no decision moved.** The rule consumes the edge shares and nothing else, so the
+four fixtures were re-read under the new code (`RUST_LOG=pdfextractor_ocr_engine=debug`):
+
+| fixture | edges | half turn | readings |
+|---|---|---|---|
+| `photos/01_flat.png` | 1.00 / 0.25 | not read | `AsStored` 9421 |
+| `invoice_scan.png` | 1.00 / 0.17 | not read | `AsStored` 5546 |
+| `scanned.pdf` | 1.00 / 0.33 | not read | `AsStored` 8516 |
+| `photos/08_upside_down.png` | 0.14 / 1.00 | read | `AsStored` 3484, `Clockwise180` 10513 → **180** |
+
+Byte-for-byte the table C115 recorded. The one semantic difference the fold introduces — extents
+now include every inked row of a band, not only those above 7.5% of the darkest row, which can
+only widen a line — does not show in a single share on any fixture, and a share is the whole
+input to the rule.
+
+**Checks.** `rustfmt --check` clean; `cargo clippy -p pdfextractor-ocr-engine --all-targets
+--locked -- -D warnings` clean; `ocr-engine` **20 unit + 5 integration tests passed** (42.7 s,
+the upright/sideways/upside-down photo decisions among them); `cargo check --no-default-features`
+now emits **0 warnings**, where it emitted the two new dead-code ones before; and the four OCR
+inputs C115 kept as its after-tree — `01_flat`, `02_skew`, `03_backlit`, `invoice_scan` — come
+out **byte-identical** to it (`diff` empty), so the widening did not reach a single JSON. No
+timing claim: the runs above are the dev profile, and the change removes work rather than adding
+it. Not re-run: the full 62-document sweep and the 17-minute `ocr_quality_test` — the shares are
+the rule's whole input and did not move on any fixture, which is the narrower check for a
+refactor that touches nothing else.
+
+**What it leaves.** The rule, its constants and their values are untouched: this cycle cut weight
+and wrote down the calibrations, so the next question about `DETECT_EDGE_MARGIN` starts from the
+3.03 rather than from 3.0. Dropping the margin to 2.0 for headroom is the review's one remaining
+offer, and it is a behaviour change, priced and not taken.
