@@ -8393,3 +8393,57 @@ a line a footer when it recurs there (modulo the page number and date) — the s
 
 **Checks.** `pdfextractor-layout` 80 unit tests green with the rule in; `corpus_report_test` **15
 passed, 1 failed** — the ratchet above; the tree reverted, so nothing is held by this cycle.
+
+## C128 — round 5 opens: the caption splice is 7 of 56, and cutting it costs three documents (2026-12-08)
+
+**Why.** Round 4 closed with the column model as round 5's first item. It is the plan's largest
+deferred piece, so this cycle measures its target before designing anything, then builds the one
+narrow cut the measurement supports.
+
+**The scope, measured.** "A caption marker mid-paragraph" is not the splice: 48 of our paragraphs
+carry one and almost all are citations (`… see Figure 1 for …`, `In Table 2, the test set results
+are reported …`). The splice is a *reference caption* inside one of our blocks, and there are
+**7 of them, in 2 documents**:
+
+| document | spliced | of its captions |
+|---|---:|---:|
+| `tracemonkey` | **6** | 12 |
+| `math_batchnorm` | **1** | 5 |
+
+That is the whole caption half of the column model across the 62-document corpus: seven items, two
+documents. (The reference is not cleaner than we are: Docling's own `Figure 1` caption continues
+with the right column's words — `… Eratosthenes. primes is initialized to an array …` — so what is
+being matched is where an item *ends*, not its text.)
+
+**The build and why it is the narrow form.** A splice begins a **cell**: the PDF starts a span at
+`Figure 1.` (C125's dump shows the caption and the right column's first line arriving as one span,
+`[317.0→781.9]`). A citation keeps the marker inside a span. So the cut is placed where the row's
+cell opens with a caption word and a number — two rules, one in `runs_of` (break the row there) and
+one in the line assembly (do not merge that run back into the line before it, which is what the
+splice does downstream). Both are registered on `starts_caption_marker`, and the pinned test
+`a_caption_beside_column_text_is_spliced_into_it` was rewritten to its new contract — it now reads
+two items, the second labelled `caption`.
+
+**The ratchet refused it, with the cost in full.**
+
+```
+math_batchnorm: rows only ours 69 → 70, 18 of them a piece of one item of the reference's, text recall: agreed 105 → 104 of the reference's 136
+math_layernorm: text recall: agreed 280 → 278 of the reference's 363
+tracemonkey:    rows that differ 144 → 147, rows only ours 97 → 99, 27 of them a piece of one item of the reference's
+```
+
+The caption becomes an item with the right label, but its **bbox is the whole cell** — 317 → 781.9,
+the caption's words *and* the right column's — so the row still does not stand beside the
+reference's caption, and the item is counted as one of ours the reference has nothing on. Three
+documents get worse and no caption agrees: refused, reverted byte-identical
+(`git checkout crates/layout/src/lib.rs`).
+
+**What this leaves.** The caption's **extent**: the item has to end where its lane ends, and the
+lane's right edge is not in the PDF's spans — it is in the neighbouring rows, where the right
+column's own cells stop at 556 and this cell runs on to 781.9. That is the column model proper
+(C17a), and this cycle prices it: seven captions in two documents, reached by giving a run the
+extent of its lane rather than the extent of its cell.
+
+**Checks.** `pdfextractor-layout` **80 passed** with both rules in (the rewritten test among
+them); `corpus_report_test` **15 passed, 1 failed** — the ratchet's three lines above; the tree
+reverted, so nothing is held. No suite beyond those two, and no gate: nothing changed.

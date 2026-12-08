@@ -177,6 +177,35 @@ There are 155 end-to-end tests in `cli_test` that run the built binary as a chil
 The golden binary `docling_golden_test` has forty-four tests in the binary: the corpus-wide conformance check, nineteen fixture checks, a version check, twenty-one comparison units and two acceptance tests.
 62 real Docling conversions are committed under `test-data/golden/docling/`.
 
+## Round 5 — open (C128–)
+
+**Why.** Round 4 closed every workstream with its scope stated and named three things a fifth
+round would take. This one takes the first of them.
+
+**Workstream A — the column model (C17a).** The plan's largest deferred item. Its caption half
+was scoped in C128: **7 of the reference's 56 captions sit mid-block in our output**, in two
+documents (`tracemonkey` 6 of 12, `math_batchnorm` 1 of 5), and 48 further mid-text caption
+markers turned out to be ordinary citations (`… see Figure 1 for …`) that a cell-boundary rule
+correctly ignores. The reference's own reading is not clean either — its `Figure 1` caption
+continues with the right column's words — so the target is our item boundary and its extent,
+not the reference's text.
+
+**Workstream B — the footer repeat pass.** C127's refusal named the evidence a page analyser
+lacks: a footer returns on the next page. A document pass that labels a bottom-band line when it
+recurs there (modulo page number and date) is the narrow form.
+
+**Workstream C — the `.doc` cache.** C116's accept left one lever: a cross-process conversion
+cache, the whole 13.12 s after the first run. It puts extracted text at rest, so it needs the
+owner's decision before any build.
+
+**Order and stopping rule.** A first, because it is the only route to the corpus's worst block
+order and its captions. Each cycle either lowers a held number or is refused and reverted
+byte-identical, as C127 and C128 were.
+
+| Cycle | Workstream | What it measured or built | Its own check | Where it stopped |
+|---|---|---|---|---|
+| C128 | A | **Measured, read-only, and its build refused.** Scope: 7 of 56 captions mid-block in 2 documents. The build: `runs_of` cuts a row where a cell opens with a caption marker, and the line assembly keeps that run apart — which makes the caption an item with the right label (the pinned test rewritten to expect it). The ratchet refused it: `math_batchnorm` rows only ours 69 → 70 and recall 105 → 104, `math_layernorm` recall 280 → 278, `tracemonkey` differing rows 144 → 147. The caption's bbox is the whole cell, so the row still does not align with the reference's caption, and the extra item costs three documents. | the splice census (**done**: 7 in 2 documents, 48 citations excluded) and the cut's exact cost (**done**, the ratchet's three lines). | Refused and reverted byte-identical. What it leaves: the caption's **extent** — the item must end where its lane ends, not where the cell does — which is the column model proper. |
+
 ## Round 4 — closed (C111–C127)
 
 **Workstream A — the ratchet.** C112 holds the page's furniture (`furniture_ours` /
