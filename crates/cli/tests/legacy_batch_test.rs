@@ -84,6 +84,9 @@ fn run(args: &[&str], soffice: &Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
         .args(args)
         .env("PDFE_SOFFICE", soffice)
+        // The tests here count LibreOffice's starts, so the conversion cache must not
+        // answer for a fixture this machine converted before (C154).
+        .env("PDFE_CACHE_DIR", "")
         .env("RUST_LOG", "info")
         .env("OMP_THREAD_LIMIT", "1")
         .output()

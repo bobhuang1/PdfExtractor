@@ -9649,3 +9649,54 @@ artifact left in it, and no cheap reading-side build either.
 
 **Checks.** Layout **80 + 6** with the build in place, the corpus **15 passed, 1 failed** on the
 build's two documents (the refusal), and after the revert `git status` clean. No source change kept.
+
+## C154 — the `.doc` conversion cache lands (2026-12-08)
+
+**Why.** The plan's last open item, and the one thing left that only the owner could decide: C116
+priced it at the whole 13.12 s of the corpus's legacy time after the first run, and held it because it
+puts extracted text at rest. The owner asked for it.
+
+**Where it lives.** Under the platform cache directory, never beside the documents: `$PDFE_CACHE_DIR`
+when set (an empty value turns the cache off), else `$XDG_CACHE_HOME/pdfextractor/bridge` or
+`~/.cache/pdfextractor/bridge` on Linux, `~/Library/Caches/pdfextractor/bridge` on macOS, and
+`%LOCALAPPDATA%\pdfextractor\bridge` on Windows.
+
+**How long it persists.** An entry unused for **30 days** is removed by the next entry written, and the
+directory is held to **512 MiB**, oldest-used first; a hit refreshes the entry's age, so a document in
+regular use never expires. Age is housekeeping rather than correctness: the key is the document's own
+bytes, so an edited document is a different entry and an unedited one is the same conversion.
+
+**What the key is.** SHA-256 over a version marker, the target extension, the LibreOffice program's
+path, size and mtime, and the input's bytes — the path is not in it, so the same document in two
+folders is one entry, and an upgraded LibreOffice misses rather than serving a package it did not
+write.
+
+**The measurement, four `.doc` in one run** (debug CLI, `--ocr never`, the same folder each time):
+
+| run | wall | entries |
+| --- | ---: | ---: |
+| cold cache | **7,589 ms** | — |
+| warm cache | **2,951 ms** | 4 |
+| no cache at all | 7,555 ms | 0 |
+
+**4,638 ms off — 61%** — and the 2.95 s that is left is the DOCX parse the bridge always had. A cold
+run with the cache enabled costs the same as a run without it (7,589 against 7,555 ms, the difference
+being the copy into the cache).
+
+**The reading is unchanged.** The four documents' JSON and Markdown output compared with `diff -r`
+cold, warm and cacheless: identical. The corpus ratchet is the other half: `corpus_report_test`
+**16 passed**, and two runs of it with the cache in the environment differed only in the timing line.
+That harness now hands the CLI a cache directory inside its own scratch directory, so a conversion an
+earlier run cached is never what a run measures, and a test never fills the user's cache.
+
+**What it does and does not do.** It stores the converted package, not our reading: the writer, the
+labels, the order and the character counts are recomputed from the same DOCX every run, so no
+improvement or regression can hide behind a hit. Entries are written to a name of their own and
+renamed into place, so a reader never sees half a package; pruning only removes what is old, and a
+conversion that failed is never stored.
+
+**Checks.** `pdfextractor-formats` **31 passed** (three new: reuse for the same bytes and a miss for
+edited ones, pruning by age and by size, the directory's resolution); the corpus **16 passed** cold and
+warm; `legacy_batch_test` **2 passed** (its runs switch the cache off, or the LibreOffice starts it counts
+would be zero on a machine with a warm cache); `documentation_test` green with the plan's suite count
+moved to 1,513.

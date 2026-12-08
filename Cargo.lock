@@ -3501,6 +3501,7 @@ dependencies = [
  "pdfextractor-image-parser",
  "pdfextractor-limits",
  "pdfextractor-picture-formats",
+ "sha2",
 ]
 
 [[package]]

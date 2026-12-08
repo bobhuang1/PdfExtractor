@@ -18,6 +18,9 @@ pdfextractor-image-parser = { path = "../image-parser" }
 # The names a picture format is written under — the same table the flow reader
 # accepts and the extractor writes an extracted picture out with.
 pdfextractor-picture-formats = { path = "../picture-formats" }
+# The conversion cache names an entry by the input's bytes and the LibreOffice that read
+# them: a hash, not a cipher, and the one this workspace already depends on.
+sha2.workspace = true
 
 [lints]
 workspace = true

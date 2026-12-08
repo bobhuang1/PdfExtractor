@@ -601,8 +601,9 @@ fn verified_soffice(path: &Path) -> Option<PathBuf> {
 pub struct Bridged {
     path: PathBuf,
     // Shared with the other documents of a run that were converted by the same
-    // LibreOffice: the directory goes away when the last of them does.
-    _scratch: Arc<Scratch>,
+    // LibreOffice: the directory goes away when the last of them does. `None` for a
+    // conversion read from the disk cache, whose file the run does not own.
+    _scratch: Option<Arc<Scratch>>,
 }
 
 impl Bridged {
@@ -680,6 +681,12 @@ pub fn bridge_target(path: &Path) -> Option<BridgeTarget> {
 /// has, and a document the run would have fallen back from the bridge for still
 /// falls back.
 pub fn preconvert(inputs: &[(PathBuf, BridgeTarget)], budget: &Limits) {
+    preconvert_in(inputs, budget, cache_dir().as_deref());
+}
+
+/// [`preconvert`], with the disk cache named rather than looked up: a test can then
+/// work in a directory of its own instead of the user's cache.
+fn preconvert_in(inputs: &[(PathBuf, BridgeTarget)], budget: &Limits, disk: Option<&Path>) {
     if inputs.len() < 2 {
         return;
     }
@@ -696,7 +703,9 @@ pub fn preconvert(inputs: &[(PathBuf, BridgeTarget)], budget: &Limits) {
     ] {
         let group: Vec<&PathBuf> = inputs
             .iter()
-            .filter(|(input, wanted)| *wanted == target && !already_converted(input, target))
+            .filter(|(input, wanted)| {
+                *wanted == target && !already_converted(input, target, &soffice, disk)
+            })
             .map(|(input, _)| input)
             .collect();
         if group.len() < 2 {
@@ -716,20 +725,36 @@ pub fn preconvert(inputs: &[(PathBuf, BridgeTarget)], budget: &Limits) {
         if group.len() < 2 {
             continue;
         }
-        preconvert_group(&soffice, &group, target, budget);
+        preconvert_group(&soffice, &group, target, budget, disk);
     }
 }
 
-/// Whether this process already holds a conversion of `input` to `target`.
-fn already_converted(input: &Path, target: BridgeTarget) -> bool {
-    preconverted()
+/// Whether this process already holds a conversion of `input` to `target`, in memory
+/// or in the disk cache.
+fn already_converted(
+    input: &Path,
+    target: BridgeTarget,
+    soffice: &Path,
+    cache: Option<&Path>,
+) -> bool {
+    if preconverted()
         .lock()
         .map(|cache| cache.contains_key(&(input.to_path_buf(), target)))
         .unwrap_or(false)
+    {
+        return true;
+    }
+    cache.is_some_and(|dir| cached_entry(dir, input, target, soffice).is_some())
 }
 
 /// One LibreOffice start for one target's documents.
-fn preconvert_group(soffice: &Path, inputs: &[PathBuf], target: BridgeTarget, budget: &Limits) {
+fn preconvert_group(
+    soffice: &Path,
+    inputs: &[PathBuf],
+    target: BridgeTarget,
+    budget: &Limits,
+    disk: Option<&Path>,
+) {
     let Ok(scratch) = Scratch::new("bridge") else {
         return;
     };
@@ -770,11 +795,14 @@ fn preconvert_group(soffice: &Path, inputs: &[PathBuf], target: BridgeTarget, bu
         if !produced.is_file() || budget.check_bridge_output(metadata.len()).is_err() {
             continue;
         }
+        if let Some(dir) = disk {
+            store_entry(dir, &produced, input, target, soffice);
+        }
         cache.insert(
             (input.clone(), target),
             Arc::new(Bridged {
                 path: produced,
-                _scratch: Arc::clone(&scratch),
+                _scratch: Some(Arc::clone(&scratch)),
             }),
         );
     }
@@ -827,6 +855,40 @@ pub fn bridge_with_limits(
         .len();
     budget.check_input(usize::try_from(input_bytes).unwrap_or(usize::MAX))?;
 
+    bridge_with_program(
+        input,
+        target,
+        label,
+        budget,
+        &soffice,
+        cache_dir().as_deref(),
+    )
+}
+
+/// [`bridge_with_limits`] with the program and the cache named: a test can then run a
+/// stand-in LibreOffice in a directory of its own instead of the user's.
+///
+/// The input's size is checked by the caller, before any of this: a document a budget
+/// refuses is refused whether the conversion is cached or not.
+fn bridge_with_program(
+    input: &Path,
+    target: BridgeTarget,
+    label: &str,
+    budget: &Limits,
+    soffice: &Path,
+    disk: Option<&Path>,
+) -> Result<Arc<Bridged>> {
+    // A conversion of these bytes by this LibreOffice is the same package, so the
+    // cache answers before another start-up is paid.
+    if let Some(dir) = disk {
+        if let Some(path) = cached_entry(dir, input, target, soffice) {
+            return Ok(Arc::new(Bridged {
+                path,
+                _scratch: None,
+            }));
+        }
+    }
+
     let scratch = Scratch::new("bridge")?;
     let out = scratch.path.join("out");
     std::fs::create_dir_all(&out)?;
@@ -841,7 +903,7 @@ pub fn bridge_with_limits(
     // budget is being watched.
     let log_path = scratch.path.join("libreoffice.log");
     let log = File::create(&log_path)?;
-    let mut child = bridge_command(&soffice, &profile, &out, &[input.to_path_buf()], target)
+    let mut child = bridge_command(soffice, &profile, &out, &[input.to_path_buf()], target)
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log))
         .spawn()
@@ -862,9 +924,12 @@ pub fn bridge_with_limits(
         .with_context(|| format!("measure {}", produced.display()))?
         .len();
     budget.check_bridge_output(size)?;
+    if let Some(dir) = disk {
+        store_entry(dir, &produced, input, target, soffice);
+    }
     Ok(Arc::new(Bridged {
         path: produced,
-        _scratch: Arc::new(scratch),
+        _scratch: Some(Arc::new(scratch)),
     }))
 }
 
@@ -958,6 +1023,195 @@ fn wait_for_bridge(child: &mut Child, produced: &[PathBuf], budget: &Limits) -> 
 fn stop_bridge(child: &mut Child) {
     let _ = child.kill();
     let _ = child.wait();
+}
+
+// --- the conversion cache ------------------------------------------------
+
+/// How long a conversion may go unused before the next entry written removes it.
+///
+/// A conversion is the same package for the same bytes, so age is not a correctness
+/// question: it is what keeps a cache of documents long since deleted from filling the
+/// disk a little more every year.
+const CACHE_MAX_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+/// What the whole cache may hold. A converted package carries the document's pictures, and
+/// a `.doc` of eighty pages can be tens of megabytes; the oldest-used entries go first.
+const CACHE_MAX_BYTES: u64 = 512 * 1024 * 1024;
+
+/// Where conversions are kept between runs.
+///
+/// `PDFE_CACHE_DIR` names it outright, and an empty value turns the cache off. Without
+/// it, the directory follows the platform's cache convention, which is what makes a
+/// second run of the same legacy document cheap without the user configuring anything.
+fn cache_dir() -> Option<PathBuf> {
+    let explicit = std::env::var_os("PDFE_CACHE_DIR").map(PathBuf::from);
+    resolve_cache_dir(explicit)
+}
+
+/// The lookup behind [`cache_dir`], with its input passed in so a test does not have
+/// to touch the process environment.
+fn resolve_cache_dir(explicit: Option<PathBuf>) -> Option<PathBuf> {
+    match explicit {
+        Some(path) => (!path.as_os_str().is_empty()).then_some(path),
+        None => default_cache_dir(),
+    }
+}
+
+/// The cache directory the platform names, by convention.
+fn default_cache_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        let base = std::env::var_os("LOCALAPPDATA")?;
+        Some(PathBuf::from(base).join("pdfextractor").join("bridge"))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let home = std::env::var_os("HOME")?;
+        Some(PathBuf::from(home).join("Library/Caches/pdfextractor/bridge"))
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        // `XDG_CACHE_HOME` is a full directory, not a base to append `~/.cache` to, and
+        // the specification says a relative one is ignored.
+        if let Some(base) = std::env::var_os("XDG_CACHE_HOME") {
+            let base = PathBuf::from(base);
+            if base.is_absolute() {
+                return Some(base.join("pdfextractor").join("bridge"));
+            }
+        }
+        let home = std::env::var_os("HOME")?;
+        Some(PathBuf::from(home).join(".cache/pdfextractor/bridge"))
+    }
+}
+
+/// The name one conversion is kept under: the input's bytes, the target it was read as,
+/// and the LibreOffice that did it.
+///
+/// The bytes and not the path, so the same document in two folders is one entry, and an
+/// edited document is a different one. The program is part of it because a LibreOffice
+/// upgrade can change what it writes: serving a package written by the previous version
+/// would make the reading depend on which machine converted it first.
+fn cache_key(input: &Path, target: BridgeTarget, soffice: &Path) -> Option<String> {
+    use sha2::{Digest as _, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(b"pdfextractor-bridge/1\0");
+    hasher.update(target.extension().as_bytes());
+    hasher.update([0u8]);
+    let program = std::fs::metadata(soffice).ok()?;
+    hasher.update(soffice.as_os_str().as_encoded_bytes());
+    hasher.update(program.len().to_le_bytes());
+    if let Ok(modified) = program.modified() {
+        if let Ok(since) = modified.duration_since(std::time::UNIX_EPOCH) {
+            hasher.update(since.as_secs().to_le_bytes());
+            hasher.update(since.subsec_nanos().to_le_bytes());
+        }
+    }
+    let mut file = File::open(input).ok()?;
+    std::io::copy(&mut file, &mut hasher).ok()?;
+    Some(
+        hasher
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+    )
+}
+
+/// `input`'s conversion, when the cache holds one. A hit is a use: the entry's modified
+/// time is what the pruning reads.
+fn cached_entry(dir: &Path, input: &Path, target: BridgeTarget, soffice: &Path) -> Option<PathBuf> {
+    let path = dir.join(format!(
+        "{}.{}",
+        cache_key(input, target, soffice)?,
+        target.extension()
+    ));
+    if !std::fs::metadata(&path).ok()?.is_file() {
+        return None;
+    }
+    if let Ok(file) = File::options().write(true).open(&path) {
+        let now = std::time::SystemTime::now();
+        let _ = file.set_times(
+            std::fs::FileTimes::new()
+                .set_accessed(now)
+                .set_modified(now),
+        );
+    }
+    Some(path)
+}
+
+/// Keep `produced` as the conversion of `input`, and tidy the cache afterwards.
+///
+/// The copy lands under a name of its own and takes the entry's name in one rename, so a
+/// reader never sees half a package; a copy that fails leaves no entry, and the run that
+/// made it reads its own scratch file as before.
+fn store_entry(
+    dir: &Path,
+    produced: &Path,
+    input: &Path,
+    target: BridgeTarget,
+    soffice: &Path,
+) -> Option<PathBuf> {
+    std::fs::create_dir_all(dir).ok()?;
+    let key = cache_key(input, target, soffice)?;
+    let path = dir.join(format!("{key}.{}", target.extension()));
+    if path.is_file() {
+        return Some(path);
+    }
+    let staging = dir.join(format!(
+        "{key}.{}.{}",
+        std::process::id(),
+        target.extension()
+    ));
+    if std::fs::copy(produced, &staging).is_err() {
+        let _ = std::fs::remove_file(&staging);
+        return None;
+    }
+    if std::fs::rename(&staging, &path).is_err() {
+        let _ = std::fs::remove_file(&staging);
+        return None;
+    }
+    prune_cache(dir, CACHE_MAX_AGE, CACHE_MAX_BYTES);
+    Some(path)
+}
+
+/// Remove entries nobody has used for `max_age`, then the oldest until the cache is
+/// within `max_bytes`.
+///
+/// Best effort: pruning is housekeeping, and a cache that cannot be tidied is worse to
+/// refuse a reading over than to leave large.
+fn prune_cache(dir: &Path, max_age: Duration, max_bytes: u64) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let now = std::time::SystemTime::now();
+    let mut kept: Vec<(PathBuf, std::time::SystemTime, u64)> = Vec::new();
+    for entry in entries.flatten() {
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if !metadata.is_file() {
+            continue;
+        }
+        let used = metadata.modified().unwrap_or(now);
+        if now.duration_since(used).is_ok_and(|age| age > max_age) {
+            let _ = std::fs::remove_file(entry.path());
+            continue;
+        }
+        kept.push((entry.path(), used, metadata.len()));
+    }
+    let mut total: u64 = kept.iter().map(|(_, _, size)| size).sum();
+    if total <= max_bytes {
+        return;
+    }
+    kept.sort_by_key(|(_, used, _)| *used);
+    for (path, _, size) in kept {
+        if total <= max_bytes {
+            break;
+        }
+        if std::fs::remove_file(&path).is_ok() {
+            total -= size;
+        }
+    }
 }
 
 /// A directory under the system's temporary area, removed on drop.
@@ -1658,5 +1912,172 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&first);
         let _ = std::fs::remove_dir_all(&second);
+    }
+
+    /// A directory under the temporary area that removes itself, so the cache tests
+    /// work in one of their own rather than in the user's cache.
+    struct TempDir {
+        path: PathBuf,
+    }
+
+    impl TempDir {
+        fn new(tag: &str) -> Self {
+            let path =
+                std::env::temp_dir().join(format!("pdfe-cache-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).expect("a test cache directory");
+            Self { path }
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
+
+    /// A `soffice` that records each call and copies `package` into the `--outdir` under
+    /// the input's stem: enough of a conversion to see whether one was started.
+    #[cfg(unix)]
+    fn fake_soffice(scratch: &Path, log: &Path, package: &Path) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt as _;
+        let script = scratch.join("soffice");
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\n\
+                 printf '%s\\n' \"$*\" >> '{log}'\n\
+                 outdir=''\n\
+                 prev=''\n\
+                 for arg in \"$@\"; do\n\
+                 \tif [ \"$prev\" = '--outdir' ]; then outdir=\"$arg\"; fi\n\
+                 \tprev=\"$arg\"\n\
+                 done\n\
+                 name=$(basename \"$prev\")\n\
+                 stem=\"${{name%.*}}\"\n\
+                 cp '{package}' \"$outdir/$stem.docx\"\n",
+                log = log.display(),
+                package = package.display(),
+            ),
+        )
+        .expect("write the fake soffice");
+        let mut permissions = std::fs::metadata(&script)
+            .expect("stat the fake soffice")
+            .permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(&script, permissions).expect("make it executable");
+        script
+    }
+
+    /// The cache is the override or the platform's own directory, and an empty override
+    /// turns it off rather than naming the current directory.
+    #[test]
+    fn the_cache_is_the_override_or_the_platforms_own_directory() {
+        assert_eq!(
+            resolve_cache_dir(Some(PathBuf::from("/tmp/pdfe-cache"))),
+            Some(PathBuf::from("/tmp/pdfe-cache"))
+        );
+        assert_eq!(
+            resolve_cache_dir(Some(PathBuf::new())),
+            None,
+            "an empty override named a directory"
+        );
+        if let Some(default) = default_cache_dir() {
+            assert!(default.is_absolute(), "{default:?}");
+            assert!(default.ends_with("bridge"), "{default:?}");
+        }
+    }
+
+    /// The same bytes under another name are the same conversion, and an edited
+    /// document is a different one: the key reads the bytes, never the path.
+    #[cfg(unix)]
+    #[test]
+    fn a_conversion_is_reused_for_the_same_bytes_and_not_for_changed_ones() {
+        let scratch = TempDir::new("reuse");
+        let docs = scratch.path.join("docs");
+        std::fs::create_dir_all(&docs).expect("make the input directory");
+        let doc = docs.join("letter.doc");
+        std::fs::write(&doc, b"a legacy document").expect("write the input");
+        let package = scratch.path.join("converted.docx");
+        std::fs::write(&package, b"a package").expect("write the conversion");
+        let log = scratch.path.join("calls.log");
+        let soffice = fake_soffice(&scratch.path, &log, &package);
+        let cache = scratch.path.join("cache");
+        let budget = Limits::default();
+        let calls = || {
+            std::fs::read_to_string(&log)
+                .unwrap_or_default()
+                .lines()
+                .count()
+        };
+        let read = |input: &Path| {
+            bridge_with_program(
+                input,
+                BridgeTarget::Docx,
+                "a legacy .doc",
+                &budget,
+                &soffice,
+                Some(&cache),
+            )
+            .expect("the document is read")
+        };
+
+        let first = read(&doc);
+        assert_eq!(std::fs::read(first.path()).expect("read it"), b"a package");
+        assert_eq!(calls(), 1, "the first read did not convert");
+
+        // The same bytes under another name: the path is not in the key, so no start-up is
+        // paid again.
+        let copy = docs.join("again.doc");
+        std::fs::copy(&doc, &copy).expect("copy the input");
+        let second = read(&copy);
+        assert_eq!(std::fs::read(second.path()).expect("read it"), b"a package");
+        assert_eq!(
+            calls(),
+            1,
+            "LibreOffice was started again for the same bytes"
+        );
+
+        // An edited document is a different reading, and gets its own entry.
+        std::fs::write(&copy, b"a legacy document, edited").expect("edit the input");
+        let third = read(&copy);
+        assert_eq!(std::fs::read(third.path()).expect("read it"), b"a package");
+        assert_eq!(
+            calls(),
+            2,
+            "the edited document was served from the old entry"
+        );
+        assert_eq!(std::fs::read_dir(&cache).expect("the cache").count(), 2);
+    }
+
+    /// Unused entries go by age, and the oldest-used go when the cache is over its size:
+    /// a cache is housekeeping, and it must not grow without end.
+    #[test]
+    fn an_entry_goes_when_it_is_old_and_the_oldest_goes_when_the_cache_is_full() {
+        let scratch = TempDir::new("prune");
+        let old = scratch.path.join("old.docx");
+        std::fs::write(&old, vec![0u8; 64]).expect("write an entry");
+        let a_year_ago = std::time::SystemTime::now() - Duration::from_secs(365 * 24 * 60 * 60);
+        let file = File::options().write(true).open(&old).expect("open it");
+        file.set_times(
+            std::fs::FileTimes::new()
+                .set_accessed(a_year_ago)
+                .set_modified(a_year_ago),
+        )
+        .expect("age the entry");
+        drop(file);
+        let fresh = scratch.path.join("fresh.docx");
+        std::fs::write(&fresh, vec![0u8; 64]).expect("write a fresh entry");
+
+        prune_cache(
+            &scratch.path,
+            Duration::from_secs(30 * 24 * 60 * 60),
+            1 << 20,
+        );
+        assert!(!old.exists(), "an entry a year unused stayed");
+        assert!(fresh.exists(), "an entry in use was removed by age");
+
+        prune_cache(&scratch.path, Duration::from_secs(30 * 24 * 60 * 60), 32);
+        assert!(!fresh.exists(), "the cache stayed over its size");
     }
 }

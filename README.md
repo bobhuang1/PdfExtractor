@@ -447,7 +447,7 @@ Log records go to **stderr**; stdout is left for the output of the run itself, s
 `--progress` records can be read a line at a time with nothing to filter out. Set
 `RUST_LOG=info` for the log.
 
-Two environment variables matter, and neither program is looked up on **`PATH`**: a
+Three environment variables matter, and no program is looked up on **`PATH`**: a
 fixed list of the paths the installers write is tried instead, so a planted binary
 in a directory `PATH` names cannot run on a document.
 
@@ -458,6 +458,15 @@ in a directory `PATH` names cannot run on a document.
 - **`PDFE_PDFTOPPM`** names the poppler renderer the `--preview` page backdrops use.
   Without it a fixed install path is tried, and a preview on a machine that has
   neither shows the extracted text over its true coordinates, as it always has.
+- **`PDFE_CACHE_DIR`** names where a bridged conversion is kept between runs, so a
+  second run of the same legacy document reads the package instead of starting
+  LibreOffice again (four `.doc` in one run: 7.59 → 2.95 s). Without it the platform's
+  cache directory is used — `~/.cache/pdfextractor/bridge` on Linux,
+  `~/Library/Caches/pdfextractor/bridge` on macOS, `%LOCALAPPDATA%\pdfextractor\bridge`
+  on Windows — and an empty value turns the cache off. An entry is named by the
+  document's own bytes and the LibreOffice that converted it, so an edited document or
+  a new LibreOffice is read afresh; an entry unused for 30 days is removed, and the
+  directory is held to 512 MiB, oldest-used first.
 
 **Exit status:** `0` when every document was converted; `1` when a document could not be
 read, or an argument combination was refused; `3` when a document was refused by the

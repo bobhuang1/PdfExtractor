@@ -955,6 +955,10 @@ fn convert_corpus(cli: &Path, out: &Path, documents: &[(String, PathBuf)]) {
         // Deterministic and fast: with OCR off a document's reading is its text
         // layer and its drawings, and nothing depends on a tessdata build.
         .args(["--ocr", "never"])
+        // A directory of this run's own: the legacy conversions are cached, and a
+        // conversion cached by an earlier run must not be what this one measures — nor
+        // may a test fill the user's cache (C154).
+        .env("PDFE_CACHE_DIR", out.join("cache"))
         .status()
         .expect("run the CLI over the documents");
     assert!(
