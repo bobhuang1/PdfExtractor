@@ -9536,3 +9536,70 @@ rather than another predicate: order *the score's pairs* by box while the compar
 they are (a measurement change, so the owner's, beside `formula`'s accept), or find a rule that puts
 the forgotten items in place without changing what the alignment is offered (an insertion that leaves
 the DP's sequence alone). Neither is taken here; this cycle's work is the cause, priced.
+
+## C151 — the `formula` split lands, the last measured accept (2026-12-08)
+
+**Why.** Round 6 closed with two measured builds waiting on the owner; C149 took the first, and this
+cycle took the second, which had waited since C143. The patch is
+`docs/history/patches/c143-display_split.patch` (kept in the tree from this cycle on, not in `/tmp`).
+
+**The build, and the one rebase hunk.** It re-applied to `f369fe5` with a single compile error: its
+`display_equation` reads `hanging.edge`, because C149's landing turned `hanging_edge` from a bare
+`f64` into a `Hanging`. One line, `(line.bbox[0] - edge.edge)`, and the rest applied as written.
+
+**The refusals, measured before the accept.** The ratchet named four documents, exactly C143's cost:
+
+- `math_batchnorm`: `differs` 97 → 98, rows only ours 69 → 73 (18 of them a piece of one item of the
+  reference's).
+- `math_gan`: `differs` 47 → 48, rows only ours 77 → 79 (22 pieces).
+- `math_layernorm`: `differs` 76 → 78, rows only ours 72 → 77 (23 pieces).
+- `math_seq2seq`: rows only ours 57 → 58 (16 pieces).
+
+**What the accept bought, as the panel reads it.** `formula` 80 → **101** rows and 73 → **86** agreed
+of the reference's 132 — 65.2% recall, 97.7% precise — with `math_layernorm` 22 / 20 → **32 / 25**,
+`math_batchnorm` 4 / 4 → **11 / 8**, `math_gan` 2 / 2 → **5 / 5** and `math_seq2seq` 10 / 7 → 11 / 8.
+`text` moved 1,559 → **1,567** ours and 2,152 → **2,155** agreed. The reference's unanswered `formula`
+items fell **59 → 46**, and the census with them, 502 → **487**. Notation rows rose with the labels
+(`math_layernorm` 20 → 25, `math_batchnorm` 4 → 8): the split reads a display's parts as the
+reference's own notation does. The cost, in full, is the four documents' one-sided pieces — the key
+holds one item where the page sets three parts, which is C143's measurement and not a misreading.
+
+**Checks.** `pdfextractor-layout` **80 + 6**, `pdfextractor-ui` **139 + 5 + 1 + 7 + 16**, the corpus
+**16 passed** with `CORPUS_BASELINE=update` and **16 passed** again over the written file.
+
+## C152 — the order score stops reading the comparator's append (2026-12-08)
+
+**Why.** C150 measured that 96–100% of the order score's discordant pairs over most documents came
+from `blocks()` appending the reference items its tree never reached *after every page*, and refused
+the build that inserted them because it cost five documents' rows.
+
+**The change, and what it does not touch.** `matched_order` now reads the reference's side in its
+tree's order, except for the blocks the tree never reached: those take a rank at the place their own
+boxes name (`display_ranks`, keyed by page, top, left, after an equal place). Our side keeps its own
+body order — re-ranking it by boxes would replace the reading with the geometry — and the compared
+sequences, the alignment, the rows and both readings are untouched. This is a correction to what the
+score reads, not to what either reading did, and it is taken on the owner's decision like an accept.
+
+**The score.** Seven documents rose and one fell:
+
+| document | order | note |
+| --- | --- | --- |
+| `tracemonkey` | 85.2% → **98.6%** | the C150 crossings, gone |
+| `math_layernorm` | 85.1% → 99.0% | 197 → 204 pairs |
+| `math_batchnorm` | 94.4% → 98.5% | 110 → 117 pairs |
+| `math_gan` | 93.7% → 98.8% | 115 → 118 pairs |
+| `math_seq2seq` | 94.4% → 97.8% | 193 → 194 pairs |
+| `arxiv_attention` | 95.8% → 99.2% | |
+| `q3_review` | 91.6% → 100.0% | |
+| `irs_f1040` | 96.832% → 96.733% | five crossings, all on page 2's form cells |
+
+That last line is the cost, and it is the honest one: `irs_f1040`'s unreached items are 500-odd form
+cells and their dotted leaders, which the reference's tree never orders at all — the score now reads
+them where their boxes stand instead of after the page, and five pairs of pairs disagree that they
+did not before. No row, label or character moved with it: the baseline diff is one `order` line per
+changed document.
+
+**Checks.** `cargo build --workspace` 0 warnings, the corpus **16 passed** with the update and **16
+passed** plain, `pdfextractor-layout` **80 + 6**, `pdfextractor-ui` **139 + 5 + 1 + 7 + 16**,
+`documentation_test` 4 passed after the records. The two patches landed this cycle are archived under
+`docs/history/patches/` with their status.

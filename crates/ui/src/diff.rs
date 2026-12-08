@@ -973,7 +973,12 @@ fn sample_text(text: &str) -> String {
 /// alignment already made where it could, and one it could not is two one-sided rows — the
 /// order score does not claim to see a reworded swap, and says how many pairs it counted so
 /// a reader knows what the share is a share of.
-fn matched_order(ours: &[Block], theirs: &[Block], aligned: &[(usize, usize)]) -> Order {
+fn matched_order(
+    ours: &[Block],
+    theirs: &[Block],
+    aligned: &[(usize, usize)],
+    theirs_walked: usize,
+) -> Order {
     let mut pairs: Vec<(usize, usize)> = aligned.to_vec();
     let mut ours_used = vec![false; ours.len()];
     let mut theirs_used = vec![false; theirs.len()];
@@ -1008,7 +1013,53 @@ fn matched_order(ours: &[Block], theirs: &[Block], aligned: &[(usize, usize)]) -
         }
     }
     pairs.sort_unstable();
-    Order::of(&pairs)
+    // Our side is read in the order our own body tree gives it: that is this reading's
+    // order, and re-ranking it by boxes would replace the reading with the geometry.
+    // The reference's side is read in its tree's order too, except for the blocks the
+    // tree never reached, which take the place their own boxes name (see
+    // [`display_ranks`]): `blocks()` leaves those at the end so the alignment still
+    // sees them, but "after every page" is the comparator's claim, not the document's,
+    // and C150 measured 96–100% of the discordant pairs over most documents coming
+    // from it.
+    let theirs_ranks = display_ranks(theirs, theirs_walked);
+    let ranked: Vec<(usize, usize)> = pairs
+        .iter()
+        .map(|(one, other)| (*one, theirs_ranks[*other]))
+        .collect();
+    Order::of(&ranked)
+}
+
+/// The order the score reads one reading's blocks in, as a rank per block index.
+///
+/// The blocks the body and furniture trees reached keep the tree's own order: that is
+/// the reading order the document states, and on a two-column page it is not the order
+/// the boxes would give. The blocks the tree never reached — a figure's axis label, a
+/// caption inside a picture group — have no position in the tree at all, and taking the
+/// place their own box names is the least the comparison can say about where the
+/// document put them; leaving them after every page says something the document never
+/// did (C150). Insertion goes after an equal place, so the reference's own array order
+/// survives where two items share a box, and a block with no box stays at the end.
+fn display_ranks(blocks: &[Block], walked: usize) -> Vec<usize> {
+    let walked = walked.min(blocks.len());
+    let mut order: Vec<usize> = (0..walked).collect();
+    for index in walked..blocks.len() {
+        let Some(key) = place_key(&blocks[index]) else {
+            order.push(index);
+            continue;
+        };
+        let at = order
+            .iter()
+            .position(|other| place_key(&blocks[*other]).is_some_and(|other| other > key));
+        match at {
+            Some(at) => order.insert(at, index),
+            None => order.push(index),
+        }
+    }
+    let mut ranks = vec![0usize; blocks.len()];
+    for (rank, index) in order.into_iter().enumerate() {
+        ranks[index] = rank;
+    }
+    ranks
 }
 
 /// A [`Kind`] as a sortable key, for grouping leftovers by kind.
@@ -1842,8 +1893,8 @@ fn read(path: &Path) -> Result<Value, String> {
 /// Compare two parsed documents: the rows, what they add up to, and the placed items
 /// grouped by the page they lie on.
 pub fn compare_documents(ours: &Value, reference: &Value) -> (Vec<Row>, Summary, Vec<PlacedPage>) {
-    let mut ours_blocks = blocks(ours);
-    let mut theirs_blocks = blocks(reference);
+    let (mut ours_blocks, _) = blocks_with_walked(ours);
+    let (mut theirs_blocks, theirs_walked) = blocks_with_walked(reference);
 
     let mut summary = Summary::of(&[]);
     summary.truncated = ours_blocks.len().saturating_sub(MAX_BLOCKS)
@@ -1867,7 +1918,7 @@ pub fn compare_documents(ours: &Value, reference: &Value) -> (Vec<Row>, Summary,
     // Measured from the alignment's own pairs and the blocks it could not pair, not from
     // the rows: a row a fold or a joining changed still stands for the same two blocks, and
     // the order question is about where those blocks stood in each reading.
-    let order = matched_order(&ours_blocks, &theirs_blocks, &pairs);
+    let order = matched_order(&ours_blocks, &theirs_blocks, &pairs, theirs_walked);
     let (rows, joined_by_position) = pair_by_place(fold_contained(pair_identical_tables(rows)));
     // Last, so that it speaks only for what nothing else claimed: an item with no
     // letters in it is answered by the words, by the fold or by the boxes where any of
@@ -1967,7 +2018,16 @@ fn furniture(document: &Value) -> usize {
 /// into the array it names. A block no tree mentions is appended at the end:
 /// comparing what the body forgot is still comparing it, and dropping it would
 /// make the two sides disagree for a reason that is not in the documents.
+#[cfg(test)]
 fn blocks(document: &Value) -> Vec<Block> {
+    blocks_with_walked(document).0
+}
+
+/// The blocks, and how many of them the body and furniture trees reached.
+///
+/// The count is what tells the order score which blocks have a position in the reading
+/// and which were only compared because `blocks()` keeps them (see [`display_ranks`]).
+fn blocks_with_walked(document: &Value) -> (Vec<Block>, usize) {
     let mut out = Vec::new();
     let mut seen = vec![
         false;
@@ -1988,7 +2048,9 @@ fn blocks(document: &Value) -> Vec<Block> {
     for group in ["body", "furniture"] {
         walk(document, &document[group]["children"], &mut out, &mut seen);
     }
-    // Anything the tree did not reach, in array order.
+    let walked = out.len();
+    // Anything the tree did not reach, in array order: the alignment is offered all of
+    // it, and the order score reads it where its boxes say (see `display_ranks`).
     let mut index = 0usize;
     for (kind, key) in [
         (Kind::Text, "texts"),
@@ -2003,7 +2065,13 @@ fn blocks(document: &Value) -> Vec<Block> {
             }
         }
     }
-    out
+    (out, walked)
+}
+
+/// A block's place as a sort key: its page, then its top edge, then its left.
+fn place_key(block: &Block) -> Option<(i64, f64, f64)> {
+    let place = block.place?;
+    Some((place.page, place.top, place.left))
 }
 
 /// Walk a children list in order, descending into nested groups where they

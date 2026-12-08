@@ -36,15 +36,15 @@ C141's reference-list reading and C149's hanging split have moved `text` and `li
 
 | Row | Ours | Of the reference's | Rate |
 |---|---|---|---|
-| `text` | 1,559 | 2,152 / 2,919 | 73.7% |
+| `text` | 1,567 | 2,155 / 2,919 | 73.8% |
 | `table` | 90 | 58 / 77 | 75.3% |
 | `caption` | 59 | 30 / 56 | 53.6% |
-| `formula` | 80 | 73 / 132 | 55.3% |
+| `formula` | 101 | 86 / 132 | 65.2% |
 | `section_header` | 235 | 187 / 220 | 85.0% |
 | `list_item` | 184 | 136 / 301 | 45.2% |
 
-Headings: **227 of 234**. Reading order on `tracemonkey`: **85.2% of 183 matched blocks**. Census:
-**502** reference items on no row of ours (333 text, 172 bare; 59 formula, all bare). Corpus cost:
+Headings: **227 of 234**. Reading order on `tracemonkey`: **98.6% of 183 matched blocks**. Census:
+**487** reference items on no row of ours (331 text, 172 bare; 46 formula, all bare). Corpus cost:
 **18.73 s / 250 MiB** for 62 documents (C93); a four-document legacy batch **5.98 s** (C94).
 
 ## What round 4 was for
@@ -287,6 +287,8 @@ mistake, and not something `reference_list` can give back. C148 then tested the 
 dump) and refuted it. |
 | C148 | panel | **Measured — the pair's 17 lost `text` rows are the reference's own fragments, on the wrong pages.** C147 sent the next cycle after the alignment; the code refutes that before a measurement does (`align` is a full global DP over `MAX_BLOCKS` 2,000, so math_gan's 194 blocks never truncate and a prefix optimum cannot move for items added later). A temporary `PDFEXTRACTOR_ROW_DUMP` in `compare_document` printed every row with a reference `text` item, for math_gan, at HEAD and with C145's patch. | the two dumps (**done**: the *same* 48 rows in both readings; across **eleven** rows — six on page 8, three on page 9, one each on pages 4 and 7 — **26** reference `text` items carry `prov` pages **3 and 6** while standing on a row our reading places on another page), and the account of the −17 (**done, and it closes to the item**: the row's rule gives **23** fragment agreements at HEAD and **6** under the pair, 23 − 6 = 17; at HEAD our block there is `paragraph@8`/`9` — body group, agreed; under the pair `list_item@8`/`9` — answered and not agreed. The other nine are rows the pair never relabels: six still agree because their block stays body text (2 in page 4's paragraph, 4 in the `paragraph@8` row whose words are just `z`), and three were already `list_item` at HEAD so were never agreed (2 on page 7, 1 on page 9)). | Read-only, probe reverted, tree byte-identical at `d422891`. The pair's cost is now accounted item for item: +31 `list_item` agreements against −17 on fragments of those same entries that the key labels `text` on the wrong page — so C147's alignment reading is withdrawn, and the accept's argument is that the reference is wrong on those rows. The recut itself is free: page 8's six fragment rows become five and page 9's three become four, but each page carries the same fragment total in both readings, so no agreement is made or lost by the regrouping. |
 | C149 | panel | **Landed — the `list_item` pair, the accept round 6 left open.** C145's patch re-applied clean to `65df38d`, and the baseline was rewritten from its run (`CORPUS_BASELINE=update`) — the owner's decision, taken with C148's item-for-item account in hand. | the panel (**done**: `list_item` 184 rows / 136 agreed of 301 — 84.5% precise / 45.2% recall, from 153 / 105; `text` 1,559 / 2,152 of 2,919 — 73.7%, from 1,603 / 2,169; the reference's answered count unchanged at 2,586 for `text` and up one for `list_item`) and the baseline diff (**done**: 29 lines in 2 documents — `math_gan` rows 218 → 206, `differs` 70 → 47, `contained` 14 → 36, characters 99.978%, order 93.71%, `list_item` 13/10 → 43/40 agreed, `text` 67 → 50; `math_seq2seq` rows 327 → 325, only ours 59 → 57, `list_item` 26/25 → 27/26; every other label and document identical, headings 227 of 234, census 503 → 502). | Landed: +31 `list_item` agreements for −17 `text`, the seventeen being C148's reference fragments mispaged to 3 and 6. The `formula` split is the only accept left, patch kept. |
+| C151 | panel | **Landed — the `formula` split, the last measured accept.** C143's patch (`docs/history/patches/c143-display_split.patch`) re-applied to `f369fe5` with one rebase hunk — `hanging_edge` returns a `Hanging` since C149, so its `display_equation` reads `edge.edge` — and the baseline was rewritten from its run (`CORPUS_BASELINE=update`). | the refusals first (**done**: four documents — `math_batchnorm` `differs` 97 → 98 and only ours 69 → 73, `math_gan` 47 → 48 / 77 → 79, `math_layernorm` 76 → 78 / 72 → 77, `math_seq2seq` only ours 57 → 58, each one-sided row a piece of one reference item) and the accepted panel (**done**: `formula` 80 → **101** rows / 73 → **86** agreed of 132 — 65.2%, `math_layernorm` 22/20 → 32/25 and `math_batchnorm` 4/4 → 11/8; `text` 1,559 → 1,567 ours / 2,152 → 2,155 agreed; census 502 → **487**, the reference's unanswered `formula` 59 → 46). | Landed: +13 `formula` agreements and +3 `text` for 12 one-sided rows and 4 differing rows in 4 documents — the cost is the key merging one display's three parts (C143's measurement), not a misreading. The queue of measured builds is now empty. |
+| C152 | panel | **Landed — the order score stops reading the comparator's append.** C150's insertion lifted order but cost rows; this changes only the score: a reference block the body tree never reached takes the place its own box names, and every compared sequence, alignment and row stays as it was. | the score (**done**: seven documents' order rose and one fell — `tracemonkey` 85.2% → **98.6%**, `math_layernorm` 85.1 → 99.0, `math_batchnorm` 94.4 → 98.5, `math_gan` 93.7 → 98.8, `math_seq2seq` 94.4 → 97.8, `arxiv_attention` 95.8 → 99.2, `q3_review` 91.6 → 100; `irs_f1040` 96.832% → 96.733%, five crossings, all on form cells the reference's tree never orders) and the baseline diff (**done**: one order line per changed document, no row or label line moved). | Landed as a measure correction with its one cost named: the reference stated no order for those items, so the score now uses the boxes it did state; no reading changed. |
 | C150 | panel | **Measured, and its build refused — the order number's loss is the comparator's own append.** Round 7's second item is C17a's ordering half; before paying C144's lane price (three placeable `code` items for 10–12 one-sided rows) the cycle asked where the order score loses. A temporary `PDFEXTRACTOR_ORDER_DUMP` in `matched_order` printed every discordant pair for the corpus (9,531 over 61 documents), and by index against `blocks()`' walked list **96.3%** of `tracemonkey`'s, 97.9% of `math_layernorm`'s and 100% of `math_gan`'s, `drawing`'s and `calibre_demo`'s crossings have, on the early side, a reference item `blocks()` appended at the end — an item the body tree never reaches (209 of 471 texts in `tracemonkey`), which pairs by identical words and so crosses every page after it. The reference's body runs 1 → 14 in order, so the inversion is the comparator's, not the reference's. | the cause (**done**) and the build (**done**: insert an unreached item at `(page, top, left)` in the walked list, nothing else changed — order rose in **eight** documents and fell in none, `tracemonkey` **85.2% → 98.6%**, `math_layernorm` 85.1 → 99.5, `math_seq2seq` 94.4 → 99.3, `math_batchnorm` 94.4 → 99.7, `arxiv_attention` 95.8 → 99.2 over 1,713 matched blocks) | **Refused**: five documents' held rows fell — `irs_f1040` only-the-reference 23 → 25 with `text` answered 438 → 436; `math_batchnorm` only-ours 69 → 72 with `text` answered 110 → 109; `math_layernorm` `text` answered 354 → 353; `math_seq2seq` only-the-reference 26 → 27, `caption` agreed 3 → 2, placed 12 items → **2**; `tracemonkey` only-the-reference 79 → 82 with `text` answered 275 → 268 — because an item that stood at the end paired there by its words alone. Reverted byte-identical at `753646b` (probe with it), corpus 16 passed. The listing stays priced at three items and unbuilt; the two ways forward are recorded (order the *score's* pairs by box, the owner's; or an insertion the alignment never sees). |
 
 **Why it ran.** Round 5 closed with four things named for a round 6, and this round took the three
@@ -315,9 +317,10 @@ headings **227 of 234**, `tracemonkey` order **85.2% of 183 matched blocks**, ce
 in the round lowered every held number, so nothing landed: the round's work is three measured
 builds and the evidence for them.
 
-**What a round 7 needs, in order.** (1) **The one accept decision left**: the `formula` split
-(+13 `formula`, +3 `text`, 12 one-sided rows, patch `/tmp/c143-display_split.patch`). `list_item`'s
-pair was accepted and landed at C149 (+31 agreed for −17 `text`, characters intact). (2) **The column-by-column block order** — C17a's ordering half, and C150 found the panel's order
+**What a round 7 needs, in order.** (1) **No measured build waits on a decision any more**: the
+`list_item` pair landed at C149 and the `formula` split at C151, and C152 corrected the order score's
+reading. What is left on the owner's plate is the `.doc` cache (4), not a trade. (2) **The
+column-by-column block order** — C17a's ordering half, and C150 found the panel's order
 number is lost to the comparator's append (96–100% of the crossings in most documents), not to our
 column order: the build that puts those items in place lifts `tracemonkey` 85.2% → 98.6% and is
 refused on five documents' rows. What is left is ordering the score's pairs by box (the owner's) or an
@@ -367,11 +370,10 @@ because it puts extracted text at rest.
 - **Pushing the branch.** Everything recorded here and in `progress.md` is on `main` on top of
   `origin/main`, unpushed (142 commits at the close of round 2); nothing here pushes without the
   owner asking.
-- **The measured build that needs a baseline update.** `CORPUS_BASELINE=update` is the owner's, and
-  the `formula` split still waits on it (C143, +13 `formula` / +3 `text` for 12 one-sided rows, patch
-  kept). `list_item`'s pair was taken there at **C149** (+31 agreed for −17 `text` with characters
-  intact; C148 found those 17 are reference fragments the key labels `text` on the wrong page), so
-  that row is closed.
+- **The deliberate accept.** `CORPUS_BASELINE=update` is the owner's, one per cycle at most, each
+  argued by the diff of `test-data/golden/compare-baseline.json`: C149 took `list_item`'s pair, C151
+  the `formula` split, C152 a measure-only correction to the order score. No measured build now waits
+  on a decision; the `.doc` cache does, and is the last thing in this plan that does.
 - **Code signing** of the installers: needs signing identities that are not in this repository.
 - **macOS testing**: no Mac here; the release workflow's macOS job is the only check.
 - **Releasing** (tag, push, publish): the owner pushes after review.

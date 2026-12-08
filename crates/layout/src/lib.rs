@@ -972,6 +972,46 @@ fn formula_shaped(line: &str) -> bool {
     true
 }
 
+/// The shape of an equation that is set apart from the prose, rather than of one that
+/// reads as an equation on its own.
+///
+/// [`formula_shaped`] is deliberately strict, and C140 measured the three things that
+/// keep a real display out of it: a bracket (a flattened subscript leaves one), the
+/// 90-character cap (a GAN objective is longer than a line of prose and still an
+/// equation) and one deep model name (`pdata`). This is that test with those three
+/// relaxed and nothing else: a bracket is a mark here, not a mis-decoding, one unknown
+/// word is a name rather than a sentence, and length is no evidence at all — the
+/// position is what says the line is a display (see [`paragraphs_in`]). The marks a
+/// font that has lost its mapping leaves stay disqualifying: `math_seq2seq`'s and
+/// `tracemonkey`'s code pages write `4:<8+=7/,<6:F+?564#0D1(23#` where the page has
+/// bytes, and that line is indented and short exactly as a display is.
+fn set_apart_equation_shaped(line: &str) -> bool {
+    let line = line.trim();
+    if line.is_empty() || line.ends_with(['.', ':', ';', ',', '!', '?']) {
+        return false;
+    }
+    if line.chars().any(|c| "<>?$%&{}\\".contains(c)) {
+        return false;
+    }
+    let mut unknown = 0;
+    for word in line.split(|c: char| !c.is_alphabetic()) {
+        if word.is_empty() {
+            continue;
+        }
+        let lower = word.to_ascii_lowercase();
+        if PROSE_WORDS.contains(&lower.as_str()) {
+            return false;
+        }
+        if word.chars().count() >= 4 && !FORMULA_WORDS.contains(&lower.as_str()) {
+            unknown += 1;
+            if unknown > 1 {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 /// Whether a line carries an equation rather than a piece of one.
 ///
 /// A display equation says something about something: it has a relation with an
@@ -1887,13 +1927,25 @@ fn paragraphs_in(
             && run.left() - last[2] >= RUN_GAP_EM * run.font_size
             && split_marker(&run.text).is_some_and(|(marker, _)| is_section_number(&marker))
     };
+    // Two displays set on one baseline are two items, not one. The page separates them by
+    // more than a word space — `math_layernorm` page 2 sets the three parts of one equation
+    // across x = 155…504 at 2 em gaps — and the row cut already runs through those gaps, so
+    // joining the runs back undoes it. A number the display carries (`(2)` at the margin) is
+    // no equation and stays with the equation it numbers.
+    let two_displays = |last: [f64; 4], line: &str, run: &Run| {
+        let font = run.font_size.max(4.0);
+        run.left() - last[2] >= RUN_GAP_EM * font
+            && carries_equation(line)
+            && carries_equation(&run.text)
+    };
     let mut lines: Vec<LogicalLine> = Vec::new();
     for run in sorted {
         match lines.last_mut() {
             Some(last)
                 if last.bbox[1] == run.top()
                     && !across_the_band(last.bbox, run)
-                    && !two_faces(last.bbox, last.bold, run) =>
+                    && !two_faces(last.bbox, last.bold, run)
+                    && !two_displays(last.bbox, &last.text, run) =>
             {
                 last.bbox = union_bbox([last.bbox, run.bbox].into_iter());
                 last.font_size = last.font_size.max(run.font_size);
@@ -1969,6 +2021,34 @@ fn paragraphs_in(
     let hanging = hanging_edge(&lines, leaf_left);
     let full_width =
         |line: &LogicalLine| line.bbox[2] >= leaf_right - 1.5 * line.font_size.max(4.0);
+    // A display equation stands apart from the prose it is set between, and that is
+    // a second signal beside its shape. C140's census put 58 of the reference's 94
+    // textless formulas inside one of our paragraphs, and what keeps them there is
+    // `formula_shaped`: a bracket, the 90-character cap, a flattened subscript. The
+    // page still sets such an equation as a display — in from the left edge the
+    // paragraph's lines stand on, and short of the right one — so a line carrying a
+    // relation or a function call at that position is an equation whatever words it
+    // holds, and the prose on either side of it is two paragraphs.
+    let display_equation = |line: &LogicalLine| {
+        let font = line.font_size.max(4.0);
+        // A relation, not merely a name with a bracket after it: `5(2), 157–166.` is a
+        // bibliography's volume, and the continuation line it stands on is set in from
+        // the entry's edge exactly as a display is set in from a paragraph's.
+        let relation = line.text.contains('=')
+            || line.text.chars().any(|c| NOTATION_MARKS.contains(c))
+            || line.text.contains("<-")
+            || line.text.contains("->");
+        relation
+            && carries_equation(&line.text)
+            && set_apart_equation_shaped(&line.text)
+            && line.bbox[0] - leaf_left >= font
+            && !full_width(line)
+            // A hanging indent's continuation is set in from its entry's edge and
+            // short of the right one too; it is an entry going on, not a display.
+            && !hanging.is_some_and(|edge| {
+                (line.bbox[0] - edge.edge).abs() <= HANGING_INDENT_TOLERANCE
+            })
+    };
     // The title's size is the page's largest only when the page sets something
     // larger than its body: on a page whose largest text is the body's own size,
     // a bold line there is a heading, not the title.
@@ -2031,7 +2111,10 @@ fn paragraphs_in(
         // equation: a formula stands on its own, and the prose on either side of
         // it is two paragraphs rather than one that swallowed it.
         let starts_item = split_marker(&next.text).is_some();
-        let formula_break = is_formula_line(&next.text) || is_formula_line(&prev.text);
+        let formula_break = is_formula_line(&next.text)
+            || is_formula_line(&prev.text)
+            || display_equation(next)
+            || display_equation(prev);
         // Two lines on either side of the page's gutter are two columns' lines, not one
         // paragraph. The cut in [`runs_of`] leaves them on one baseline; joining them is
         // what splices a heading into the column set beside it.
@@ -2134,7 +2217,10 @@ fn paragraphs_in(
         // An equation is a formula however large it is set — and an equation is
         // the largest thing on many a first page, so this comes before the title
         // and heading tests rather than after them.
-        let formula = group.len() == 1 && (is_formula_line(&text) || is_expression_line(&text));
+        let formula = group.len() == 1
+            && (is_formula_line(&text)
+                || is_expression_line(&text)
+                || group.first().is_some_and(|line| display_equation(line)));
         // Order matters: a numbered heading is a heading, not a list item, so
         // the size test has to come before the marker test.
         // A heading made by its shape (C21's rule, read from the PDF's text
