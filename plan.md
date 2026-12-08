@@ -420,3 +420,38 @@ and, for the measurements behind each item, from
   page geometry (decided 2026-12-04: not published), and a rotation angle on boxes (no field in
   Docling's `Provenance`).
 - **GPU (Phase 9), a custom OCR engine, a service mode.**
+
+## Round 7 — opened (C155–)
+
+**What the round inherits.** The panel as C154 left it: `text` 1,567 / 2,155 of 2,919 (73.8%),
+`list_item` 184 / 136 of 301, `formula` 101 / 86 of 132, `table` 90 / 58, `caption` 59 / 30,
+`section_header` 235 / 186 of 220, headings **227 of 234**, `tracemonkey` order 98.6% of 183,
+census **487**, and the `.doc` bridge cached. Every traded build has landed and the only rows left
+are those the round before this one priced and refused: the form's labels (notation, 34 items), the
+five captions (the column model) and the order residual (the readings' own order, 2,955 crossings).
+
+**C155 — where the 34 unagreed headings are (measured first, so the round has a target).**
+Every reference heading not matched by one of ours, over the eleven documents that hold one:
+
+| class | items | where |
+| --- | ---: | --- |
+| the paper's title, which the reference labels `section_header` and we label `title` | 6 | arxiv, basicapi, gan, layernorm, seq2seq, tracemonkey |
+| **our heading that swallowed the line under it** | **12** | tracemonkey 8, batchnorm 3, arxiv 1 |
+| a heading our reading does not have at all | 8 | drawing 3, batchnorm 2, tracemonkey 2, layernorm 1 (README's is an empty string) |
+| a heading whose words are not the reference's | 8 | irs_f1040 3, drawing 1, batchnorm … |
+
+The twelve read like `3.1 Traces Type specialization.`, `4.1 Nesting Algorithm the call, and side
+exit if the prope…`, `5.1 Optimizations Tag JS Type Description…` — the heading is right and its
+block carries the paragraph after it, which also makes the real paragraph a spurious heading
+elsewhere (`acknowledgments` reads as a body sentence in our reading).
+
+**What round 7 takes, in order.** (1) **The heading that swallows what follows** — 12 of the 34,
+and the one class with a narrow mechanism: the paragraphing's `bold_continuation` and
+`heading_shaped` rules, and `join_wrapped_headings` after them. A heading keeps the lines in its own
+face and size; what follows is the text after it. Price: a `layout` build and its pinned tests, then
+the ratchet — the rows of the paragraphs that give the words back change, and the headings' rows too.
+(2) **The eight headings our reading does not have**, read one at a time: `drawing`'s three are
+Russian headings its DOCX sets in a table-like area, and README's is empty. (3) **The census tail**
+(487 items no row answers) and **the order residual** (2,955 crossings, 40% headings) as carried
+prices. The titles' naming (6 items) is not a build: the reference's label for a paper's title is its
+own convention and ours is recorded.

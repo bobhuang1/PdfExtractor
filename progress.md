@@ -9700,3 +9700,43 @@ edited ones, pruning by age and by size, the directory's resolution); the corpus
 warm; `legacy_batch_test` **2 passed** (its runs switch the cache off, or the LibreOffice starts it counts
 would be zero on a machine with a warm cache); `documentation_test` green with the plan's suite count
 moved to 1,513.
+
+## C155 — round 7's first target: twelve headings that carry the line under them (2026-12-08)
+
+**Why.** Round 7 opened on the largest held gap that a build can reach: `section_header` is
+**235 rows / 186 agreed of the reference's 220**, and the panel's heading count **227 of 234**.
+This cycle finds what the 34 unagreed items are, read-only, so the round does not start on a guess.
+
+**Method.** The eleven documents with any unagreed heading converted with `--ocr never` into
+`/tmp/c155-out` (11 of 11 written), then every `section_header` item of each committed reference
+matched by normalised text against our reading, and each miss classified by where its words are for
+us.
+
+**The four classes.**
+
+- **6 titles.** The reference labels a paper's title `section_header`; we label it `title`
+  (`attention is all you need`, `generative adversarial nets`, `layer normalization`, …). A naming
+  difference, and the one the ratchet's `title` row already records.
+- **12 swallowed lines.** Our heading carries the paragraph after it: `3.1 Traces Type
+  specialization.`, `3.3 Blacklisting Guard`, `4.1 Nesting Algorithm the call, and side exit if the
+  prope…`, `5.1 Optimizations Tag JS Type Description…`, `6.2 Trace Stitching In some cases…`
+  (`tracemonkey` 8), `4.2.2 Single-Network Classification to be trained when sig…`,
+  `Abstract Using mini-batches…` (`math_batchnorm` 3, one of them `references` reading as the
+  sentence before it), and arxiv's visualisation heading, whose words we hold with the layer label
+  around them. The paragraph that gave the words is then a heading in our reading where the
+  reference's is body text — one defect, two rows.
+- **8 absent headings.** `drawing` 3 (its Russian headings sit in a table-like area of the DOCX and
+  our reading has their words inside other items or not at all), `math_batchnorm` 2, `tracemonkey`
+  2 (`8. RelatedWork`, `10. FutureWork` — our text runs the number into the word), `math_layernorm`
+  1 (`6.4 …`, absent), and README's one empty string.
+- **8 whose words are not the reference's**: `irs_f1040`'s `Form 1040 (2025)` against `Form 1040`,
+  `Income` against `U.S. Individual Income Tax Return`, and `dependents` against a checkbox caption;
+  `drawing`'s `Ведомости` against `Ведомости и Мазай`.
+
+**The price of the one build this names.** The swallowed lines come from the paragraphing
+(`bold_continuation`, `heading_shaped`) and `join_wrapped_headings` after it: a heading that keeps
+the lines in its own face and size, and gives the rest back to a text of their own. That is C156's
+candidate, with its cost named: the rows of twelve paragraphs change, and the corpus ratchet decides.
+
+**Checks.** A conversion of the eleven documents and a census of both sides' JSON documents. No
+build, no suite — nothing changed.
