@@ -8600,3 +8600,65 @@ refactor that touches nothing else.
 and wrote down the calibrations, so the next question about `DETECT_EDGE_MARGIN` starts from the
 3.03 rather than from 3.0. Dropping the margin to 2.0 for headroom is the review's one remaining
 offer, and it is a behaviour change, priced and not taken.
+
+## C132 — the caption lane is exact on its target and splits a second document (2026-12-08)
+
+**Why.** C129 designed it and C130 took the footer instead: C128's row cut plus a lane pass, where
+a line that opens a caption collects the lines below it at the same x until a row has none, and
+the item's extent is the lane's rather than the cell's. This cycle built it.
+
+**The build.** Four rules, all registered on `starts_caption_marker` — a caption word, a number,
+and the punctuation after it (`Figure 1.`, `Table 2:`), so `Figure 1 shows …` stays a citation:
+
+1. `runs_of` breaks before a cell that opens a caption and after it, however narrow the row's
+   gaps: the caption's box runs on past its lane (C129's `[317.0→781.9]`), so the gap is not the
+   space between two runs.
+2. A caption that stands **beside** text (not first in its row) opens a **lane** at its left
+   edge, remembered for the rest of the page: a cell at that x opens its own run on every row
+   below.
+3. The line assembly will not merge a caption run with the text beside it in either direction,
+   nor a cell at a lane with a cell off it.
+4. `caption_lanes` collects each lane's lines in row order into one group, back in document
+   order among the rest.
+
+**What it gets exactly right.** `tracemonkey`'s `Figure 1`, against the committed reference:
+
+| | text | x | rows |
+|---|---|---|---|
+| reference | `Figure 1. Sample program: sieve of Eratosthenes. primes is initialized to an array of 100 false values on entry to this code snippet.` | 317.01 | 3 |
+| ours, built | the same string, character for character | 317.01 | 3 (140.7 → 170.2) |
+| ours, before | one paragraph spliced with the left column's words | 54.0 | 2 |
+
+That is C129's design met exactly — the caption's text and its extent, both.
+
+**The ratchet refused it on a second document, and the cost is a different defect.**
+
+```
+math_batchnorm: rows that differ 97 → 98, rows only ours 69 → 81, 18 of them a piece of one
+                item of the reference's
+math_seq2seq:   rows only ours 59 → 60
+```
+
+The 12 new `math_batchnorm` items are **not captions**: its page has no gutter cut, and its right
+column starts at 311–319 — the x its captions register lanes at — so every row below is split
+into a left-column item and a right-column item. The old reading spliced those two columns
+(`… over the training we introduc…`); the new one separates them, which would be an improvement
+of a different kind, but it is 12 items the reference does not have as items, and the cycle's
+criterion is that no held number falls. `tracemonkey` improved on the measures that matter most —
+rows only ours 97 → 96, rows only the reference 45 → 44 — and still shows +3 differing rows,
+because the caption now agrees while the rows around it move.
+
+**Refused and reverted byte-identical** (`git checkout crates/layout/src/lib.rs`), the pinned test
+back to the splice contract. Recorded, not held.
+
+**What it leaves.** The lane rule is right about captions and too broad about x. The condition
+that separates the two pages is in the data C129 and this cycle measured: `tracemonkey`'s caption
+stands **in the other column** — its lane is at or past the page's gutter, with running text on
+the far side of it — while `math_batchnorm`'s captions stand inside a column whose own x is the
+lane. A lane registered only when the caption starts at or after a **known gutter** is the narrow
+form to try, and `tracemonkey`'s `Figure 2` (rows 32–?) is the second target it must still hit.
+
+**Checks.** With the build in: `pdfextractor-layout` **80 unit + 6 corpus tests passed** (the
+rewritten three-item test among them — the caption, the left column and the right column as three
+items), `corpus_report_test` **15 passed, 1 failed** on the two lines above. After the revert:
+`corpus_report_test` **16 passed** and `git status` clean.
