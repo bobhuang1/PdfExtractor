@@ -1,6 +1,7 @@
-# Plan: round 4 — the fields Docling publishes and we do not hold, A3's denominator, and the costs still open
+# Plan: rounds 4 and 5 — the fields Docling publishes and we do not hold, A3's denominator, the costs still open, and the column model
 
-*Written 2026-12-07, no cycle started. Round 3 — the two debts round 2 left, cycles C106–C111 —
+*Written 2026-12-07, no cycle started. Round 5 (C128–C142) ran on this plan and closed on
+2026-12-08; both rounds are kept here as they were planned and run. Round 3 — the two debts round 2 left, cycles C106–C111 —
 is kept unchanged in [docs/history/plan-2026-12-07-round3.md](docs/history/plan-2026-12-07-round3.md);
 round 2 (C89–C105) in [docs/history/plan-2026-12-07.md](docs/history/plan-2026-12-07.md); round 1
 in [docs/history/plan-2026-12-06.md](docs/history/plan-2026-12-06.md) and the finishing round
@@ -46,7 +47,7 @@ Headings: **227 of 234**. Reading order on `tracemonkey`: **85.2% of 183 matched
 **503** reference items on no row of ours (333 text, 172 bare; 59 formula, all bare). Corpus cost:
 **18.73 s / 250 MiB** for 62 documents (C93); a four-document legacy batch **5.98 s** (C94).
 
-## What this round is for
+## What round 4 was for
 
 Three debts, each with a number already attached:
 
@@ -177,30 +178,7 @@ There are 155 end-to-end tests in `cli_test` that run the built binary as a chil
 The golden binary `docling_golden_test` has forty-four tests in the binary: the corpus-wide conformance check, nineteen fixture checks, a version check, twenty-one comparison units and two acceptance tests.
 62 real Docling conversions are committed under `test-data/golden/docling/`.
 
-## Round 5 — open (C128–)
-
-**Why.** Round 4 closed every workstream with its scope stated and named three things a fifth
-round would take. This one takes the first of them.
-
-**Workstream A — the column model (C17a).** The plan's largest deferred item. Its caption half
-was scoped in C128: **7 of the reference's 56 captions sit mid-block in our output**, in two
-documents (`tracemonkey` 6 of 12, `math_batchnorm` 1 of 5), and 48 further mid-text caption
-markers turned out to be ordinary citations (`… see Figure 1 for …`) that a cell-boundary rule
-correctly ignores. The reference's own reading is not clean either — its `Figure 1` caption
-continues with the right column's words — so the target is our item boundary and its extent,
-not the reference's text.
-
-**Workstream B — the footer repeat pass.** C127's refusal named the evidence a page analyser
-lacks: a footer returns on the next page. A document pass that labels a bottom-band line when it
-recurs there (modulo page number and date) is the narrow form.
-
-**Workstream C — the `.doc` cache.** C116's accept left one lever: a cross-process conversion
-cache, the whole 13.12 s after the first run. It puts extracted text at rest, so it needs the
-owner's decision before any build.
-
-**Order and stopping rule.** A first, because it is the only route to the corpus's worst block
-order and its captions. Each cycle either lowers a held number or is refused and reverted
-byte-identical, as C127 and C128 were.
+## Cycles run in round 5 (C128–C142)
 
 | Cycle | Workstream | What it measured or built | Its own check | Where it stopped |
 |---|---|---|---|---|
@@ -219,6 +197,66 @@ byte-identical, as C127 and C128 were.
 | C140 | panel | Find where `formula`'s 59 unanswered reference items are and what holds them: the golden writes every display equation with empty `text`, so the report pairs by position, and the census flips its bottom-left boxes into our frame to ask which of our blocks stands there. | the census (**done**: 58 inside one of our paragraphs, 25 already formulas, 8 nothing, 2 list items, 1 caption) and the shape rule's three blockers (**done**: the bracket blacklist, the 90-character cap, the flattened-subscript word rule; a probe showed the reader sees the spans, so the loss is the cut). | One build — brackets no longer disqualify a formula — moved `formula` 80 → 86 rows, 73 → 75 agreed, `text` held, and cost a caption (60/31 → 59/30) and a `math_seq2seq` row only ours. Refused and reverted; `formula` sits above the caption test, so widening the shape reaches captions first. |
 | C141 | panel | **Landed — C137's reference-list build, with the baseline accept taken deliberately.** The patch (unformatted since the cycle it was refused in) re-applies clean to `b39c162`; `looks_like_an_entry` (a comma inside the first 20 characters and a four-digit year) and `reference_list` (three or more `paragraph` items at one left edge, each an entry) label a page's bibliography `list_item` with no marker, in a post-pass, on **2 of 62** documents. | the ratchet's refusal by name (**done**: `list_item` 117 → 153 rows, 70 → 105 agreed, 73.7% / 23.3% → 80.8% / 34.9%; `arxiv_attention` text recall 373 → 368, `math_seq2seq` 248 → 246) and the baseline diff it was accepted with (**done**: 20 lines in 2 documents — `arxiv_attention` `differs` 95 → 87 and `contained` 19 → 27, `math_seq2seq` `same` 84 → 93 and `differs` 89 → 80; headings 227 of 234, census 503, every other label line identical), re-run plain over the written file (**16 passed**). | **Accepted: +35 `list_item` agreements for −7 `text`.** The seven are unmatchable key entries (C138), not misreadings: an item answered by our `list_item` no longer agrees at `text`, and the reference's own text for them is the `[7]` numbering the golden does not carry and `Merri ¨ enboer` against `Merrienboer`. What is left of the row: `math_layernorm`'s merged bibliography and `irs_f1040`'s form labels (the reference's reading of a grid). |
 | C142 | panel | **Measured, and refused on the per-document holds — the cut is right and too wide.** C140's alternative route to its 58 merged equations: cut by position rather than by shape. A line carrying a relation, set in from the body's left edge and short of its right one, breaks the group and is `formula`; `formula_shaped` untouched, so the caption cascade is not reopened. | three builds (**done**): position alone `formula` 80 → 132 rows / 73 → 99 agreed but 5 documents worse (tracemonkey only ours 97 → 110); + a display ends no sentence 119 / 93; + `set_apart_equation_shaped` (brackets allowed, no cap, one unknown long word, mis-decoding marks still out, hanging indent out) **88 rows / 81 agreed, `text` 2169 → 2172**, cost 5 one-sided rows in 4 documents (`math_batchnorm` differs 97 → 98; `math_gan` 70 → 71 and only ours 88 → 90; `math_layernorm` 76 → 78 and 72 → 73; `math_seq2seq` only ours 59 → 60). | Reverted byte-identical, patch at `/tmp/c142-display_cut.patch`. The rows are structural: our line builder sets several displays on one baseline where the reference has one item each (`math_layernorm` page 2: three equations in one line against three reference formulas). Next: split a line at its second relation. |
+
+## Round 5 — closed (C128–C142)
+
+**Why it opened.** Round 4 closed with its scope stated and named three things a fifth round would
+take; C128 named the first with a number and the round ran fifteen cycles — seven on the column
+model, one on the footer pass, one reviewing C115's OCR build, and the six that the label panel
+became once C136 measured the lane at zero.
+
+**Workstream A — the column model (C17a).** Five cycles settled the caption lane's rules and two
+measured what it is worth. Where it fires it is exact: C132–C134 make `tracemonkey`'s `Figure 1`
+the reference's caption character for character at x = 317.01 over its three rows. Where it is not
+gated by an overrun it splits a two-column page that has no gutter cut — `math_batchnorm` rows only
+ours 69 → 81 in C132, 69 → 79 in C133 — and where it is gated (C134) its one cost is
+`tracemonkey`'s reading order, 85.180% → 84.462%. C136 then put both label panels side by side and
+the lane moved **no held number at all**: the six captions it makes exact were already credited
+inside their paragraphs. C135 found why the ordering half cannot be finished inside the
+paragraphing — the block the reference puts before the caption is the right column's **code
+listing**, which our reading has no text element for. **A closes priced at zero**: the caption lane
+is a quality the panel cannot see, and what is left is a column-by-column block order plus that
+listing.
+
+**Workstream B — the footer repeat pass.** C130 built it: the foot band between neighbouring pages,
+matched as a shared run of whole words. It fires on 1 of 62 documents, gains `irs_f1040`'s 2
+footers, and the ratchet refused it — `furniture 1 → 3` against `text recall 315 → 314` — because
+the form's foot is one merged paragraph and a footer is not the only thing a bottom band holds.
+**B closes refused**, its trade recorded rather than taken.
+
+**Workstream C — the `.doc` cache.** Not built. It puts extracted text at rest, which is the
+owner's decision, and it stays under *Blocked*.
+
+**The label panel (C137–C142).** The panel was the round's largest lever and the cycles took it in
+two families. `list_item`: C137 measured where its 184-item gap sits (a bibliography in seven
+documents, read entry by entry as a paragraph) and the ratchet refused the build; C138 traced the
+seven `text` agreements it cost to the answer key — numbered `[7]…` entries the golden's text does
+not carry, `Merri ¨ enboer` against `Merrienboer` — and C139 exhausted the marker family in three
+placements. **C141 landed it with the accept**: a page's reference list is read as a list by rule
+(three or more entries at one edge), `list_item` **117 → 153** rows and **70 → 105** agreed (80.8%
+precise, 34.9% recall), `text` agreed 2176 → 2169, on a 20-line baseline diff in two documents.
+`formula`: C140's census put **58 of the reference's 94 textless formulas inside one of our
+paragraphs** and refused the shape route (it reaches the caption test first); C142 took the position
+route in three measured builds, the last reading `formula` **80 → 88 rows / 73 → 81 agreed** and
+`text` 2169 → 2172 for five one-sided rows in four documents — refused as a trade, with the cause
+named: our line builder sets several displays on one baseline where the reference has one item each
+(`math_layernorm` page 2 holds three equations in one line against three reference formulas).
+
+**Where the suite stands at the close.** `list_item` 153 rows / 105 agreed, `text` 1,603 / 2,169 of
+2,919 (74.3%), `formula` 80 / 73, `caption` 59 / 30, `table` 90 / 58, `section_header` 235 / 187,
+headings **227 of 234**, `tracemonkey` order **85.2% of 183 matched blocks**, census **503**
+reference items on no row. The baseline was rewritten once in the round (C141) and every other
+cycle reverted byte-identical; the plan's own counts are the ones `documentation_test` holds.
+
+**What a round 6 needs, in order.** (1) **Split a line at its second relation.** C142's cut lands
+as one item where the reference has three, and that is the whole of its residual cost; with the
+split, the position cut is the cheapest route to the census's 58. (2) **The column-by-column block
+order** — C17a's ordering half, and the missing code listing before the caption, because without it
+the caption has nothing to follow. (3) **`list_item`'s remainder**: `math_layernorm`'s merged
+bibliography and `irs_f1040`'s 34 form labels, which C123 showed are answered and unagreed and
+which cost agreement and order to close. (4) **The `.doc` conversion cache**, on the owner's
+decision. Each cycle still either lowers a held number or is refused and reverted byte-identical,
+as C130, C132–C135, C137–C140 and C142 were.
 
 ## Round 4 — closed (C111–C127)
 
