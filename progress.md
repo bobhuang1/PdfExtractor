@@ -11104,3 +11104,36 @@ closed at that block, which is C193's rule and was inert *only* because it was a
 instead of the XY-cut.
 
 **Nothing built.** `git status` is clean; corpus **16 passed**, census **485**.
+
+## C201 — the gutter closed at a spanning block: measured and refused (2026-12-09)
+
+**The rule.** `tracemonkey` pages 8 and 10 are one column above and two below (C200). The XY-cut is
+refused there because a block reaches across the would-be gutter. The build cut the page under the
+lowest such block — `split_below_the_span`, taking the widest x band whether or not anything crosses it
+— so each half finds its own columns.
+
+**Measured: eight documents worse.** The census falls **485 → 396**, and the ratchet names eight
+documents:
+
+| document | before | with the rule |
+|---|---|---|
+| `arxiv_attention` rows that differ | 87 | **114** |
+| `arxiv_attention` rows only ours | 67 | **153**, 63 of them a piece of one item |
+| `arxiv_attention` caption recall agreed | 5 of 9 | **2** |
+| `arxiv_attention` list_item recall agreed | 10 of 43 | **8** |
+| `irs_f1040` rows that differ | 78 | **90** |
+| `irs_f1040` text recall answered | 438 | **391** of 457 |
+| `irs_f1040` text recall agreed | 315 | **279** |
+| `irs_f1040` form lines placed | 29 rows for 359 | **33 rows for 407** |
+| `basicapi` rows only ours | 1 | **2** |
+
+**Why it fails.** The widest x band on a page is not always a gutter: `arxiv_attention`'s pages carry
+figure labels and margin stamps that leave the widest gap beside them, and cutting there tears the
+figure's words away from the caption and the body. `irs_f1040`'s form is one page of lines with a wide
+blank between its label column and its amount column; cutting under a spanning block there reorders the
+form's own lines. The band is a *width*, and a gutter is a width plus both sides running the page — the
+guard this rule dropped, `both_cover_the_height`, is what keeps the page intact.
+
+**Refused and reverted byte-identical.** `git status` is clean, corpus report **16 passed**, census
+**485**. `tracemonkey`'s three pairs stay the price of the guard that protects the other eight
+documents, and this cycle closes the band-closing candidate at the XY-cut stage as well.
