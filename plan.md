@@ -871,8 +871,9 @@ at C216 as costing `text` precision 90.0% → 88.5%. Neither is in this plan.
 and no columns — the column model changes nothing there, and its 9.7 inverted pairs are Word's body
 order. `tracemonkey` is the only case: column order on pages 8 and 10 is **+3 pairs, 98.565% → 100%**,
 and **headings +0** — a boundary changes where a block stands, not what it is called. Of the 10 of 28
-`section_header`s we never meet, **8** are inside longer blocks of ours; one is the reference's own
-spelling (`8. RelatedWork` for our `8. Related Work`) and one is at the end of a block (C212). With the guard right 18/18 (C202), the
+`section_header`s we never meet, **9** sit inside a longer block of ours — three of them at the end of
+one — and **1** is our own heading block spelled with a space where the reference sets none
+(`8. RelatedWork` for our `8. Related Work`) (C212). With the guard right 18/18 (C202), the
 band rule at 8 documents (C201) and the line split at 4 (C205), the column model's whole return is 3
 pairs and no heading, and every route to it costs more. Do not build it.
 
@@ -895,8 +896,8 @@ each have a number, but both pay in rows, which is the number that says the comp
 
 ## Priced: the 10 `tracemonkey` headings we never meet (C212)
 
-Reference headings: **28**; we emit **18** exactly. Of the 10 misses, **8** are inside one of our blocks
-and **2** are not:
+Reference headings: **28**; we emit **18** exactly. Of the 10 misses, **9** sit inside one of our blocks
+and **1** is our own block spelled with a space:
 
 | reference heading | page | where it is in our reading | shape |
 |---|---|---|---|
@@ -908,21 +909,24 @@ and **2** are not:
 | `4.1 Nesting Algorithm` | 7 | `#126`, **1,391** chars, at char 0, then `the call, and side exit if the property…` | heading swallowed by a paragraph |
 | `5.1 Optimizations` | 8 | `#144`, 695 chars, at char 0, then the table's cells | heading + table cells |
 | `6.2 Trace Stitching` | 9 | `#182`, 903 chars, at char 0, then `In some cases achieving this equivalence…` | heading swallowed by a paragraph |
-| `10. FutureWork` | 13 | `#282`, at the **end** of a paragraph: `…worth optimizing 10. ` | heading at the block's end |
+| `10. FutureWork` | 13 | `#282`, at the **end** of a paragraph: `…worth optimizing 10. Future Work` (our block has the space) | heading at the block's end |
 | `8. RelatedWork` | 12 | **we emit `8. Related Work`** (`#247`, w=84, labelled `section_header`) | not ours: the reference has no space |
 
-So four shapes, not one: **two headings joined on one line** (2), **a heading at the end of a block**
-(3), **a heading at the start of a body block** (3), and **the reference's own spelling** (1).
+So four shapes, not one, and **9 of the 10 sit inside a longer block of ours**: **a heading joined on one
+line with what stands beside it** (3 — `3.1 Traces` and `Type specialization.` in one block, and
+`3.3 Blacklisting` with `Guard`), **a heading at the end of a block** (3 — `5. Trace Tree Optimization`,
+`Acknowledgments`, `10. FutureWork`), and **a heading at the start of a body block** (3 — `4.1 Nesting
+Algorithm`, `5.1 Optimizations`, `6.2 Trace Stitching`). The tenth is `8. RelatedWork`, which is our own
+heading block `8. Related Work`: the same words without the space. **18 + 9 + 1 = 28.**
 
 **Price of a joining rule that cuts a heading out of the block it is in:**
 
-- **headings 18/28 → 26/28** (+8). The ninth is the spelling; normalising `RelatedWork` is a comparison
+- **headings 18/28 → 27/28** (+9). The one left is the spelling; normalising `RelatedWork` is a comparison
   change, not a reading one.
-- **rows 3,135 → 3,143** (+8). Each cut makes one row the reference has and we do not: `differs` 723 →
-  **715**, `same` 855 → **863**, assuming the remainder matches the reference's own item. The four
-  body-block cases (`#126`, `#144`, `#182`, `#282`) leave a paragraph or a table that the reference
-  reads as one item, so that assumption is safe for them; the two one-line cases leave a heading that
-  is already exact.
+- **rows at most +9, `differs` → `same` by the same count.** The nine headings come out of **eight**
+  blocks: `#62` holds two (`3.1 Traces`, `Type specialization.`), so one cut yields two rows; each other
+  cut yields one. The remainder is a paragraph or a table the reference reads as one item, so `differs`
+  falls by the rows that become exact rather than rows being invented.
 - **order: +1 or +2 pairs.** `#62` and `#82` put a left-column heading beside a right-column word, so
   the block un-joins into two positions.
 - **cost: unmeasured, and the class is the four refusals.** The cut must tell a heading from a bold
@@ -931,9 +935,10 @@ So four shapes, not one: **two headings joined on one line** (2), **a heading at
   signal is that a heading's run ends its own line while a lead-in's run begins a sentence — C203
   measured that family at 30 rows for 2 items, and C205's line cut at 4 documents worse.
 
-**Verdict before code:** +8 headings and +8 rows for a rule in the class that has lost four times. The
-gain is real and larger than the +3 pairs of the column work. It is worth one measured attempt only if
-the cut is keyed to *the run's own line*, not to boldness, and the first measurement is these 8 blocks.
+**Verdict before code:** +9 headings and up to +9 rows for a rule in the class that has lost four
+times. The gain is real and larger than the +5 pairs of the column work. It is worth one measured
+attempt only if the cut is keyed to *the run's own line*, not to boldness, and the first measurement is
+these nine headings in their eight blocks.
 
 ## The ledger closed (C215, 2026-12-09)
 
