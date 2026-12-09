@@ -2361,8 +2361,11 @@ impl<'a> Extractor<'a> {
                 if !text.is_empty() {
                     if let Some(row) = table.rows.last_mut() {
                         if let Some(cell) = row.cells.last_mut() {
+                            // A cell holds paragraphs, and the lines between them are part of
+                            // what it holds: `One` and `Three` set one above the other are not
+                            // the words `One Three` in a row (C188).
                             if !cell.text.is_empty() {
-                                cell.text.push(' ');
+                                cell.text.push('\n');
                             }
                             cell.text.push_str(&text);
                         }
@@ -4481,7 +4484,9 @@ mod tests {
         };
         assert_eq!(*num_cols, 2);
         assert_eq!(rows.len(), 1);
-        assert_eq!(texts_of(&rows[0]), ["outer after", "right"]);
+        // The cell holds two paragraphs, and the line between them is part of what it holds
+        // (C188): `outer` and `after` are two lines, not the words `outer after`.
+        assert_eq!(texts_of(&rows[0]), ["outer\nafter", "right"]);
         assert_eq!(
             rows[0][0].tables.len(),
             1,

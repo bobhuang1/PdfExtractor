@@ -702,3 +702,7 @@ being the line the reference reads — is refused harder than C181's version: se
 rows only ours 67 → 86. The crossings are inside the eight contained rows, and the placed drawing
 needs a grid to cover its leaders, so this residual is closed as a reading question the placement
 rules forbid.
+
+**A cell keeps its lines (C188, kept).** `calibre_demo`'s 6 tables match the reference's 6 cell for cell;
+the one defect is a 2x2 cell whose two paragraphs we joined with a space. The cell now joins its
+paragraphs with a newline: corpus 16 passed, every held number unchanged, one yaml golden moved.

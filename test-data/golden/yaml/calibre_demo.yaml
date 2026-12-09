@@ -2659,7 +2659,9 @@ tables:
       row_span: 2
       start_col_offset_idx: 0
       start_row_offset_idx: 0
-      text: One Three
+      text: |-
+        One
+        Three
     - col_span: 1
       column_header: true
       end_col_offset_idx: 2

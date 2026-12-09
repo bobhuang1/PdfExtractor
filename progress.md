@@ -10838,3 +10838,33 @@ cycle shows the pipeline stage pays it too, and that the crossings are *inside* 
 between rows. A grid of a form cannot be split into lines while the placed drawing needs the grid to
 cover the leaders. Round 8's checkbox-and-grid residual on `irs_f1040` is closed as a reading
 question that the placement rules forbid.
+
+## C188 — a cell keeps its lines (2026-12-09)
+
+**The census first, and the premise corrected.** The request said 174 crossings are our table where the
+reference has paragraphs and 105 where it has list items. The first is a misreading of C167's record,
+which says "174 crossings of `table × table` and 95 of `table × table`/`list_item`" — not table against
+paragraphs. On today's tree `calibre_demo` compares in **115 rows**, and **6 of them hold one of our
+tables, each against one of the reference's 6 tables, `Same` in all 6**. There is no row in either
+direction where our table stands against the reference's text or list items.
+
+**What the 6 tables actually are.** Cell for cell, all six grids are identical to the reference's —
+sizes 6×2, 6×6, 8×4, 1×2, 2×2 and 13×13, same words in the same slots — with **one** difference: the
+2×2 demo table's first cell holds two paragraphs, and we joined them as `One Three` where the
+reference keeps `One` and `Three` on their own lines. The crossings C167 counted are cell order inside
+a table both readers agree is a table, not a misread kind.
+
+**The rule.** A cell holds paragraphs, and the line between two of them is part of what it holds: the
+cell's text joins its paragraphs with a newline, not a space.
+
+**Measured — no held number falls.** Corpus ratchet **16 passed**; `calibre_demo` stays 115 rows, 86
+same, 3 differ, 4 contained, 5 only ours, 17 only the reference's, agreement **100.0%**, order **90.5%
+of 91 pairs**; census 487, headings 227 of 234. The rule moves no number because the ratchet compares a
+table as one block.
+
+**Checks.** docx parser **71** (its `a_table_in_a_cell_belongs_to_the_cell` now pins `outer\nafter`),
+formats goldens **11**, markdown goldens **17**, corpus **16**. One golden moved:
+`test-data/golden/yaml/calibre_demo.yaml` now writes the cell as two lines.
+
+**Kept.** The cell text is what a reader of the model sees, and `One Three` says the two lines are one
+row of words. The rule costs nothing on the ratchet and is the only defect the six grids have.
