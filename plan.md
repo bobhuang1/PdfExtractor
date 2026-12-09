@@ -935,10 +935,15 @@ heading block `8. Related Work`: the same words without the space. **18 + 9 + 1 
   signal is that a heading's run ends its own line while a lead-in's run begins a sentence — C203
   measured that family at 30 rows for 2 items, and C205's line cut at 4 documents worse.
 
-**Verdict before code:** +9 headings and up to +9 rows for a rule in the class that has lost four
-times. The gain is real and larger than the +5 pairs of the column work. It is worth one measured
-attempt only if the cut is keyed to *the run's own line*, not to boldness, and the first measurement is
-these nine headings in their eight blocks.
+**Measured, and refused (C218).** The cut was built as priced — a bold run that ends its own line, with
+the gap separating it from a lead-in — and narrowed to numbered headings. Both fail: `tracemonkey` rows
+449 → **491** (only ours 97 → **129**) on the first and 449 → **454** (only ours 97 → **99**) on the
+second, `section_header` agreed **27 → 26** in both, order 98.565% → 98.3/98.5%, and `math_batchnorm`
+and `irs_f1040` one-sided rows rise too. The eight blocks are **two columns on one baseline**, not a
+heading with a sentence stuck to it: the cut separates the heading but leaves a remainder the reference
+does not have, so each gain is paid for by a one-sided row, and the gutter is cut where nothing declares
+it. That is the class C201, C202 and C205 each lost. Reverted byte-identical; the heading count stays
+**227 of 234** and census **485**.
 
 ## The ledger closed (C215, 2026-12-09)
 

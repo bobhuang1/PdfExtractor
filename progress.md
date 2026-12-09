@@ -11580,3 +11580,36 @@ full workspace gate **exit 0, 105 targets, 1,517 passed, 0 failed, 1 ignored**.
 **What would take the 21 without a class change.** Either the panel drops its invariant — a decision for
 the owner, because the invariant is what keeps the census and the rows about the same thing — or the item
 moves onto our block's row, which costs `text` precision. Neither is taken.
+
+## C218 — the heading cut, built twice and refused (2026-12-09)
+
+**The rule, as the C212 price asked for it.** Split a logical line where a **bold run ends its own
+line**: a wide gap (`RUN_GAP_EM`) after the bold run, or before a bold run that starts one, ends the
+item there. A bold lead-in — `Dead code elimination. This eliminates…` — runs on into its sentence at a
+word space, so the gap is what tells them apart. Placed in `paragraphs_in`'s line loop, beside
+`two_faces`, `across_the_band` and `two_displays`.
+
+**Build 1, the shape as priced (bold run + gap, any bold text).** Refused on three documents:
+
+| document | before | with the rule |
+|---|---|---|
+| `tracemonkey` rows | 449 | **491**, `differs` 144 → **148**, only ours 97 → **129** (32 a piece of one item), order 98.565% → **98.325%** |
+| `tracemonkey` `section_header` agreed | 27 of 28 | **26** |
+| `math_batchnorm` only ours | 73 | **75**, order 98.497% → 98.433% |
+| `irs_f1040` only ours | 20 | **21**, placed items 359 → **356** |
+
+**Build 2, narrowed to numbered headings** (`split_marker` + `is_section_number`) so that only
+`4.1…`, `5. Trace…`, `10. Future…` and their like can cut. Still refused, on two documents:
+`tracemonkey` rows 449 → **454**, only ours 97 → **99** (26 a piece of one item), order 98.565% →
+98.537%, `section_header` agreed 27 → **26**; `math_batchnorm` only ours 73 → **74**.
+
+**Why it fails even where it aims.** The cut does separate the heading — the row count rises by exactly
+the cuts — but the **remainder** of the block stops being the item the reference has, so each cut trades
+one `differs` for one exact heading row *and* one one-sided remainder. And the heading does not gain
+agreement at all: `tracemonkey`'s agreed headings fall 27 → **26**. The eight blocks are not a heading
+with a sentence stuck to it; they are **two columns on one baseline**, and every one of these items came
+from the column join (C209). Cutting the line at the bold run cuts the gutter where the gutter is not
+declared, which is the class C201, C202 and C205 each lost.
+
+**Refused and reverted byte-identical.** `crates/layout/src/lib.rs` is back to the tree's text
+(`git status` clean, no diff). Corpus ratchet **16 passed**, census **485**, headings **227 of 234**.
