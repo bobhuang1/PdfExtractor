@@ -778,3 +778,14 @@ boundaries will be built without a measurement that shows the guard itself is wr
 that is, a page where `both_cover_the_height` refuses a split that the page's own columns call for.
 Until such a page is shown, the honest state is: the reading is as good as these rules make it, and the
 remaining numbers are the reference's conventions and our producers' choices, not a missed boundary.
+
+**The guard tested and kept (C202).** Instrumenting `both_cover_the_height` over the seven two-column
+documents gives 18 refusals, and every one has a side covering 0.21 of the page or less: caption lanes,
+margin stamps, one figure label, a 23 pt fragment. There is no page where the guard is wrong, so the
+column boundary is closed with evidence and no further gutter or band rule will be built.
+
+**The next round's target is a label, not a boundary.** `list_item`: 301 in the reference, 276 met,
+**136 agreed (45.2%)** — 140 items met and labelled `paragraph`. `caption` (30 of 56) and `formula` (86
+of 132) are the next two. The first build: a paragraph the reference calls `list_item` and that begins
+at a list gutter or with a marker our own reading dropped. Measure against the ratchet as always; the
+held number to protect is `list_item` agreement, which may rise but must not fall.

@@ -11137,3 +11137,44 @@ guard this rule dropped, `both_cover_the_height`, is what keeps the page intact.
 **Refused and reverted byte-identical.** `git status` is clean, corpus report **16 passed**, census
 **485**. `tracemonkey`'s three pairs stay the price of the guard that protects the other eight
 documents, and this cycle closes the band-closing candidate at the XY-cut stage as well.
+
+## C202 — the guard put to the test: it is right on every page it refuses (2026-12-09)
+
+**What the plan required.** No further boundary rule until a page is shown where
+`both_cover_the_height` refuses a split the page's own columns call for. This cycle looked for that
+page, on the seven two-column documents, with the guard instrumented to print each refusal and the two
+sides' share of the page height.
+
+**What it found.** **18 refusals**, and not one of them is a column:
+
+```
+tracemonkey      left=0.08 right=1.00 of  98pt      irs_f1040   left=1.00 right=0.15 of  67pt
+tracemonkey      left=0.16 right=1.00 of  52pt      irs_f1040   left=0.21 right=1.00 of  57pt
+math_seq2seq     left=1.00 right=0.05 of 141pt      math_layernorm left=0.12 right=1.00 of 31pt
+math_seq2seq     left=0.07 right=0.89 of  98pt      tracemonkey left=0.35 right=0.18 of  23pt
+```
+
+Every one has a side covering **0.21 or less** of the page: a caption's lane, a margin stamp, a single
+figure label, or a 23 pt fragment. The guard is doing exactly what it says — refusing a split where one
+side is not a column — and the accepted splits are where both sides do run the page. There is no page
+in this corpus where the guard is wrong.
+
+**What that settles.** The column boundary is closed with evidence, not with a failed build: the three
+pairs it would buy on `tracemonkey` are the price of a guard that is right 18 times out of 18. No
+further gutter, band-closing or grid rule will be built.
+
+**Where the mass actually is.** The label table, from the same run:
+
+| label | ours | reference | answered | agreed | recall |
+|---|---|---|---|---|---|
+| `list_item` | 184 | 301 | 276/301 | **136** | **45.2%** |
+| `caption` | 59 | 56 | 38/56 | 30 | 53.6% |
+| `formula` | 101 | 132 | 86/132 | 86 | 65.2% |
+| `text` | 1567 | 2919 | 2588/2919 | 2155 | 73.8% |
+
+`list_item` is the single largest gap on a number we already hold: **140 items we meet and label
+`paragraph`**, against 165 we never meet at all. That is a labelling rule, not a boundary, and it is
+where this project's next measurable gain is.
+
+**Nothing built.** Instrumentation reverted byte-identical; `git status` clean; corpus **16 passed**,
+census **485**.
