@@ -10100,3 +10100,43 @@ rule away.
 **Checks.** The corpus report on today's tree: **16 passed**, census **487**, `227 of 234` headings.
 No code changed in this cycle; `cargo build --workspace` **0 warnings**, `documentation_test`
 **4 passed**.
+
+## C164 — the layout-table rule built, refused, and reverted (2026-12-08)
+
+**The rule as C161 priced it.** A table of one row and one or two cells whose paragraphs the
+document styled is layout, not a grid: read its paragraphs as items, with the label the style gave
+each one. Built in `crates/docx-parser/src/parser.rs`: the cells keep their paragraphs as
+(words, label) as they close; when the table closes it is resolved and offered to `layout_items`,
+which takes it when there is one row, at most two cells, no cell holds a grid, and at least one
+paragraph carries a label other than `paragraph`; a picture in a cell stands with them, and a table
+written in a cell is read with the table when it is layout the same way.
+
+**What the build found before it fired.** The obvious narrow form — top-level tables only, no
+picture inside — fires on nothing in the corpus: `drawing.docx` sets its layout as a 1×2 table
+whose first cell holds a picture and whose second holds another 1×2 table, two levels down, and
+that inner table is the one with the styled paragraphs. Allowing a picture to stand as an item and
+reading a nested layout table with its parent is what makes the rule reach the document at all.
+
+**Measured, and refused.** With the rule in tree the corpus ratchet refuses `drawing`:
+
+| | before | with the rule |
+|---|---|---|
+| rows only the reference has | 48 | **51** |
+| reading order | 93.856% of 157 | **93.802%** |
+| `section_header` answered | 12 of 19 | **10 of 19** |
+| `table` answered | 7 of 7 | **6 of 7** |
+
+The panel moves the same way: `table` matched 58 → 57, `section_header` answered 204 → 202 of 220,
+the census 487 → **490** (`section_header` 16 → 18, `table` 19 → 20), paired blocks 1726 → 1725.
+
+**Why it loses.** C161's price said the drawing's three headings were *inside our table cells* and
+would be gained. They are inside a cell, but they are already **held**: the cell is one item of ours,
+and the anchor rule meets the reference's heading block with it. Splitting that cell into two
+`section_header` items and a paragraph breaks the anchor — the reference has one heading block there,
+and two items do not stand in for it — so two headings go unanswered, the reference's table item
+loses its match, and two items join the census. C161's direction was wrong: the build would lose two
+headings, not gain two.
+
+**Refused and reverted byte-identical.** `crates/docx-parser/src/parser.rs` is back at `c468ee8`;
+`git status` is clean. After the revert: docx parser 68 tests, the corpus report 16 passed, census
+**487**, headings **227 of 234**, `cargo build --workspace` 0 warnings.

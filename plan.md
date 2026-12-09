@@ -520,3 +520,11 @@ Russian headings its DOCX sets in a table-like area, and README's is empty. (3) 
 (487 items no row answers) and **the order residual** (2,955 crossings, 40% headings) as carried
 prices. The titles' naming (6 items) is not a build: the reference's label for a paper's title is its
 own convention and ours is recorded.
+
+**The layout-table rule refused (C164).** Built as C161 priced it — one row, one or two cells, a
+styled paragraph inside — it fires on nothing until a picture may stand as an item and a nested
+layout table is read with its parent, which is the shape `drawing.docx` actually has. It then
+refuses: `drawing` loses two `section_header` answers (12 → 10 of 19), one `table` answer (7 → 6),
+and the census rises 487 → 490. The cell was already holding those headings as one item through the
+anchor rule; splitting it broke that. C161's price is corrected: the drawing's three headings are
+held, not lost, and layout tables are not a reading gain.
