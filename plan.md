@@ -648,3 +648,11 @@ the placed rows `collapse_lines` groups a form's line into. `math_gan` rows only
 `text` 70 → 69 and `arxiv_attention` form items 1 → 0. Reverted byte-identical. This was not C165's
 438 — C165's record stands for that shape — and it shows a placed row is a group that must not be
 taken apart.
+
+**The gate is green (C177).** The three failures are fixed, not skipped: the docling test's formula
+counts now derive from `compare-baseline.json` instead of a copied `FORMULA_COUNTS` (the copy said
+4/2/22/10 where the baseline holds 11/5/32/11), and both legacy `.doc` tests run with a private, empty
+`PDFE_CACHE_DIR` so no earlier conversion can answer for them — the refusal test also asserts the
+refused run left the cache empty. A cold cache then showed two stale goldens: C167's note placement
+moves a `calibre_demo` footnote to its mark, and the four goldens were regenerated for it. The full
+gate with a cold cache is **rc=0 in 458 s: 105 targets, 1,514 passed, 0 failed, 1 ignored**.

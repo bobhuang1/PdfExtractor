@@ -10582,3 +10582,47 @@ census **487**, rows only the reference **487**, placed **85 rows for 424 items*
 placed row is a *group* the drawing and the recall both use, and pulling one item out of it moves 115
 items and halved a document's text recall. Whatever shape is tried next must leave placed rows alone
 and work on the pairing, not on the rows.
+
+## C177 — the gate's three failures fixed, and the gate is green (2026-12-08)
+
+**What was wrong.** The gate had three real failures, and a cold cache showed two more.
+
+1. `our_output_agrees_with_real_docling_conversions` held the formula counts in a copied table,
+   `FORMULA_COUNTS`. C151 moved the reading and the copy was not moved with it: it said
+   `math_batchnorm` 4, `math_gan` 2, `math_layernorm` 22, `math_seq2seq` 10, while the accepted
+   baseline holds **11, 5, 32, 11** — one table to keep in step that nobody was keeping.
+2. `a_bridge_budget_refusal_fails_the_legacy_document` and
+3. `a_legacy_doc_reads_its_headings_and_table_without_libreoffice` ran against the machine's cache.
+   A conversion cached by another test or an earlier run was served, so the refusal test got a
+   document where it asked for exit 3, and the fallback test could pass on a bridged reading it never
+   made.
+
+**The fixes.**
+
+- The docling test no longer holds the numbers. `held_formula_count` reads
+  `test-data/golden/compare-baseline.json` — the file the ratchet already accepts and refuses on —
+  and takes each document's `formula` label count from it. A count can now change in one place: a run
+  somebody looked at, written with `CORPUS_BASELINE=update`. A golden conversion of a document the
+  ratchet does not measure has no count held, as before.
+- Both `.doc` tests run with `PDFE_CACHE_DIR` set to a directory inside their own scratch workspace,
+  so the cache starts empty and is deleted with the test. The refusal test also asserts that the
+  refused run left nothing in it: a refusal that cached a reading would be a hit next time.
+
+**The two more that a cold cache found.** `markdown_matches_the_golden_files` and
+`html_text_and_yaml_match_the_golden_files` failed on `calibre_demo.docx`: the note
+"In paged media, footnotes are usually displayed…" now reads where its mark stands, inside the
+Footnotes section, instead of at the end of the document. That is C167's rule, accepted in the corpus
+baseline (order 87.6% → 89.0%); the goldens predated it and had never been regenerated. They were
+regenerated with `UPDATE_GOLDEN_MD=1` and `UPDATE_GOLDEN_FORMATS=1` on a cold cache, and the diff is
+that one paragraph moving, in the Markdown, the HTML, the text and the YAML.
+
+**The gate, cold.** `PDFE_CACHE_DIR=$(mktemp -d) scripts/test.sh --full --no-fail-fast`, with the
+Docling Python named:
+
+- **rc=0 in 458 s**, 105 targets, **1,514 passed, 0 failed, 1 ignored** (`preview_cost`, a bench run by
+  hand).
+- Before the fixes the same command gave rc=101 in 529 s: 1,512 passed, 2 failed — the two goldens —
+  with the three named tests already green.
+
+**State.** `git status` shows the two test files and the four `calibre_demo` goldens; nothing else
+changed. No CI was dispatched, and no workflow was touched.

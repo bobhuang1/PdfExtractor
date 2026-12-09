@@ -1799,7 +1799,7 @@ const FOOTNOTE_BUDGETS: [(&str, usize, usize); 5] = [
     ("tracemonkey", 2, 0),
 ];
 
-/// The formula items each corpus PDF reads, held exactly.
+/// The formula items each corpus PDF reads, as the accepted baseline holds them.
 ///
 /// The label is what F3 added: a display equation — including one a heading
 /// names on its own line — is a `formula` item, not prose. A piece the page set
@@ -1808,24 +1808,32 @@ const FOOTNOTE_BUDGETS: [(&str, usize, usize); 5] = [
 /// equations, not of the lines they were painted on. The split is narrow: only
 /// a numbered heading that carries its display is cut apart; a sentence that
 /// reaches an equation stays one paragraph. The four prose-only documents hold
-/// none, which is the false-positive floor; the five with equations hold what
-/// this reading finds, and a later change that moves one must say so here.
-const FORMULA_COUNTS: [(&str, usize); 9] = [
-    ("arxiv_attention", 2),
-    // 4 since the standard 14's advances gave `z = g (W u + b)` a box of its
-    // own: with an average glyph width its box overlapped the sentence beside
-    // it, and the equation was spliced into "unaffected by the scale of its
-    // parameters" as `the scale of z = g (W u + b) its parameters`. The
-    // sentence now reads whole, and the equation is one item instead of none.
-    ("math_batchnorm", 4),
-    ("math_gan", 2),
-    ("math_layernorm", 22),
-    ("math_seq2seq", 10),
-    ("tracemonkey", 0),
-    ("irs_f1040", 0),
-    ("basicapi", 0),
-    ("dummy", 0),
-];
+/// none, which is the false-positive floor.
+///
+/// The numbers are **not** written here. `test-data/golden/compare-baseline.json`
+/// holds each document's labels as the corpus ratchet accepted them, and a copy beside
+/// this test is a second table to keep in step — the one this test used to carry went
+/// stale when C151 moved the reading and the copy was not moved with it. Reading the
+/// baseline instead means a count changes in one place only: a run somebody looked at,
+/// written with `CORPUS_BASELINE=update`. This test then fails when the reading and the
+/// accepted numbers disagree, which is the question it is here to ask.
+fn held_formula_count(stem: &str) -> Option<usize> {
+    let text = std::fs::read_to_string(golden_dir().join("compare-baseline.json")).ok()?;
+    let baseline: Value = serde_json::from_str(&text).ok()?;
+    let labels = baseline
+        .get("documents")?
+        .get(stem)?
+        .get("labels")?
+        .as_array()?;
+    Some(
+        labels
+            .iter()
+            .find(|label| label.get("label").and_then(Value::as_str) == Some("formula"))
+            .and_then(|label| label.get("ours"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0) as usize,
+    )
+}
 
 /// Compare against every real Docling conversion that has been generated.
 ///
@@ -2066,13 +2074,16 @@ fn our_output_agrees_with_real_docling_conversions() {
                 agreement.formulas_theirs
             ));
         }
-        if let Some((_, held)) = FORMULA_COUNTS.iter().find(|(name, _)| *name == stem) {
-            if agreement.formulas_ours != *held {
-                mismatches.push(format!(
-                    "{stem}: {} formula item(s), the count held is {held}",
-                    agreement.formulas_ours
-                ));
-            }
+        match held_formula_count(&stem) {
+            Some(held) if agreement.formulas_ours != held => mismatches.push(format!(
+                "{stem}: {} formula item(s), the count compare-baseline.json holds is {held}",
+                agreement.formulas_ours
+            )),
+            Some(_) => {}
+            // A golden conversion of a document the corpus ratchet does not measure has no
+            // count held for it, and holding one here would mean a second list of documents
+            // as well as a second list of numbers.
+            None => {}
         }
     }
 

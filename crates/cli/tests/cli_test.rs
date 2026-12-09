@@ -14248,7 +14248,10 @@ fn a_legacy_doc_reads_its_headings_and_table_without_libreoffice() {
     let output = ws.join("legacy_brief.json");
 
     // A `PATH` with nothing on it is how the fallback is asked for: the bridge
-    // looks `soffice` up there and finds none.
+    // looks `soffice` up there and finds none. The cache is this test's own and empty:
+    // a conversion cached by another test, or by an earlier run on this machine, would
+    // be served instead of the fallback being asked, and the test would pass on a
+    // reading it never made.
     let out = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
         .args([
             "-i",
@@ -14259,6 +14262,7 @@ fn a_legacy_doc_reads_its_headings_and_table_without_libreoffice() {
             "never",
         ])
         .env("PATH", "/nonexistent")
+        .env("PDFE_CACHE_DIR", ws.join("cache"))
         .output()
         .expect("run the CLI");
     assert!(out.status.success(), "CLI failed: {}", stderr_of(&out));
@@ -14568,8 +14572,19 @@ fn a_bridge_budget_refusal_fails_the_legacy_document() {
                 flag,
                 limit,
             ])
+            // A cache of this test's own, empty: a conversion cached by another test or
+            // an earlier run would be served before the budget was ever asked, and a
+            // refusal is exactly what a cached reading does not do.
+            .env("PDFE_CACHE_DIR", ws.join("cache"))
             .output()
             .expect("spawn the CLI binary");
+        assert!(
+            std::fs::read_dir(ws.join("cache"))
+                .map(|entries| entries.count())
+                .unwrap_or(0)
+                == 0,
+            "{flag} {limit}: the refused run left something in the cache"
+        );
 
         let stderr = String::from_utf8_lossy(&run.stderr);
         assert_eq!(
