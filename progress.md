@@ -10140,3 +10140,43 @@ headings, not gain two.
 **Refused and reverted byte-identical.** `crates/docx-parser/src/parser.rs` is back at `c468ee8`;
 `git status` is clean. After the revert: docx parser 68 tests, the corpus report 16 passed, census
 **487**, headings **227 of 234**, `cargo build --workspace` 0 warnings.
+
+## C165 — the placeholder placement built, refused on the placed rate (2026-12-08)
+
+**The rule as C160 priced it.** `placed_place` refused a letterless item that is not text and a
+letterless item labelled `formula`; the build places a letterless item where a block of ours already
+covers its box, paired or not. Built in `crates/ui/src/diff.rs`: `place_letterless` now takes our
+blocks, and when `placed_place` refuses an item it offers `covered_place`, which takes a letterless
+item with a box that shares at least `PLACE_OVERLAP` (half) of the smaller box with one of our
+blocks. The note names the box and says the covering block is the answer, and the row is `Placed`.
+
+**The census fell exactly as priced.** 487 → **438**: the 46 empty formula placeholders and 3 table
+placeholders are answered, `theirs_only` 487 → 438, placed rows 85 → 134, placed items 424 → 473.
+The label panel shows the same: `formula` answered 86/86 of the reference's 86 (all of them), `table`
+answered 58/74.
+
+**But the placed rows are held as a rate, and it is refused.** The ratchet stops two documents:
+
+| document | before | with the rule |
+|---|---|---|
+| `math_seq2seq` | 10 placed row(s) for 12 item(s) | **26 row(s) for 28 item(s)** |
+| `math_seq2seq` | 2 picture(s) for 12 box(es) | **6 picture(s) for 28 box(es)** |
+| `arxiv_attention` | 1 picture(s) for 1 box(es) | **4 picture(s) for 5 box(es)** |
+
+Sixteen placeholders on `math_seq2seq` become sixteen placed rows of one item each, and the placed
+drawing gains a page picture for the new pages they stand on. That is the direction the placed
+measure exists to refuse: a form read dot by dot, the same items standing in more rows. C160's
+"needs no accept: every held direction is favourable" was wrong — `theirs_only` falling is
+favourable, but `placed` rising is not free, because the *rate* of rows to items is held.
+
+**Why the shape is wrong.** A placeholder is not a line of a form. It lies inside the equation or
+chart table of ours that answers it, so the honest reading is a **fold onto that row**, not a row of
+its own. The fold's `comparable` takes a text item into a text or table block and refuses a formula
+item, and C160 already measured that relaxing it takes ten different items and risks pairing a
+caption with the paragraph it sits in. So the 49 stay on the census until a fold that takes a
+letterless item onto the row of the block that covers it is designed — a different build from this
+one, and not a placement.
+
+**Refused and reverted byte-identical.** `crates/ui/src/diff.rs` is back at `27c8813`; `git status`
+is clean. After the revert: the corpus report **16 passed**, census **487**, headings 227 of 234,
+`cargo build --workspace` **0 warnings**. No unit test was added, since the change did not land.

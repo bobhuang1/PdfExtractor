@@ -528,3 +528,10 @@ refuses: `drawing` loses two `section_header` answers (12 → 10 of 19), one `ta
 and the census rises 487 → 490. The cell was already holding those headings as one item through the
 anchor rule; splitting it broke that. C161's price is corrected: the drawing's three headings are
 held, not lost, and layout tables are not a reading gain.
+
+**The placeholder placement refused (C165).** Placing a letterless item whose box one of our blocks
+covers takes the census 487 → 438 exactly as C160 priced, but the placed rows are held as a rate:
+`math_seq2seq` goes from 10 placed rows for 12 items to 26 for 28 and `arxiv_attention` from 1
+picture for 1 box to 4 for 5, which is a form read dot by dot. C160's "no accept needed" was wrong.
+A placeholder inside an equation is a fold onto that block's row, not a row of its own; that fold is
+not the one `comparable` makes today.
