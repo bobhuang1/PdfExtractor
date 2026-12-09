@@ -11047,3 +11047,36 @@ onto the other moves a row from `Same` or `Contained` to `Differs`.
 **Refused and reverted byte-identical.** `git status` is clean, the corpus report is **16 passed**, the
 census is back to **485**, and the three documents' `differs` are back to 48, 78 and 80. A held number
 fell, so the rule is refused.
+
+## C199 — the caption beside a column, cut and refused (2026-12-09)
+
+**The known cause.** The layout's own test says it: a caption set in the lane beside column text is
+spliced into it, because the gutter between a column and that lane is narrower than the gap `runs_of`
+cuts at. `tracemonkey` reads 7 captions where the reference has 12, and the test names the five.
+
+**The rule, in two parts.** A cell that begins a *numbered* caption — `Figure 2.`, `Table 1:` — starts
+a new run (`starts_a_numbered_caption`, so `Figure 7 shows …` does not), and that run is marked `cut`
+so the paragraphing does not join it back.
+
+**Measured, and refused.** The cut alone changes nothing at all: 449 rows before and after, because the
+paragraphing joins the run straight back. With the run marked `cut`, the printed captions rise to 11 of
+12 and the census falls **485 → 481**, but two documents read worse:
+
+| document | before | with the rule |
+|---|---|---|
+| `tracemonkey` rows that differ | 144 | **149** |
+| `tracemonkey` rows only ours | 97 | **101**, 28 of them a piece of one item |
+| `tracemonkey` text recall agreed | 238 | **235** of 338 |
+| `tracemonkey` order | 98.565% over 183 | **98.527% over 184** |
+| `math_batchnorm` rows only ours | 73 | **74**, 19 of them a piece of one item |
+| `math_batchnorm` text recall agreed | 106 | **105** of 136 |
+
+**What it teaches.** The captions are recovered, but the price is the paragraph they were spliced into:
+cutting them out splits a column's line away from its own text, and the reference reads that line whole.
+Four items are answered and nine rows are lost. The placed cover is untouched, so this is not C182's
+cost — it is the splice itself: the paragraph and the caption beside it are one row of the page and two
+items of the reading, and this rule says one of them (the caption) at the other's expense.
+
+**Refused and reverted byte-identical.** `git status` is clean, corpus report **16 passed**, census
+**485**, `tracemonkey` 144 differs and 97 only ours. Round 10's caption line is closed at this price:
+the caption cannot be cut out of the line without cutting the line.
