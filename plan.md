@@ -858,3 +858,20 @@ and **headings +0** — a boundary changes where a block stands, not what it is 
 `section_header`s we never meet are inside longer blocks of ours. With the guard right 18/18 (C202), the
 band rule at 8 documents (C201) and the line split at 4 (C205), the column model's whole return is 3
 pairs and no heading, and every route to it costs more. Do not build it.
+
+## The ceiling of each held number (C211)
+
+The corpus today: **3,135 rows** — 855 same, 723 differ, 558 only ours, 487 only the reference's;
+**1,726 order pairs** with 51 inverted; census **485**; label recall `text` 2,155/2,919, `list_item`
+136/301, `caption` 30/56, `formula` 86/132.
+
+| number | realistic ceiling | on what evidence | what it costs |
+|---|---|---|---|
+| **order** | **+3 pairs**: `tracemonkey` 98.565% → 100%; corpus 1,726 pairs with 51 inverted → 48 | C200 named the three pairs; `arxiv_attention`'s one is the reference's own error | the only untested route is ordering the *narrow* blocks of a two-column page as columns and leaving the merged ones alone; it changes no text |
+| **census** | **−11**, 485 → 474 | C173/C198 measured exactly 11 | 6 differing rows on three mathematics documents (C198) |
+| **recall** | **+11 agreed items**: `caption` 30 → 38, `list_item` 136 → 139 | 8 captions and 3 list items are met with the wrong label today | rows: C203 took 30 rows for 2 items of the same family |
+| **rows** | **0** | every rule measured since round 8 raised `differs` or `only ours`; the split rule (C210) took 7 census items for 6 documents of worse rows | — |
+
+Ranking by value over cost: **order** is the only number that can move without touching what we read
+(no text changes, so recall and census do not move), and its target pairs are named. Census and recall
+each have a number, but both pay in rows, which is the number that says the comparison is right.
