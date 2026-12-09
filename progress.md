@@ -10047,3 +10047,56 @@ them, and no threshold on what *is* there finds the boundary.
 
 **Refused and reverted byte-identical.** `git status` clean after `git checkout`; the corpus report
 on the restored tree **16 passed**, `227 of 234`, census **487**. No output changed.
+
+## C163 — the census tail classified, and the two classes a build can reach (2026-12-08)
+
+**Why.** C160 priced one class of the 487 and left the rest; the owner asked for the whole tail
+classified, with a verdict per class on whether a build can reach it.
+
+**A correction to C160's own census.** C160's word test read our `texts`, `tables` and `pictures`
+by their `text` field, and our tables carry their words in `data.table_cells`, not in `text` — so a
+cell's words were invisible to it, and `drawing`'s eleven items looked absent when they were in a
+cell of ours all along. This cycle's test reads the cells too, so the classes below are the honest
+ones: the "a run of one block" class is **27**, not 10, and the flow "words absent" class is **26**,
+not 57. The census itself is unchanged: **487** on today's tree (16 passed, `227 of 234` headings).
+
+**The seven classes.**
+
+| class | items | can a build reach it? |
+|---|---|---|
+| no letters, no geometry (a flow document) | **189** | **No.** `FloatingPictures` 64, `drawing` 37, `README` 27, `testPictures` 26. There is no box to place them by and no words to read. |
+| no letters, on a page | **49** | **Yes** — the placement build C160 priced. 46 empty formula placeholders and 3 table placeholders, lying inside an equation or a chart table of ours whose row is already paired. |
+| words that are one block of ours, left unpaired | **27** | **Yes** — a fold that accepts equality. 26 are *the whole text* of a block of ours, one is a run inside one. |
+| words held, spread over several blocks (page) | **109** | **No.** `tracemonkey` 52, `math_batchnorm` 17, `irs_f1040` 15. C160 measured the join: 15 of 97 exact, 1 with adjacent blocks. |
+| words held, spread over several blocks (flow) | **14** | **No**, and for the same reason: `README` 11. |
+| words we do not hold (page) | **73** | **No narrow build.** `tracemonkey` 26, `arxiv_attention` 16 (14 are diagram labels inside a picture of ours), `math_batchnorm` 11. Needs the figure's text or the column model. |
+| words we do not hold (flow) | **26** | **No narrow build.** `calibre_demo` 7, `chartex` 6, `drawing` 6: picture media strings, code lines, fragments of a sentence the reference spelled differently. |
+
+**The two builds, priced.**
+
+1. **The 49 placeholders.** `placed_place` refuses a letterless item that is not text and one
+   labelled `formula`; allow a place where a block of ours already covers the box, paired or not.
+   The census **487 → 438**, `theirs_only` down on `math_seq2seq` 16, `math_batchnorm` 11,
+   `math_layernorm` 10, `math_gan` 5, `arxiv_attention` 4 and the two chart sheets 3. About
+   twenty-five lines, one test, no output change, and `theirs_only` only falls — no accept.
+2. **The 27 equal-text items.** The fold's `run_of_words` asks for a **strict** subset, so an item
+   whose whole text is a block of ours cannot be folded even when that block's row is already taken
+   by another item of the reference's. Accept equality for a fold onto a text or table block: the
+   census **487 → 460**, `theirs_only` down and `contained` up on 13 documents. `contained` is
+   deliberately not ratcheted ("a `same` row that becomes `contained` is the reference's finer
+   reading of the same words"), so no held number falls and no accept is needed. One condition and
+   one test.
+
+**Together:** the census **487 → 411** (−76, −15.6%) for comparator work alone. Neither build reads
+a new word, and neither claims a document reads better: they stop the report counting an item as
+unread when our reading already holds it or reads the place it lies in.
+
+**What is left.** The other **411** are not a narrow build: **238** have nothing to read, **123**
+are a boundary where we split an item the reference kept whole, and **50** are words we do not hold
+at all (the figure labels and the spliced captions among them). A round that wants the census lower
+than 411 has to read something new — the text in a figure, or the column model — and neither is one
+rule away.
+
+**Checks.** The corpus report on today's tree: **16 passed**, census **487**, `227 of 234` headings.
+No code changed in this cycle; `cargo build --workspace` **0 warnings**, `documentation_test`
+**4 passed**.

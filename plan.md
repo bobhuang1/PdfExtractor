@@ -399,6 +399,16 @@ refused it: **7 documents worse** (`arxiv_attention` rows only ours 67 → 72, `
 jump; reverted byte-identical. Round 7's heading item is closed for good: not a heading rule
 (C156), not a lane jump (C157), not a `TJ` cut (C162).
 
+**The census tail classified (C163).** Seven classes, of which **two can be reached**: **49**
+letterless placeholders on a page (46 formula, 3 table) that lie inside a block of ours whose row is
+already paired, and **27** items whose whole text is a block of ours, which the fold's strict-subset
+rule will not take. The other **411** are **189** letterless items in documents with no geometry,
+**123** items whose words we hold but split across blocks, and **99** words we do not hold (14 of
+them diagram labels inside a picture of ours). The two builds together take the census
+**487 → 411** with no new reading and no held number falling; anything lower needs the text in a
+figure or the column model. C160's census also read our tables by `text` and missed their
+`data.table_cells`, so its 10-item run class is **27** and its 57 flow-absent class is **26**.
+
 
 ## Round 4 — closed (C111–C127)
 
