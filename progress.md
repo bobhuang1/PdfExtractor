@@ -10506,3 +10506,36 @@ Nothing was committed but this record.
 **The class is closed.** Priced at 460, measured at 458 (C170) and 452 (this build), refused both
 times on the same four documents. Folding cannot take an item the reference also reads as its own
 row without leaving our side of that row behind.
+
+## C175 — the place taken on the covering block's row, and refused (2026-12-08)
+
+**The build.** Where a letterless item is left as a row of its own and exactly one block of ours
+covers its box (at least half of the smaller box, the test the fold uses), the item is taken off that
+row and put on the row of the covering block, and that row is marked `Placed`. No item is given a row
+of its own, which is what C165 and C170's placement did and what made the placed rate fall.
+
+**Measured: refused, and it does not do what it was priced to do.**
+
+- The census did **not** move: **487**. A placed row still answers for the items on it, so moving an
+  item from its own placed row onto another placed row changes neither count.
+- Rows placed **85 → 65**, standing for **424 → 486** items: the same items, collected onto fewer and
+  larger rows.
+- Three documents' recall fell, because `label_scores` skips `Verdict::Placed` rows outright:
+  `irs_f1040` `list_item` answered **34 → 24**, `text` answered **438 → 389** and agreed **315 → 313**;
+  `tracemonkey` `list_item` **35 → 33**; `arxiv_attention` pictures **6 → 5** answered and agreed.
+
+**Why.** A block of ours large enough to cover a placeholder is usually a row that already answers
+for text or labels. Marking it `Placed` takes the whole row out of the label and recall denominators
+— and one such row can carry scores of reference items, which is why `irs_f1040` lost ten `list_item`
+answers from a handful of rows. The covering row was answering *better* than the row it replaced.
+
+**Refused and reverted byte-identical.** `git status` is clean; the corpus report is **16 passed**,
+census **487**, rows only the reference **487**, placed **85 rows for 424 items**, headings **227 of
+234**. Nothing was committed but this record.
+
+**What this closes.** The third way to take the 49 — after placing each on its own row (C165, C170:
+placed rate falls) and folding it into the covering row (C173: rows differ rise) — fails because the
+row that covers a placeholder is a row that is already doing work. Taking the item onto it costs the
+work. A placeholder has to be **answered by its own row** — the reference's placeholder agreed with
+the block that covers it, without either row changing class — and that is a comparison rule on the
+existing rows, not a move between them.

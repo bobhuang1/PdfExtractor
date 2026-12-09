@@ -631,3 +631,12 @@ falls 487 → 452, with `contained` rows 2 → 7; refused on `arxiv_attention` (
 `math_seq2seq` (recall 246 → 245, placed 10 for 12 → 11 for 13). Reverted byte-identical. Both of
 C163's reachable classes are now measured twice and refused; the census's remainder is a reading
 question, not a folding one.
+
+**The place on the covering row refused (C175).** Taking a letterless item onto the row of the block
+that covers its box leaves the census at 487 (a placed row answers either way), collects 424 placed
+items onto 486 across 20 fewer rows, and costs recall because `label_scores` skips `Placed` rows:
+`irs_f1040` `list_item` 34 → 24 and `text` 438 → 389, `tracemonkey` `list_item` 35 → 33,
+`arxiv_attention` pictures 6 → 5. The covering row was already answering better than the row it
+replaced. Reverted byte-identical. All three ways to take the 49 by moving items between rows are now
+measured and refused; the remaining shape is a comparison rule that lets a placeholder agree with the
+block covering it, on the rows as they stand.
