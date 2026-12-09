@@ -435,8 +435,15 @@ wall, 665.9 → 604.5 s summed); C115 skips the half turn on a page flush on its
 legacy bridge at 76.3% of the corpus with both candidates priced. `documentation_test`'s apparent
 growth was a cold target directory, not its nested listings (C126).
 
-**Where the suite stands.** 1,515 tests (1 ignored), 105 targets, gate **exit 0** at **611.93 s
-wall / 604.5 s summed** on this machine, `compare-baseline.json` unchanged since C121.
+**Where the suite stands.** 1,515 tests (1 ignored), 105 targets. The gate is **red** on this tree
+(C165): the full run of 2026-12-08 was **1,409 s** with **1,509 passed, 4 failed, 1 ignored**, and
+three of those are real. `our_output_agrees_with_real_docling_conversions` carries `FORMULA_COUNTS`
+from before C151's display split (2/22/4/10 held against 5/32/11/11 read).
+`a_bridge_budget_refusal_fails_the_legacy_document` and
+`a_legacy_doc_reads_its_headings_and_table_without_libreoffice` pass with an empty cache and fail
+with a warm one: a cache hit returns before the bridge runs, so `--bridge-timeout 0` never refuses,
+and the tests share the user's own cache directory. The fourth, `docling_core_accepts_our_documents`,
+fails only when `DOCLING_PY` is unset, which the script's `--full` sets.
 
 **What a round 5 needs, in order.** (1) The column model C17a — the only route to
 `tracemonkey`'s five captions and its 84.1% block order, and the largest single item the plan has
@@ -448,7 +455,7 @@ because it puts extracted text at rest.
 ## Blocked — needs a decision only the owner can make
 
 - **Pushing the branch.** Everything recorded here and in `progress.md` is on `main` on top of
-  `origin/main`, unpushed (142 commits at the close of round 2); nothing here pushes without the
+  `origin/main`, unpushed (213 commits at the close of round 8); nothing here pushes without the
   owner asking.
 - **The deliberate accept.** `CORPUS_BASELINE=update` is the owner's, one per cycle at most, each
   argued by the diff of `test-data/golden/compare-baseline.json`: C149 took `list_item`'s pair, C151
@@ -535,6 +542,31 @@ covers takes the census 487 → 438 exactly as C160 priced, but the placed rows 
 picture for 1 box to 4 for 5, which is a form read dot by dot. C160's "no accept needed" was wrong.
 A placeholder inside an equation is a fold onto that block's row, not a row of its own; that fold is
 not the one `comparable` makes today.
+
+## Round 8 — closed (C164–C168)
+
+**Round 8 — closed (C164–C168).** The round inherited the census's two priced builds and the order
+residual. Its first two cycles measured the builds and refused both: the layout-table rule (C164)
+loses two of `drawing`'s headings because the table cell was already holding them as one item, and
+the placeholder placement (C165) takes the census 487 → 438 but reads a form dot by dot on
+`math_seq2seq` and `arxiv_attention`. Its third opened the residual properly (C166): **2,955
+crossings over 1,726 matched blocks**, 1,188 on a heading, 1,627 in flow documents, 327 on the page's
+furniture — and the furniture cut was refused, because their footers were mostly *in* order. Its
+fourth landed the one build the round kept (C167): a note is read where its mark stands, and
+`calibre_demo`'s order rose **87.6% → 89.0%** with every other number unchanged. Its fifth closed the
+round's remaining candidates by measurement (C168): the residual is **2,895**, and what is left is
+conventions (the form's cells, the page's furniture), columns (`tracemonkey`'s 112) and the two style
+catalogues (1,019 of the 1,179 heading crossings). **One build landed; four were refused; the panel
+is unchanged but for `calibre_demo`'s order.**
+
+**What a round 9 needs, in order.** (1) **The gate** — its three real failures stand and no release
+may pass them; they are small (a held count that must be derived rather than copied, and a cache
+test that must not see the user's cache), and the branch is 213 commits unpushed. (2) **The
+table-versus-list reading** in `calibre_demo` (449 crossings, 279 of them our table where the
+reference has paragraphs or list items): the largest remaining class a build could fairly take, and
+it needs a row-level census before a rule. (3) **The column model** — `tracemonkey`'s five captions,
+its 112 column crossings and the 14 figure labels in `arxiv_attention` are one shape, and it is the
+last large reading gap the plan has.
 
 ## Round 8 — opened on the order residual (C166)
 

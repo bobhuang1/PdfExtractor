@@ -10298,3 +10298,35 @@ rounds.
 
 **Checks.** The dump ran over the reverted tree; after the revert `git status` is clean and the corpus
 report is **16 passed**, census **487**, headings **227 of 234**, identical to C167's run.
+
+## C169 — round 8 closed, and the plan states the gate as it is (2026-12-08)
+
+**Why.** C168 closed the order work by measurement; this cycle closes the round in `plan.md` and puts
+the project's own state into it, so the next round starts from what is true rather than from what was
+true two rounds ago.
+
+**What round 8 did.** It inherited the census's two priced builds and the order residual.
+**One build landed**: C167, a note read where its mark stands (`calibre_demo`'s order 87.6 → 89.0%,
+every other number unchanged). **Four were refused after measurement**: C164's layout tables (two
+headings lost), C165's placements (the census 487 → 438, but a form read dot by dot), C166's
+furniture cut (five documents' order fell), and nothing of C168's two candidates survived as a
+build. The order residual went **2,955 → 2,895**, and what remains is conventions, columns and two
+style catalogues. Census **487**, headings **227 of 234** and the rest of the panel are as round 7
+left them.
+
+**What the plan now says that it did not.** `Where the suite stands` was "gate **exit 0** at
+611.93 s"; it now states the gate as C165 measured it — **red**, 1,409 s, 1,509 passed, 4 failed,
+1 ignored, three of them real: the stale `FORMULA_COUNTS` (C151 changed the reading and the table was
+not updated), and the two `.doc` tests that pass cold and fail warm because a cache hit returns before
+the bridge runs and the tests share the user's cache. The blocked section's commit count is **213**,
+not the 142 it had carried since round 2.
+
+**What round 9 takes, in order.** The gate first (its three failures, and the unpushed branch);
+then the table-versus-list boundary in `calibre_demo` (449 crossings, 279 of them our table where the
+reference has paragraphs or list items); then the column model, which is one shape behind
+`tracemonkey`'s five captions, its 112 column crossings and `arxiv_attention`'s 14 figure labels.
+
+**Checks.** `documentation_test` **4 passed** over the edited plan (the suite count and the
+end-to-end count still agree with the tree); the corpus report is unchanged at **16 passed**, census
+**487**, headings **227 of 234**. No code changed in this cycle; `git status` is clean after the
+commit.
