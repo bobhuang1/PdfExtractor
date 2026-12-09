@@ -11783,3 +11783,27 @@ and the release round's **0.2.0**, **35.7 MB** and its two runs.
 opening panels and in C208's pass — it was the census when those were measured — and so do the older
 inversion counts (51, 2,955, 2,895 crossings) in the entries that measured them. The top of `plan.md`
 and the two ledger tables are the places that say *today*, and those are the ones corrected here.
+
+## C225 — the release archive assembled and run, exactly as the workflow assembles it (2026-12-09)
+
+**Why.** C223 proved the release build and the binary run from `target/release`; the release job does more
+than that. Its *Package* step fixes what an archive holds and checks it can start before upload. This cycle
+ran that step here, on the same tree, with the workflow's own pins.
+
+**What ran, as written in `.github/workflows/release.yml`.** `eng.traineddata` from
+`tessdata_fast@923915d4` downloaded into `target/package-tessdata/` and checked against the workflow's
+sha256 — **OK**. Then `dist/pdfextractor-cli-C225-x86_64-unknown-linux-gnu/` with the binary, `README.md`,
+`tessdata/eng.traineddata`, and `VERSION` written from `--version` (**`pdfextractor-cli 0.2.0`**), archived
+as `tar -czf` → **14,108,097 bytes**.
+
+**The archive run as a user runs it.** Extracted into an empty directory outside the project, with no
+`TESSDATA_PREFIX` and no working directory inside the tree, the copy states its version and its OCR on
+`test-data/photos/01_flat.png` reads **`ACME SUPPLIES`** and **`Invoice 12345`**. The engine's own log names
+`/tmp/c225/…/tessdata/eng.traineddata` as the data it loaded, so the archive carries its OCR data and uses
+it — the Linux half of what W2 checks on Windows.
+
+**Note.** The Tesseract `ObjectCache(): WARNING! LEAK!` line at exit appears here too, after the output is
+written; it changes no exit status, as at C223.
+
+**Scope.** Nothing in the tree changed: the package work is under `target/` and `dist/`, both ignored.
+Windows (vcpkg, the DLL copy) and macOS (the `.app`, signing) stay blocked.

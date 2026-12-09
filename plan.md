@@ -1013,6 +1013,14 @@ macOS legs stay blocked; this round proves what a Linux host can prove and recor
 It is Tesseract's own cache at teardown, it appears while the output is already written, and no exit status
 changes because of it.
 
+**C225 — the packaging step, reproduced on this host.** The release job's *Package* step ran here exactly
+as written, with the pinned tessdata: the download checks against the workflow's own sha256, the archive
+carries the binary, `README.md`, `tessdata/eng.traineddata` and the `VERSION` file the binary writes, and
+it is **14,108,097 bytes** of `tar.gz`. Extracted into a fresh directory with no `TESSDATA_PREFIX`, the
+copy states `pdfextractor-cli 0.2.0` and its OCR reads `ACME SUPPLIES` and `Invoice 12345` — with Tesseract
+loading the data from the archive's own `tessdata` directory, which the engine's log names. This is the
+Linux half of what W2 checks on Windows, and it passes.
+
 **What this round cannot do here, and who owns it.** W2 needs `vcpkg` and the MSVC linker; W1 and W1c need
 a Windows host; M0–M6 need a Mac. Those are the **Blocked** rows, and this round adds their Linux half as
 done rather than leaving the whole row open.
