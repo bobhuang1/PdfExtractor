@@ -802,3 +802,10 @@ is a convention, not a reading fault.
 convention above. `caption` (30 of 56) and `formula` (86 of 132) are reading gaps of a similar size.
 No further label rule will be built that moves a marker out of the text; the next reading work, if any,
 is a family the panel names by document, not by label.
+
+**The letterless class closed from a third direction (C206).** Answering a letterless item with the
+block of ours that covers its box, with no row changing class, fires — and the census does not move
+(still 485) because those items were already answered by their `Placed` rows. The rule takes the answer
+away instead of adding one: `irs_f1040` placed items 359 → 351, `math_seq2seq` 12 → 0, `tracemonkey`
+52 → 0. Three builds (C170, C197, C206) now agree: a letterless item is either placed or unanswerable,
+and there is no covering-block rule left to make. No further comparison rule will be built on it.
