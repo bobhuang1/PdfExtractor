@@ -11363,3 +11363,40 @@ that survive the join are ordered by y, so a right-column heading lands before t
 column boundary must fix both, and C205 measured (1) alone at four documents worse.
 
 **Nothing built.** `git status` is clean; corpus **16 passed**, census **485**.
+
+## C210 — the reading change with the most reach, and its refusal (2026-12-09)
+
+**Which single change has the most reach.** Measured before building: our reading emits **2,344** text
+blocks where the reference has 2,919 items, and **1,404 of our blocks hold two or more of the reference's
+items**. No other candidate in this project touches more than 140 items. The mass is not in a boundary;
+it is in the **granularity** of the blocks we emit.
+
+**The change tried.** `paragraphs_in` breaks a paragraph on a short line, an indent or a size change, and
+**never on a vertical gap**. The rule: a gap wider than half the line's size ends the block, which is the
+only signal that survives justified text (where a paragraph can end on a full line).
+
+**Measured: six documents worse.** Census 485 → 478 — **7 items** — for this:
+
+| document | before | with the rule |
+|---|---|---|
+| `math_seq2seq` rows that differ | 80 | **100** |
+| `math_seq2seq` rows only ours | 58 | **74** |
+| `math_layernorm` rows that differ | 78 | **85** |
+| `math_layernorm` rows only ours | 77 | **109**, 52 of them a piece of one item |
+| `math_gan` rows that differ | 48 | **52**, only ours 79 → **91** |
+| `irs_f1040` rows that differ | 78 | **84**, text answered 438 → **424**, agreed 315 → **302** |
+| `arxiv_attention` rows that differ | 87 | **91** |
+| `math_batchnorm` rows that differ | 98 | **99** |
+
+**Why.** The reference's fine items are not paragraphs we failed to break: they are **lines and fragments
+of the same paragraph**, and Docling's item boundaries fall inside our sentences. Splitting at our own
+gaps cuts where the reference does not, so each split makes a row the reference does not have — the
+"rows only ours" rise on every mathematics document is exactly that.
+
+**What it settles.** Our coarser granularity is not a missed break. Matching the reference's item count
+would mean reading at *its* boundaries, which are not in the page's whitespace; the 5.3 items per square
+inch it reports are partly its own conventions (a text item per line of a formula, per reference entry,
+and per limb of a figure). No gap, indent or size rule can recover that, and this is the fifth class to
+show it.
+
+**Refused and reverted byte-identical.** `git status` is clean, corpus **16 passed**, census **485**.
