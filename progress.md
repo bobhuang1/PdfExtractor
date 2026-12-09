@@ -11673,3 +11673,26 @@ changed a field, so nothing was hidden by the accept.
 
 **Accepted.** `test-data/golden/compare-baseline.json` now records the better reading; the ratchet passes
 **16 passed** against it, both under the update run and again after it.
+
+## C221 — the plan continued to its end: the accept recorded, the gate re-run (2026-12-09)
+
+**What "continue" left to do.** The ledger's last open row was the baseline accept, which C220 took. This
+cycle records it in `plan.md` (the row now says *taken*, with the seven fields and the two commits that
+earned them), closes the three rounds the plan ended on (C218 heading cut, C214/C217 in-place answer,
+C201–C213 column model), and re-runs the workspace gate against the accepted baseline.
+
+**Full workspace gate, cold, at HEAD with the new baseline:** `PDFE_CACHE_DIR=$(mktemp -d)
+DOCLING_PY=… ./scripts/test.sh --full --no-fail-fast` → **exit 0, 105 targets, 1,517 passed, 0 failed,
+1 ignored** (`preview_cost`), no failures, no warnings. Corpus ratchet **16 passed** inside it, so every
+document is at or better than the accepted baseline.
+
+**Also checked, and not a win: the footer pass the plan's round-5 list names.** The furniture pass already
+does it (repetition across pages, `crates/layout/src/furniture.rs`, 85 items over the seven real PDFs), so
+the item is built. What remains of `page_footer` is **6 one-off lines** on two documents — `irs_f1040`'s
+form small print (5) and `arxiv_attention`'s NIPS 2017 line (1) — and they never repeat on a second page,
+so no repetition rule can see them; relabelling a bottom-band line on its band alone is the rule the
+furniture pass's own note refuses (`math_batchnorm`'s page-2 paragraph opens 31.6 pt from the top).
+
+**State.** Tree clean; census **485**, headings **227 of 234**, **3,135 rows**, order **51 inverted of
+1,726**, placed **85 rows for 424 items**, `calibre_demo` now held at its better reading. Nothing is
+pushed; 29 commits sit on `main` on top of `origin/main`.

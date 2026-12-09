@@ -958,13 +958,15 @@ and the invariant row split.
 **The tree.** Full workspace gate: **exit 0, 105 targets, 1,517 passed, 0 failed, 1 ignored**, no
 warnings. Corpus ratchet **16 passed**, all 61 documents at or better. Census **485**, headings **227 of
 234**, **3,135 rows** (855 same, 723 differ, 558 only ours), **51 inverted order pairs of 1,726**, placed
-**85 rows for 424 items**.
+**85 rows for 424 items**. The three rounds this plan ended on — the heading cut (C218), the in-place
+placeholder answer (C214/C217) and the column model (C201–C213) — are all closed, and what is left of the
+census is reading, not comparison.
 
 **What is left, and who owns it.**
 
 | item | state |
 |---|---|
-| the baseline's deliberate accept | **not taken.** `CORPUS_BASELINE=update` would also record changes this session cannot explain — `calibre_demo` rows 117 → 115, order 87.57% → 90.50%, `footnote` answered 0 → 2 — so it is left for the owner with that diff named. |
+| the baseline's deliberate accept | **taken (C220).** The stale numbers were the note work: reading a note at its mark (C167/C178/C180) is worth `calibre_demo`'s order 87.57% → 90.50%, and pairing a note by its words (C179) the rows 117 → 115, `same` 84 → 86, `oursOnly` 7 → 5, `theirsOnly` 19 → 17 and `footnote` answered 0 → 2. Seven fields changed, all on that document, all improvements. |
 | pushing the branch | the owner's: **28 commit(s)** are on `main` on top of `origin/main`, unpushed |
 | code signing, macOS run, release | owner-only, as listed under **Blocked** |
 | the `.doc` cross-process cache | owner's decision: it puts extracted text at rest |
