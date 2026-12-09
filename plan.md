@@ -875,3 +875,45 @@ The corpus today: **3,135 rows** — 855 same, 723 differ, 558 only ours, 487 on
 Ranking by value over cost: **order** is the only number that can move without touching what we read
 (no text changes, so recall and census do not move), and its target pairs are named. Census and recall
 each have a number, but both pay in rows, which is the number that says the comparison is right.
+
+## Priced: the 10 `tracemonkey` headings we never meet (C212)
+
+Reference headings: **28**; we emit **18** exactly. Of the 10 misses, **8** are inside one of our blocks
+and **2** are not:
+
+| reference heading | page | where it is in our reading | shape |
+|---|---|---|---|
+| `3.1 Traces` | 4 | `#62` `3.1 Traces Type specialization.` (w=350) | two headings side by side, joined |
+| `Type specialization.` | 4 | same `#62`, second half | same join |
+| `3.3 Blacklisting` | 6 | `#82` `3.3 Blacklisting Guard` (w=412) | heading + the word `Guard` beside it |
+| `5. Trace Tree Optimization` | 7 | `#140`, at char 71 of 97: `… to a depth k , and each` **then the heading** | heading at the block's end |
+| `Acknowledgments` | 13 | `#287`, at char 127 of 142, after `…gorithm for Python based ` | heading at the block's end |
+| `4.1 Nesting Algorithm` | 7 | `#126`, **1,391** chars, at char 0, then `the call, and side exit if the property…` | heading swallowed by a paragraph |
+| `5.1 Optimizations` | 8 | `#144`, 695 chars, at char 0, then the table's cells | heading + table cells |
+| `6.2 Trace Stitching` | 9 | `#182`, 903 chars, at char 0, then `In some cases achieving this equivalence…` | heading swallowed by a paragraph |
+| `10. FutureWork` | 13 | `#282`, at the **end** of a paragraph: `…worth optimizing 10. ` | heading at the block's end |
+| `8. RelatedWork` | 12 | **we emit `8. Related Work`** (`#247`, w=84, labelled `section_header`) | not ours: the reference has no space |
+
+So four shapes, not one: **two headings joined on one line** (2), **a heading at the end of a block**
+(3), **a heading at the start of a body block** (3), and **the reference's own spelling** (1).
+
+**Price of a joining rule that cuts a heading out of the block it is in:**
+
+- **headings 18/28 → 26/28** (+8). The ninth is the spelling; normalising `RelatedWork` is a comparison
+  change, not a reading one.
+- **rows 3,135 → 3,143** (+8). Each cut makes one row the reference has and we do not: `differs` 723 →
+  **715**, `same` 855 → **863**, assuming the remainder matches the reference's own item. The four
+  body-block cases (`#126`, `#144`, `#182`, `#282`) leave a paragraph or a table that the reference
+  reads as one item, so that assumption is safe for them; the two one-line cases leave a heading that
+  is already exact.
+- **order: +1 or +2 pairs.** `#62` and `#82` put a left-column heading beside a right-column word, so
+  the block un-joins into two positions.
+- **cost: unmeasured, and the class is the four refusals.** The cut must tell a heading from a bold
+  lead-in: our list items read `Dead code elimination. This eliminates…` as one item, and the reference
+  does too, so a rule that cuts at any bold run would split **every** bold entry. The distinguishing
+  signal is that a heading's run ends its own line while a lead-in's run begins a sentence — C203
+  measured that family at 30 rows for 2 items, and C205's line cut at 4 documents worse.
+
+**Verdict before code:** +8 headings and +8 rows for a rule in the class that has lost four times. The
+gain is real and larger than the +3 pairs of the column work. It is worth one measured attempt only if
+the cut is keyed to *the run's own line*, not to boldness, and the first measurement is these 8 blocks.
