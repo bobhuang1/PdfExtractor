@@ -11178,3 +11178,36 @@ where this project's next measurable gain is.
 
 **Nothing built.** Instrumentation reverted byte-identical; `git status` clean; corpus **16 passed**,
 census **485**.
+
+## C203 — the bibliography marker `[5]`, measured and refused (2026-12-09)
+
+**The census that chose it.** Of the reference's **301** `list_item`s, 62 match one of our blocks with the
+same label, and **221** are inside a block of ours. The largest family among them is the bibliography:
+the reference's item is `Kyunghyun Cho, Bart van Merrienboer, …`, and our block is
+`[5]Kyunghyun Cho, Bart van Merrienboer, …` — the marker glued to the words, so our reading has no marker
+to split and labels the line `paragraph`. The reference's item carries **no** `[5]` at all: among all 301,
+**0** begin with one.
+
+**The rule.** `split_marker` takes a bracketed number as a marker: `[5]` is the marker, the rest its
+words, so the line is a `list_item` whose text matches the reference's.
+
+**Measured: three documents worse.**
+
+| document | before | with the rule |
+|---|---|---|
+| `arxiv_attention` rows only ours | 67 | **72**, 25 of them a piece of one item |
+| `arxiv_attention` text recall agreed | 368 | **359** of 401 |
+| `math_gan` rows that differ | 48 | **64** |
+| `tracemonkey` rows that differ | 144 | **146** |
+| `tracemonkey` text recall agreed | 238 | **234** of 338 |
+
+The census falls **485 → 483** — only 2 items answered — and 30 rows change for the worse.
+
+**Why.** The marker is not the words: taking `[5]` out of the text makes our block say less than the
+page does, and where the marker stands *inside* a joined block (`…[4]A. Author…[5]B. Author…`) the
+split fires once and leaves the rest unsplit, which is the `math_gan` cliff (48 → 64 differs). A
+bibliography is a list to the reference and a run of paragraphs to us, and the number is part of the
+words in one reading and not in the other; the rule cannot have both.
+
+**Refused and reverted byte-identical.** `git status` is clean, corpus **16 passed**, census **485**,
+`arxiv_attention` 67 only ours and 368 recalled, `math_gan` 48 differs, `tracemonkey` 144 and 238.
