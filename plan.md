@@ -977,3 +977,39 @@ lowering another, and the one that raised the census for free (C214) could not k
 it is reverted. The remaining gap to the reference is item granularity (C210: 1,404 of our 2,344 blocks
 hold two or more of its items) and labelling conventions on the reference's side (C209, C212). Neither
 is a boundary this reading may draw. The plan is finished; what remains needs the owner, not a cycle.
+
+## Round 10 — the release rehearsal, run on this machine (C223–)
+
+**Why this round, and not another rule.** Round 9 closed every reading and comparison candidate in the
+plan with a measured refusal, the last one re-measured at C222 on today's tree. What the plan still lists
+as unfinished is the release, and its first half needs no owner: `docs/a4-release-rehearsal.md`'s
+pre-flight and the release build can be run here, on the commit that would be released. The Windows and
+macOS legs stay blocked; this round proves what a Linux host can prove and records what it cannot.
+
+**C223 — the pre-flight, exactly as the rehearsal document states it.**
+
+| check | result |
+|---|---|
+| `git status --short` | empty at `0de33f8` |
+| `rustc -V` / `cargo -V` | **1.99.0** / **1.99.0**, as `rust-toolchain.toml` pins |
+| workspace version against `crates/ui/tauri.conf.json` | **0.2.0** in both |
+| `git ls-files --eol \| grep -c 'w/crlf'` | **0** |
+| a Tesseract to link and run against | **5.3.4** at `/usr/bin/tesseract` |
+
+**C223 — the release build and the binary run as an archive's user would run it.**
+
+| step | result |
+|---|---|
+| `cargo build --release --locked -p pdfextractor-cli` | **exit 0**, no warnings; binary **35.7 MB** |
+| `pdfextractor-cli --version` | **`pdfextractor-cli 0.2.0`** |
+| `-i test-data/photos/01_flat.png --ocr always --to md` | **16.37 s**, and the Markdown carries `ACME SUPPLIES` and `Invoice 12345` — the rehearsal's own grep |
+| `-i test-data/real/tracemonkey.pdf --to md` | **0.22 s**, **641** lines of Markdown |
+| the tessdata beside the binary | used: Tesseract read `target/release/tessdata/eng.traineddata`, which is the layout the archive ships. This is the check W2 exists for, proved on Linux instead of Windows. |
+
+**One observation, not a defect.** Tesseract prints `ObjectCache(): WARNING! LEAK!` as the process exits.
+It is Tesseract's own cache at teardown, it appears while the output is already written, and no exit status
+changes because of it.
+
+**What this round cannot do here, and who owns it.** W2 needs `vcpkg` and the MSVC linker; W1 and W1c need
+a Windows host; M0–M6 need a Mac. Those are the **Blocked** rows, and this round adds their Linux half as
+done rather than leaving the whole row open.

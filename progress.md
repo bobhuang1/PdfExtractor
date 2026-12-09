@@ -11723,3 +11723,25 @@ would have been paired with it stands alone, and the row that held both becomes 
 **What this settles.** The last priced item in the plan is now measured on the same tree as the accepted
 baseline, and it still costs three documents for eleven items. The plan has no item left that a rule can
 win; the census's 485 is reading and the reference's conventions, not comparison.
+
+## C223 — round 10 opens: the release rehearsal's local half, run (2026-12-09)
+
+**Why a round here.** Round 9 closed every rule candidate with a measured refusal (C222 was the last,
+re-measured on today's tree). What the plan still lists as unfinished is the release, and its first half
+needs no owner: the rehearsal document's pre-flight, the release build, and the binary run the way an
+archive's user runs it.
+
+**Pre-flight, all as `docs/a4-release-rehearsal.md` states it.** Clean tree at `0de33f8`; `rustc` and
+`cargo` **1.99.0** as pinned; workspace version **0.2.0** and `crates/ui/tauri.conf.json` **0.2.0**; **0**
+files checked out with CRLF; Tesseract **5.3.4** present.
+
+**Build and run.** `cargo build --release --locked -p pdfextractor-cli` → **exit 0**, no warnings, 35.7 MB,
+`--version` says `pdfextractor-cli 0.2.0`. OCR forced on `test-data/photos/01_flat.png` → **16.37 s** and
+the Markdown holds `ACME SUPPLIES` and `Invoice 12345`. `tracemonkey.pdf` to Markdown → **0.22 s**, 641
+lines. Tesseract read `target/release/tessdata/eng.traineddata` — the "tessdata beside the binary" layout
+the archive ships, which is what W2 exists to prove, proved here on Linux.
+
+**Notes.** Tesseract prints an `ObjectCache(): WARNING! LEAK!` line at exit; it is Tesseract's own cache at
+teardown, after the output is written, and no status changes because of it. The Windows legs (W2 needs
+vcpkg and the MSVC linker; W1/W1c need a Windows host) and the macOS legs stay blocked and are already
+listed as the owner's.
