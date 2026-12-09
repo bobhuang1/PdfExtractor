@@ -10919,3 +10919,23 @@ count of something narrower that the entry did not name, so it is replaced by th
 **Reverted byte-identical again.** `diff.rs` is back to the tree's text; corpus report **16 passed**;
 `calibre_demo` 115 rows, 86 same, 4 contained; `irs_f1040` 78 differ, 359 placed items. Only this
 record and the `plan.md` paragraph are committed.
+
+## C192 — C188 broke the .doc bridge test, and it now has its own cache (2026-12-09)
+
+**The failure.** `a_legacy_doc_is_read_through_libreoffice_as_a_document` failed at
+`cli_test.rs:14491`, "no cell saying `North South`". The merged cell of the fixture's table holds
+`North` above `South`, and C188 made a cell keep the line between its paragraphs — so the cell reads
+`North\nSouth` and the assertion no longer found it. The test was green before C188 and the gate that
+proved it ran before C188, so the change landed with a stale expectation. It fails with and without a
+cold cache: it was not a cache problem.
+
+**The two fixes.** The assertion expects `North\nSouth`, with the reason in a comment. And the test now
+runs the CLI with a cache of its own (`PDFE_CACHE_DIR` = its workspace's `cache` folder), as the other
+two bridge tests already did, so a conversion cached by another test or an earlier run cannot answer
+for the bridge.
+
+**Checked.** `a_legacy_doc_is_read_through_libreoffice_as_a_document` **1 passed** with a cold cache
+and again with the default one; `a_bridge_budget_refusal_fails_the_legacy_document` **1 passed**;
+`our_output_agrees_with_real_docling_conversions` **1 passed** (the formula table is read from
+`compare-baseline.json` and is not stale); the whole `cli_test` target **155 passed**; the documentation
+test **4 passed** at 1,518.

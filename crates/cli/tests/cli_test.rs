@@ -14425,14 +14425,26 @@ fn a_legacy_doc_is_read_through_libreoffice_as_a_document() {
     let input = ws.write("legacy_brief.doc", &bytes);
     let output = ws.join("legacy_brief.json");
 
-    run_ok(&[
-        "-i",
-        input.to_str().unwrap(),
-        "-o",
-        output.to_str().unwrap(),
-        "--ocr",
-        "never",
-    ]);
+    // A cache of this test's own, empty: a conversion cached by another test or an
+    // earlier run would be served before the bridge was ever asked, and this test is
+    // about what the bridge reads.
+    let run = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
+        .args([
+            "-i",
+            input.to_str().unwrap(),
+            "-o",
+            output.to_str().unwrap(),
+            "--ocr",
+            "never",
+        ])
+        .env("PDFE_CACHE_DIR", ws.join("cache"))
+        .output()
+        .expect("spawn the CLI binary");
+    assert!(
+        run.status.success(),
+        "CLI failed: {}",
+        String::from_utf8_lossy(&run.stderr)
+    );
 
     let doc = json_of(&output);
     // Identity is the file the user handed over, not the package Writer wrote:
@@ -14488,7 +14500,9 @@ fn a_legacy_doc_is_read_through_libreoffice_as_a_document() {
             .unwrap_or_else(|| panic!("no cell saying {words:?}: {doc:#?}"))
     };
     assert_eq!(cell("Revenue")["col_span"], 2, "the column merge");
-    assert_eq!(cell("North South")["row_span"], 2, "the row merge");
+    // The merged cell holds two paragraphs, and the line between them is what it holds:
+    // `North` above `South` (C188).
+    assert_eq!(cell("North\nSouth")["row_span"], 2, "the row merge");
     assert_eq!(
         tables[0]["data"]["num_cols"], 3,
         "the bridged table lost a column"
