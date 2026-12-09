@@ -11313,3 +11313,16 @@ is right 18 times out of 18 (C202), the band-closing rule costs 8 documents (C20
 split costs 4 documents and an `irs_f1040` heading (C205).
 
 **Nothing built.** `git status` is clean; corpus **16 passed**, census **485**.
+
+## C208 — the full workspace gate on today's HEAD (2026-12-09)
+
+Run cold: `PDFE_CACHE_DIR=$(mktemp -d) DOCLING_PY=… ./scripts/test.sh --full --no-fail-fast`.
+
+**rc=0 in 565 s, 105 targets, 1,517 passed, 0 failed, 1 ignored** (`preview_cost`). Not one failure to
+report.
+
+**On the premise.** The last two full gates ran *after* C188, not before it: C196 (`c89fccb`) is the run
+that found the three redline failures C188 caused and fixed them, and C204 (`7c1ba9d`) re-ran the whole
+suite green after that. The bridge test C192 fixed was the third of C188's stale expectations. All three
+of C188's stale expectations — the bridge test's merged cell, and the redline's three assertions — were
+found by those runs and corrected; this one confirms none is left.
