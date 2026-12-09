@@ -886,7 +886,7 @@ The corpus today: **3,135 rows** — 855 same, 723 differ, 558 only ours, 487 on
 | number | realistic ceiling | on what evidence | what it costs |
 |---|---|---|---|
 | **order** | **+3 pairs**: `tracemonkey` 98.565% → 100%; corpus 1,726 pairs with 51 inverted → 48 | C200 named the three pairs; `arxiv_attention`'s one is the reference's own error | the only untested route is ordering the *narrow* blocks of a two-column page as columns and leaving the merged ones alone; it changes no text |
-| **census** | **−11**, 485 → 474 (still unbuilt); the −21 route measured at C214 is refused at C217 | C173/C198 measured exactly 11; C214 answered 21 letterless items but could not keep the row's class | the 11 cost 6 differing rows on three mathematics documents (C198) |
+| **census** | **−11**, 485 → 474 — priced, measured three times, refused; the −21 route is refused at C217 | C173/C198 measured exactly 11; C222 re-measured it on today's tree with the accepted baseline and got the same 11 | 6 differing rows on three mathematics documents: `math_gan` 48 → 50, `math_layernorm` 78 → 79, `math_seq2seq` 80 → 84 (C222) |
 | **recall** | **+11 agreed items**: `caption` 30 → 38, `list_item` 136 → 139 | 8 captions and 3 list items are met with the wrong label today | rows: C203 took 30 rows for 2 items of the same family |
 | **rows** | **0** | every rule measured since round 8 raised `differs` or `only ours`; the split rule (C210) took 7 census items for 6 documents of worse rows | — |
 
