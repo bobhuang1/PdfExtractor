@@ -11019,3 +11019,31 @@ missing rule; this build could not move it by a single item.
 **Refused and reverted byte-identical.** `git status` is clean and the corpus report is **16 passed**
 with the census at **485**. A rule that fires zero times cannot be defended, and no held number moved
 in either direction.
+
+## C198 — C173's fold re-measured with its guard kept: the 11 still cost (2026-12-09)
+
+**What was built.** C173's fold exactly, on today's tree: `letterless_in_place` no longer asks
+`comparable`, and a table may hold a letterless item, while the guard C173 kept is still there — a
+holder's row has to hold words of the reference already, so no placeholder stands alone and no row is
+turned into a disagreement by one.
+
+**Measured.** The census falls **485 → 474**: **the same 11** C173 folded. The costs are the same three
+the ratchet named then, and they are the whole of what the 11 buy:
+
+```
+3 document(s) now read *worse* than the baseline:
+    math_gan: rows that differ 48 → 50
+    math_layernorm: rows that differ 78 → 79
+    math_seq2seq: rows that differ 80 → 84
+```
+
+**So the 11 are not free.** Six rows that agreed or were contained before now differ, across three
+mathematics documents, and the guard the request asked to keep was already in C173's build — it is what
+leaves the other 38 out, and it does nothing for these 11. The cost is not a placeholder standing
+alone: it is an equation's letters. A formula block whose text is `x = 1` and an item of the
+reference's that says the same thing are not the same words in two producers' hands, and folding one
+onto the other moves a row from `Same` or `Contained` to `Differs`.
+
+**Refused and reverted byte-identical.** `git status` is clean, the corpus report is **16 passed**, the
+census is back to **485**, and the three documents' `differs` are back to 48, 78 and 80. A held number
+fell, so the rule is refused.
