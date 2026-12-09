@@ -750,3 +750,17 @@ remaining order residual (51 inverted pairs of 1,726) sits on documents that alr
 and every rule tried at the boundaries since has cost more rows than it bought. The next honest step is
 a page and a pair that say where the reading goes wrong, not another rule at a boundary already measured
 three times; until one is found, the work that moves numbers is reading, not comparing.
+
+**The named target (C200).** `tracemonkey` page 8: our reading puts `6. Implementation` (right column,
+317 pt down) before `5.2 Register Allocation` (left column, 601 pt down), and page 10 does the same with
+`7. Evaluation` before `6.6 Correctness`. Both pages are read row by row across the gutter. That is the
+page and the pair the plan asked for, and it is worth 3 of that document's 183 order pairs.
+`arxiv_attention`'s single inversion is the reference's own mistake (a figure's label listed after its
+caption) and must not be chased.
+
+**The next cycle, if any.** Take the gutter split at the XY-cut stage on those pages — a full-width
+block closes a band instead of deleting the gutter — and require the left column to be read before the
+right only where both sides cover the page. The guards to hold: `math_seq2seq` (99 inversions today are
+mostly duplicate-text matching, but its rows must not move), `irs_f1040` (placed 359), and the census at
+485. Ceiling: 3 pairs on `tracemonkey`, 1 on `arxiv_attention` (the reference's), and the rest of the
+corpus's 51.

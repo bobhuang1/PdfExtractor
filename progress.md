@@ -11080,3 +11080,27 @@ items of the reading, and this rule says one of them (the caption) at the other'
 **Refused and reverted byte-identical.** `git status` is clean, corpus report **16 passed**, census
 **485**, `tracemonkey` 144 differs and 97 only ours. Round 10's caption line is closed at this price:
 the caption cannot be cut out of the line without cutting the line.
+
+## C200 — the page and the pair the plan asked for (2026-12-09)
+
+**What was asked.** The plan's last step: do not write another boundary rule until one page and one
+pair say where the reading goes wrong. This cycle names them, read-only.
+
+**`tracemonkey`, page 8.** Our reading puts `6. Implementation` — right column, 317 pt from the left,
+317 pt down — **before** `5.2 Register Allocation` — left column, 54 pt from the left, 601 pt down. The
+reference reads the left column first and then the right. Those two headings are a genuine order error
+of ours, and so is page 10's pair: `7. Evaluation` (right, 430) before `6.6 Correctness` (left, 621).
+Both pages are read **row by row across the gutter** where the page's own columns say otherwise.
+
+**The other inversion named on the way.** `arxiv_attention` has exactly one, on page 4: the reference
+lists the figure's label `Multi-Head Attention` *after* `Figure 2: …`, at the top of the page where its
+twin label stands. The reference is wrong there; our order is the page's. It must not be chased.
+
+**Where the fault is, in code terms.** `xy_cut` splits on the widest uncovered band and requires each
+side to cover a quarter of the height (`COLUMN_COVERAGE`, `both_cover_the_height`). On these two pages
+the split is not made, so the runs are ordered by their rows. The candidate is a page whose blocks form
+two columns with a full-width block among them: the split has to be taken at the gutter and the band
+closed at that block, which is C193's rule and was inert *only* because it was asked at the grid stage
+instead of the XY-cut.
+
+**Nothing built.** `git status` is clean; corpus **16 passed**, census **485**.
