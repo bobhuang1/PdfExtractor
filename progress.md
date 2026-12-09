@@ -10716,3 +10716,23 @@ and `documentation_test` holds the suite at 1,517.
 **What round 9 still holds, in size order.** The 13 unanswered `text` items — the super/subscript
 fragments, where the reference reads a piece of our word and `run_of_words` refuses a piece on
 purpose — then the 4 pictures. Neither is a table/list question.
+
+## C180 — a note named twice is read once, and the id pairing is pinned (2026-12-09)
+
+**What was already true.** C178 replaced the counting with ids: a mark records the note's `w:id`,
+a note element's items are its span, and a mark answers the note of its own id. So a reused or
+out-of-order id no longer shifts a later note onto the wrong paragraph, and
+`a_mark_answers_the_note_with_its_own_id` already covers the out-of-order part.
+
+**What this cycle adds.** The one case the pairing had not settled: two marks naming one id. Word can
+point a second mark at the same note. The note is one item of the reading, so it is read **once**,
+after the first paragraph that names it; the second mark adds nothing, because the same note twice
+would be a repetition the document does not have. The pairing now skips an emptied span explicitly
+(`position(|(note_id, span)| *note_id == id && !span.is_empty())`) rather than relying on `mem::take` leaving an
+empty one, and says so in the comment.
+
+**Test.** `a_note_referenced_twice_is_read_once_at_its_first_mark`: one note of id 2, marked in two
+paragraphs; the reading is `One`, `Shared note.`, `Two`, `Three`.
+
+**Checks.** Docx suite **71 passed**, corpus report **16 passed** with every held number unchanged,
+`documentation_test` **4 passed** with the suite at **1,518**.

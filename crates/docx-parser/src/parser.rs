@@ -373,14 +373,19 @@ impl DocxDocument {
         }
         // Every mark is answered by the note of its own kind carrying its id. A note no
         // mark names — the separators Word writes, or a note whose mark this reading did
-        // not find — keeps its place at the end of the document.
+        // not find — keeps its place at the end of the document. A note is read **once**:
+        // two marks can name one id, and the note's words belong after the first of them,
+        // so the span is emptied when it is taken and the second mark adds nothing.
         let mut pairs: Vec<(usize, Vec<DocxItem>)> = Vec::new();
         for (kind, id, at) in marks {
             let notes = match kind {
                 NoteKind::Footnote => &mut footnotes,
                 NoteKind::Endnote => &mut endnotes,
             };
-            if let Some(index) = notes.iter().position(|(note_id, _)| *note_id == id) {
+            let found = notes
+                .iter()
+                .position(|(note_id, span)| *note_id == id && !span.is_empty());
+            if let Some(index) = found {
                 let span = std::mem::take(&mut notes[index].1);
                 pairs.push((at, span));
             }
@@ -5768,6 +5773,48 @@ mod tests {
                 ("footnote".to_string(), "First note, line two.".to_string()),
             ],
             "each mark answers the note of its own id, both paragraphs of it"
+        );
+    }
+
+    /// Word can point two marks at one note's id. The note is one item of the reading, so
+    /// it is read once — after the first paragraph that names it — and the second mark adds
+    /// nothing: the same note twice would be a repetition the document does not have.
+    #[test]
+    fn a_note_referenced_twice_is_read_once_at_its_first_mark() {
+        let doc = format!(
+            r#"<w:document {W}><w:body>
+                 <w:p><w:r><w:t>One</w:t></w:r>
+                   <w:r><w:footnoteReference w:id="2"/></w:r></w:p>
+                 <w:p><w:r><w:t>Two</w:t></w:r>
+                   <w:r><w:footnoteReference w:id="2"/></w:r></w:p>
+                 <w:p><w:r><w:t>Three</w:t></w:r></w:p>
+               </w:body></w:document>"#
+        );
+        let notes = format!(
+            r#"<w:footnotes {W}>
+                 <w:footnote w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>
+                 <w:footnote w:id="2"><w:p><w:r><w:t>Shared note.</w:t></w:r></w:p></w:footnote>
+               </w:footnotes>"#
+        );
+        let pkg = package(&doc, "", &[("word/footnotes.xml", notes.as_bytes())]);
+        let parsed = DocxDocument::parse_bytes(&pkg).expect("parse");
+        let seen: Vec<(String, String)> = parsed
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                DocxItem::Text { text, label, .. } => Some((label.clone(), text.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("paragraph".to_string(), "One".to_string()),
+                ("footnote".to_string(), "Shared note.".to_string()),
+                ("paragraph".to_string(), "Two".to_string()),
+                ("paragraph".to_string(), "Three".to_string()),
+            ],
+            "the note is read once, after the first paragraph that names it"
         );
     }
 

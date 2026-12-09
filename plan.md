@@ -164,7 +164,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,517 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,518 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -674,3 +674,9 @@ pictures, and 2 notes. The first rule measured is the notes: `pair_notes` pairs 
 words wherever the two readings put it, so `calibre_demo` reads 115 rows, 86 same, 2 of 2 footnotes
 recalled, order unchanged, and no held number falls. Round 9's next size, the super/subscript
 fragments, is a comparison rule about pieces of words, not a table question.
+
+**A note named twice (C180).** The id pairing C178 landed settles the out-of-order and reused cases;
+what was left open is two marks naming one id, which Word allows. The note is read once, after the
+first paragraph that names it, and the pairing skips an emptied span explicitly.
+`a_note_referenced_twice_is_read_once_at_its_first_mark` pins it; the docx suite is 71 and the
+documented count 1,518.
