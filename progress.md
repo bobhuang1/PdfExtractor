@@ -11807,3 +11807,26 @@ written; it changes no exit status, as at C223.
 
 **Scope.** Nothing in the tree changed: the package work is under `target/` and `dist/`, both ignored.
 Windows (vcpkg, the DLL copy) and macOS (the `.app`, signing) stay blocked.
+
+## C226 — round 10 closed, and the plan with it (2026-12-09)
+
+**The closing gate.** `PDFE_CACHE_DIR=$(mktemp -d) DOCLING_PY=… ./scripts/test.sh --full --no-fail-fast`
+at HEAD: **exit 0, 105 targets, 1,517 passed, 0 failed, 1 ignored** (`preview_cost`), no `FAILED` line, no
+warnings. The corpus ratchet ran inside it and is green, so all 61 documents are at or better than the
+baseline accepted at C220 — census **485**, headings **227 of 234**, `calibre_demo` at its better reading.
+
+**What round 10 added.** C223's pre-flight (`rustc`/`cargo` 1.99.0, version 0.2.0 in both manifests, 0 CRLF
+files, Tesseract 5.3.4), the release build (exit 0, no warnings, 35.7 MB), the binary's own runs (OCR
+16.37 s with `ACME SUPPLIES` and `Invoice 12345`; PDF to Markdown 0.22 s for 641 lines), C225's package
+(sha256 OK on the pinned tessdata, a 14,108,097-byte `tar.gz` that starts and does OCR outside the tree from
+its own `tessdata`), and C224's check of every current number in the plan and this monitor.
+
+**What stays open, and whose it is.** The push (**42 commits** on `main` above `origin/main`), the tag and
+release, the Windows legs (W1, W1c, W2 with vcpkg and the MSVC linker) and the macOS legs (M0–M6), and code
+signing. None of them is a cycle this machine can run, and none of them was run here.
+
+**The plan is finished.** Every question it opened has a measured answer in this file; every candidate that
+would move a held number has been built and either landed (C149, C151, C152 on the owner's accepts) or
+refused and reverted byte-identical. The remaining distance to the reference is item granularity (C210) and
+the reference's own labelling conventions (C209, C212), which no boundary rule this reading may draw can
+close.

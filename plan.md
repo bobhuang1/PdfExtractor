@@ -970,7 +970,7 @@ census is reading, not comparison.
 | item | state |
 |---|---|
 | the baseline's deliberate accept | **taken (C220).** The stale numbers were the note work: reading a note at its mark (C167/C178/C180) is worth `calibre_demo`'s order 87.57% → 90.50%, and pairing a note by its words (C179) the rows 117 → 115, `same` 84 → 86, `oursOnly` 7 → 5, `theirsOnly` 19 → 17 and `footnote` answered 0 → 2. Seven fields changed, all on that document, all improvements. |
-| pushing the branch | the owner's: **39 commit(s)** are on `main` on top of `origin/main`, unpushed |
+| pushing the branch | the owner's: **42 commit(s)** are on `main` on top of `origin/main`, unpushed |
 | code signing, macOS run, release | owner-only, as listed under **Blocked** |
 | the `.doc` cross-process cache | owner's decision: it puts extracted text at rest |
 | the model-based layout, OCR coverage, fonts, `.doc` pictures, GPU | **Deferred** by this plan, unchanged |
@@ -1034,3 +1034,29 @@ record stands* (487 → **485**), C211's corpus line (**3,133 rows** — 857 sam
 inversions), and the ledger's push row (**39 commits**). Everything else the two files state as current
 matched the report line for line — see `progress.md`, C224, for the list. The 487s that remain are the
 dated records of rounds 7 and 8, where that was the number.
+
+## Round 10 — closed (C223–C226)
+
+**What the round proved.** The release's local half now has numbers instead of a checklist. The
+pre-flight runs as written (`docs/a4-release-rehearsal.md`): clean tree, `rustc`/`cargo` 1.99.0 as pinned,
+version 0.2.0 in both manifests, no CRLF file, Tesseract 5.3.4 present. The release build is **exit 0** with
+no warnings in **35.7 MB**. The binary run the way a user runs it reads the invoice photo with OCR in
+**16.37 s** and prints `ACME SUPPLIES` and `Invoice 12345`; the PDF to Markdown path takes **0.22 s** for 641
+lines. The release job's own *Package* step ran here with its pinned tessdata (sha256 **OK**) and made a
+**14,108,097-byte** `tar.gz` holding the binary, `README.md`, `tessdata/eng.traineddata` and `VERSION`; that
+archive, extracted outside the tree with no `TESSDATA_PREFIX`, states its version and reads the same two
+strings while loading its own tessdata. C224 then checked every number this plan and `progress.md` state as
+current against a fresh report and this gate, and corrected five that had gone stale.
+
+**What it could not do.** W2 needs vcpkg and the MSVC linker; W1 and W1c need a Windows host; M0–M6 need a
+Mac. Each stays under *Blocked*, now with the Linux half recorded as done.
+
+**The gate at the close.** `PDFE_CACHE_DIR=$(mktemp -d) DOCLING_PY=… ./scripts/test.sh --full
+--no-fail-fast` at this tree: **exit 0, 105 targets, 1,517 passed, 0 failed, 1 ignored** (`preview_cost`), no
+warnings, and the corpus ratchet green inside it, so all 61 documents are at or better than the accepted
+baseline.
+
+**The plan is finished.** Seven measuring rounds (C102–C226) found no rule that raises a held number
+without lowering another; the last priced item was re-measured and refused at C222; the one free census
+route (C214) could not keep the row's class. What remains is not a cycle: it is a push of **42 commits**,
+a tag, a Windows host and a Mac, and the owner's signature.
