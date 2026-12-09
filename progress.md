@@ -11613,3 +11613,33 @@ declared, which is the class C201, C202 and C205 each lost.
 
 **Refused and reverted byte-identical.** `crates/layout/src/lib.rs` is back to the tree's text
 (`git status` clean, no diff). Corpus ratchet **16 passed**, census **485**, headings **227 of 234**.
+
+## C219 — C214 reviewed with fresh eyes: the flag and two guards were redundant (2026-12-09)
+
+**Note first.** C214 is not in the tree: C217 reverted it because the row's class changed and the panel's
+arithmetic does not allow both. This cycle reviewed the reverted code (`135800e`) and measured a
+simplified form of it; the tree is unchanged.
+
+**What was cut, and what it costs — nothing.**
+
+| cut | why it goes |
+|---|---|
+| `covered_by_ours` on `Block` | `label_scores` reads it once. The row's verdict already says the item is answered, so `by_place = row.verdict == Verdict::Contained` replaces the field, its initialiser and its eight test literals. |
+| `&& row.theirs.is_empty()` on the covering row | `OursOnly` is set only when the reference side is empty (`verdict` at `diff.rs:2531`), so the test can never be false. |
+| `&& !row.ours.is_empty()` on the target row | the same, on the other side: `TheirsOnly` is set only when ours is empty. |
+| the `same_words` (equal-text) arm | dead on this corpus: an equal text is paired by the alignment before this pass, so no `TheirsOnly` row ever carries one. Dropping the arm changed no number. |
+| the `Place`/text pair for the covering blocks | only the box is read once `same_words` is gone. |
+
+**Measured, identical to C214.** The simplified pass: census **464**, `formula` answered **107** of 132,
+`text` precision **90.0%**, finer cuts **362**, placed **85 rows for 424 items**, ratchet **16 passed**.
+C214 measured the same numbers with 78 changed lines; the simplified form is **23 lines** in one function
+plus one line in `label_scores`.
+
+**What is still needed, out of three guards.** The prose guard on the covering block (a formula or picture
+of ours answers nothing) is load-bearing: without it the rule takes 30 items and breaks
+`a_formula_and_a_paragraph_in_the_same_place_are_not_one_thing`. The prose test on the item is the same
+guard from the other side. The all-items rule is needed: rows of two items exist among the 29 converted.
+
+**Not applied.** With only the placeholder arm, the rule answers 21 placeholders — but it still changes the
+row's class to `Contained`, which C217 refused. The simplified form is ready as one commit if the class
+change is ever accepted.
