@@ -1,6 +1,6 @@
 # Release notes — v0.3.0
 
-*Draft, 2026-12-09. Written from `progress.md` and `plan.md` at `e3dac77`. Local file only:
+*Draft, 2026-12-09. Written from `progress.md` and `plan.md` at `cd3f5aa`. Local file only:
 nothing here is tagged, pushed or published.*
 
 ## The version
@@ -13,9 +13,9 @@ is: eight assets, its own notes, no changes.
 compares the tag with those files and with the `VERSION` inside every archive. It refuses a tag
 that disagrees, so the tag must be **v0.3.0**.
 
-These notes describe the tree at `e3dac77` plus the version bump, compared with the published
-v0.2.0. Rebuild the release binary before the tag, so `--version` and the archive's `VERSION`
-file both say `pdfextractor-cli 0.3.0`.
+These notes describe the tree at `cd3f5aa`, the commit the tag names, compared with the
+published v0.2.0. Rebuild the release binary before the tag, so `--version` and the archive's
+`VERSION` file both say `pdfextractor-cli 0.3.0`.
 
 <!-- release-body:start -->
 
@@ -94,7 +94,11 @@ The comparison panel now shows per-label precision and recall, a block-order sco
 reference's items that no row answers. The order score uses the boxes the reference itself
 stated. That correction alone moved `tracemonkey` from **85.2% to 98.6%**.
 
-## The numbers at `e3dac77`
+## The numbers
+
+Measured at `e3dac77`. The commits after it — the version bump, the curated notes, the workflow
+change, the changelog and these notes — change no reading, so these numbers stand for the v0.3.0
+tree, `cd3f5aa` plus those commits.
 
 Against Docling's 62 committed conversions of 61 documents:
 
@@ -120,11 +124,11 @@ Read the list-item share with care. Most of the gap is a naming difference, not 
 item: the reference calls a bibliography entry a `list_item`, and in some places it types
 a marker we keep in the words. The plan records each such case with its measurement.
 
-The suite holds **1,518** tests on Linux. The last local gate passed **105 targets, 1,517
-passed, 0 failed, 1 ignored**. The ignored test is a cost bench. The corpus ratchet passed
+The suite holds **1,518** tests on Linux. The local gate at `e3dac77` passed **105 targets,
+1,517 passed, 0 failed, 1 ignored**. The ignored test is a cost bench. The corpus ratchet passed
 **16 of 16**, so every document is at or better than the accepted baseline.
 
-The release artifacts measured on this host, before the bump: the release binary is **35.7 MB**
+The release artifacts measured on this host at `e3dac77`, before the bump: the release binary is **35.7 MB**
 and states `pdfextractor-cli 0.2.0`. The Linux `tar.gz` is **14,108,097 bytes** and carries the binary,
 `README.md`, `tessdata/eng.traineddata` and `VERSION`. Extracted outside the tree with no
 `TESSDATA_PREFIX`, it reads `ACME SUPPLIES` and `Invoice 12345` from the invoice photo in
