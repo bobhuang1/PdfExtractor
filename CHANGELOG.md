@@ -6,7 +6,7 @@ for users, and the numbers the release was measured at.
 
 ## 0.3.0
 
-Not tagged yet. The tag will name `cd3f5aa`. The full notes are
+Not tagged yet. The full notes are
 [docs/release-notes-v0.3.0.md](docs/release-notes-v0.3.0.md).
 
 ### Added
@@ -52,7 +52,7 @@ Against Docling's 62 committed conversions of 61 documents:
 
 - Rows **3,133**; reading order **1,726** matched pairs with **49 inverted**.
 - Headings **227 of 234**.
-- The suite at `e3dac77`: **105 targets, 1,517 passed, 0 failed, 1 ignored**.
+- The suite: **105 targets, 1,517 passed, 0 failed, 1 ignored**, green at `9b8b349`.
 
 ## 0.2.0
 

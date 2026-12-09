@@ -8,7 +8,7 @@ nothing here is tagged, pushed or published.*
 The last published release is **v0.2.0**, on 2026-11-03, built from `ae4f14d`. It stays as it
 is: eight assets, its own notes, no changes.
 
-`main` is **404 commits** ahead of that release, and the version is now **0.3.0**.
+`main` is more than **400 commits** ahead of that release, and the version is now **0.3.0**.
 `Cargo.toml`, `Cargo.lock` and `crates/ui/tauri.conf.json` all say so. The release workflow
 compares the tag with those files and with the `VERSION` inside every archive. It refuses a tag
 that disagrees, so the tag must be **v0.3.0**.

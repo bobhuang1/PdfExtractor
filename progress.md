@@ -11849,7 +11849,7 @@ the held numbers between `<!-- release-body:start -->` and `<!-- release-body:en
 `--version`, and OCRs `test-data/photos/01_flat.png` with only the Tesseract runtime installed, so that
 run can pass only on the `tessdata` the archive ships.
 
-**The gate is green at the tag tree.** The first run stopped while compiling `pdfextractor-pipeline`:
+**The gate is green.** The first run stopped while compiling `pdfextractor-pipeline`:
 `rustc-LLVM ERROR: IO failure on output stream: No space left on device` (os error 28). That was the
 host's disk, not a test result. With `target/` cleared, the gate ran at HEAD `9b8b349` and passed:
 **exit 0, 105 targets, 1,517 passed, 0 failed, 1 ignored** (`preview_cost`), with the Docling oracle
