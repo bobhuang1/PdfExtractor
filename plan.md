@@ -850,3 +850,11 @@ agreement is recorded where the item already stands. The placeholder half of it 
 measured from the moving side, so the first measurement of this shape must show the census falling
 *without* the placed count falling; if the placed rows pay again, the shape is closed with the other
 four.
+
+**The column model priced on its two candidate documents (C207).** `drawing` is a `.docx` with one page
+and no columns — the column model changes nothing there, and its 9.7 inverted pairs are Word's body
+order. `tracemonkey` is the only case: column order on pages 8 and 10 is **+3 pairs, 98.565% → 100%**,
+and **headings +0** — a boundary changes where a block stands, not what it is called; the 10 of 28
+`section_header`s we never meet are inside longer blocks of ours. With the guard right 18/18 (C202), the
+band rule at 8 documents (C201) and the line split at 4 (C205), the column model's whole return is 3
+pairs and no heading, and every route to it costs more. Do not build it.

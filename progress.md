@@ -11288,3 +11288,28 @@ stands on a placed row (answered) or has no box to be placed by (unanswerable). 
 
 **Refused and reverted byte-identical.** `git status` is clean, corpus **16 passed**, census **485**,
 `irs_f1040` 359 placed items in 29 rows.
+
+## C207 — what a column boundary would change, measured before any code (2026-12-09)
+
+**`drawing` is not a column document.** It is a `.docx`: one page, 172 text blocks, 12 tables, 16
+pictures, and no page layout to put in columns. Its order — 93.9% of 158 pairs, 9.7 inverted — is the
+order of the Word file's own body, not a reading of a page. **A column boundary changes nothing there**,
+and no layout rule can be measured against it.
+
+**`tracemonkey` is the case, and its ceiling is 3 pairs.** Its inversions are the two pages and the three
+pairs C200 named (`6. Implementation` before `5.2 Register Allocation` on page 8; `7. Evaluation` before
+`6.6 Correctness` on page 10). Reading those pages in column order takes the order from **98.565% of 183
+pairs to 100%** — **+1.435 points, +3 pairs** — and nothing else moves.
+
+**The headings do not move at all.** A column boundary changes where a block stands in the reading, not
+what it is labelled. Measured on `tracemonkey` today: the reference has **28** `section_header`s, our
+reading meets **18** of them by their own text and gives all **18** a heading label. The other **10**
+(`3.1 Traces`, `Type specialization.`, `3.3 Blacklisting`, …) are not met at all — their words stand
+inside longer blocks of ours — which is a reading question about joining, and no reordering can answer
+it. So: **order +3 pairs, headings +0.**
+
+**And the three ways to get those 3 pairs have all been measured and refused** in this round: the guard
+is right 18 times out of 18 (C202), the band-closing rule costs 8 documents (C201), and the line-level
+split costs 4 documents and an `irs_f1040` heading (C205).
+
+**Nothing built.** `git status` is clean; corpus **16 passed**, census **485**.
