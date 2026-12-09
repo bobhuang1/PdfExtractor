@@ -680,3 +680,11 @@ what was left open is two marks naming one id, which Word allows. The note is re
 first paragraph that names it, and the pairing skips an emptied span explicitly.
 `a_note_referenced_twice_is_read_once_at_its_first_mark` pins it; the docx suite is 71 and the
 documented count 1,518.
+
+**The table boundary refused (C181).** C168's 174/105 crossings do not reproduce: on this tree
+`calibre_demo` has no row with a table opposite a paragraph or list item, and at cell level only 4
+`text` and 12 `list_item`s of the reference lie in our cells. The real case is `irs_f1040` (8 tables
+against 0). Reading a form's two-column rows with dot leaders as their runs — the rule built and
+measured — raises `irs_f1040`'s rows that differ 78 → 85 and takes its placed items from 359 to 124,
+because the leaders are what the placed rows are grouped from. Reverted byte-identical. A rule here
+must keep the leaders' places, or place what it converts.

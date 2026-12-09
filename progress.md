@@ -10736,3 +10736,41 @@ paragraphs; the reading is `One`, `Shared note.`, `Two`, `Three`.
 
 **Checks.** Docx suite **71 passed**, corpus report **16 passed** with every held number unchanged,
 `documentation_test` **4 passed** with the suite at **1,518**.
+
+## C181 — round 9's table boundary censused, one rule built, and refused (2026-12-09)
+
+**The numbers named were not found, and the census says why.** C168's "calibre_demo's 174 table ×
+paragraph and 105 table × list_item crossings" do not reproduce on this tree:
+
+- at **row** level, `calibre_demo` holds 6 tables against the reference's 6 and **no row** puts a
+  table of ours opposite a paragraph or a list item (C179);
+- at **cell** level, 4 reference `text` items and 12 `list_item`s lie inside one of our tables' cells,
+  with 79 outside; 137 of our cells hold the text of a reference paragraph exactly. Neither number is
+  174 or 105, and neither is a crossing of *reading*: the document's tables are the reference's tables.
+
+**Where the boundary really is, corpus-wide.** Counting the documents whose table counts differ in the
+accepted baseline: `irs_f1040` **8 against 0**, `arxiv_attention` 12 against 4, `drawing` 12 against 7,
+`math_layernorm` 6 against 3, `math_batchnorm` 6 against 3. `irs_f1040` is the purest case: we read 8
+tables and the reference reads none — it reads 457 `text` items and 34 `list_item`s where we see a
+two-column grid.
+
+**What those 8 tables are.** Every one is two columns, and every left cell ends in a dot leader with
+the line's number to its right: `1d`, `7a`, `14`, `21`, `25a`. They are the *lines of the form*, not a
+grid — and label precision says so: `table 0/8`, none of ours answered.
+
+**The rule built.** In the layout, a run of table rows whose every row has two cells and whose left
+cell ends in a leader of five or more dots/spaces is a form's lines: read each row's runs as text
+instead of emitting a table (`is_form_lines`, `ends_in_leader`).
+
+**Measured: refused.** `irs_f1040` reads worse — **rows that differ 78 → 85**, and **form items placed
+359 → 124 in 10 rows**. The second number is the cause: those dot leaders are what the placed drawing
+groups into a form's line, and reading them as text takes the leaders out of the geometry the placed
+rows are made from. The rule answered the difference count and broke the form.
+
+**Refused and reverted byte-identical.** `git status` is clean; the corpus report is **16 passed**,
+census 487, headings 227 of 234, and `irs_f1040` is back to 8 tables, 78 differs, 359 placed items.
+Nothing was committed but this record.
+
+**What round 9 learns.** A table of ours answered by no table of the reference is not always a
+misread grid: on `irs_f1040` it is the form's rows, and the placed drawing depends on them. A rule for
+this boundary has to keep the leaders' places, or place what it converts.
