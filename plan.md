@@ -737,3 +737,16 @@ column rule without a page and a pair that say where the reading goes wrong.
 **What is blocked on the owner:** nothing left in the code. Pushes are local-only by agreement; the
 last one is `c6b571a` (15 commits, skipped CI with an empty `[skip ci]` commit). The Windows desktop leg
 (Tauri, vcpkg) and code signing still need a Windows host.
+
+**The caption line closed at its price (C199).** Cutting a numbered caption out of the column line it
+was spliced into prints 11 of `tracemonkey`'s 12 captions and answers 4 items (census 485 → 481), but
+costs `tracemonkey` differs 144 → 149, only ours 97 → 101, recall 238 → 235 and order 98.565% → 98.527%,
+and `math_batchnorm` 73 → 74 with recall 106 → 105. The cut alone is inert: the paragraphing takes the
+run back unless it is marked `cut`. So the caption cannot be cut out of the line without cutting the
+line, and both round 10's caption plan and the column model's caption half are closed.
+
+**What is left.** No comparison or layout rule has moved a held number upward since round 8. The
+remaining order residual (51 inverted pairs of 1,726) sits on documents that already read at 98.5–99.2%,
+and every rule tried at the boundaries since has cost more rows than it bought. The next honest step is
+a page and a pair that say where the reading goes wrong, not another rule at a boundary already measured
+three times; until one is found, the work that moves numbers is reading, not comparing.
