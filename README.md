@@ -94,8 +94,8 @@ and [plan.md](plan.md) for the full roadmap.
 ## Releases
 
 Every `v*` tag builds and publishes a release (`.github/workflows/release.yml`),
-and the tag must name the version the binaries report — `v0.2.0` for version
-`0.2.0`; the workflow compares the tag with `Cargo.toml`, `tauri.conf.json` and
+and the tag must name the version the binaries report — `v0.3.0` for version
+`0.3.0`; the workflow compares the tag with `Cargo.toml`, `tauri.conf.json` and
 the `VERSION` inside every archive, and refuses to publish otherwise. A release
 carries, for Linux (x86_64), Windows (x86_64) and macOS (Apple silicon):
 
