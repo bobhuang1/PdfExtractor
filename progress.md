@@ -11527,3 +11527,28 @@ reverted: besides C214's 21 answered items it would record `calibre_demo` rows 1
 in this session measured, so accepting them would put a number in the ratchet that nobody has argued.
 The file is byte-identical to its state before the run; the ratchet passes against it (all 61 documents
 at or better).
+
+## C216 — C214's gain without its field (2026-12-09)
+
+**The question.** C214 moved 21 items in `formula`'s *answered* column, left agreed at 86, raised the
+finer-cut count 341 → 362, and paid for it with a `covered_by_ours` flag threaded through every block, its
+clone sites, its test fixtures and two counting functions.
+
+**Measured answer: the flag was not needed.** The row already carries the statement. The pass sets the
+row `Contained`; `missing_labels` counts only `TheirsOnly` rows, so the census falls by itself; and
+`label_scores` needs one condition, not a field: a `Contained` row that holds an item of the reference's
+and no block of ours answers for that item.
+
+**The numbers are identical to C214's**, so nothing was traded for the simplification: census **464**,
+`formula` answered **107** of 132 with agreed 86, finer cuts **362**, placed **85 rows for 424 items**,
+`text` precision **90.0%** and every other held number unchanged. Ratchet **16 passed**, UI library
+**142 passed**.
+
+**A second variant measured and refused.** Moving the item onto the covering block's row (no verdict
+change, no field, `fold_contained`'s shape from the boxes) gives the same census and the same formula
+column — but `text` precision falls **90.0% → 88.5%**: our block now stands on a row the reference
+answers, so 20 blocks that can never agree enter the precision denominator. Attaching costs a reported
+number; answering in place does not.
+
+**Net.** −33 lines and +13 in `diff.rs`; the field, its four literals and its four test-fixture lines are
+gone. C214's gain stays, at the price of one 45-line pass and one condition.

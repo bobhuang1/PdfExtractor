@@ -358,11 +358,6 @@ pub struct Block {
     /// bytes of every row of every document.
     #[serde(skip)]
     pub(crate) place: Option<Place>,
-    /// Set when a block of ours covers this item's box although nothing pairs the two:
-    /// the item stands on a row of its own, the row keeps that verdict, and the statement
-    /// is only that we read something where it lies (C214).
-    #[serde(skip)]
-    pub(crate) covered_by_ours: bool,
 }
 
 impl Block {
@@ -881,7 +876,9 @@ fn label_scores(rows: &[Row]) -> Vec<LabelScore> {
             .iter()
             .map(|block| label_group(&block.label))
             .collect();
-        let covered: Vec<bool> = row.theirs.iter().map(|block| block.covered_by_ours).collect();
+        // A row that holds an item of the reference's and no block of ours can still answer it:
+        // that is what `Contained` means where the block covering it stands on its own (C214).
+        let by_place = row.verdict == Verdict::Contained;
         for label in &ours {
             let score = scores
                 .entry(label.to_string())
@@ -894,12 +891,12 @@ fn label_scores(rows: &[Row]) -> Vec<LabelScore> {
                 score.ours_agreed += 1;
             }
         }
-        for (label, is_covered) in theirs.iter().zip(&covered) {
+        for label in &theirs {
             let score = scores
                 .entry(label.to_string())
                 .or_insert_with(|| LabelScore::new(label));
             score.theirs += 1;
-            if !ours.is_empty() || *is_covered {
+            if !ours.is_empty() || by_place {
                 score.theirs_answered += 1;
             }
             if ours.contains(label) {
@@ -915,7 +912,7 @@ fn label_scores(rows: &[Row]) -> Vec<LabelScore> {
 fn missing_labels(rows: &[Row]) -> Vec<MissingLabel> {
     let mut missing: BTreeMap<String, MissingLabel> = BTreeMap::new();
     for row in rows.iter().filter(|row| row.verdict == Verdict::TheirsOnly) {
-        for block in row.theirs.iter().filter(|block| !block.covered_by_ours) {
+        for block in &row.theirs {
             let label = label_group(&block.label).to_string();
             let entry = missing
                 .entry(label.clone())
@@ -2169,7 +2166,6 @@ fn block_of(kind: Kind, item: &Value, document: &Value) -> Block {
         table,
         page: page_of(item),
         place: place_of(item, document),
-        covered_by_ours: false,
     }
 }
 
@@ -3127,15 +3123,14 @@ fn answer_covered_items(mut rows: Vec<Row>) -> Vec<Row> {
             let same_words = !words.is_empty() && covering.iter().any(|(_, text)| *text == words);
             let placeholder = !words.chars().any(char::is_alphanumeric);
             (placeholder || same_words)
-                && item
-                    .place
-                    .is_some_and(|place| covering.iter().any(|(box_, _)| overlap(*box_, place) >= PLACE_OVERLAP))
+                && item.place.is_some_and(|place| {
+                    covering
+                        .iter()
+                        .any(|(box_, _)| overlap(*box_, place) >= PLACE_OVERLAP)
+                })
         };
         if !row.theirs.iter().all(answered) {
             continue;
-        }
-        for item in row.theirs.iter_mut() {
-            item.covered_by_ours = true;
         }
         row.verdict = Verdict::Contained;
         row.note = Some("the block of ours that covers it reads other words".to_string());
@@ -3620,7 +3615,8 @@ fn contained_in(ours: &Block, ours_key: &Key, theirs: &Block, theirs_key: &Key) 
 fn pair_notes(rows: Vec<Row>) -> Vec<Row> {
     let is_note = |label: &str| label == "footnote";
     // Where each unanswered note of ours stands, by its words.
-    let mut loose: std::collections::BTreeMap<String, Vec<usize>> = std::collections::BTreeMap::new();
+    let mut loose: std::collections::BTreeMap<String, Vec<usize>> =
+        std::collections::BTreeMap::new();
     for (index, row) in rows.iter().enumerate() {
         if row.verdict != Verdict::OursOnly || !row.theirs.is_empty() {
             continue;
@@ -6997,7 +6993,6 @@ mod tests {
                             table: None,
                             page: Some(1),
                             place: None,
-                            covered_by_ours: false,
                         })
                         .collect(),
                     note: Some("a line of the form".to_string()),
@@ -7524,7 +7519,6 @@ mod tests {
                     table: None,
                     page: Some(1),
                     place: None,
-                    covered_by_ours: false,
                 }],
                 theirs: vec![Block {
                     kind: Kind::Text,
@@ -7533,7 +7527,6 @@ mod tests {
                     table: None,
                     page: Some(1),
                     place: None,
-                    covered_by_ours: false,
                 }],
                 note: Some("the words disagree".to_string()),
                 placement: None,
