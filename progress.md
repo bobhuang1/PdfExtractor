@@ -11643,3 +11643,33 @@ guard from the other side. The all-items rule is needed: rows of two items exist
 **Not applied.** With only the placeholder arm, the rule answers 21 placeholders — but it still changes the
 row's class to `Contained`, which C217 refused. The simplified form is ready as one commit if the class
 change is ever accepted.
+
+## C220 — why `calibre_demo` beats the stored baseline, and the accept (2026-12-09)
+
+**The baseline was stale, not the tree.** It was last accepted at `5e22643` (2026-12-08). Two deliberate
+changes landed after it on this document and neither was accepted:
+
+| change | commit | what it does |
+|---|---|---|
+| a note is read where its mark stands | C167 `e07b9dc`, refined by C178 `0bbcfaa` and C180 `774349f` | the `.docx` note text now sits in document order at its mark instead of at the end, so the pairs stop inverting |
+| a note is paired with the reference's by its words | C179 `8360c84` | the two notes stand on rows the reference answers instead of alone |
+
+**Attribution, measured by swapping one file at a time.**
+
+| tree | rows | same | only ours | only refs | order | `footnote` answered |
+|---|---|---|---|---|---|---|
+| baseline's own `diff.rs` and reader (`5e22643`) | 117 | 84 | 7 | 19 | 87.6% | 0 |
+| current reader, `diff.rs` before C179 | 117 | 84 | 7 | 19 | **90.5%** | 0 |
+| old reader, `diff.rs` with C179 | 115 | 86 | 5 | 17 | 87.6% | **2** |
+| HEAD | **115** | **86** | **5** | **17** | **90.5%** | **2** |
+
+So the row merges and the two footnotes are C179's, and the 2.9 order points are the note reading. The
+two are independent, and together they account for the whole difference: 87.6 + 2.9 = 90.5.
+
+**Nothing regressed.** `CORPUS_BASELINE=update` changed **7 fields, all on `calibre_demo`**, and every one
+is an improvement: `rows` 117 → 115, `same` 84 → 86, `oursOnly` 7 → 5, `theirsOnly` 19 → 17, `order`
+87.57% → 90.50%, `insideOurs` 2 → 0, and `footnote` answered **0 → 2** (agreed 0 → 2). No other document
+changed a field, so nothing was hidden by the accept.
+
+**Accepted.** `test-data/golden/compare-baseline.json` now records the better reading; the ratchet passes
+**16 passed** against it, both under the update run and again after it.

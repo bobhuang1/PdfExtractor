@@ -684,21 +684,21 @@
       ]
     },
     "calibre_demo": {
-      "rows": 117,
-      "same": 84,
+      "rows": 115,
+      "same": 86,
       "notation": 0,
       "differs": 3,
       "contained": 4,
-      "oursOnly": 7,
-      "insideOurs": 2,
-      "theirsOnly": 19,
+      "oursOnly": 5,
+      "insideOurs": 0,
+      "theirsOnly": 17,
       "placed": 0,
       "placedItems": 0,
       "placedBoxes": 0,
       "placedPagePictures": 0,
       "joined": 0,
       "agreement": 1.0,
-      "order": 0.8757020757020757,
+      "order": 0.905006105006105,
       "orderPairs": 91,
       "pagesOurs": 0,
       "pagesTheirs": 0,
@@ -712,11 +712,11 @@
         {
           "label": "footnote",
           "ours": 2,
-          "oursAnswered": 0,
-          "oursAgreed": 0,
+          "oursAnswered": 2,
+          "oursAgreed": 2,
           "theirs": 2,
-          "theirsAnswered": 0,
-          "theirsAgreed": 0
+          "theirsAnswered": 2,
+          "theirsAgreed": 2
         },
         {
           "label": "list_item",
