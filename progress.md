@@ -11510,3 +11510,20 @@ redline **19 passed**.
 **What this closes.** The plan's last open shape is built. It is the first rule since round 8 to move a
 held number the right way with no other number falling: the census falls 21 and the placed rate does not
 pay, because nothing leaves a placed row — the item was never on one.
+
+## C215 — the ledger closed: plan updated, full gate at HEAD (2026-12-09)
+
+Plan updated: the closed question now records **C214 as the shape that held**, the census ceiling is
+recorded as **reached (−21, 485 → 464)**, and a closing section states the tree, the gate and what is
+left to the owner.
+
+**Full workspace gate, cold, at the tree of `135800e`:** `PDFE_CACHE_DIR=$(mktemp -d) DOCLING_PY=…
+./scripts/test.sh --full --no-fail-fast` → **exit 0 in 105 targets, 1,517 passed, 0 failed, 1 ignored**,
+no compiler warnings.
+
+**The baseline accept was not taken.** `CORPUS_BASELINE=update` was run, its diff read, and the file
+reverted: besides C214's 21 answered items it would record `calibre_demo` rows 117 → 115, `same`
+84 → 86, `oursOnly` 7 → 5, order 87.57% → 90.50% and `footnote` answered 0 → 2 — improvements no cycle
+in this session measured, so accepting them would put a number in the ratchet that nobody has argued.
+The file is byte-identical to its state before the run; the ratchet passes against it (all 61 documents
+at or better).

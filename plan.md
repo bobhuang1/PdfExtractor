@@ -812,8 +812,11 @@ and there is no covering-block rule left to make. No further comparison rule wil
 
 ## Closed question: moving reference items between rows
 
-Every build that moves a reference item onto another row has been measured and refused. Four shapes
-were tried; the numbers below are the ones that refused each.
+**Closed at C214.** Four shapes that *move* an item between rows were measured and refused, and the one
+shape the question left open — an item answered where it stands, by the block that covers its box — was
+built and **held**: census 485 → 464 without the placed rate paying (85 rows for 424 items, unchanged).
+See the closing paragraph of this section and C214 in `progress.md`. The numbers below are the ones that
+refused each moving shape.
 
 **Shapes 1–2: the letterless item placed, and placed on the covering block's row (C170, C175, C176).**
 C170 took the 49 letterless items whose box a block of ours covers and gave each a `Placed` row: census
@@ -844,13 +847,20 @@ over 2,510 pairs). C206 searched every block and fired: the census stayed at **4
 already answered by their `Placed` rows — while `irs_f1040`'s placed items fell 359 → 351,
 `math_seq2seq` 12 → 0 and `tracemonkey` 52 → 0.
 
-**The one shape left, and it is not built.** A comparison rule in which a **placeholder or equal-text
-item agrees with the block that covers its box while both rows keep their class**: the item is not
-moved to another row, the block's row is not folded into, and neither row's verdict changes — the
-agreement is recorded where the item already stands. The placeholder half of it is what C197 and C206
-measured from the moving side, so the first measurement of this shape must show the census falling
-*without* the placed count falling; if the placed rows pay again, the shape is closed with the other
-four.
+**The one shape left, and it is built (C214).** A comparison rule in which a **placeholder or equal-text
+item is answered by the block that covers its box, where the item stands**: no block moves, no block
+changes label, and the block's row is not folded into. The item's own row becomes `Contained` — it has to,
+because the panel refuses a row that says "only the reference has this" while its items are answered
+(the check that fired on the first build at `arxiv_attention`). Three guards keep it honest: the covering
+block must stand alone, it must be prose (an equation or a picture of ours answers nothing), and every
+item on the row must be answered.
+
+**Measured, and it holds.** Census **485 → 464** (−21), `formula` answered 86 → 107 of 132 with agreed
+unchanged at 86, rows where the reference cut a block of ours finer 341 → 362, **placed unchanged at 85
+rows for 424 items**, every other held number unchanged. Corpus ratchet 16 passed with all 61 documents
+at or better; UI library 142 passed; redline 19 passed. Without the prose guard the rule took 30 items
+(census 455, `picture` answered 86 → 89) — refused: a paragraph beside an equation does not read it, and
+`a_formula_and_a_paragraph_in_the_same_place_are_not_one_thing` says so.
 
 **The column model priced on its two candidate documents (C207).** `drawing` is a `.docx` with one page
 and no columns — the column model changes nothing there, and its 9.7 inverted pairs are Word's body
@@ -870,7 +880,7 @@ The corpus today: **3,135 rows** — 855 same, 723 differ, 558 only ours, 487 on
 | number | realistic ceiling | on what evidence | what it costs |
 |---|---|---|---|
 | **order** | **+3 pairs**: `tracemonkey` 98.565% → 100%; corpus 1,726 pairs with 51 inverted → 48 | C200 named the three pairs; `arxiv_attention`'s one is the reference's own error | the only untested route is ordering the *narrow* blocks of a two-column page as columns and leaving the merged ones alone; it changes no text |
-| **census** | **−11**, 485 → 474 | C173/C198 measured exactly 11 | 6 differing rows on three mathematics documents (C198) |
+| **census** | **−21, reached** (485 → 464, C214); the moving rules still cap at −11 | C214 answered 21 letterless items in place; C173/C198 measured exactly 11 by folding | the 21 cost nothing: placed 85/424 unchanged, no document worse |
 | **recall** | **+11 agreed items**: `caption` 30 → 38, `list_item` 136 → 139 | 8 captions and 3 list items are met with the wrong label today | rows: C203 took 30 rows for 2 items of the same family |
 | **rows** | **0** | every rule measured since round 8 raised `differs` or `only ours`; the split rule (C210) took 7 census items for 6 documents of worse rows | — |
 
@@ -919,3 +929,33 @@ So four shapes, not one: **two headings joined on one line** (2), **a heading at
 **Verdict before code:** +8 headings and +8 rows for a rule in the class that has lost four times. The
 gain is real and larger than the +3 pairs of the column work. It is worth one measured attempt only if
 the cut is keyed to *the run's own line*, not to boldness, and the first measurement is these 8 blocks.
+
+## The ledger closed (C215, 2026-12-09)
+
+**Every question this plan opened has an answer in `progress.md`.** The four shapes that move a
+reference item between rows are refused; the fifth — answered in place, C214 — is built and holds.
+The column model is priced and refused on its own documents (C207/C213: **+5 pairs of 1,726**, not 3).
+The last reading candidate is built or refused to a number: the column boundary (8 refusals), the row
+boundary (6), the caption cut, the line split, the list marker, the paragraph gap, the equal-text fold,
+and the invariant row split.
+
+**The tree.** Full workspace gate at `135800e`'s tree: **exit 0, 105 targets, 1,517 passed, 0 failed,
+1 ignored**, no warnings. Corpus ratchet **16 passed**, all 61 documents at or better. Census **464**,
+headings **227 of 234**, **3,135 rows** (855 same, 723 differ, 558 only ours), **51 inverted order pairs
+of 1,726**, placed **85 rows for 424 items**.
+
+**What is left, and who owns it.**
+
+| item | state |
+|---|---|
+| the baseline's deliberate accept | **not taken.** `CORPUS_BASELINE=update` would also record changes this session cannot explain — `calibre_demo` rows 117 → 115, order 87.57% → 90.50%, `footnote` answered 0 → 2 — so it is left for the owner with that diff named. |
+| pushing the branch | the owner's: **28 commit(s)** are on `main` on top of `origin/main`, unpushed |
+| code signing, macOS run, release | owner-only, as listed under **Blocked** |
+| the `.doc` cross-process cache | owner's decision: it puts extracted text at rest |
+| the model-based layout, OCR coverage, fonts, `.doc` pictures, GPU | **Deferred** by this plan, unchanged |
+
+**The honest close.** Seven rounds of measurement found no rule that raises a held number without
+lowering another, except C214, which answered 21 letterless items and paid nothing. The remaining gap
+to the reference is item granularity (C210: 1,404 of our 2,344 blocks hold two or more of its items) and
+labelling conventions on the reference's side (C209, C212). Neither is a boundary this reading may
+draw. The plan is finished; what remains needs the owner, not a cycle.
