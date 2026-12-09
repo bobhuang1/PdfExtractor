@@ -11831,7 +11831,7 @@ refused and reverted byte-identical. The remaining distance to the reference is 
 the reference's own labelling conventions (C209, C212), which no boundary rule this reading may draw can
 close.
 
-## C227 — the 0.3.0 release prep, and the gate that could not finish (2026-12-09)
+## C227 — the 0.3.0 release prep, and its green gate (2026-12-09)
 
 **The bump.** `Cargo.toml`'s `[workspace.package]`, `Cargo.lock` (its 27 `pdfextractor-*` entries, through
 `cargo update --workspace --offline`) and `crates/ui/tauri.conf.json` now say **0.3.0**. `cargo metadata
@@ -11849,10 +11849,12 @@ the held numbers between `<!-- release-body:start -->` and `<!-- release-body:en
 `--version`, and OCRs `test-data/photos/01_flat.png` with only the Tesseract runtime installed, so that
 run can pass only on the `tessdata` the archive ships.
 
-**The gate at `cd3f5aa` reports no counts.** It stopped while compiling `pdfextractor-pipeline`:
-`rustc-LLVM ERROR: IO failure on output stream: No space left on device` (os error 28). That is the
-host's disk, not a test result. The last complete gate remains the one at `e3dac77`: **exit 0, 105
-targets, 1,517 passed, 0 failed, 1 ignored** (`preview_cost`). Re-run it when space is free.
+**The gate is green at the tag tree.** The first run stopped while compiling `pdfextractor-pipeline`:
+`rustc-LLVM ERROR: IO failure on output stream: No space left on device` (os error 28). That was the
+host's disk, not a test result. With `target/` cleared, the gate ran at HEAD `9b8b349` and passed:
+**exit 0, 105 targets, 1,517 passed, 0 failed, 1 ignored** (`preview_cost`), with the Docling oracle
+in use. The log is `/tmp/gate-head.log`.
 
-**Scope.** Local only: three commits above `origin/main` (`9cc7c08` the bump, `638993a` the notes and the
-workflow, `cd3f5aa` the changelog and the doc versions). No tag, no push, no workflow run.
+**Scope.** Local only: six commits above `origin/main` (`9cc7c08` the bump, `638993a` the notes and the
+workflow, `cd3f5aa` the changelog and the doc versions, `8ceffce` this entry, `a195f84` the notes
+pointed at the tree, `9b8b349` the archive guards). No tag, no push, no workflow run.

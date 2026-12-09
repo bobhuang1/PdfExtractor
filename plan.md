@@ -1068,6 +1068,6 @@ must be `v0.3.0`. The release body is `docs/release-notes-v0.3.0.md`: the `draft
 between its markers and passes it with `--notes-file`, not `--generate-notes`. A new `gate` job runs the
 suite at the tag beside the builds, and `finalize` extracts the Linux archive, runs its `--version` and
 OCRs the invoice photo from the archive's own tessdata before it publishes. Local commits only
-(`9cc7c08`, `638993a`, `cd3f5aa`); no tag, no push. The gate at `cd3f5aa` did not finish —
-`No space left on device` while compiling — so the last complete gate stays C226's **105 targets, 1,517
-passed, 0 failed, 1 ignored**.
+(`9cc7c08`, `638993a`, `cd3f5aa`); no tag, no push. The first gate run stopped while compiling with
+`No space left on device`; the rerun at HEAD `9b8b349` passed: **exit 0, 105 targets, 1,517 passed,
+0 failed, 1 ignored**.
