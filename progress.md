@@ -11696,3 +11696,30 @@ furniture pass's own note refuses (`math_batchnorm`'s page-2 paragraph opens 31.
 **State.** Tree clean; census **485**, headings **227 of 234**, **3,135 rows**, order **51 inverted of
 1,726**, placed **85 rows for 424 items**, `calibre_demo` now held at its better reading. Nothing is
 pushed; 29 commits sit on `main` on top of `origin/main`.
+
+## C222 — the last priced item, re-measured on today's tree and refused (2026-12-09)
+
+**The item.** The plan's ceiling table still listed the census's **−11** as "priced, unbuilt": C173/C198's
+fold, which drops `comparable` from `contained_in`'s letterless arm and lets a table hold a letterless
+item. It was last measured at C198, on a tree four rounds older and against the previous baseline. This
+cycle re-applied it exactly and measured again.
+
+**Measured on today's tree, against the accepted baseline.** The census does fall **485 → 474** (−11), and
+`formula` answered rises 86 → 97 of 132 with agreed unchanged at 86 — but three documents get worse:
+
+| document | before | with the fold |
+|---|---|---|
+| `math_gan` rows that differ | 48 | **50** |
+| `math_layernorm` rows that differ | 78 | **79** |
+| `math_seq2seq` rows that differ | 80 | **84** |
+
+Same three documents, same counts as C173 (2026-12-08) and C198 (2026-12-09). The mechanism has not
+changed: an item the fold takes is an item the joining by position no longer sees, so a block of ours that
+would have been paired with it stands alone, and the row that held both becomes a differing row.
+
+**Refused and reverted byte-identical.** `crates/ui/src/diff.rs` is back to the tree's text
+(`git status` clean); corpus ratchet **16 passed**, census **485**, headings **227 of 234**.
+
+**What this settles.** The last priced item in the plan is now measured on the same tree as the accepted
+baseline, and it still costs three documents for eleven items. The plan has no item left that a rule can
+win; the census's 485 is reading and the reference's conventions, not comparison.
