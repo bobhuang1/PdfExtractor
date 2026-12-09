@@ -377,6 +377,19 @@ that block is paired, which reads nothing new and takes the census **487 → 438
 (**15 of 97** join exactly in our order and **1** has adjacent blocks), and relaxing the fold to
 take the ten (`comparable` excludes tables and pictures, and `run_of_words` asks a strict subset).
 
+**The eight headings (C161).** Five of C155's eight are already held by the anchor rule — the two
+`tracemonkey` numbers, `math_layernorm`'s `6.4` and `math_batchnorm`'s `3.1` are the reference's own
+spellings, and its `Batch Normalization: Accelerating…` is our `title`. The other three are
+`drawing`'s, and they are one cause: its newspaper columns are tables in the DOCX, so
+`Ведомости и МАЗАЙ`, `Вкратце` and the `Moody's` headline are a cell's text rather than items, and
+the heading style on those paragraphs (`w:pStyle` = `heading 1`) is lost with it. One narrow build is
+priced: a one-row, one-or-two-column table whose cells hold styled paragraphs is a layout table, and
+its paragraphs are read as items — which takes those two headings (`drawing` **15 → 17 of 18**, the
+corpus **227 → 229 of 234**) and unwraps at most six tables in four documents (`table` 90 → 84), with
+the ratchet deciding. Refused: a short body-size line above a table or picture as a heading (**36**
+such lines, and the reference calls none of them a heading), and reordering a heading in the match
+(`arxiv_attention`'s two lines are in the page's own order and the reference reversed them).
+
 
 ## Round 4 — closed (C111–C127)
 

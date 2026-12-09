@@ -9942,3 +9942,68 @@ The build: place a letterless item where a block of ours already covers its box,
 the dump's 487 lines summed to the report's 487. Harness reverted (`git status` clean); `cargo build --workspace`
 **0 warnings**; the corpus report again **16 passed**; `documentation_test` **4 passed**. No build
 landed, so no output and no baseline changed.
+
+## C161 — the eight headings: where each one's words are, and the one narrow build (2026-12-08)
+
+**Why.** Round 7's third item was the eight reference headings our reading was said not to have
+(C155: `drawing` 3, `math_batchnorm` 2, `tracemonkey` 2, `math_layernorm` 1). C158 answered them from
+the words; this cycle asks the question again with the measure in front of it: for each item, where
+are its words in our reading, and what would a narrow build cost?
+
+**How it was read.** A temporary `HEADING_ITEMS` dump in `corpus_report_test.rs` printed every
+reference heading with the key the anchor rule reads off it; the harness was reverted
+byte-identical. The 62 documents of C160's conversion were then matched block by block, and the
+three page cases were checked against `pdftotext -layout` and the DOCX's own XML.
+
+**The eight, one at a time.**
+
+| the reference's heading | where its words are for us | the measure |
+|---|---|---|
+| `tracemonkey` `8. RelatedWork` | our `section_header` `8. Related Work` | held — the key is the same; only the space differs |
+| `tracemonkey` `10. FutureWork` | our `section_header` `a relative of tracing. A region is an subprogram worth optimizing 10. Future Work` | held — ours carries the column's line in front (C156's splice) |
+| `math_layernorm` `6.4 modeling binarizedmnist using draw` | our `section_header` `6.4 Modeling binarized MNIST using DRAW` | held — capitals and spaces |
+| `math_batchnorm` `3.1 training and inference with batchnormalized networks` | our `section_header` `3.1 Training and Inference with Batch-Normalized Networks` | held — capitals and the hyphen |
+| `math_batchnorm` `Batch Normalization: Accelerating…` | our `title` | held — a title counts as a heading |
+| `drawing` `Ведомости и МАЗАЙ` | table 1's cell: `Ведомости и МАЗАЙ Вкратце 13.04.2006,` | **not held** — the words are a table's cell, not an item |
+| `drawing` `Вкратце` | the same cell | **not held** — the same cause |
+| `drawing` `Moody's присвоило … «Саа1» …` | table 4's cell, word for word | **not held** — the same cause |
+
+So five of the eight are already held by the anchor rule — C158's finding, now with the exact block
+in front of it — and the three that are not are one cause: **`drawing.docx` lays its newspaper
+columns out as tables**, and a cell's text is a table's text, so the heading style on those
+paragraphs is lost. The DOCX's own XML says `w:pStyle w:val="1"`, and the reader already maps a
+style named `heading 1` to a heading — the test
+`a_heading_named_by_its_style_is_a_section_header` uses the very paragraph `Вкратце` for it.
+
+**The narrow build: a one-row table of prose is a layout table.** A `w:tbl` with one row and at most
+two columns, whose cells hold styled paragraphs, is the document's layout and not a grid: read its
+paragraphs as items, with their styles. Then `Ведомости и МАЗАЙ` and `Вкратце` become
+`section_header`s through the style path that exists.
+
+- **Takes:** 2 of the 8 — `drawing` **15 → 17 of 18**, the corpus **227 → 229 of 234** headings, and
+  `section_header` recall **187 → 189 of 220**.
+- **Costs:** our `table` count falls by the tables it unwraps: the corpus has **six** one-row,
+  one-or-two-column tables that hold prose — `drawing` 0, 1 and 4, `worksheet_pictures_calc` 0 and 2,
+  `calibre_demo` 3 — in four documents, so `table` **90 → 84** at most. The reference holds 7 tables
+  in `drawing` and 10 in `worksheet_pictures_calc`, so the ratchet is what says whether any of the six
+  was a table it counted. Two tests: the DOCX one above with a one-row table around it, and the corpus
+  numbers.
+- **What it does not take:** the remaining six words of the eight are spellings or labels the measure
+  already forgives, and no build should reproduce them (C158).
+
+**Refused, measured.** (1) *A short body-size line above a table or a picture is a heading*: the
+corpus has **36** such lines (27 above tables, 9 above pictures), and the reference calls **every one**
+of them `table`, `picture` or `text` — none a heading, and none of them is one of the 7 the anchor
+rule misses. A rule with no thin edge. (2) *A heading joined out of order in the match*: the 7 the
+anchor rule misses include `arxiv_attention`'s `Attention Visualizations Input-Input Layer5`, which we
+hold as a `section_header` reading `Input-Input Layer5Attention Visualizations` — and `pdftotext
+-layout` prints `Input-Input Layer5` over `Attention Visualizations`, so the page's own order is ours
+and the reference reversed it. (3) The other four misses have no signal to read: `math_seq2seq`'s
+`The translation by the RNNencdec-50 is` is a body-size, unmarked line at the margin that we hold
+exactly as a paragraph (the reference's item publishes no `formatting` at all — Docling's layout model
+called it); `math_gan`'s `1 1 1 { 5 5 5 …` is the digits of a matrix above two images;
+`master_animations_impress`'s `title` `page2` has no `prov`, so there is no box and no text to read.
+
+**Checks.** The corpus report with the dump: **16 passed**, `227 of 234` headings. The harness was
+reverted (`git status` clean); `cargo build --workspace` **0 warnings**; the corpus report again
+**16 passed**; `documentation_test` **4 passed**. No build landed, so no output moved.
