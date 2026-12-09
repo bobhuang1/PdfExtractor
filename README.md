@@ -17,6 +17,9 @@ family, WordPerfect, legacy `.xls` and legacy `.ppt` — are read through
 codecs, GPU API); the domain logic — PDF object model, content-stream interpretation,
 layout analysis, Docling export — is implemented here.
 
+New here? [docs/quick-start.md](docs/quick-start.md) has the install steps and three
+commands to try first.
+
 ## Status
 
 | Area | State |
