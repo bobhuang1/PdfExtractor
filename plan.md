@@ -764,3 +764,17 @@ right only where both sides cover the page. The guards to hold: `math_seq2seq` (
 mostly duplicate-text matching, but its rows must not move), `irs_f1040` (placed 359), and the census at
 485. Ceiling: 3 pairs on `tracemonkey`, 1 on `arxiv_attention` (the reference's), and the rest of the
 corpus's 51.
+
+**The band-closing candidate closed too (C201).** Cutting the page under the block that reaches across
+its would-be gutter — the rule C200 named — is refused: eight documents read worse, `arxiv_attention`
+differs 87 → 114 and only ours 67 → 153 with caption recall 5 → 2, `irs_f1040` differs 78 → 90 and
+recall 315 → 279, and the census falls 485 → 396 while the rows get worse. The widest band is not a
+gutter: a gutter is a band with both sides running the page, and dropping that guard is what costs the
+eight. `tracemonkey`'s three pairs are cheaper than those eight documents.
+
+**Standing decision.** Every boundary rule measured since round 8 has cost more rows than it bought, and
+the guard that protects the corpus is the one each candidate removed. No further rule at these
+boundaries will be built without a measurement that shows the guard itself is wrong on a named page —
+that is, a page where `both_cover_the_height` refuses a split that the page's own columns call for.
+Until such a page is shown, the honest state is: the reading is as good as these rules make it, and the
+remaining numbers are the reference's conventions and our producers' choices, not a missed boundary.
