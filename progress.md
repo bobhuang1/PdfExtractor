@@ -11326,3 +11326,40 @@ that found the three redline failures C188 caused and fixed them, and C204 (`7c1
 suite green after that. The bridge test C192 fixed was the third of C188's stale expectations. All three
 of C188's stale expectations — the bridge test's merged cell, and the redline's three assertions — were
 found by those runs and corrected; this one confirms none is left.
+
+## C209 — `tracemonkey` page 8 printed both ways: the swapped pairs named (2026-12-09)
+
+Read-only. Our blocks and the reference's, in each reading's own order, with boxes. The page is 612 ×
+792 pt; the reference's `t` is bottom-up, so it is flipped here to read the same way as ours.
+
+**The reference reads two narrow columns.** Its 29 blocks are at most **239 pt wide**: the left column at
+l=54…293 and the right at l=317…556, with the left column read whole (its 0–16, ending `5.2 Register
+Allocation` at t=604) and then the right (17–28, starting `Figure 9` at t=160).
+
+**Our reading merges most rows.** Of our 35 blocks, 20 are **489–558 pt wide** — the left column's line
+joined to the right column's on the same baseline. Our block 1 is `Every time the trace recorder emits a
+LIR instruction, the in- … struction is immediately pa…`: the left line (l 54–293) and the right line
+(l 317–556) as one paragraph. The narrow blocks we do keep are the bold ones (`6. Implementation` l=317
+w=94, `6.1 Calling Compiled Traces` l=317 w=115, `5.2 Register Allocation` l=54 w=94) and the list items
+that end a bullet's words.
+
+**The pairs that are swapped, exactly.** Ours is row-major; the reference's is column-major, so three
+pairs invert:
+
+| | our block | box | our # | their # |
+|---|---|---|---|---|
+| A | `6. Implementation` | l=317 t=317 (right column) | 9 | 19 |
+| A | `5.2 Register Allocation` | l=54 t=601 (left column) | 30 | 14 |
+| B | `6.1 Calling Compiled Traces` | l=317 t=571 (right column) | 28 | 25 |
+| B | `5.2 Register Allocation` | l=54 t=601 (left column) | 30 | 14 |
+| C | `called as functions using standard native call…` | l=317 t=601 (right) | 31 | 26 |
+| C | `We use a simple greedy register allocator…` | l=54 t=615 (left) | 32 | 15 |
+
+Page 10 repeats shape A: ours puts `7. Evaluation` (l=317, t=430) before `6.6 Correctness` (l=54, t=621).
+
+**What the evidence says the fault is.** Two faults, and they are separable: (1) the line join folds the
+two columns' lines into one 489–558 pt block for body text but not for bold headings, and (2) the blocks
+that survive the join are ordered by y, so a right-column heading lands before the left column's end. A
+column boundary must fix both, and C205 measured (1) alone at four documents worse.
+
+**Nothing built.** `git status` is clean; corpus **16 passed**, census **485**.
