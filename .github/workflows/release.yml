@@ -545,6 +545,8 @@ jobs:
       # C225 ran this by hand: the archive carries its own OCR data, and a copy
       # extracted outside the tree reads the invoice with no TESSDATA_PREFIX.
       # A minute here is cheaper than a published archive that cannot run.
+      # Only the Tesseract runtime is installed, never its English data: the
+      # OCR below succeeds only if it reads the tessdata the archive ships.
       - name: The archive runs outside the tree
         run: |
           set -euo pipefail
@@ -554,13 +556,20 @@ jobs:
           tar -xzf dist/pdfextractor-cli-*.tar.gz -C "$tmp"
           bin="$(find "$tmp" -type f -name pdfextractor-cli -perm -u+x | head -n 1)"
           if [ -z "$bin" ]; then echo "::error::the archive holds no pdfextractor-cli"; exit 1; fi
-          "$bin" --version
+          data="$(find "$tmp" -type f -name eng.traineddata -path '*/tessdata/*' | head -n 1)"
+          if [ -z "$data" ]; then echo "::error::the archive holds no tessdata/eng.traineddata"; exit 1; fi
+          echo "the archive's own OCR data: $data"
+          version="$("$bin" --version)"
+          echo "$version"
+          case "$version" in *"${GITHUB_REF_NAME#v}"*) ;; *)
+            echo "::error::the archive's binary reports $version, not ${GITHUB_REF_NAME#v}"; exit 1 ;; esac
           out="$(mktemp -d)"
-          "$bin" -i "$GITHUB_WORKSPACE/test-data/photos/01_flat.png" \
+          env -u TESSDATA_PREFIX "$bin" \
+            -i "$GITHUB_WORKSPACE/test-data/photos/01_flat.png" \
             --ocr always --to md -o "$out"
           grep -q 'ACME SUPPLIES' "$out/01_flat.md"
           grep -q 'Invoice 12345' "$out/01_flat.md"
-          echo "archive OCR reads both strings"
+          echo "the archive's binary, OCR data and invoice reading all work"
 
       - name: Publish the release
         env:
