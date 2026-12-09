@@ -10666,3 +10666,53 @@ its own: **4 passed**. No other target failed.
 
 **Not re-run.** The whole gate after that one-line documentation fix: the fix is the count the test
 reads, and the test is the check for it.
+
+## C179 — round 9 opened: the census in calibre_demo, and a note rule measured (2026-12-09)
+
+**The premise did not hold, and the census says so.** `calibre_demo` has **117 rows**, not 279 — 279 is
+`arxiv_attention`'s row count in the baseline. And the table-versus-list boundary is **not crossed
+in this document at all**:
+
+| rows | count |
+|---|---|
+| our table against the reference's table, `same` | 6 of 6 |
+| our table against paragraphs or list items | **0** |
+| our list item against the reference's list item, `same` | 19 of 19 |
+| our list item against the reference's plain text, `differs` | 2 |
+
+The two list rows are our list items the reference reads as text (label precision 19 of 21); they are
+a marker question, not a boundary crossing. So round 9 on *this document* is not a table-versus-list
+round, and pretending it was would have measured nothing.
+
+**What the 117 rows do hold.** 84 same, 3 differ, 4 contained, 7 rows only ours, 19 rows only the
+reference's, 0 placed. The 19 reference-only rows are:
+
+- **13 `text`** — 9 of them letterless; the rest are Docling splitting one sentence of ours at its
+  super- and subscripts: `script`, `and a sub`, `script` against the one paragraph we read.
+- **4 `picture`** — `image/png` boxes by size, which our reading does not emit here.
+- **2 notes** — the footnote and the endnote. We read each at its mark (C167, C178); Docling lists
+  them among its first items.
+
+**The rule measured: a note is paired by its words, not its place.** `pair_notes` pairs a footnote
+still unanswered on one side with the other side's footnote of the same text, and the row keeps the
+reference's place. Only notes are paired this way: for any other item the same words in two places are
+a repetition, and pairing them would claim an agreement about a line the two readings do not share.
+
+**Measured, with the corpus ratchet.**
+
+| | before | with the rule |
+|---|---|---|
+| rows | 117 | **115** |
+| `same` | 84 | **86** |
+| rows only ours | 7 | **5** |
+| rows only the reference's | 19 | **17** |
+| `footnote` recall | 0 of 2 | **2 of 2** |
+| reading order | 90.5% of 91 pairs | **90.5% of 91 pairs** |
+
+The ratchet reports **16 passed**; no held number fell, so the rule lands. The new
+`a_note_is_paired_by_its_words_where_it_stands` pins it in the comparison's own tests (ui 142 passed),
+and `documentation_test` holds the suite at 1,517.
+
+**What round 9 still holds, in size order.** The 13 unanswered `text` items — the super/subscript
+fragments, where the reference reads a piece of our word and `run_of_words` refuses a piece on
+purpose — then the 4 pictures. Neither is a table/list question.

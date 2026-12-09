@@ -164,7 +164,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,516 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,517 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -664,3 +664,13 @@ id — the three cases are pinned by `a_mark_answers_the_note_with_its_own_id`, 
 footnote and endnote (both marked in one paragraph) are both read at that paragraph now. The
 `usize::MAX` sentinel went with the change. Docx suite 70, corpus 16 passed with no held number
 moved; the cold gate failed only the documented suite count, now 1,516.
+
+**Round 9 opened (C179).** The round was going to be the table-versus-list boundary in
+`calibre_demo`; the census says that boundary does not exist there — the document has 117 rows (279
+is `arxiv_attention`'s), its 6 tables are 6 table-to-table rows, its 19 list items are 19 list-to-list
+rows, and no row holds a table against a paragraph or a list item. The crossings it does have are 13
+unanswered `text` items (Docling splitting one of our sentences at its super- and subscripts), 4
+pictures, and 2 notes. The first rule measured is the notes: `pair_notes` pairs a footnote by its
+words wherever the two readings put it, so `calibre_demo` reads 115 rows, 86 same, 2 of 2 footnotes
+recalled, order unchanged, and no held number falls. Round 9's next size, the super/subscript
+fragments, is a comparison rule about pieces of words, not a table question.

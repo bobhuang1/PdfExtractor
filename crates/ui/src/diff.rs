@@ -1922,6 +1922,10 @@ pub fn compare_documents(ours: &Value, reference: &Value) -> (Vec<Row>, Summary,
     // the order question is about where those blocks stood in each reading.
     let order = matched_order(&ours_blocks, &theirs_blocks, &pairs, theirs_walked);
     let (rows, joined_by_position) = pair_by_place(fold_contained(pair_identical_tables(rows)));
+    // A note is not a line of a page: the two readings may put its text in different places,
+    // so a note still unanswered on one side is paired with the other side's note of the same
+    // words, wherever the two stand (C179).
+    let rows = pair_notes(rows);
     // Last, so that it speaks only for what nothing else claimed: an item with no
     // letters in it is answered by the words, by the fold or by the boxes where any of
     // them can, and is *placed* only where none of them can.
@@ -3538,6 +3542,62 @@ fn contained_in(ours: &Block, ours_key: &Key, theirs: &Block, theirs_key: &Key) 
         || (comparable(ours, theirs) && letterless_in_place(ours, theirs, theirs_key))
 }
 
+/// Pair a note of ours with the reference's note of the same words.
+///
+/// A `.docx` writes its notes in parts of their own, and the two readings disagree about where
+/// that text belongs in the document: this project reads each note at its mark, and Docling
+/// lists the notes among its items. A note paired by position answers nothing, so the pairing
+/// is by the words — the same text is the same note — and the row keeps the reference's place.
+/// Only a note is paired this way: for any other item the same words in two places are a
+/// repetition, and pairing them would say the two readings agree about a line they do not.
+fn pair_notes(rows: Vec<Row>) -> Vec<Row> {
+    let is_note = |label: &str| label == "footnote";
+    // Where each unanswered note of ours stands, by its words.
+    let mut loose: std::collections::BTreeMap<String, Vec<usize>> = std::collections::BTreeMap::new();
+    for (index, row) in rows.iter().enumerate() {
+        if row.verdict != Verdict::OursOnly || !row.theirs.is_empty() {
+            continue;
+        }
+        if let [block] = row.ours.as_slice() {
+            if is_note(&block.label) {
+                loose.entry(block.text.clone()).or_default().push(index);
+            }
+        }
+    }
+    if loose.is_empty() {
+        return rows;
+    }
+    let mut partner: Vec<Option<usize>> = vec![None; rows.len()];
+    let mut taken = vec![false; rows.len()];
+    for (index, row) in rows.iter().enumerate() {
+        if row.verdict != Verdict::TheirsOnly || !row.ours.is_empty() {
+            continue;
+        }
+        if let [item] = row.theirs.as_slice() {
+            if !is_note(&item.label) {
+                continue;
+            }
+            if let Some(other) = loose.get_mut(&item.text).and_then(|at| at.pop()) {
+                partner[index] = Some(other);
+                taken[other] = true;
+            }
+        }
+    }
+    let ours_at: Vec<Vec<Block>> = rows.iter().map(|row| row.ours.clone()).collect();
+    let mut out: Vec<Row> = Vec::with_capacity(rows.len());
+    for (index, mut row) in rows.into_iter().enumerate() {
+        if taken[index] {
+            continue;
+        }
+        if let Some(other) = partner[index] {
+            row.ours = ours_at[other].clone();
+            row.verdict = Verdict::Same;
+        }
+        out.push(row);
+    }
+    out
+}
+
 /// Whether the reference's item lies inside ours by its *words*: its letters, in
 /// order, a run of our words.
 ///
@@ -4118,6 +4178,37 @@ mod tests {
 
     fn verdicts(rows: &[Row]) -> Vec<Verdict> {
         rows.iter().map(|row| row.verdict).collect()
+    }
+
+    /// A note is read at its mark by this project and listed among its items by Docling, so
+    /// the same note stands in two different places in the two readings. It is paired by its
+    /// words, not by its position (C179): the row keeps the reference's place and says the two
+    /// agree about the note's text.
+    #[test]
+    fn a_note_is_paired_by_its_words_where_it_stands() {
+        let ours = document(&[
+            text("paragraph", "The body."),
+            text("footnote", "The note."),
+        ]);
+        let theirs = document(&[
+            text("footnote", "The note."),
+            text("paragraph", "The body."),
+        ]);
+        let rows = rows(&ours, &theirs);
+        // One row holds the note, and both readings are on it: the words paired the two, and
+        // the row took the reference's place — the first row — rather than ours (the last).
+        let note_rows: Vec<&Row> = rows
+            .iter()
+            .filter(|row| {
+                row.ours
+                    .iter()
+                    .chain(&row.theirs)
+                    .any(|block| block.label == "footnote")
+            })
+            .collect();
+        assert_eq!(note_rows.len(), 1, "{rows:#?}");
+        assert_eq!(note_rows[0].verdict, Verdict::Same, "{rows:#?}");
+        assert_eq!((note_rows[0].ours.len(), note_rows[0].theirs.len()), (1, 1));
     }
 
     #[test]
