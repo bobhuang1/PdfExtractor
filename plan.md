@@ -821,12 +821,13 @@ C170 took the 49 letterless items whose box a block of ours covers and gave each
 26 for 28, its drawings 2 pictures for 12 boxes → 6 for 28) and `arxiv_attention` (1 picture for 1 box →
 4 for 5). C175 moved the place onto the covering block's row instead: the census did not move at all
 (487), 424 placed items collected onto 486 across 20 fewer rows, and recall fell because `label_scores`
-skips placed rows — `irs_f1040` `list_item` 34 → 24 and `text` 438 → 389, `tracemonkey` 33 → 35→33,
+skips placed rows — `irs_f1040` `list_item` 34 → 24 and `text` 438 → 389, `tracemonkey` `list_item` **35 → 33**,
 `arxiv_attention` pictures 6 → 5. C176 took the item off its row entirely and refused for the same
 reason.
 
 **Shape 3: the equal-text fold (C173, C198).** Dropping `comparable` from `contained_in`'s letterless
-arm and letting a table hold one folds 11 of the 49: census 485 (then 487) → 474, and the ratchet
+arm and letting a table hold one folds 11 of the 49: census **487 → 476** (C173), and **485 → 474** on
+today's tree (C198), and the ratchet
 refuses on three mathematics documents — `math_gan` differs 48 → 50, `math_layernorm` 78 → 79,
 `math_seq2seq` 80 → 84. Re-measured in C198 with the same guard kept and the same numbers: the cost is
 the equations' letters, which the two producers never write the same way.
@@ -854,8 +855,9 @@ four.
 **The column model priced on its two candidate documents (C207).** `drawing` is a `.docx` with one page
 and no columns — the column model changes nothing there, and its 9.7 inverted pairs are Word's body
 order. `tracemonkey` is the only case: column order on pages 8 and 10 is **+3 pairs, 98.565% → 100%**,
-and **headings +0** — a boundary changes where a block stands, not what it is called; the 10 of 28
-`section_header`s we never meet are inside longer blocks of ours. With the guard right 18/18 (C202), the
+and **headings +0** — a boundary changes where a block stands, not what it is called. Of the 10 of 28
+`section_header`s we never meet, **8** are inside longer blocks of ours; one is the reference's own
+spelling (`8. RelatedWork` for our `8. Related Work`) and one is at the end of a block (C212). With the guard right 18/18 (C202), the
 band rule at 8 documents (C201) and the line split at 4 (C205), the column model's whole return is 3
 pairs and no heading, and every route to it costs more. Do not build it.
 
