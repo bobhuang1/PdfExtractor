@@ -61,13 +61,13 @@ body:
   - $ref: '#/texts/53'
   - $ref: '#/texts/54'
   - $ref: '#/texts/55'
+  - $ref: '#/texts/56'
   - $ref: '#/pictures/0'
   - $ref: '#/pictures/1'
-  - $ref: '#/texts/56'
   - $ref: '#/texts/57'
+  - $ref: '#/texts/58'
   - $ref: '#/pictures/2'
   - $ref: '#/pictures/3'
-  - $ref: '#/texts/58'
   - $ref: '#/texts/59'
   - $ref: '#/texts/60'
   - $ref: '#/texts/61'
@@ -86,8 +86,8 @@ body:
   - $ref: '#/texts/74'
   - $ref: '#/texts/75'
   - $ref: '#/texts/76'
-  - $ref: '#/pictures/4'
   - $ref: '#/texts/77'
+  - $ref: '#/pictures/4'
   - $ref: '#/texts/78'
   - $ref: '#/texts/79'
   - $ref: '#/texts/80'
@@ -2922,12 +2922,21 @@ texts:
   text: In paged media, footnotes are usually displayed at the bottom of the text. However, in ebooks, a better paradigm is to make them clickable endnotes that the user can browse at her pleasure. This conversion is handled automatically by calibre.
 - children: []
   content_layer: body
+  label: footnote
+  orig: Endnotes are typically used for longer notes, they remain endnotes when converted into ebook form, except that they have an additional backlink to make it easy to return to the current position after reading the note.
+  parent:
+    $ref: '#/body'
+  prov: []
+  self_ref: '#/texts/26'
+  text: Endnotes are typically used for longer notes, they remain endnotes when converted into ebook form, except that they have an additional backlink to make it easy to return to the current position after reading the note.
+- children: []
+  content_layer: body
   label: section_header
   orig: Dropcaps
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/26'
+  self_ref: '#/texts/27'
   text: Dropcaps
 - children: []
   content_layer: body
@@ -2936,7 +2945,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/27'
+  self_ref: '#/texts/28'
   text: D
 - children: []
   content_layer: body
@@ -2945,7 +2954,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/28'
+  self_ref: '#/texts/29'
   text: rop caps are used to emphasize the leading paragraph at the start of a section. In Word it is possible to specify how many lines of text a drop-cap should use. Because of limitations in ebook technology, this is not possible when converting.  Instead, the converted drop cap will use font size and line height to simulate the effect as well as possible. While not as good as the original, the result is usually tolerable. This paragraph has a “D” dropcap set to occupy three lines of text with a font size of 58.5 pts. Depending on the screen width and capabilities of the device you view the book on, this dropcap can look anything from perfect to ugly.
 - children: []
   content_layer: body
@@ -2954,7 +2963,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/29'
+  self_ref: '#/texts/30'
   text: Links
 - children: []
   content_layer: body
@@ -2963,7 +2972,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/30'
+  self_ref: '#/texts/31'
   text: Two kinds of links are possible, those that refer to an external website and those that refer to locations inside the document itself. Both are supported by calibre. For example, here is a link pointing to the
 - children: []
   content_layer: body
@@ -2973,7 +2982,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/31'
+  self_ref: '#/texts/32'
   text: calibre download page
 - children: []
   content_layer: body
@@ -2982,7 +2991,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/32'
+  self_ref: '#/texts/33'
   text: . Then we have a link that points back to the section on paragraph level formatting in this document.
 - children: []
   content_layer: body
@@ -2991,7 +3000,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/33'
+  self_ref: '#/texts/34'
   text: Table of Contents
 - children: []
   content_layer: body
@@ -3000,7 +3009,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/34'
+  self_ref: '#/texts/35'
   text: There are two approaches that calibre takes when generating a Table of Contents. The first is if the Word document has a Table of Contents itself. Provided that the Table of Contents uses hyperlinks, calibre will automatically use it. The levels of the Table of Contents are identified by their left indent, so if you want the ebook to have a multi-level Table of Contents, make sure you create a properly indented Table of Contents in Word.
 - children: []
   content_layer: body
@@ -3009,7 +3018,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/35'
+  self_ref: '#/texts/36'
   text: If no Table of Contents is found in the document, then a table of contents is automatically generated from the headings in the document. A heading is identified as something that has the Heading 1 or Heading 2, etc. style applied to it. These headings are turned into a Table of Contents with Heading 1 being the topmost level, Heading 2 the second level and so on.
 - children: []
   content_layer: body
@@ -3018,7 +3027,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/36'
+  self_ref: '#/texts/37'
   text: You can see the Table of Contents created by calibre by clicking the Table of Contents button in whatever viewer you are using to view the converted ebook.
 - children: []
   content_layer: body
@@ -3027,7 +3036,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/37'
+  self_ref: '#/texts/38'
   text: "Demonstration of DOCX support in calibre\t1"
 - children: []
   content_layer: body
@@ -3036,7 +3045,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/38'
+  self_ref: '#/texts/39'
   text: "Text Formatting\t2"
 - children: []
   content_layer: body
@@ -3045,7 +3054,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/39'
+  self_ref: '#/texts/40'
   text: "Inline formatting\t2"
 - children: []
   content_layer: body
@@ -3054,7 +3063,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/40'
+  self_ref: '#/texts/41'
   text: "Fun with fonts\t2"
 - children: []
   content_layer: body
@@ -3063,7 +3072,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/41'
+  self_ref: '#/texts/42'
   text: "Paragraph level formatting\t2"
 - children: []
   content_layer: body
@@ -3072,7 +3081,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/42'
+  self_ref: '#/texts/43'
   text: "Tables\t3"
 - children: []
   content_layer: body
@@ -3081,7 +3090,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/43'
+  self_ref: '#/texts/44'
   text: "Structural Elements\t5"
 - children: []
   content_layer: body
@@ -3090,7 +3099,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/44'
+  self_ref: '#/texts/45'
   text: "Footnotes & Endnotes\t5"
 - children: []
   content_layer: body
@@ -3099,7 +3108,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/45'
+  self_ref: '#/texts/46'
   text: "Dropcaps\t5"
 - children: []
   content_layer: body
@@ -3108,7 +3117,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/46'
+  self_ref: '#/texts/47'
   text: "Links\t5"
 - children: []
   content_layer: body
@@ -3117,7 +3126,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/47'
+  self_ref: '#/texts/48'
   text: "Table of Contents\t5"
 - children: []
   content_layer: body
@@ -3126,7 +3135,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/48'
+  self_ref: '#/texts/49'
   text: "Images\t7"
 - children: []
   content_layer: body
@@ -3135,7 +3144,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/49'
+  self_ref: '#/texts/50'
   text: "Lists\t8"
 - children: []
   content_layer: body
@@ -3144,7 +3153,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/50'
+  self_ref: '#/texts/51'
   text: "Bulleted List\t8"
 - children: []
   content_layer: body
@@ -3153,7 +3162,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/51'
+  self_ref: '#/texts/52'
   text: "Numbered List\t8"
 - children: []
   content_layer: body
@@ -3162,7 +3171,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/52'
+  self_ref: '#/texts/53'
   text: "Multi-level Lists\t8"
 - children: []
   content_layer: body
@@ -3171,7 +3180,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/53'
+  self_ref: '#/texts/54'
   text: "Continued Lists\t8"
 - children: []
   content_layer: body
@@ -3180,7 +3189,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/54'
+  self_ref: '#/texts/55'
   text: Images
 - children: []
   content_layer: body
@@ -3189,7 +3198,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/55'
+  self_ref: '#/texts/56'
   text: Images can be of three main types. Inline images are images that are part of the normal text flow, like this image of a green dot . Inline images do not cause breaks in the text and are usually small in size. The next category of image is a floating image, one that “floats “ on the page and is surrounded by text. Word supports more types of floating images than are possible with current ebook technology, so the conversion maps floating images to simple left and right floats, as you can see with the left and right arrow images on the sides of this paragraph.
 - children: []
   content_layer: body
@@ -3198,7 +3207,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/56'
+  self_ref: '#/texts/57'
   text: The final type of image is a “block” image, one that becomes a paragraph on its own and has no text on either side. Below is a centered green dot.
 - children: []
   content_layer: body
@@ -3207,7 +3216,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/57'
+  self_ref: '#/texts/58'
   text: Centered images like this are useful for large pictures that should be a focus of attention.
 - children: []
   content_layer: body
@@ -3216,7 +3225,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/58'
+  self_ref: '#/texts/59'
   text: Generally, it is not possible to translate the exact positioning of images from a Word document to an ebook. That is because in Word, image positioning is specified in absolute units from the page boundaries.  There is no analogous technology in ebooks, so the conversion will usually end up placing the image either centered or floating close to the point in the text where it was inserted, not necessarily where it appears on the page in Word.
 - children: []
   content_layer: body
@@ -3225,7 +3234,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/59'
+  self_ref: '#/texts/60'
   text: Lists
 - children: []
   content_layer: body
@@ -3234,7 +3243,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/60'
+  self_ref: '#/texts/61'
   text: All types of lists are supported by the conversion, with the exception of lists that use fancy bullets, these get converted to regular bullets.
 - children: []
   content_layer: body
@@ -3243,7 +3252,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/61'
+  self_ref: '#/texts/62'
   text: Bulleted List
 - children: []
   content_layer: body
@@ -3254,7 +3263,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/62'
+  self_ref: '#/texts/63'
   text: One
 - children: []
   content_layer: body
@@ -3265,7 +3274,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/63'
+  self_ref: '#/texts/64'
   text: Two
 - children: []
   content_layer: body
@@ -3274,7 +3283,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/64'
+  self_ref: '#/texts/65'
   text: Numbered List
 - children: []
   content_layer: body
@@ -3285,7 +3294,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/65'
+  self_ref: '#/texts/66'
   text: One, with a very long line to demonstrate that the hanging indent for the list is working correctly
 - children: []
   content_layer: body
@@ -3296,7 +3305,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/66'
+  self_ref: '#/texts/67'
   text: Two
 - children: []
   content_layer: body
@@ -3305,7 +3314,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/67'
+  self_ref: '#/texts/68'
   text: Multi-level Lists
 - children: []
   content_layer: body
@@ -3316,7 +3325,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/68'
+  self_ref: '#/texts/69'
   text: One
 - children: []
   content_layer: body
@@ -3327,7 +3336,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/69'
+  self_ref: '#/texts/70'
   text: Two
 - children: []
   content_layer: body
@@ -3338,7 +3347,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/70'
+  self_ref: '#/texts/71'
   text: Three
 - children: []
   content_layer: body
@@ -3349,7 +3358,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/71'
+  self_ref: '#/texts/72'
   text: Four with a very long line to demonstrate that the hanging indent for the list is working correctly.
 - children: []
   content_layer: body
@@ -3360,7 +3369,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/72'
+  self_ref: '#/texts/73'
   text: Five
 - children: []
   content_layer: body
@@ -3371,7 +3380,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/73'
+  self_ref: '#/texts/74'
   text: Six
 - children: []
   content_layer: body
@@ -3380,7 +3389,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/74'
+  self_ref: '#/texts/75'
   text: 'A Multi-level list with bullets:'
 - children: []
   content_layer: body
@@ -3391,7 +3400,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/75'
+  self_ref: '#/texts/76'
   text: One
 - children: []
   content_layer: body
@@ -3402,7 +3411,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/76'
+  self_ref: '#/texts/77'
   text: Two
 - children: []
   content_layer: body
@@ -3411,7 +3420,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/77'
+  self_ref: '#/texts/78'
   text: This bullet uses an image as the bullet item
 - children: []
   content_layer: body
@@ -3422,7 +3431,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/78'
+  self_ref: '#/texts/79'
   text: Four
 - children: []
   content_layer: body
@@ -3433,7 +3442,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/79'
+  self_ref: '#/texts/80'
   text: Five
 - children: []
   content_layer: body
@@ -3442,7 +3451,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/80'
+  self_ref: '#/texts/81'
   text: Continued Lists
 - children: []
   content_layer: body
@@ -3453,7 +3462,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/81'
+  self_ref: '#/texts/82'
   text: One
 - children: []
   content_layer: body
@@ -3464,7 +3473,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/82'
+  self_ref: '#/texts/83'
   text: Two
 - children: []
   content_layer: body
@@ -3473,7 +3482,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/83'
+  self_ref: '#/texts/84'
   text: An interruption in our regularly scheduled listing, for this essential and very relevant public service announcement.
 - children: []
   content_layer: body
@@ -3484,7 +3493,7 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/84'
+  self_ref: '#/texts/85'
   text: We now resume our normal programming
 - children: []
   content_layer: body
@@ -3495,15 +3504,6 @@ texts:
   parent:
     $ref: '#/body'
   prov: []
-  self_ref: '#/texts/85'
-  text: Four
-- children: []
-  content_layer: body
-  label: footnote
-  orig: Endnotes are typically used for longer notes, they remain endnotes when converted into ebook form, except that they have an additional backlink to make it easy to return to the current position after reading the note.
-  parent:
-    $ref: '#/body'
-  prov: []
   self_ref: '#/texts/86'
-  text: Endnotes are typically used for longer notes, they remain endnotes when converted into ebook form, except that they have an additional backlink to make it easy to return to the current position after reading the note.
+  text: Four
 version: 1.10.0

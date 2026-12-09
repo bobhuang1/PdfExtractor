@@ -10626,3 +10626,43 @@ Docling Python named:
 
 **State.** `git status` shows the two test files and the four `calibre_demo` goldens; nothing else
 changed. No CI was dispatched, and no workflow was touched.
+
+## C178 — the note marks paired by id, and the placement simplified (2026-12-09)
+
+**Why.** C167 placed a note where its mark stood by *counting*: the k-th note item of a part was
+taken to be the k-th mark. That holds only while every note is one item, and it is not: a note of two
+paragraphs is two items, the separator notes Word writes are extra notes, and a paragraph can carry
+two marks. None of those shifts had been measured.
+
+**The change.**
+
+- A mark is recorded as `(kind, id, position)`, reading the `w:id` of `w:footnoteReference` /
+  `w:endnoteReference`, and a paragraph keeps a *list* of marks — `get_or_insert` used to drop a
+  second mark in the same paragraph.
+- A notes part is read for its note elements: `<w:footnote>` or `<w:endnote>` opens a span at the
+  item count it starts on, `end` closes it with the id it carried. A note is one element with one id,
+  however many paragraphs it holds.
+- A mark is answered by the note of its own kind **with its id**, so the separators, the note order
+  in the part, and a note of several paragraphs cannot move any other note. A note no mark names
+  keeps its place at the end, in part order.
+
+**Cases removed.** The `usize::MAX` sentinel and the `if pairs.is_empty()` early return in
+`place_notes` (the trailing notes are passed as their own list now), the always-true
+`start <= self.items.len()` guard, and one paragraph → one mark.
+
+**What it found.** `calibre_demo.docx` carries a footnote and an endnote whose marks stand in the
+*same* paragraph (ids 2 and 2). Count pairing placed the footnote correctly and left the endnote at
+the end of the document. With ids, both notes read after that paragraph, footnote then endnote in
+mark order — the correct reading — and the four `calibre_demo` goldens were regenerated again for it.
+
+**Tests.** `a_mark_answers_the_note_with_its_own_id`: both kinds, the parts written out of body
+order, and a two-paragraph note; it fails against the old counting. The docx suite is **70 passed**,
+the corpus report **16 passed** with every held number unchanged.
+
+**The gate, cold.** `PDFE_CACHE_DIR=$(mktemp -d) scripts/test.sh --full --no-fail-fast`: **rc=101 in
+538 s**, 1 failure — `documented_test_counts_match_the_test_list`, which holds the suite size in
+`plan.md`: 1,515 → **1,516** for the new test. That line is updated, and the failing target re-run on
+its own: **4 passed**. No other target failed.
+
+**Not re-run.** The whole gate after that one-line documentation fix: the fix is the count the test
+reads, and the test is the check for it.

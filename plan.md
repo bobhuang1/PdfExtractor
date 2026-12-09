@@ -164,7 +164,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,515 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,516 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -656,3 +656,11 @@ counts now derive from `compare-baseline.json` instead of a copied `FORMULA_COUN
 refused run left the cache empty. A cold cache then showed two stale goldens: C167's note placement
 moves a `calibre_demo` footnote to its mark, and the four goldens were regenerated for it. The full
 gate with a cold cache is **rc=0 in 458 s: 105 targets, 1,514 passed, 0 failed, 1 ignored**.
+
+**Notes paired by id (C178).** C167 paired a mark with a note by counting items; a note of two
+paragraphs, the separator notes, or two marks in one paragraph each moved every later note. Marks now
+carry the note's `w:id`, a note element's items are its span, and a mark answers the note of its own
+id — the three cases are pinned by `a_mark_answers_the_note_with_its_own_id`, and `calibre_demo`'s
+footnote and endnote (both marked in one paragraph) are both read at that paragraph now. The
+`usize::MAX` sentinel went with the change. Docx suite 70, corpus 16 passed with no held number
+moved; the cold gate failed only the documented suite count, now 1,516.

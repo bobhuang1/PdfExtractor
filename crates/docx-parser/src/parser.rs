@@ -289,8 +289,7 @@ impl DocxDocument {
         doc.page_width = extractor.page_width;
         doc.page_height = extractor.page_height;
         doc.items = extractor.items;
-        let footnote_marks = std::mem::take(&mut extractor.footnote_marks);
-        let endnote_marks = std::mem::take(&mut extractor.endnote_marks);
+        let marks = std::mem::take(&mut extractor.marks);
         // Headers and footers live in their own parts; report them as furniture
         // rather than dropping their text and images on the floor.
         let mut part_names: Vec<String> = entries
@@ -323,9 +322,10 @@ impl DocxDocument {
         // Footnotes and endnotes are their own parts, and their text is body
         // content a reader sees, as `footnote` items. They are placed where their
         // marks stand once the parts are read (see `place_notes`), not at the end of
-        // the document: the k-th note is the k-th mark, as Word writes both.
-        let mut footnotes: Vec<DocxItem> = Vec::new();
-        let mut endnotes: Vec<DocxItem> = Vec::new();
+        // the document: a mark names its note's id, and the note is the element with
+        // that id.
+        let mut footnotes: Vec<(i64, Vec<DocxItem>)> = Vec::new();
+        let mut endnotes: Vec<(i64, Vec<DocxItem>)> = Vec::new();
         for part in ["word/footnotes.xml", "word/endnotes.xml"] {
             let bytes = match read_part(&mut archive, part) {
                 Some(b) => b,
@@ -344,27 +344,53 @@ impl DocxDocument {
             } else {
                 &mut endnotes
             };
-            for mut item in sub.items {
-                if let DocxItem::Text { label, .. } = &mut item {
-                    *label = "footnote".to_string();
-                }
-                notes.push(item);
-            }
-        }
-        // The two lists are walked together with their marks, and a note the body never
-        // refers to keeps its place at the end.
-        let mut pairs: Vec<(usize, DocxItem)> = Vec::new();
-        for (marks, notes) in [(&footnote_marks, footnotes), (&endnote_marks, endnotes)] {
-            let mut notes = notes.into_iter();
-            for mark in marks {
-                match notes.next() {
-                    Some(item) => pairs.push((*mark, item)),
-                    None => break,
+            // Each note element's span becomes one note. The spans are drained from the
+            // end so the indices of the ones still to come stay valid.
+            let mut items = sub.items;
+            let mut spans = sub.note_spans;
+            spans.sort_by_key(|(_, start, _)| *start);
+            let mut read: Vec<(i64, Vec<DocxItem>)> = Vec::new();
+            for (id, start, end) in spans.into_iter().rev() {
+                if start < items.len() && start < end {
+                    let span: Vec<DocxItem> = items.drain(start..end).collect();
+                    read.push((id, span));
                 }
             }
-            pairs.extend(notes.map(|item| (usize::MAX, item)));
+            read.reverse();
+            for (id, span) in read {
+                notes.push((
+                    id,
+                    span.into_iter()
+                        .map(|mut item| {
+                            if let DocxItem::Text { label, .. } = &mut item {
+                                *label = "footnote".to_string();
+                            }
+                            item
+                        })
+                        .collect(),
+                ));
+            }
         }
-        place_notes(&mut doc.items, pairs);
+        // Every mark is answered by the note of its own kind carrying its id. A note no
+        // mark names — the separators Word writes, or a note whose mark this reading did
+        // not find — keeps its place at the end of the document.
+        let mut pairs: Vec<(usize, Vec<DocxItem>)> = Vec::new();
+        for (kind, id, at) in marks {
+            let notes = match kind {
+                NoteKind::Footnote => &mut footnotes,
+                NoteKind::Endnote => &mut endnotes,
+            };
+            if let Some(index) = notes.iter().position(|(note_id, _)| *note_id == id) {
+                let span = std::mem::take(&mut notes[index].1);
+                pairs.push((at, span));
+            }
+        }
+        let trailing: Vec<DocxItem> = footnotes
+            .into_iter()
+            .chain(endnotes)
+            .flat_map(|(_, span)| span)
+            .collect();
+        place_notes(&mut doc.items, pairs, trailing);
 
         // A DOCX is a flow format like RTF or HTML, and the bridge hands its
         // Writer output back as one: a package whose parts fit the ZIP budget
@@ -381,29 +407,30 @@ impl DocxDocument {
     }
 }
 
-/// The kind of note a mark refers to: the two live in their own parts, and their items
-/// are paired with the marks of their own list.
+/// The kind of note a mark refers to: the two live in their own parts, and a mark answers
+/// only a note of its own kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NoteKind {
     Footnote,
     Endnote,
 }
 
-/// Read each note item where its mark stands.
+/// Read each note where its mark stands.
 ///
-/// Word writes `word/footnotes.xml` and `word/endnotes.xml` in the order the marks appear
-/// in the body, so the k-th note item of a part is the k-th paragraph of the body that
-/// referred to one. The pair is `(mark, item)`, the mark being how many items stood
-/// before the paragraph: the note is inserted there, which is where a reader sees it —
-/// at the foot of its page — and where Docling's own reading puts it. A pair marked
-/// `usize::MAX` has no mark in the body and keeps its place at the end of the document.
-fn place_notes(items: &mut Vec<DocxItem>, mut pairs: Vec<(usize, DocxItem)>) {
-    if pairs.is_empty() {
-        return;
-    }
-    let mut before: std::collections::BTreeMap<usize, Vec<DocxItem>> = std::collections::BTreeMap::new();
-    for (mark, item) in pairs.drain(..) {
-        before.entry(mark).or_default().push(item);
+/// A pair is `(position, the note's items)`, the position being how many items stood when
+/// the paragraph carrying the mark closed: the note is inserted there, after that
+/// paragraph, which is where a reader sees it — at the foot of its page — and where
+/// Docling's own reading puts it. Notes that no mark named close the document, in the order
+/// their parts wrote them.
+fn place_notes(
+    items: &mut Vec<DocxItem>,
+    pairs: Vec<(usize, Vec<DocxItem>)>,
+    trailing: Vec<DocxItem>,
+) {
+    let mut before: std::collections::BTreeMap<usize, Vec<DocxItem>> =
+        std::collections::BTreeMap::new();
+    for (at, span) in pairs {
+        before.entry(at).or_default().extend(span);
     }
     let old = std::mem::take(items);
     let mut out = Vec::with_capacity(old.len() + 8);
@@ -413,8 +440,9 @@ fn place_notes(items: &mut Vec<DocxItem>, mut pairs: Vec<(usize, DocxItem)>) {
         }
         out.push(item);
     }
-    // Marks past the last item, and every unmarked note, close the document.
+    // A mark in the last paragraph, or one the paragraph walk put past the last item.
     out.extend(before.into_values().flatten());
+    out.extend(trailing);
     *items = out;
 }
 
@@ -1123,15 +1151,20 @@ struct Extractor<'a> {
     /// (bugs 46 and 47).
     para_pieces: Vec<ParagraphPiece>,
 
-    /// The note this paragraph refers to, when it carries a `w:footnoteReference` or a
-    /// `w:endnoteReference`: where the note's text belongs in the reading.
-    para_note: Option<NoteKind>,
-    /// Where each note's reference stands, as the number of items before it. Word writes
-    /// the note parts in the order the marks appear, so a mark and a note item are paired
-    /// by their place in each list, and the note is read where the mark is — at the foot
-    /// of its page — rather than at the end of the document.
-    footnote_marks: Vec<usize>,
-    endnote_marks: Vec<usize>,
+    /// The notes this paragraph refers to, when it carries a `w:footnoteReference` or a
+    /// `w:endnoteReference`: each with the id Word gave it, which is how the note that
+    /// answers it is found. A paragraph can carry more than one mark, so this is a list.
+    para_notes: Vec<(NoteKind, i64)>,
+    /// Every mark of the body, in reading order: which part its note lives in, the note's
+    /// id, and how many items stood before the mark when the paragraph closed. The note is
+    /// read there — at the foot of its page — rather than at the end of the document.
+    marks: Vec<(NoteKind, i64, usize)>,
+    /// The note element being read in a notes part, with the item count when it opened,
+    /// and every note element that closed: its id and the span of items it made. A note is
+    /// one element, and it can hold several paragraphs, so its items are found as a span
+    /// rather than by counting notes.
+    open_note: Option<(i64, usize)>,
+    note_spans: Vec<(i64, usize, usize)>,
 
     // Numbering definitions and the counters they are expanded with.
     numbering: &'a Numbering,
@@ -1292,9 +1325,10 @@ impl<'a> Extractor<'a> {
             para_has_plain_text: false,
             para_label: "paragraph".to_string(),
             para_style: None,
-            para_note: None,
-            footnote_marks: Vec::new(),
-            endnote_marks: Vec::new(),
+            para_notes: Vec::new(),
+            marks: Vec::new(),
+            open_note: None,
+            note_spans: Vec::new(),
             para_runs: 0,
             para_bold_runs: 0,
             para_size_chars: HashMap::new(),
@@ -1489,6 +1523,14 @@ impl<'a> Extractor<'a> {
         }
 
         match name.as_slice() {
+            // A note's own element in `footnotes.xml` or `endnotes.xml`: the items it
+            // makes are the span that opened here, and `end` closes it. The mark in the
+            // body names this id, which is how the two are paired.
+            b"footnote" | b"endnote" => {
+                if let Some(id) = attr_local(e, b"id").and_then(|v| v.parse::<i64>().ok()) {
+                    self.open_note = Some((id, self.items.len()));
+                }
+            }
             b"oMath" | b"oMathPara" => {
                 self.math = Some(MathBuilder::new());
             }
@@ -1718,13 +1760,18 @@ impl<'a> Extractor<'a> {
             }
             b"tab" => self.tab(),
             // The mark a note's text hangs from: the reference stands here, and the note
-            // item is read here (see `place_notes`). Word writes it as an empty element,
-            // which is why it arrives in this handler rather than with the runs.
-            b"footnoteReference" => {
-                self.para_note.get_or_insert(NoteKind::Footnote);
-            }
-            b"endnoteReference" => {
-                self.para_note.get_or_insert(NoteKind::Endnote);
+            // whose id it names is read here (see `place_notes`). Word writes the mark as an
+            // empty element, which is why it arrives in this handler rather than with the
+            // runs, and its `w:id` is the same id the note's own element carries.
+            b"footnoteReference" | b"endnoteReference" => {
+                if let Some(id) = attr_local(e, b"id").and_then(|v| v.parse::<i64>().ok()) {
+                    let kind = if name == b"footnoteReference" {
+                        NoteKind::Footnote
+                    } else {
+                        NoteKind::Endnote
+                    };
+                    self.para_notes.push((kind, id));
+                }
             }
             // Word writes a run's `w:b` and `w:sz` as empty elements: they are
             // the run's shape, and the paragraph keeps them for the item it
@@ -1808,6 +1855,12 @@ impl<'a> Extractor<'a> {
         }
 
         match name.as_slice() {
+            // The note's own element closed: the items it made are its span.
+            b"footnote" | b"endnote" => {
+                if let Some((id, start)) = self.open_note.take() {
+                    self.note_spans.push((id, start, self.items.len()));
+                }
+            }
             b"t" => self.in_text = false,
             b"r" => {
                 self.in_run = false;
@@ -2446,14 +2499,12 @@ impl<'a> Extractor<'a> {
         // A mark in a body paragraph says where the note's text is read. A mark inside a
         // cell's paragraph has no body position of its own — the cell's words are the
         // table's — so that note keeps its place at the end of the document.
-        match self.para_note.take() {
-            Some(NoteKind::Footnote) if self.tables.is_empty() => {
-                self.footnote_marks.push(self.items.len());
+        let in_cell = !self.tables.is_empty();
+        let at = self.items.len();
+        for (kind, id) in std::mem::take(&mut self.para_notes) {
+            if !in_cell {
+                self.marks.push((kind, id, at));
             }
-            Some(NoteKind::Endnote) if self.tables.is_empty() => {
-                self.endnote_marks.push(self.items.len());
-            }
-            _ => {}
         }
         self.para_text.clear();
         self.para_has_plain_text = false;
@@ -5621,9 +5672,8 @@ mod tests {
 
     /// Footnote and endnote text is body content a reader sees; Docling reports
     /// both as `footnote` items at the end of the document (bug 46).
-    /// A note's text is read where its mark stands, not at the end of the document: Word
-    /// writes the mark in the paragraph that refers to it, and the note parts in the
-    /// order the marks appear, so the k-th note of a part is the k-th mark (C167).
+    /// A note's text is read where its mark stands, not at the end of the document: the
+    /// mark names its note's id, and the note is the element with that id (C167).
     #[test]
     fn a_footnote_is_read_where_its_mark_stands() {
         let doc = format!(
@@ -5659,6 +5709,65 @@ mod tests {
                 ("paragraph".to_string(), "After.".to_string()),
             ],
             "the note stands after the paragraph that refers to it"
+        );
+    }
+
+    /// Both kinds at once, with the parts written out of mark order and a note of two
+    /// paragraphs: a pairing that counts notes instead of reading their ids misplaces every
+    /// note after the first short one.
+    #[test]
+    fn a_mark_answers_the_note_with_its_own_id() {
+        let doc = format!(
+            r#"<w:document {W}><w:body>
+                 <w:p><w:r><w:t>One</w:t></w:r>
+                   <w:r><w:footnoteReference w:id="5"/></w:r>
+                   <w:r><w:endnoteReference w:id="3"/></w:r></w:p>
+                 <w:p><w:r><w:t>Two</w:t></w:r>
+                   <w:r><w:footnoteReference w:id="1"/></w:r></w:p>
+               </w:body></w:document>"#
+        );
+        // Written the other way round from the body, and note 1 has two paragraphs.
+        let notes = format!(
+            r#"<w:footnotes {W}>
+                 <w:footnote w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>
+                 <w:footnote w:id="1"><w:p><w:r><w:t>First note, line one.</w:t></w:r></w:p>
+                   <w:p><w:r><w:t>First note, line two.</w:t></w:r></w:p></w:footnote>
+                 <w:footnote w:id="5"><w:p><w:r><w:t>Second note.</w:t></w:r></w:p></w:footnote>
+               </w:footnotes>"#
+        );
+        let endnotes = format!(
+            r#"<w:endnotes {W}>
+                 <w:endnote w:id="3"><w:p><w:r><w:t>The endnote.</w:t></w:r></w:p></w:endnote>
+               </w:endnotes>"#
+        );
+        let pkg = package(
+            &doc,
+            "",
+            &[
+                ("word/footnotes.xml", notes.as_bytes()),
+                ("word/endnotes.xml", endnotes.as_bytes()),
+            ],
+        );
+        let parsed = DocxDocument::parse_bytes(&pkg).expect("parse");
+        let seen: Vec<(String, String)> = parsed
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                DocxItem::Text { text, label, .. } => Some((label.clone(), text.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("paragraph".to_string(), "One".to_string()),
+                ("footnote".to_string(), "Second note.".to_string()),
+                ("footnote".to_string(), "The endnote.".to_string()),
+                ("paragraph".to_string(), "Two".to_string()),
+                ("footnote".to_string(), "First note, line one.".to_string()),
+                ("footnote".to_string(), "First note, line two.".to_string()),
+            ],
+            "each mark answers the note of its own id, both paragraphs of it"
         );
     }
 
