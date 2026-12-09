@@ -11830,3 +11830,29 @@ would move a held number has been built and either landed (C149, C151, C152 on t
 refused and reverted byte-identical. The remaining distance to the reference is item granularity (C210) and
 the reference's own labelling conventions (C209, C212), which no boundary rule this reading may draw can
 close.
+
+## C227 — the 0.3.0 release prep, and the gate that could not finish (2026-12-09)
+
+**The bump.** `Cargo.toml`'s `[workspace.package]`, `Cargo.lock` (its 27 `pdfextractor-*` entries, through
+`cargo update --workspace --offline`) and `crates/ui/tauri.conf.json` now say **0.3.0**. `cargo metadata
+--locked --offline` passes, and the debug CLI prints `pdfextractor-cli 0.3.0`.
+
+**The notes are the release body.** `docs/release-notes-v0.3.0.md` carries the user-facing changes and
+the held numbers between `<!-- release-body:start -->` and `<!-- release-body:end -->`. The workflow's
+`draft` job extracts that block, refuses a body without *What changed for users*, *The numbers*,
+*What each package needs* or the unsigned-binaries line, and passes it with `--notes-file`;
+`--generate-notes` is gone.
+
+**The tag gate and the archive run.** A `gate` job runs `cargo test --workspace --locked` at the tag
+(`DOCLING_SKIP_ORACLE=1`, `OMP_THREAD_LIMIT=1`) beside the builds, and `finalize` now needs `draft`,
+`gate`, `cli` and `window`. `finalize` also extracts the Linux `tar.gz` into a clean directory, runs
+`--version`, and OCRs `test-data/photos/01_flat.png` with only the Tesseract runtime installed, so that
+run can pass only on the `tessdata` the archive ships.
+
+**The gate at `cd3f5aa` reports no counts.** It stopped while compiling `pdfextractor-pipeline`:
+`rustc-LLVM ERROR: IO failure on output stream: No space left on device` (os error 28). That is the
+host's disk, not a test result. The last complete gate remains the one at `e3dac77`: **exit 0, 105
+targets, 1,517 passed, 0 failed, 1 ignored** (`preview_cost`). Re-run it when space is free.
+
+**Scope.** Local only: three commits above `origin/main` (`9cc7c08` the bump, `638993a` the notes and the
+workflow, `cd3f5aa` the changelog and the doc versions). No tag, no push, no workflow run.

@@ -1060,3 +1060,14 @@ baseline.
 without lowering another; the last priced item was re-measured and refused at C222; the one free census
 route (C214) could not keep the row's class. What remains is not a cycle: it is a push of **42 commits**,
 a tag, a Windows host and a Mac, and the owner's signature.
+
+## C227 — the 0.3.0 release prep (2026-12-09)
+
+The tag's tree is now **0.3.0** (`Cargo.toml`, `Cargo.lock` and `crates/ui/tauri.conf.json`), so the tag
+must be `v0.3.0`. The release body is `docs/release-notes-v0.3.0.md`: the `draft` job reads the block
+between its markers and passes it with `--notes-file`, not `--generate-notes`. A new `gate` job runs the
+suite at the tag beside the builds, and `finalize` extracts the Linux archive, runs its `--version` and
+OCRs the invoice photo from the archive's own tessdata before it publishes. Local commits only
+(`9cc7c08`, `638993a`, `cd3f5aa`); no tag, no push. The gate at `cd3f5aa` did not finish —
+`No space left on device` while compiling — so the last complete gate stays C226's **105 targets, 1,517
+passed, 0 failed, 1 ignored**.
