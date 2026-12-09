@@ -10939,3 +10939,25 @@ and again with the default one; `a_bridge_budget_refusal_fails_the_legacy_docume
 `our_output_agrees_with_real_docling_conversions` **1 passed** (the formula table is read from
 `compare-baseline.json` and is not stale); the whole `cli_test` target **155 passed**; the documentation
 test **4 passed** at 1,518.
+
+## C193 — a row across the band, measured and found inert (2026-12-09)
+
+**The candidate.** `reads_as_columns` decides whether a grid the page's gutter runs through is a
+table or the page's two columns. It refused on the first cell that reached across the band — "a table
+with one is a table". The candidate: a row set through the columns (a heading across them, a wide
+figure's caption) is passed over instead, and only a grid whose **most** rows cross stays a table
+(`across * 4 <= rows.len()`).
+
+**Measured: nothing moves.** The corpus ratchet passes with **16 passed** — no held number falls — and
+no held number rises either. Regenerating `tracemonkey`, `arxiv_attention`, `math_seq2seq`,
+`math_batchnorm`, `math_gan`, `math_layernorm` and `irs_f1040` gives **byte-identical JSON** to the
+run before the change (`diff` finds no difference in any of the seven). The layout suite is **80
+passed** and the markdown goldens **17 passed**, unchanged.
+
+**What that means.** The guard never fired on the corpus: no grid on these pages has a crossing row
+that `reads_as_columns` refuses, so this is not where the column boundary is decided. The two-column
+pages are split by the XY-cut above it, and their order is already 98.5–99.2%.
+
+**Refused and reverted byte-identical.** A rule that changes no output is not a rule this project can
+defend; `git status` is clean and the corpus report is **16 passed**. The column model's next candidate
+must be found on a page where a boundary is actually misread, and this cycle's census did not find one.
