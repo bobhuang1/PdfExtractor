@@ -11400,3 +11400,45 @@ and per limb of a figure). No gap, indent or size rule can recover that, and thi
 show it.
 
 **Refused and reverted byte-identical.** `git status` is clean, corpus **16 passed**, census **485**.
+
+## Closing summary — the column and boundary work (2026-12-09)
+
+**What was measured.** Eight candidates at the column boundary and the row boundary, each built,
+measured against the corpus ratchet and reverted byte-identical. The measurements that decide the
+question:
+
+- The guard `both_cover_the_height` inside the XY-cut refuses **18** splits across the seven two-column
+  documents, and every one has a side covering **0.21 of the page or less** (caption lanes, margin
+  stamps, one figure label, a 23 pt fragment). It never refuses a column (C202).
+- `tracemonkey` is the only real column case, and its whole return is **3 pairs** — 98.565% of 183 →
+  100% — on pages 8 and 10, where our reading is row-major: `6. Implementation` (right column, t=317)
+  before `5.2 Register Allocation` (left column, t=601) (C200, C209).
+- Its headings are not affected: **28** reference `section_header`s, **18** met with a heading label
+  today, and a boundary changes where a block stands, not what it is called (C207).
+- `drawing` is a `.docx` with one page and no columns; the column model cannot touch it (C207).
+- The line join is where the two columns' lines are merged into 489–558 pt blocks, so the page is *also*
+  read line by line, not only ordered by rows (C205, C209).
+
+**What was refused, and why.** The load-bearing reason is the same every time: the guard being removed
+is what protects the rest of the corpus.
+
+| build | its number | why refused |
+|---|---|---|
+| a row across the grid band (C193) | none | inert: the guard never fired |
+| the gutter closed at a spanning block (C201) | census 485 → 396 | 8 documents worse; the widest band is not a gutter |
+| a caption cut out of a column line (C199) | 4 items, captions 7 → 11 of 12 | 9 rows lost on 2 documents; the caption and the line are one item |
+| the line split across the gutter (C205) | census 485 → 454 | 4 documents worse, or an `irs_f1040` heading lost |
+| the bibliography marker `[5]` (C203) | 2 items | 30 rows; the marker is words in one reading only |
+| equal-text fold, guarded and unguarded (C173, C174) | 11 / 35 items | 3 and 4 documents worse: the equations' letters differ |
+| the placeholder answered by its cover (C197, C206) | 0 / 0 | the items are already answered by their placed rows; the rule moves answers |
+| a paragraph break on a vertical gap (C210) | 7 items | 6 documents worse: the reference's items are fragments inside our sentences |
+
+**State of the corpus.** Tree clean; **105 targets, 1,517 passed, 0 failed, 1 ignored** on the full gate
+(C208); corpus ratchet **16 passed**; census **485**; headings **227 of 234**; **3,135 rows** (855 same,
+723 differ, 558 only ours, 487 only the reference's) and **51 inverted order pairs of 1,726**. No held
+number has fallen; none has risen since round 8, because every rule that moved one moved another the
+wrong way.
+
+**What is left, priced.** Order **+3 pairs** (`tracemonkey` 98.565% → 100%) by re-ordering only the narrow
+blocks of a two-column page; census **−11** at 6 rows' cost; recall **+11 items** at a row cost; rows
+**0**. Order is the only one of the four that moves without changing what we read.
