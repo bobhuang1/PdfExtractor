@@ -615,3 +615,12 @@ route to it, and only reading moves it.
 number: `drawing` rows only the reference 48 → 51, order 93.856 → 93.802%, `section_header` answered
 12 → 10 of 19, `table` 7 → 6, census 487 → 490, and the heading panel unmoved at 15 of 18. The rule
 does not gain headings; it loses the anchor that holds them. Refused and reverted byte-identical.
+
+**C165's fold built and refused (C173).** Dropping `comparable` from `contained_in`'s letterless arm
+and letting a table hold one reaches 11 of the 49: the census falls 487 → 476 and no row is placed,
+but `math_gan` (48 → 50), `math_layernorm` (78 → 79) and `math_seq2seq` (80 → 84) count more rows
+that differ, because a placeholder is not a run of the equation's words and a row that was only the
+reference's becomes a disagreement. Refused and reverted byte-identical. The remaining 38 are refused
+by the fold's own guard — the holder's row must already hold words of the reference — and the shape
+that would take them is a comparison rule that lets a placeholder agree with the block covering it,
+not a fold.

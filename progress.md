@@ -10427,3 +10427,44 @@ host, and the suite there is the no-OCR one.
 
 **Cost and state.** No CI minutes spent, no workflow touched, no file changed: `git status` is clean
 and the only output is the 864 MB `target/x86_64-pc-windows-msvc` tree, which is local build output.
+
+## C173 — C165's fold of the letterless items, built and refused (2026-12-08)
+
+**The build C165 named.** `contained_in` took an item with no letters only when `comparable` let
+every word test through, which never for an equation's placeholder; and `letterless_in_place` took
+the item only onto a *text* block. This cycle dropped `comparable` from that arm and let the holder be
+a text block or a table, keeping the two guards that make a fold honest: the item has no letters of
+its own and the block shares at least half of the smaller box, and the item is not a picture. The
+item then goes onto the covering block's row as a run, and no `Placed` row is made.
+
+**Measured: refused.** The census fell only **487 → 476** — 11 of the 49, not 49 — and three
+documents' rows that differ rose:
+
+- `math_gan` **48 → 50**.
+- `math_layernorm` **78 → 79**.
+- `math_seq2seq` **80 → 84**.
+
+The placed rate did not move at all: no row was placed, as the fold intends. Rows only the
+reference fell 487 → 476 and the reference's finer cuts 341 → 334, so the fold does reach the
+comparator; it reaches too little and pays too much.
+
+**Two causes, both in the fold's own rules.**
+
+1. *Only 11 fold.* A letterless item is taken only by a block whose row **already holds words of the
+   reference** (see `fold_contained`). A formula placeholder that sits inside one of our equations
+   with nothing else on that row has no such holder: the guard refuses it. So the fold reaches the
+   placeholders that share a row with a caption or a label, and not the ones that stand alone in an
+   equation — which is most of the 49.
+2. *The 11 that do fold make their rows worse.* A placeholder is not a run of our rendered
+   equation's words, so a row that was "only the reference" becomes "differ": the comparison now says
+   our equation and their placeholder disagree, which is true but counts against us. Folding is for
+   items that are *pieces of* a row; a placeholder that stands for the whole equation is not one.
+
+**Refused and reverted byte-identical.** `git status` is clean; the corpus report is **16 passed**,
+census **487**, rows only the reference **487**, headings **227 of 234**, and the three math documents'
+differ counts are back. Nothing was committed but this record.
+
+**What a fourth shape would have to do.** Take a placeholder that stands alone onto a row *without*
+making that row differ — the reference's placeholder has to count as the equation it stands for, not
+as words our equation lacks. That is a comparison rule (a placeholder agreeing with the block that
+covers it), not a folding rule, and it is the next thing to measure if the census is to fall by 46.
