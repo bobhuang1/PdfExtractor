@@ -390,6 +390,15 @@ the ratchet deciding. Refused: a short body-size line above a table or picture a
 such lines, and the reference calls none of them a heading), and reordering a heading in the match
 (`arxiv_attention`'s two lines are in the page's own order and the reference reversed them).
 
+**The `TJ` span cut, remeasured (C162).** The 1.5 em cut was built again on today's tree — a `TJ`
+offset past `LANE_GAP_EM` ends the run, at the same 1.5 em the layout cuts a row — and the ratchet
+refused it: **7 documents worse** (`arxiv_attention` rows only ours 67 → 72, `math_batchnorm`
+73 → 83, `math_gan` 79 → 84, `math_seq2seq` order 97.821% → 97.666% and placed items 12 → 10,
+`rtl_arabic` 2 → 6, `rtl_hebrew` 2 → 7, `tracemonkey` agreed text 238 → 229), headings **227 of
+234** unchanged and the census **487 → 491**. A wide kern is the page's own spacing, not a lane
+jump; reverted byte-identical. Round 7's heading item is closed for good: not a heading rule
+(C156), not a lane jump (C157), not a `TJ` cut (C162).
+
 
 ## Round 4 — closed (C111–C127)
 

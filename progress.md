@@ -10007,3 +10007,43 @@ called it); `math_gan`'s `1 1 1 { 5 5 5 …` is the digits of a matrix above two
 **Checks.** The corpus report with the dump: **16 passed**, `227 of 234` headings. The harness was
 reverted (`git status` clean); `cargo build --workspace` **0 warnings**; the corpus report again
 **16 passed**; `documentation_test` **4 passed**. No build landed, so no output moved.
+
+## C162 — the `TJ` span cut at 1.5 em, remeasured on today's tree: refused (2026-12-08)
+
+**Why.** Round 7's remaining item was the parser's span cut that C156 named and C157 tried:
+a `TJ` offset is the one place a producer can put a lane jump into a run, so a jump past the
+layout's own **1.5 em** (`RUN_GAP_EM`) should end the run and hand the layout two spans to cut.
+C157 refused three thresholds; this cycle builds the 1.5 em cut once more, on the tree C152–C161
+left, and reads it against the corpus ratchet.
+
+**The build.** A constant `LANE_GAP_EM = 1.5` in `crates/pdf-parser/src/content.rs`. In the `TJ`
+arm, an offset wider than 1.5 em flushes the run, moves the text matrix by the pen's travel and
+starts the next string as its own span; no space is made of the jump. Every narrower offset is read
+as before (`SPACE_KERNING`, 0.12 em, still a word gap).
+
+**The measurement.** `cargo test -p pdfextractor-cli --test corpus_report_test` **failed**: the
+ratchet names **7 documents worse**.
+
+| document | what fell |
+|---|---|
+| `arxiv_attention` | rows only ours 67 → **72** (23 of them a piece of one reference item), rows only the reference 26 → **27**, order 99.173% → **99.170%** over 167, table recall 3 → **2** answered and agreed of 4 |
+| `math_batchnorm` | rows only ours 73 → **83** (20 pieces), rows only the reference 40 → **41**, order 98.497% → **98.486%** over 116, table recall 2 → **1** of 3 |
+| `math_gan` | rows only ours 79 → **84** (22 pieces) |
+| `math_seq2seq` | rows that differ 80 → **81**, rows only ours 58 → **63** (16 pieces), order 97.821% → **97.666%** over 213, placed items 12 → **10** in 8 rows |
+| `rtl_arabic` | rows only ours 2 → **6** (2 pieces) |
+| `rtl_hebrew` | rows only ours 2 → **7** (3 pieces) |
+| `tracemonkey` | rows that differ 144 → **145**, rows only the reference 79 → **82**, text recall answered 275 → **271** and agreed 238 → **229** of the reference's 338 |
+
+The headings did not move (**227 of 234**), so the cut takes none of the headings it was built for.
+The census rose **487 → 491** (`text` 331 → 334, `table` 19 → 21, `caption` 18 → 17): the cut
+fragments runs that were one item of ours into several one-sided rows.
+
+**What that says.** A wide kerning inside a `TJ` is not the lane jump the heading needs. The runs it
+finds are this reading's own lines — a table's cells, a figure's labels, a right-to-left line's
+pieces — and cutting them costs one item of text on `tracemonkey` and rows on every document that
+sets wide kerning for spacing rather than for a column. C157's conclusion stands on today's tree: the
+heading and the neighbouring column's line are inside one shown string with no operator between
+them, and no threshold on what *is* there finds the boundary.
+
+**Refused and reverted byte-identical.** `git status` clean after `git checkout`; the corpus report
+on the restored tree **16 passed**, `227 of 234`, census **487**. No output changed.
