@@ -11211,3 +11211,14 @@ words in one reading and not in the other; the rule cannot have both.
 
 **Refused and reverted byte-identical.** `git status` is clean, corpus **16 passed**, census **485**,
 `arxiv_attention` 67 only ours and 368 recalled, `math_gan` 48 differs, `tracemonkey` 144 and 238.
+
+## C204 — the full gate on today's HEAD (2026-12-09)
+
+Run cold: `PDFE_CACHE_DIR=$(mktemp -d) DOCLING_PY=… ./scripts/test.sh --full --no-fail-fast`.
+
+**rc=0 in 524 s, 105 targets, 1,517 passed, 0 failed, 1 ignored** (`preview_cost`, a bench run by hand).
+
+**No test was failing before the run.** `FORMULA_COUNTS` does not exist in `crates/` (0 files), and the
+docling test reads `compare-baseline.json`; `cli_test.rs` sets `PDFE_CACHE_DIR` in **3** places, so all
+three bridge tests own their cache. The three failures this cycle was asked about were the redline tests
+C196 fixed, and this run confirms they stay fixed.
