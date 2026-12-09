@@ -10401,3 +10401,29 @@ paragraph loses two, so the rule does not gain headings; it loses the anchor tha
 **487**, headings **227 of 234**. Nothing was committed but this record. C161's price is corrected a
 second time: the rule cannot raise `drawing`'s headings, and any build that splits the cell must
 answer the heading block it becomes one item of.
+
+## C172 — the Windows compile pre-flight, run locally (2026-12-08)
+
+**What ran.** `docs/a4-release-rehearsal.md`'s W0a, unchanged: the target was already installed on
+this machine (`x86_64-pc-windows-msvc`, rustc 1.99.0), and
+
+    cargo check --workspace --all-targets --no-default-features \
+      --target x86_64-pc-windows-msvc --locked
+
+returned **exit 0 in 32 s with zero errors and zero warnings**. Twelve workspace crates were
+re-checked in that run (the leaf format crates were already current in the target directory), and the
+UI library was checked on its own afterwards to be sure it was covered:
+
+    cargo check -p pdfextractor-ui --all-targets --no-default-features \
+      --target x86_64-pc-windows-msvc --locked      # exit 0, 66 s, 0 warnings
+
+**What it proves.** Every `cfg(windows)` block in the workspace's Rust sources compiles against the
+MSVC target, and every test target compiles for it too — the platform `test.yml` never runs.
+
+**What it does not prove**, exactly as the rehearsal document says: nothing links (no MSVC linker is
+used), no test runs on Windows, and `--no-default-features` turns the UI's `desktop` feature off, so
+the Tauri window and the webview leg are not compiled here — that is the vcpkg build on a Windows
+host, and the suite there is the no-OCR one.
+
+**Cost and state.** No CI minutes spent, no workflow touched, no file changed: `git status` is clean
+and the only output is the 864 MB `target/x86_64-pc-windows-msvc` tree, which is local build output.
