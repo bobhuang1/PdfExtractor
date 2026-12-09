@@ -1,0 +1,22 @@
+name: The pinned Rust channel
+description: Read the channel rust-toolchain.toml pins, log it, and name it on the output.
+
+outputs:
+  channel:
+    description: The channel rust-toolchain.toml pins.
+    value: ${{ steps.channel.outputs.channel }}
+
+runs:
+  using: composite
+  steps:
+    - name: The channel `rust-toolchain.toml` pins
+      id: channel
+      shell: bash
+      run: |
+        channel=$(sed -n 's/^channel *= *"\([^"]*\)"/\1/p' rust-toolchain.toml)
+        if [ -z "$channel" ]; then
+          echo "rust-toolchain.toml names no channel" >&2
+          exit 1
+        fi
+        echo "building with $channel, the channel rust-toolchain.toml pins"
+        echo "channel=$channel" >> "$GITHUB_OUTPUT"

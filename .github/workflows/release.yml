@@ -170,23 +170,7 @@ jobs:
       # none to find. Pinned to a commit and checked by hash: a released
       # package's OCR data is the same bytes on every build.
       - name: English tessdata, pinned
-        shell: bash
-        env:
-          TESSDATA_COMMIT: 923915d4ced2a7235221788285785a29c4a42d4a
-          TESSDATA_SHA256: 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
-        run: |
-          set -euo pipefail
-          # Under target/ rather than the source tree: the workspace stays
-          # clean, and this runs after checkout (which cleans untracked files).
-          mkdir -p target/package-tessdata
-          curl -fsSL \
-            "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$TESSDATA_COMMIT/eng.traineddata" \
-            -o target/package-tessdata/eng.traineddata
-          if command -v sha256sum >/dev/null 2>&1; then
-            echo "$TESSDATA_SHA256  target/package-tessdata/eng.traineddata" | sha256sum -c -
-          else
-            echo "$TESSDATA_SHA256  target/package-tessdata/eng.traineddata" | shasum -a 256 -c -
-          fi
+        uses: ./.github/actions/pinned-tessdata
 
       # The CLI links the Tesseract bindings (`leptess` → `tesseract-sys`): the
       # libraries are needed to link, libclang to build the bindings. Each
@@ -231,14 +215,7 @@ jobs:
       # the step logs the one it found, so the leg says what it built with.
       - name: The channel `rust-toolchain.toml` pins
         id: toolchain
-        run: |
-          channel=$(sed -n 's/^channel *= *"\([^"]*\)"/\1/p' rust-toolchain.toml)
-          if [ -z "$channel" ]; then
-            echo "rust-toolchain.toml names no channel" >&2
-            exit 1
-          fi
-          echo "building with $channel, the channel rust-toolchain.toml pins"
-          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/pinned-toolchain
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -336,21 +313,7 @@ jobs:
       # (see the command line's job): the bundle carries it beside the command
       # line, so an installed window can run OCR on its own.
       - name: English tessdata, pinned
-        shell: bash
-        env:
-          TESSDATA_COMMIT: 923915d4ced2a7235221788285785a29c4a42d4a
-          TESSDATA_SHA256: 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
-        run: |
-          set -euo pipefail
-          mkdir -p target/package-tessdata
-          curl -fsSL \
-            "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$TESSDATA_COMMIT/eng.traineddata" \
-            -o target/package-tessdata/eng.traineddata
-          if command -v sha256sum >/dev/null 2>&1; then
-            echo "$TESSDATA_SHA256  target/package-tessdata/eng.traineddata" | sha256sum -c -
-          else
-            echo "$TESSDATA_SHA256  target/package-tessdata/eng.traineddata" | shasum -a 256 -c -
-          fi
+        uses: ./.github/actions/pinned-tessdata
 
       # The same Tesseract as the command line's build, plus what the window
       # itself links (WebKitGTK and friends) and libfuse2, which the AppImage
@@ -391,14 +354,7 @@ jobs:
       # the step logs the one it found, so the leg says what it built with.
       - name: The channel `rust-toolchain.toml` pins
         id: toolchain
-        run: |
-          channel=$(sed -n 's/^channel *= *"\([^"]*\)"/\1/p' rust-toolchain.toml)
-          if [ -z "$channel" ]; then
-            echo "rust-toolchain.toml names no channel" >&2
-            exit 1
-          fi
-          echo "building with $channel, the channel rust-toolchain.toml pins"
-          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/pinned-toolchain
 
       - uses: dtolnay/rust-toolchain@stable
         with:
