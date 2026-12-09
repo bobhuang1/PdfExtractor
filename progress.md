@@ -10774,3 +10774,34 @@ Nothing was committed but this record.
 **What round 9 learns.** A table of ours answered by no table of the reference is not always a
 misread grid: on `irs_f1040` it is the form's rows, and the placed drawing depends on them. A rule for
 this boundary has to keep the leaders' places, or place what it converts.
+
+## C182 — the checkbox grid tried twice, and refused twice (2026-12-09)
+
+**The census first, and it corrects the premise.** `irs_f1040` reads **66** checkbox items
+(`checkbox_unselected`), and the reference reads **51** of its own — with **50 answered and 47 agreed**
+before any change. The boxes are not noise the reference lacks; they are a label both readings share.
+So the 98 order crossings are not "boxes that should not be there": they are boxes placed, or paired,
+in a different order.
+
+**Candidate 1 — the box is a mark on its line, not an item.** Where a line of ours holds the box's
+vertical span, the caption is merged into that line's text and no checkbox item is made. Refused:
+`irs_f1040` **rows only the reference 23 → 29**, **checkbox recall answered 50 → 48**, **agreed 47 → 13**,
+`text` recall 438 → 437, placed items 359 → 356. Merging the caption back removes the item the
+reference has.
+
+**Candidate 2 — insert the box before the block it stands on.** The existing rule inserts before the
+first block whose *top* is below the box's top; a box is small and sits beside its caption, so that
+puts it after the whole line. Inserting before the block whose vertical span holds the box refused as
+well: **rows only ours 20 → 24**, **rows only the reference 23 → 28**, **reading order 96.733% →
+95.925% over 88 matched blocks**, **checkbox answered 50 → 45, agreed 47 → 43**, `section_header`
+agreed 3 → 2.
+
+**Both reverted byte-identical.** `git status` is clean; corpus report **16 passed**, pipeline suite
+29 passed (1 ignored bench). Nothing was committed but this record.
+
+**What it teaches.** The current rule — the box before the first block that starts below it — is the
+best of the three measured positions, and the order loss is not in where the box is put. Moving it
+earlier costs agreement with the reference's own order (it reads a line's text before the box), so the
+remaining 98 crossings are a *pairing* question again, not a placement one. On this document the
+readings' orders differ because Docling reads the caption with the line and we read the box beside
+it — and that difference cannot be closed by moving a box.

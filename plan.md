@@ -688,3 +688,10 @@ against 0). Reading a form's two-column rows with dot leaders as their runs — 
 measured — raises `irs_f1040`'s rows that differ 78 → 85 and takes its placed items from 359 to 124,
 because the leaders are what the placed rows are grouped from. Reverted byte-identical. A rule here
 must keep the leaders' places, or place what it converts.
+
+**The checkbox grid refused twice (C182).** `irs_f1040` reads 66 checkboxes and the reference 51,
+47 of them agreed; the 98 order crossings are placement and pairing, not noise. Merging a caption back
+into its line loses the reference's own label (agreement 47 → 13); inserting the box before the block
+it stands on lowers the order (96.733% → 95.925%) and agreement (47 → 43). Both reverted
+byte-identical. The landing rule — the box before the first block that starts below it — is the best
+of the three, so this boundary is closed as a placement question.
