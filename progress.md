@@ -11259,3 +11259,32 @@ documents.
 
 **Refused and reverted byte-identical.** `git status` is clean, corpus **16 passed**, census **485**,
 headings **227 of 234**, `tracemonkey` 144 differs and 97 only ours.
+
+## C206 — a placeholder answered by its cover, no row changing class (2026-12-09)
+
+**The rule.** C197 asked this of blocks whose row held nothing of the reference's and found none, because
+it used `place_agreement`. This build searches **every** block of ours and asks only that the item's own
+box be half covered by it (`overlap_place` over the item's box): the item goes onto that block's row, the
+row keeps its verdict and its note, and the item's own row goes away. No row changes class.
+
+**Measured: it fires, and the placed rows pay for it.** The census stays at **485** — the items were
+never unanswered — and three documents lose their placed items:
+
+| document | before | with the rule |
+|---|---|---|
+| `irs_f1040` form items placed | 359 in 29 rows | **351 in 27 rows** |
+| `math_seq2seq` form items placed | 12 | **0** |
+| `tracemonkey` form items placed | 52 in 32 rows | **0** |
+
+**Why.** These items were already answered: `place_letterless` gives each letterless item a `Placed`
+row, and that row is the answer. Moving the item onto a block's row, with no class change, does not add
+an answer — it takes the item off the placed row that held it, and the placed count is what the corpus
+holds. The two rules are asking the same question and only one can hold the item.
+
+**What that settles.** The letterless class is not a comparison gap at all. Each of those items either
+stands on a placed row (answered) or has no box to be placed by (unanswerable). There is nothing for a
+"covering block" rule to add, and three builds have now said so from three directions: C170's
+`covered_place`, C197's row-level search, and this one.
+
+**Refused and reverted byte-identical.** `git status` is clean, corpus **16 passed**, census **485**,
+`irs_f1040` 359 placed items in 29 rows.
