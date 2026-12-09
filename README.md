@@ -99,8 +99,12 @@ and [plan.md](plan.md) for the full roadmap.
 Every `v*` tag builds and publishes a release (`.github/workflows/release.yml`),
 and the tag must name the version the binaries report — `v0.3.0` for version
 `0.3.0`; the workflow compares the tag with `Cargo.toml`, `tauri.conf.json` and
-the `VERSION` inside every archive, and refuses to publish otherwise. A release
-carries, for Linux (x86_64), Windows (x86_64) and macOS (Apple silicon):
+the `VERSION` inside every archive, and refuses to publish otherwise. A `gate`
+job runs `cargo test --workspace --locked` at the tag, beside the builds, and
+before it publishes, `finalize` extracts the Linux archive into a clean
+directory and runs its OCR on `test-data/photos/01_flat.png` with only the
+Tesseract runtime installed. A release carries, for Linux (x86_64), Windows
+(x86_64) and macOS (Apple silicon):
 
 * `pdfextractor-cli-<tag>-<target>.tar.gz` / `.zip` — the command line with its
   README and, beside it, `tessdata/eng.traineddata`: the binary looks for OCR

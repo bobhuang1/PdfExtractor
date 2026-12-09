@@ -63,9 +63,11 @@ pdfextractor-cli -i invoice.png -o out/ --ocr always --to md
 - **Other outputs:** `--to html`, `--to text`, `--to yaml` and `--to chunks`.
 - **See what OCR saw:** add `--preview` to write an HTML page with every text,
   OCR and figure box drawn on it.
-- **Compare:** `--compare <reference folder>` puts a conversion beside Docling's
-  reading of the same file. Use `--redline old.pdf` with `-i new.pdf` for an
-  HTML report of two versions.
-- **The window:** `cargo run -p pdfextractor-ui`. It picks files or a folder,
-  streams a run and can stop it, and it carries its own copy of the command
-  line and the OCR data.
+- **Compare:** `-i doc.pdf -o out/ --compare <reference folder>` puts a
+  conversion beside Docling's reading of the same file. Use `-i new.pdf -o
+  redline.html --redline old.pdf` for an HTML report of two versions.
+- **The window:** build both sides, then run it: `cargo build -p
+  pdfextractor-cli && cargo run -p pdfextractor-ui`. The window looks for the
+  command line beside its own binary, or at the path in `PDFEXTRACTOR_CLI`. A
+  packaged install carries its own copy of the command line and the OCR data; a
+  source build uses the one you built.

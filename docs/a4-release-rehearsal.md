@@ -89,8 +89,8 @@ Why this exact command:
 - **Not** `scripts/test.sh`: it always passes `--locked` and no feature flags, so on Windows it
   would try to build OCR. Use it on Linux; use cargo here.
 
-**Pass is exit 0 with `0 failed`.** Do not compare the passed total with the Linux 1,419: OCR
-is off, so the number is lower by construction. Record it instead.
+**Pass is exit 0 with `0 failed`.** Do not compare the passed total with the Linux 1,517 (of
+1,518): OCR is off, so the number is lower by construction. Record it instead.
 
 Capture: `rustc -V`, the commit, the exit status, every `test result:` line, and the names of
 tests that report `ignored` or print a `SKIPPED` line (the Works bridge prints one when
@@ -211,8 +211,8 @@ cargo test --workspace --locked --no-fail-fast 2>&1 | tee macos-suite.log
 echo "EXIT=${PIPESTATUS[0]}"
 ```
 
-OCR is on here, so this is a directly comparable run to Linux's 1,419 — same targets, same
-tests, one platform apart. Set `DOCLING_PY` the way `test-data/golden/README.md` describes
+OCR is on here, so this is a directly comparable run to Linux's 1,517 passed of 1,518 — same
+targets, same tests, one platform apart. Set `DOCLING_PY` the way `test-data/golden/README.md` describes
 (`pip install 'docling-core==2.101.1'`) or pass `DOCLING_SKIP_ORACLE=1`, and record which.
 Then the lints:
 
@@ -227,12 +227,15 @@ no CI leg would ever report.
 ### M1 — what the tag runs, in order
 
 `draft` (creates the draft release from `docs/release-notes-v<tag>.md`, `--verify-tag`) →
-`cli` matrix (`ubuntu-24.04`, `windows-latest`, `macos-latest`) → `window` matrix
-(deb+AppImage, msi, dmg) → `finalize` (tag/version agreement, `VERSION` inside the tar.gz,
-`SHA256SUMS.txt`, publish).
-Each leg installs Tesseract with `brew install tesseract pkg-config`, reads the toolchain from
-`rust-toolchain.toml`, and builds `--locked` throughout. The macOS target is **aarch64 only**;
-an Intel Mac cannot run the artifact.
+`gate` (the workspace suite at the tag, in parallel with the builds) → `cli` matrix
+(`ubuntu-24.04`, `windows-latest`, `macos-latest`) → `window` matrix (deb+AppImage, msi, dmg)
+→ `finalize` (tag/version agreement, `VERSION` inside every archive, the Linux archive
+extracted in a clean directory and its OCR run on the invoice photo, `SHA256SUMS.txt`,
+publish). `finalize` needs all four earlier jobs, so a failed leg or a package that cannot run
+leaves the release a draft.
+The toolchain is read from `rust-toolchain.toml` on every leg, and every build is `--locked`.
+Tesseract comes from apt on Linux, vcpkg on Windows and `brew install tesseract pkg-config` on
+macOS. The macOS target is **aarch64 only**; an Intel Mac cannot run the artifact.
 
 ### M2 — pre-flight, before spending a single minute
 
@@ -267,7 +270,8 @@ the publish; that path skips `draft`, both upload steps and `finalize`.
 | `draft` | a draft release exists for the tag, with the notes from `docs/release-notes-v<tag>.md` | release URL |
 | `the command line · aarch64-apple-darwin` | the tar.gz uploaded | asset name and size; `tar -tzf` lists the binary, `README.md`, `VERSION`, `tessdata/eng.traineddata` |
 | `the window · aarch64-apple-darwin` | the dmg built and uploaded; the bundler resolved `bundle.resources` (a missing release binary fails here, by design) | asset name and size |
-| `finalize` | version agreement, `VERSION` inside the archive, checksums, release published | `SHA256SUMS.txt` |
+| `gate` | the suite passes at the tag (`DOCLING_SKIP_ORACLE=1`) | passed / failed / ignored counts |
+| `finalize` | version agreement, `VERSION` inside every archive, the Linux archive's OCR reads `ACME SUPPLIES` and `Invoice 12345`, checksums, release published | `SHA256SUMS.txt`, the smoke run's output |
 | every job | — | its duration and the total wall time, for the next rehearsal |
 
 ### M5 — verify the artifacts on a Mac

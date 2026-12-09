@@ -305,7 +305,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release upload "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
+            --repo "$GITHUB_REPOSITORY" --clobber \
             "dist/pdfextractor-cli-${GITHUB_REF_NAME}-${{ matrix.target }}.${{ matrix.archive }}"
 
   window:
@@ -496,14 +496,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release upload "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
+            --repo "$GITHUB_REPOSITORY" --clobber \
             dist/*
 
   finalize:
     name: the release
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [draft, gate, cli, window]
-    runs-on: ubuntu-latest
+    # Pinned like the other Linux legs: the smoke step installs the same
+    # Tesseract the archive was built against.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -532,9 +534,14 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --dir dist
           # Every archive says its own version inside it; one of them saying
-          # anything else stops the release here.
-          for file in dist/pdfextractor-cli-*.tar.gz; do
-            said="$(tar -xzOf "$file" --wildcards '*/VERSION')"
+          # anything else stops the release here. The zip is the Windows build,
+          # so it is read with unzip rather than tar.
+          for file in dist/pdfextractor-cli-*.tar.gz dist/pdfextractor-cli-*.zip; do
+            [ -f "$file" ] || continue
+            case "$file" in
+              *.zip) said="$(unzip -p "$file" '*/VERSION')" ;;
+              *) said="$(tar -xzOf "$file" --wildcards '*/VERSION')" ;;
+            esac
             echo "$file: $said"
             case "$said" in *"${GITHUB_REF_NAME#v}"*) ;; *)
               echo "::error::$file was built from another version ($said)"; exit 1 ;; esac
@@ -552,17 +559,23 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends libtesseract5 liblept5
+          # The Linux archive by name: the draft also carries the macOS tar.gz,
+          # and one glob over both makes tar read two assets at once.
+          linux="pdfextractor-cli-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz"
+          if [ ! -f "dist/$linux" ]; then echo "::error::the draft has no $linux"; exit 1; fi
           tmp="$(mktemp -d)"
-          tar -xzf dist/pdfextractor-cli-*.tar.gz -C "$tmp"
-          bin="$(find "$tmp" -type f -name pdfextractor-cli -perm -u+x | head -n 1)"
+          tar -xzf "dist/$linux" -C "$tmp"
+          bin="$(find "$tmp" -type f -name pdfextractor-cli -perm -u+x -print -quit)"
           if [ -z "$bin" ]; then echo "::error::the archive holds no pdfextractor-cli"; exit 1; fi
-          data="$(find "$tmp" -type f -name eng.traineddata -path '*/tessdata/*' | head -n 1)"
+          data="$(find "$tmp" -type f -name eng.traineddata -path '*/tessdata/*' -print -quit)"
           if [ -z "$data" ]; then echo "::error::the archive holds no tessdata/eng.traineddata"; exit 1; fi
           echo "the archive's own OCR data: $data"
           version="$("$bin" --version)"
           echo "$version"
-          case "$version" in *"${GITHUB_REF_NAME#v}"*) ;; *)
-            echo "::error::the archive's binary reports $version, not ${GITHUB_REF_NAME#v}"; exit 1 ;; esac
+          expected="pdfextractor-cli ${GITHUB_REF_NAME#v}"
+          if [ "$version" != "$expected" ]; then
+            echo "::error::the archive's binary reports $version, not $expected"; exit 1
+          fi
           out="$(mktemp -d)"
           env -u TESSDATA_PREFIX "$bin" \
             -i "$GITHUB_WORKSPACE/test-data/photos/01_flat.png" \

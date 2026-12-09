@@ -8,7 +8,7 @@ nothing here is tagged, pushed or published.*
 The last published release is **v0.2.0**, on 2026-11-03, built from `ae4f14d`. It stays as it
 is: eight assets, its own notes, no changes.
 
-`main` is **395 commits** ahead of that release, and the version is now **0.3.0**.
+`main` is **404 commits** ahead of that release, and the version is now **0.3.0**.
 `Cargo.toml`, `Cargo.lock` and `crates/ui/tauri.conf.json` all say so. The release workflow
 compares the tag with those files and with the `VERSION` inside every archive. It refuses a tag
 that disagrees, so the tag must be **v0.3.0**.
@@ -123,7 +123,7 @@ Read the list-item share with care. Most of the gap is a naming difference, not 
 item: the reference calls a bibliography entry a `list_item`, and in some places it types
 a marker we keep in the words. The plan records each such case with its measurement.
 
-The suite holds **1,518** tests on Linux. The local gate at `9b8b349`, the tag tree, passed **105
+The suite holds **1,518** tests on Linux. The local gate at `9b8b349` passed **105
 targets, 1,517 passed, 0 failed, 1 ignored**. The ignored test is a cost bench. The corpus ratchet passed
 **16 of 16**, so every document is at or better than the accepted baseline.
 

@@ -3,7 +3,9 @@
 
 The `finalize` job extracts the Linux archive, runs `--version` and OCRs the
 invoice photo. This script runs that step's own script against three fake
-archives, with only the `apt-get` lines removed:
+release asset sets, with only the `apt-get` lines removed. Each set holds both
+the Linux and the macOS `tar.gz`, as a release does, so an extraction that
+reaches for `dist/*.tar.gz` fails here instead of on the tag:
 
 * no `tessdata/eng.traineddata` — the step must refuse the archive;
 * `--version` naming another version than the tag — the step must refuse it;
@@ -63,9 +65,10 @@ def run_case(work: pathlib.Path, name: str, version: str, tessdata: bool):
         (package / "tessdata" / "eng.traineddata").write_bytes(b"x")
     (case / "ws" / "test-data" / "photos" / "01_flat.png").write_bytes(b"")
 
-    archive = case / "dist" / f"pdfextractor-cli-{TAG}-x86_64-unknown-linux-gnu.tar.gz"
-    with tarfile.open(archive, "w:gz") as tar:
-        tar.add(package, arcname="pkg")
+    for target, top in (("x86_64-unknown-linux-gnu", "pkg"), ("aarch64-apple-darwin", "pkg-mac")):
+        archive = case / "dist" / f"pdfextractor-cli-{TAG}-{target}.tar.gz"
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(package, arcname=top)
 
     env = dict(
         os.environ,
@@ -104,7 +107,8 @@ def main() -> int:
 
     if results["no tessdata"][0] == 0 or "no tessdata" not in results["no tessdata"][1]:
         problems.append("an archive without tessdata was not refused")
-    if results["wrong version"][0] == 0 or f"not {TAG[1:]}" not in results["wrong version"][1]:
+    refused = f"not pdfextractor-cli {TAG[1:]}"
+    if results["wrong version"][0] == 0 or refused not in results["wrong version"][1]:
         problems.append("an archive naming another version was not refused")
     if results["passes"][0] != 0:
         problems.append("the correct archive did not pass")
