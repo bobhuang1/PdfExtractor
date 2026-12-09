@@ -624,3 +624,10 @@ reference's becomes a disagreement. Refused and reverted byte-identical. The rem
 by the fold's own guard — the holder's row must already hold words of the reference — and the shape
 that would take them is a comparison rule that lets a placeholder agree with the block covering it,
 not a fold.
+
+**The equal-text class closed (C174).** `same_words` in `contained_in` takes 35 items and the census
+falls 487 → 452, with `contained` rows 2 → 7; refused on `arxiv_attention` (rows only ours 67 → 70,
+21 of them a piece of one reference item), `irs_f1040` (20 → 22), `basicapi` (differs 1 → 2) and
+`math_seq2seq` (recall 246 → 245, placed 10 for 12 → 11 for 13). Reverted byte-identical. Both of
+C163's reachable classes are now measured twice and refused; the census's remainder is a reading
+question, not a folding one.

@@ -10468,3 +10468,41 @@ differ counts are back. Nothing was committed but this record.
 making that row differ — the reference's placeholder has to count as the equation it stands for, not
 as words our equation lacks. That is a comparison rule (a placeholder agreeing with the block that
 covers it), not a folding rule, and it is the next thing to measure if the census is to fall by 46.
+
+## C174 — the equal-text class priced, built and refused again (2026-12-08)
+
+**The price.** C163 counted 27 items whose whole text is one of our blocks; folding them was priced
+at census **487 → 460**. C170 built it and measured **458**; this cycle built it on the same tree
+without the `comparable` guard on the equality arm, so an item equal to a *formula* block of ours
+folds too.
+
+**The build.** `same_words` sits beside `run_of_words` in `contained_in`: same letters, same words,
+same order, and not empty. `run_of_words` asks for a strict part, so an item that repeats a whole
+block is not a run of it; the fold is where an item that *is* the block belongs, and the joining by
+position never pairs a block with itself.
+
+**Measured.** The census fell **487 → 452** — **35** items, more than C163's 27 because the formula
+equality now counts — and the `contained` rows rose only **2 → 7** across the 40 documents that print
+the panel: most of the 35 land on rows that already had a label. Four documents are worse, and the
+ratchet names the cause itself:
+
+| document | before | with the fold |
+|---|---|---|
+| `arxiv_attention` rows only ours | 67 | **70**, 21 of them a piece of one item of the reference's |
+| `irs_f1040` rows only ours | 20 | **22**, 3 of them a piece of one item |
+| `basicapi` rows that differ | 1 | **2** |
+| `math_seq2seq` `text` recall agreed | 246 of 268 | **245** |
+| `math_seq2seq` form lines placed | 10 rows for 12 items | **11 for 13** |
+
+The mechanism is the same as C170's and is now measured on a second tree: an item the fold takes is
+an item the joining by position no longer sees, so the pieces of *our* block that the reference split
+finer stand alone — the ratchet's "a piece of one item of the reference's" is exactly that — and one
+item's words fall from agreed to contained, which recall counts.
+
+**Refused and reverted byte-identical.** `git status` is clean; the corpus report is **16 passed**,
+census **487**, rows only the reference **487**, headings **227 of 234**, `contained` back to 2.
+Nothing was committed but this record.
+
+**The class is closed.** Priced at 460, measured at 458 (C170) and 452 (this build), refused both
+times on the same four documents. Folding cannot take an item the reference also reads as its own
+row without leaving our side of that row behind.
