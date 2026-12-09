@@ -11469,3 +11469,44 @@ column-major: it is a form read row by row, and a column fix there is C201's 8 d
 
 **Revised ceiling.** `tracemonkey` 3 + `math_batchnorm` 2, plus at most 1 for the author band the guard
 must refuse: **+5 pairs of 1,726**, corpus inversions 51 → 46. No code.
+
+## C214 — the last open shape built: a placeholder answered where it stands (2026-12-09)
+
+**The rule.** After `place_letterless`, a reference item standing on a row of its own whose box one of
+our blocks covers by half (`PLACE_OVERLAP`) is answered by that block **where the item stands**: no block
+moves, no block changes its label, and the item keeps its place. Only a row whose items are *all*
+answered changes, and it changes to `Contained` — which is what the comparison says about an item inside
+one of our blocks, and keeps the panel's own arithmetic (an item answered cannot sit on a row that still
+says the reference alone has it). The covering block must stand on a row of its own (`OursOnly`), and it
+must be prose: an equation or a picture of ours is never a candidate. The item must be a placeholder — no
+letter or digit of its own — or the same words as the covering block, read as one item.
+
+**Measured, and it holds.**
+
+| number | before | with the rule |
+|---|---|---|
+| unanswered census | **485** | **464** (−21) |
+| rows only the reference has | 485 | **464** |
+| `formula` answered | 86 of 132 | **107**, agreed unchanged at 86 |
+| rows where the reference cut a block of ours finer | 341 | **362** (+21) |
+| **placed** | **85 rows for 424 items** | **85 rows for 424 items — unchanged** |
+| every other label, rows, differs, ours-only, order, headings | — | unchanged |
+
+Corpus ratchet **16 passed**: all 61 documents at or better than the baseline. UI library **142 passed**,
+redline **19 passed**.
+
+**The three guards, and why each is there.**
+
+1. **Pictures and equations are not answered by prose.** Without that guard the rule took **30** items
+   (`formula` answered 86 → 107, `picture` 86 → 89) and the census fell to 455 — but a paragraph beside an
+   equation does not read the equation, and the unit test
+   `a_formula_and_a_paragraph_in_the_same_place_are_not_one_thing` says so. With the guard, all 21 that
+   remain are placeholder equations and captions of letters-free drawings.
+2. **The covering block must stand alone.** Where our block is paired or differs, the words decided and
+   position must not overwrite them.
+3. **The whole row must be answered.** A row with one answered and one unanswered item would carry a
+   verdict its own contents contradict.
+
+**What this closes.** The plan's last open shape is built. It is the first rule since round 8 to move a
+held number the right way with no other number falling: the census falls 21 and the placed rate does not
+pay, because nothing leaves a placed row — the item was never on one.

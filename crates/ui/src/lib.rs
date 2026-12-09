@@ -2476,6 +2476,7 @@ mod tests {
                             table: None,
                             page: Some(1),
                             place: None,
+                            covered_by_ours: false,
                         }],
                         theirs: vec![diff::Block {
                             kind: diff::Kind::Text,
@@ -2484,6 +2485,7 @@ mod tests {
                             table: None,
                             page: None,
                             place: None,
+                            covered_by_ours: false,
                         }],
                         note: None,
                         placement: None,
@@ -2501,6 +2503,7 @@ mod tests {
                             table: None,
                             page: None,
                             place: None,
+                            covered_by_ours: false,
                         }],
                         note: Some("only the reference: picture".to_string()),
                         placement: None,
@@ -2518,6 +2521,7 @@ mod tests {
                             table: None,
                             page: Some(1),
                             place: None,
+                            covered_by_ours: false,
                         }],
                         note: Some(
                             "a dotted leader or a rule at page 1, box 50,560–300,580".to_string(),
