@@ -10330,3 +10330,43 @@ reference has paragraphs or list items); then the column model, which is one sha
 end-to-end count still agree with the tree); the corpus report is unchanged at **16 passed**, census
 **487**, headings **227 of 234**. No code changed in this cycle; `git status` is clean after the
 commit.
+
+## C170 — the census pair built and refused twice (2026-12-08)
+
+**Why.** C163 priced two builds that read nothing new and take the census from 487 to 411: place the
+49 letterless items whose box one of our blocks covers, and fold the 27 items whose whole text is one
+of our blocks. C165 measured the first alone and refused it, and the two were never measured together.
+This cycle built both, separately and as a pair.
+
+**The 27: equality in the fold.** `run_of_words` asks for a strict part of a block, so an item that
+*is* one of our blocks cannot be folded when that block's row is already taken by another item.
+`same_words` joins `contained_in`: the fold alone asks it, so the sequence alignment is untouched (an
+item it can pair is still paired by it). The census fell **487 → 458** (C163 priced 460), and the
+ratchet refused in three places:
+
+- `arxiv_attention`: rows only ours **67 → 68**.
+- `irs_f1040`: rows only ours **20 → 22**.
+- `math_seq2seq`: `text` recall agreed **246 → 245** of 268, and the placed rows **10 for 12 → 11 for
+  13**.
+
+The mechanism is the fold's own: an item taken by the fold is an item the joining by position no
+longer sees, so a block of ours that would have been paired with it stands alone — the two rows-only-ours
+rises — and one item's words fall from agreed to contained, which recall counts.
+
+**The 49: placement where a block covers the box.** `covered_place` takes a letterless item that
+shares at least half of the smaller box with one of our blocks, paired or not, and the row is
+`Placed`. The census fell **487 → 438** exactly as priced, and the ratchet refused it precisely where
+C165 did: `math_seq2seq` **10 placed rows for 12 items → 26 for 28**, its drawing 2 pictures for 12
+boxes → 6 for 28, and `arxiv_attention` 1 picture for 1 box → 4 for 5. A placeholder inside an
+equation is not a line of a form, and one row per placeholder is that line read dot by dot.
+
+**Neither was committed.** The instruction was to commit only if no held number falls; both fall, on
+held measures (rows only ours, text recall, the placed rate), and the pair cannot be reached by
+adding them because their costs land on the same two documents. Both patches are reverted
+byte-identical: `git status` is clean, the corpus report is **16 passed** with census **487**,
+headings **227 of 234**, and `cargo build --workspace` has 0 warnings.
+
+**What the pair teaches.** C163's two "reachable" classes were reachable on paper only: placement
+pays the placed rate that C165 named, and equality folding pays the position joins and one item's
+recall. The census's remaining 487 is not a comparator problem after all; what is left of it is
+reading (the figure's text, the column boundary) or the reference's conventions.

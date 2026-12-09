@@ -602,3 +602,11 @@ page's two columns, where boxes interleave and the tree is right), and the two s
 `calibre_demo`'s 174 `table × paragraph` and 105 `table × list_item`: our table where the reference
 has paragraphs, which is a table-versus-list reading question and not a reordering. Round 8's order
 work therefore stops here; the next reading work is either that boundary or the column model.
+
+**The census pair re-measured and refused (C170).** C163's two builds were both refuted on the tree:
+the 27-item equality fold takes the census 487 → 458 but raises rows only ours on `arxiv_attention`
+(67 → 68) and `irs_f1040` (20 → 22) and drops `math_seq2seq`'s `text` recall by one, because an item
+the fold takes is an item the joining by position no longer pairs; the 49-item placement takes the
+census 487 → 438 and fails the placed rate exactly as C165 measured (`math_seq2seq` 10 rows for 12
+items → 26 for 28). Neither was committed. The census stays **487**: the comparator is closed as a
+route to it, and only reading moves it.
