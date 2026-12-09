@@ -10180,3 +10180,48 @@ one, and not a placement.
 **Refused and reverted byte-identical.** `crates/ui/src/diff.rs` is back at `27c8813`; `git status`
 is clean. After the revert: the corpus report **16 passed**, census **487**, headings 227 of 234,
 `cargo build --workspace` **0 warnings**. No unit test was added, since the change did not land.
+
+## C166 — round 8 opens on the order residual: the map, and the furniture candidate refused (2026-12-08)
+
+**Why.** C153 priced what order is left (2,955 crossings, 40% headings) and refused the figure
+candidate. Round 8 opens with that residual: pick one measurable candidate, measure it, keep or
+refuse it.
+
+**The map, re-measured on today's tree.** A temporary `PDFEXTRACTOR_ORDER_DUMP` in `matched_order`
+printed every discordant pair with its two labels, its two boxes and its opening words (a marker in
+`corpus_report_test.rs` named the document); both were reverted. The corpus: **2,955 crossings over
+1,726 matched blocks**, the same figure C153 found.
+
+- **1,188 involve a heading** (40.2%). The shape `paragraph/text × section_header/section_header` is
+  **541**, and **457 of those are `drawing` alone**; the mirror shape (a heading first on our side) is
+  218. `drawing` holds 762 crossings, `calibre_demo` 509, `FloatingPictures` 257, `math_seq2seq` 408,
+  `tracemonkey` 239, `irs_f1040` 165, `math_batchnorm` 102.
+- **1,627 are in flow documents** (no geometry at all), so `drawing` + `calibre_demo` +
+  `FloatingPictures` are 1,528 of them: two style catalogues and an ebook, whose order is the file's
+  own list order. 919 of the heading crossings have no box on either side, and those are these.
+- Where both sides publish boxes: **145** have our order agreeing with our own boxes and the
+  reference's agreeing with its own, and **122** have the reference's order contradicting its own
+  boxes — its tree's convention, not its geometry.
+- **327 involve the page's furniture**, 288 of them in `math_seq2seq`.
+
+**The candidate: leave the page's furniture out of the order pairs.** A header or a footer is stated
+for the page, not for the text; Docling reaches it through a tree of its own and states it at the
+page's end, ours put it where the box lies. Comparing a convention with a convention is not
+comparing an order with an order. Built: `page_furniture` drops either side of a pair labelled
+`page_header` or `page_footer`, and `order.pairs` says what is left.
+
+**Measured, and refused.** `math_seq2seq` rose **97.8% → 99.1%**, and five documents fell:
+`math_batchnorm` 98.5 → 98.2, `math_gan` 98.8 → 98.7, `arxiv_attention` 99.2 → 99.1,
+`math_layernorm` 99.0 → 98.9, `irs_f1040` 96.7 → 96.6; matched blocks 1,726 → 1,636. The footers
+were mostly **in** order, so removing them takes more good pairs than bad ones: the residual is not
+bias in the denominator. Reverted byte-identical; after the revert the corpus report is 16 passed,
+census 487, headings 227 of 234, and `cargo build --workspace` has 0 warnings. The ui suite passed
+with the rule in tree (142 + 5 + 1 + 7 + 16, the new test among them), so the refusal is the corpus's,
+not a compile or test failure.
+
+**What round 8 has to beat.** The heading class is not where the count looks: 1,019 of its 1,188 are
+`drawing` and `FloatingPictures`, whose items are a style catalogue read as a list by both readings.
+The real documents' heading crossings — `math_seq2seq` 72, `irs_f1040` 65 — sit on grid items: the
+layout tables C164 refused and the form's cell grid. The next candidates, in order: the form's
+checkboxes (`irs_f1040` 53 checkbox × checkbox crossings, a grid read cell by cell) and
+`calibre_demo`'s 509, the largest single flow document outside the two catalogues.

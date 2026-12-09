@@ -535,3 +535,23 @@ covers takes the census 487 → 438 exactly as C160 priced, but the placed rows 
 picture for 1 box to 4 for 5, which is a form read dot by dot. C160's "no accept needed" was wrong.
 A placeholder inside an equation is a fold onto that block's row, not a row of its own; that fold is
 not the one `comparable` makes today.
+
+## Round 8 — opened on the order residual (C166)
+
+**What the round inherits.** The panel as C165 left it: census **487**, headings **227 of 234**,
+`tracemonkey` order 98.6% of 183, and the two cheap census builds refused (C164's layout tables,
+C165's placeholders). Every traded build of round 7 landed or was refused, so the one open reading
+number is the order residual: **2,955 crossings over 1,726 matched blocks**, re-measured on today's
+tree.
+
+**What C166 found in it.** **1,188 crossings involve a heading** (40.2%), but 1,019 of those are
+`drawing` and `FloatingPictures`, two style catalogues whose order is a list; **1,627 are in flow
+documents**; **327 are the page's furniture**. The real documents' heading crossings (`math_seq2seq`
+72, `irs_f1040` 65) sit on grid items. The furniture candidate — leave `page_header`/`page_footer`
+out of the order pairs — was measured and refused: `math_seq2seq` rose 97.8 → 99.1% but five
+documents fell, because their footers were mostly in order.
+
+**What the round needs next.** One candidate that changes the reading's own order, measured against
+the ratchet: the form's checkbox grid in `irs_f1040` (53 crossings) or `calibre_demo`'s 509 are the
+two named. Anything that only moves the score's denominator is closed: C166 measured that shape and
+it loses.
