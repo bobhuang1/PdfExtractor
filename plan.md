@@ -708,3 +708,32 @@ rules forbid.
 **A cell keeps its lines (C188, kept).** `calibre_demo`'s 6 tables match the reference's 6 cell for cell;
 the one defect is a 2x2 cell whose two paragraphs we joined with a space. The cell now joins its
 paragraphs with a newline: corpus 16 passed, every held number unchanged, one yaml golden moved.
+
+**Where the work stands after C198.** The suite is green at **105 targets, 1,517 passed, 0 failed, 1
+ignored** (C196), the corpus ratchet is **16 passed**, the census is **485** and the headings **227 of
+234**. Two numbers in older entries are stale: the census was 487 and is 485 (it moved before C197),
+and the suite count is 1,518 only because `preview_cost` is ignored.
+
+**What is closed, and why.** The census's two "reachable" classes are refused three times each — the
+place (C170, C175, C176, C197) and the fold (C170, C173, C198) — and no arrangement of the guards makes
+the fold's 11 items free: the price is the equations, whose text the two producers write differently.
+`irs_f1040`'s checkbox grid and its table boundary are refused at the layout, pipeline and comparison
+stages (C181, C182, C184); the leaders are what the placed rows are grouped from, so nothing that
+changes their rows can win. Round 9's `calibre_demo` boundary does not exist: its 6 tables are 6
+table-to-table rows.
+
+**The two lines that move a number, and their price.**
+- *Captions*: `tracemonkey` has 12 captions in the reference and we label 7. Finding the caption at its
+  `Figure N` prefix inside a joined block is ~80 lines and one cycle; the ceiling is 5 rows, `same`
+  40 → 45, caption recall 7/12 → 12/12. Risk: splitting a block loses its placed cover (C182).
+- *Column order*: the two-column papers already read at 98.5–99.2%, and the corpus's inversions are 51
+  of 1,726 pairs. A column build's ceiling is **4 to 9 pairs**, all on papers that are nearly right; the
+  documents that lose the most order have no columns at all. C193 measured one gutter rule and found it
+  inert, so the next attempt must start from a page where a boundary is actually misread.
+
+**Do next.** One cycle on the captions, measured against the ratchet like every other. Do not build a
+column rule without a page and a pair that say where the reading goes wrong.
+
+**What is blocked on the owner:** nothing left in the code. Pushes are local-only by agreement; the
+last one is `c6b571a` (15 commits, skipped CI with an empty `[skip ci]` commit). The Windows desktop leg
+(Tauri, vcpkg) and code signing still need a Windows host.
