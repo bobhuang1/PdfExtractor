@@ -876,9 +876,6 @@ fn label_scores(rows: &[Row]) -> Vec<LabelScore> {
             .iter()
             .map(|block| label_group(&block.label))
             .collect();
-        // A row that holds an item of the reference's and no block of ours can still answer it:
-        // that is what `Contained` means where the block covering it stands on its own (C214).
-        let by_place = row.verdict == Verdict::Contained;
         for label in &ours {
             let score = scores
                 .entry(label.to_string())
@@ -896,7 +893,7 @@ fn label_scores(rows: &[Row]) -> Vec<LabelScore> {
                 .entry(label.to_string())
                 .or_insert_with(|| LabelScore::new(label));
             score.theirs += 1;
-            if !ours.is_empty() || by_place {
+            if !ours.is_empty() {
                 score.theirs_answered += 1;
             }
             if ours.contains(label) {
@@ -1932,10 +1929,7 @@ pub fn compare_documents(ours: &Value, reference: &Value) -> (Vec<Row>, Summary,
     // Last, so that it speaks only for what nothing else claimed: an item with no
     // letters in it is answered by the words, by the fold or by the boxes where any of
     // them can, and is *placed* only where none of them can.
-    let rows = place_letterless(rows);
-    // An item standing alone whose box one of our blocks covers is answered by where it lies,
-    // and the answer is recorded on the item: nothing moves, and the row keeps its verdict (C214).
-    let mut rows = answer_covered_items(rows);
+    let mut rows = place_letterless(rows);
     // The measurements are taken from the rows *before* they are cut to `MAX_ROWS`: what a
     // label cost or what no row answers is a fact about the comparison, not about how many
     // rows the panel had room to list — and the per-page picture is taken the same way.
@@ -3082,62 +3076,6 @@ fn pair_identical_tables(rows: Vec<Row>) -> Vec<Row> {
 /// Only what nothing else claimed is looked at, and only an item that published a box:
 /// placing an item takes a place to name, and a document without geometry — every flow
 /// format — is compared exactly as before.
-/// Answer a reference item that stands on a row of its own with the block of ours whose box
-/// covers it.
-///
-/// Nothing is moved and nothing of the reference's leaves its row: the item keeps its place
-/// and its own row, and the row's verdict becomes `Contained`, which is what the comparison
-/// says about an item lying inside one of our blocks. Only a row whose every item is covered
-/// changes, so a row that holds one covered and one uncovered item is left alone: half a
-/// verdict would say the row's own words disagree with its verdict.
-///
-/// The covering block must stand on a row of its own (`OursOnly`): where our block is already
-/// paired or differs, the row says something the words decided, and position must not
-/// overwrite it (C214).
-fn answer_covered_items(mut rows: Vec<Row>) -> Vec<Row> {
-    let covering: Vec<(Place, String)> = rows
-        .iter()
-        .filter(|row| row.verdict == Verdict::OursOnly && row.theirs.is_empty())
-        .flat_map(|row| row.ours.iter())
-        // A formula is not a reading of prose: an equation of ours in a paragraph's box is
-        // the finding the panel exists to show, not an answer to it.
-        .filter(|block| block.kind == Kind::Text && label_group(&block.label) != "formula")
-        .filter_map(|block| block.place.map(|place| (place, normalised(&block.text))))
-        .collect();
-    if covering.is_empty() {
-        return rows;
-    }
-    for row in rows.iter_mut() {
-        if row.verdict != Verdict::TheirsOnly || !row.ours.is_empty() || row.theirs.is_empty() {
-            continue;
-        }
-        // A placeholder has no letters of its own, and an equal text is the same words read
-        // as one item: those two, and nothing else, are what a covering block can answer. A
-        // picture is a reading of its own, and a line of prose beside an equation does not
-        // read the equation.
-        let answered = |item: &Block| {
-            if item.kind != Kind::Text {
-                return false;
-            }
-            let words = normalised(&item.text);
-            let same_words = !words.is_empty() && covering.iter().any(|(_, text)| *text == words);
-            let placeholder = !words.chars().any(char::is_alphanumeric);
-            (placeholder || same_words)
-                && item.place.is_some_and(|place| {
-                    covering
-                        .iter()
-                        .any(|(box_, _)| overlap(*box_, place) >= PLACE_OVERLAP)
-                })
-        };
-        if !row.theirs.iter().all(answered) {
-            continue;
-        }
-        row.verdict = Verdict::Contained;
-        row.note = Some("the block of ours that covers it reads other words".to_string());
-    }
-    rows
-}
-
 fn place_letterless(mut rows: Vec<Row>) -> Vec<Row> {
     for row in rows.iter_mut() {
         let ([], [item]) = (row.ours.as_slice(), row.theirs.as_slice()) else {
@@ -3615,8 +3553,7 @@ fn contained_in(ours: &Block, ours_key: &Key, theirs: &Block, theirs_key: &Key) 
 fn pair_notes(rows: Vec<Row>) -> Vec<Row> {
     let is_note = |label: &str| label == "footnote";
     // Where each unanswered note of ours stands, by its words.
-    let mut loose: std::collections::BTreeMap<String, Vec<usize>> =
-        std::collections::BTreeMap::new();
+    let mut loose: std::collections::BTreeMap<String, Vec<usize>> = std::collections::BTreeMap::new();
     for (index, row) in rows.iter().enumerate() {
         if row.verdict != Verdict::OursOnly || !row.theirs.is_empty() {
             continue;
