@@ -792,7 +792,9 @@ fn table_cell_html(cell: &TableGridCell, text: &str) -> String {
         out.push_str(&format!(" colspan=\"{}\"", cell.col_span));
     }
     out.push('>');
-    out.push_str(text);
+    // A cell holds paragraphs, and the lines between them are what it holds (C188): a
+    // newline in its text is a line break in the report, not a space the reader cannot see.
+    out.push_str(&text.replace('\n', "<br>"));
     out.push_str("</td>");
     out
 }

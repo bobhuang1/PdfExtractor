@@ -10961,3 +10961,29 @@ pages are split by the XY-cut above it, and their order is already 98.5–99.2%.
 **Refused and reverted byte-identical.** A rule that changes no output is not a rule this project can
 defend; `git status` is clean and the corpus report is **16 passed**. The column model's next candidate
 must be found on a page where a boundary is actually misread, and this cycle's census did not find one.
+
+## C196 — the redline showed a cell's two lines as one (2026-12-09)
+
+**What the full gate found.** The suite was **1,514 passed, 3 failed**: the three docx redline tests
+that render a merged table cell —
+`docx_redline_renders_a_changed_table_cell_as_a_structured_table`,
+`docx_redline_keeps_cell_markers_on_values_after_a_row_is_inserted` and
+`..._after_a_row_is_removed`. All three failed on the same assertion: the merged cell was expected as
+`<td rowspan="2">North South</td>`.
+
+**Why.** C188 made a table cell keep the line between its paragraphs, so the cell's text is
+`North\nSouth`. The redline wrote that text straight into the cell, and the assertions still asked for
+the space-joined words.
+
+**The fix.** `table_cell_html` turns a cell's newlines into `<br>`. A report is HTML, where a raw
+newline collapses to a space, so the two lines have to be a line break to be two lines. The three
+assertions expect `<td rowspan="2">North<br>South</td>`, and the negative check that the cell is not
+`North South | 42 | 7` stays as it is.
+
+**The full suite afterwards.** **rc=0 in 463 s, 105 targets, 1,517 passed, 0 failed, 1 ignored**
+(`preview_cost`). The redline target is **19 passed**; the formats goldens are **11 passed** and did not
+move, so no report golden changes.
+
+**The two items this cycle was asked for were already in place.** `FORMULA_COUNTS` is gone and the
+docling test reads `compare-baseline.json`; both `.doc` bridge tests (and the refusal test) set
+`PDFE_CACHE_DIR` to their own workspace folder. Neither caused a failure in this run.
