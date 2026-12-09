@@ -123,9 +123,10 @@ Examples:
 
 A root manifest, Cargo.lock or an unknown path selects the full suite; a change
 under scripts/ selects the test-runner self-tests. A change to
-.github/workflows/release.yml, a change to scripts/archive_guards_test.py and
-every --full run also run the archive guard check, which reads the release
-workflow's publishing step. README/plan/docs select the CLI documentation
+.github/workflows/release.yml, to an action under .github/actions/, to
+scripts/archive_guards_test.py and every --full run also run the archive guard
+check, which reads the release workflow's publishing step and checks that every
+local action it calls resolves and is well formed. README/plan/docs select the CLI documentation
 test; a top-level integration-test file selects that target.
 A test-data fixture selects the targets listed for it in
 scripts/fixture-owners.tsv, or the full suite when it has no owner. A `dir/*`
@@ -861,9 +862,10 @@ select_path() {
             SELECT_ALL=1
             SELECT_ALL_REASON="broad input $path"
             ;;
-        .github/workflows/*)
-            # The archive guards read the release workflow; a change to it is
-            # checked by running them rather than by a cargo target.
+        .github/workflows/*|.github/actions/*)
+            # The archive guards read the release workflow and the local actions
+            # it calls; a change to either is checked by running them rather
+            # than by a cargo target.
             ARCHIVE_GUARDS=1
             ARCHIVE_GUARDS_REASON="changed path $path"
             ;;

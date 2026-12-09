@@ -19,6 +19,7 @@ Needs PyYAML (`python3 -m pip install pyyaml`). Run it from anywhere:
 
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tarfile
@@ -48,6 +49,52 @@ def step_script() -> str:
         raise SystemExit(f"{WORKFLOW} has {len(steps)} '{STEP}' steps, not one")
     # The workflow installs the Tesseract runtime; the fake archives need none.
     return "\n".join(l for l in steps[0]["run"].splitlines() if "apt-get" not in l) + "\n"
+
+
+def check_actions() -> list[str]:
+    """Every local action the workflow calls must resolve and be well formed."""
+    problems = []
+    spec = yaml.safe_load(WORKFLOW.read_text())
+    refs = sorted(
+        {
+            step["uses"]
+            for job in spec["jobs"].values()
+            for step in job["steps"]
+            if str(step.get("uses", "")).startswith("./.github/actions/")
+        }
+    )
+    for ref in refs:
+        path = ROOT / ref / "action.yml"
+        if not path.is_file():
+            problems.append(f"{ref} has no action.yml")
+            continue
+        try:
+            action = yaml.safe_load(path.read_text())
+        except yaml.YAMLError as error:
+            problems.append(f"{path} is not YAML: {error}")
+            continue
+        if action.get("runs", {}).get("using") != "composite":
+            problems.append(f"{path} is not a composite action")
+            continue
+        steps = action["runs"].get("steps", [])
+        ids = {step["id"] for step in steps if step.get("id")}
+        for index, step in enumerate(steps):
+            if "run" not in step:
+                continue
+            if not step.get("shell"):
+                problems.append(f"{path} step {index} has no shell")
+            else:
+                script = pathlib.Path(tempfile.mkstemp(suffix=".sh")[1])
+                script.write_text(step["run"] + "\n")
+                checked = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
+                script.unlink()
+                if checked.returncode != 0:
+                    problems.append(f"{path} step {index} is not valid shell: {checked.stderr.strip()}")
+        for name, output in (action.get("outputs") or {}).items():
+            for used in re.findall(r"steps\.([A-Za-z0-9_-]+)\.outputs", str(output.get("value", ""))):
+                if used not in ids:
+                    problems.append(f"{path} output {name} names step '{used}', which has no id")
+    return problems
 
 
 def run_case(work: pathlib.Path, name: str, version: str, tessdata: bool):
@@ -86,7 +133,12 @@ def run_case(work: pathlib.Path, name: str, version: str, tessdata: bool):
 
 def main() -> int:
     script = step_script()
-    problems = []
+    print("--- actions")
+    problems = check_actions()
+    if problems:
+        print(f"    {len(problems)} problem(s) with the local actions; see the verdict")
+    else:
+        print("    every local action the workflow calls resolves and is well formed")
     with tempfile.TemporaryDirectory(prefix="archive-guards-") as raw:
         work = pathlib.Path(raw)
         (work / "step.sh").write_text(script)

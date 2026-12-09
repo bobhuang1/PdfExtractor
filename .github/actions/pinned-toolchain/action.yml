@@ -9,6 +9,8 @@ outputs:
 runs:
   using: composite
   steps:
+    # Bash on every platform, named rather than taken by default: the sed read
+    # is POSIX, and the Windows default shell has no sed or $(...) in this form.
     - name: The channel `rust-toolchain.toml` pins
       id: channel
       shell: bash

@@ -169,9 +169,11 @@ path (custom test targets are resolved through cargo metadata) or
 `crates/<crate>#lib`. A fixture with no ownership row, and broad inputs
 (root manifest, `Cargo.lock`, or an unknown path), fall back to the full suite.
 A change under `scripts/` selects the runner's focused self-tests instead.
-A change to `.github/workflows/release.yml` or `scripts/archive_guards_test.py`,
-and every `--full` run, also runs the archive guard check: the three cases the
-publish step must refuse or accept, against fake release archives.
+A change to `.github/workflows/release.yml`, to an action under
+`.github/actions/`, or to `scripts/archive_guards_test.py`, and every `--full`
+run, also runs the archive guard check: the three cases the publish step must
+refuse or accept, against fake release archives, plus a check that every local
+action the workflow calls resolves and is well formed.
 `--package NAME` selects one crate without dependents; `--changed`
 is the dependency-aware form. Use `--path FILE` from an editor and `--list` to
 inspect a run without executing it. `--explain` adds the changed paths and
