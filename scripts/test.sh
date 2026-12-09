@@ -122,8 +122,11 @@ Examples:
   ./scripts/test.sh --self-test             # test the runner itself
 
 A root manifest, Cargo.lock or an unknown path selects the full suite; a change
-under scripts/ selects the test-runner self-tests. README/plan/docs select the
-CLI documentation test; a top-level integration-test file selects that target.
+under scripts/ selects the test-runner self-tests. A change to
+.github/workflows/release.yml, a change to scripts/archive_guards_test.py and
+every --full run also run the archive guard check, which reads the release
+workflow's publishing step. README/plan/docs select the CLI documentation
+test; a top-level integration-test file selects that target.
 A test-data fixture selects the targets listed for it in
 scripts/fixture-owners.tsv, or the full suite when it has no owner. A `dir/*`
 row matches every descendant and the directory itself; an extension row such as
@@ -254,6 +257,7 @@ EXPLAIN=0
 JSON=0
 SELF_TEST=0
 RUNNER_SELF_TEST=0
+ARCHIVE_GUARDS=0
 TIMINGS_FILE="$ROOT/target/test-runner-timings.tsv"
 FAILED_SPECS_FILE="$ROOT/target/test-runner-failed.tsv"
 FAILED_SPECS=()
@@ -612,6 +616,7 @@ declare -A EXPLICIT_REASONS=()
 declare -A COMMAND_REASONS=()
 declare -A PACKAGE_DEPS=()
 SELF_TEST_REASON=""
+ARCHIVE_GUARDS_REASON=""
 SELECT_ALL_REASON=""
 while IFS=$'\t' read -r kind relative_name first second third; do
     case "$kind" in
@@ -856,8 +861,18 @@ select_path() {
             SELECT_ALL=1
             SELECT_ALL_REASON="broad input $path"
             ;;
+        .github/workflows/*)
+            # The archive guards read the release workflow; a change to it is
+            # checked by running them rather than by a cargo target.
+            ARCHIVE_GUARDS=1
+            ARCHIVE_GUARDS_REASON="changed path $path"
+            ;;
         scripts|scripts/*)
             add_runner_self_test "changed path $path"
+            if [[ $path == scripts/archive_guards_test.py ]]; then
+                ARCHIVE_GUARDS=1
+                ARCHIVE_GUARDS_REASON="changed path $path"
+            fi
             ;;
         crates/*)
             if dir=$(dir_from_path "$path"); then
@@ -937,6 +952,10 @@ elif [[ $MODE == changed ]]; then
     fi
 else
     select_all_packages "--full${SHARD:+ --shard $SHARD}"
+    # The suite a tag gate runs includes the archive guards: the publishing
+    # step is shell, so no cargo target would otherwise read it.
+    ARCHIVE_GUARDS=1
+    ARCHIVE_GUARDS_REASON="--full"
 fi
 
 if [[ $EXPLAIN -eq 1 && $JSON -eq 0 ]]; then
@@ -1728,19 +1747,28 @@ if ((JSON)); then
     exit 0
 fi
 
+if [[ $LIST_ONLY -eq 1 ]]; then
+    for spec in "${RUN_SPECS[@]}"; do
+        command_line "$spec"
+    done
+    exit 0
+fi
+
+# The archive guards read the release workflow, so they run with the full
+# suite and whenever the workflow or their own script changes. They are not a
+# cargo target, so they are run here rather than through RUN_SPECS. A sharded
+# run keeps them in its first shard.
+if ((ARCHIVE_GUARDS)) && [[ -z $SHARD || ${SHARD%%/*} == 1 ]]; then
+    note "archive guards: python3 scripts/archive_guards_test.py (${ARCHIVE_GUARDS_REASON:-selected})"
+    python3 "$ROOT/scripts/archive_guards_test.py"
+fi
+
 if ((${#RUN_SPECS[@]} == 0)); then
     if [[ -n $SHARD ]]; then
         note "shard $SHARD has no selected test targets"
     else
         note "nothing selected; use --full for the release suite"
     fi
-    exit 0
-fi
-
-if [[ $LIST_ONLY -eq 1 ]]; then
-    for spec in "${RUN_SPECS[@]}"; do
-        command_line "$spec"
-    done
     exit 0
 fi
 
