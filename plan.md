@@ -809,3 +809,44 @@ block of ours that covers its box, with no row changing class, fires — and the
 away instead of adding one: `irs_f1040` placed items 359 → 351, `math_seq2seq` 12 → 0, `tracemonkey`
 52 → 0. Three builds (C170, C197, C206) now agree: a letterless item is either placed or unanswerable,
 and there is no covering-block rule left to make. No further comparison rule will be built on it.
+
+## Closed question: moving reference items between rows
+
+Every build that moves a reference item onto another row has been measured and refused. Four shapes
+were tried; the numbers below are the ones that refused each.
+
+**Shapes 1–2: the letterless item placed, and placed on the covering block's row (C170, C175, C176).**
+C170 took the 49 letterless items whose box a block of ours covers and gave each a `Placed` row: census
+487 → 438 exactly as priced, and the ratchet refused on `math_seq2seq` (10 placed rows for 12 items →
+26 for 28, its drawings 2 pictures for 12 boxes → 6 for 28) and `arxiv_attention` (1 picture for 1 box →
+4 for 5). C175 moved the place onto the covering block's row instead: the census did not move at all
+(487), 424 placed items collected onto 486 across 20 fewer rows, and recall fell because `label_scores`
+skips placed rows — `irs_f1040` `list_item` 34 → 24 and `text` 438 → 389, `tracemonkey` 33 → 35→33,
+`arxiv_attention` pictures 6 → 5. C176 took the item off its row entirely and refused for the same
+reason.
+
+**Shape 3: the equal-text fold (C173, C198).** Dropping `comparable` from `contained_in`'s letterless
+arm and letting a table hold one folds 11 of the 49: census 485 (then 487) → 474, and the ratchet
+refuses on three mathematics documents — `math_gan` differs 48 → 50, `math_layernorm` 78 → 79,
+`math_seq2seq` 80 → 84. Re-measured in C198 with the same guard kept and the same numbers: the cost is
+the equations' letters, which the two producers never write the same way.
+
+**Shape 4: the equal text taken without the formula guard (C174).** The same fold on the equality arm
+alone: 27 items become 35, census 487 → 452, and a fourth document is refused — `arxiv_attention` rows
+only ours 67 → 70 with 21 of them a piece of one item, `basicapi` differs 1 → 2, `irs_f1040` 20 → 22,
+`math_seq2seq` recall 246 → 245 and placed 10 for 12 → 11 for 13. C189 re-ran it on today's tree: same
+four places, same 452.
+
+**And the covering-block answer (C197, C206) — the placeholder half of the shape below.** C197 searched
+blocks whose row held nothing of the reference's and found none (best share of the smaller box 0.000
+over 2,510 pairs). C206 searched every block and fired: the census stayed at **485** — those items were
+already answered by their `Placed` rows — while `irs_f1040`'s placed items fell 359 → 351,
+`math_seq2seq` 12 → 0 and `tracemonkey` 52 → 0.
+
+**The one shape left, and it is not built.** A comparison rule in which a **placeholder or equal-text
+item agrees with the block that covers its box while both rows keep their class**: the item is not
+moved to another row, the block's row is not folded into, and neither row's verdict changes — the
+agreement is recorded where the item already stands. The placeholder half of it is what C197 and C206
+measured from the moving side, so the first measurement of this shape must show the census falling
+*without* the placed count falling; if the placed rows pay again, the shape is closed with the other
+four.
