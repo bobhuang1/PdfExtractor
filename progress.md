@@ -10987,3 +10987,35 @@ move, so no report golden changes.
 **The two items this cycle was asked for were already in place.** `FORMULA_COUNTS` is gone and the
 docling test reads `compare-baseline.json`; both `.doc` bridge tests (and the refusal test) set
 `PDFE_CACHE_DIR` to their own workspace folder. Neither caused a failure in this run.
+
+## C197 — a placeholder answered by the covering block, measured and refused as inert (2026-12-09)
+
+**The rule, as asked for.** A reference item with no letters that stands alone on its row is answered
+by the block of ours whose box covers it: not a row of its own, not a row that differs.
+`answer_placeholders` ran after the fold and the note pairing and before `place_letterless`. It took
+the item onto the row of a covering block of ours — a text block, not a formula — that held nothing of
+the reference's yet, and set that row `Contained`, by place.
+
+**Measured: it never fires.** Corpus ratchet **16 passed**, no held number falls, and the unanswered
+census is **485 before and 485 after** the rule (measured twice: HEAD without it, then with it). The
+debug counter on `irs_f1040` says why:
+
+```
+candidates=359 targets=20 answered=0 with_place=359 same_page_pairs=2510 best_overlap=0.000
+item=Place { page: 1, left: 396.0, top: 490.0, right: 398.2, bottom: 497.0 }
+```
+
+**Why.** `irs_f1040`'s 359 placeholders are thin boxes — 2 pt wide, 7 pt tall, a dot of a leader — and
+they lie on rows our blocks already share with the reference's own items. The rows of ours that stand
+with nothing of the reference's are **20**, and none of them covers a placeholder: over 2,510 same-page
+pairs, the best share of the smaller box is **0.000**. The relationship the refusal imagined — a
+placeholder standing inside a block of ours that stands alone — does not occur at row level.
+
+**What this says about the residual.** The 359 placeholders of `irs_f1040` are not unanswered: the
+placement rule (`place_letterless`) answers every one of them, and it never asks whether a block
+covers the box. The census's 485 is therefore not a place where "the block that covers it" is the
+missing rule; this build could not move it by a single item.
+
+**Refused and reverted byte-identical.** `git status` is clean and the corpus report is **16 passed**
+with the census at **485**. A rule that fires zero times cannot be defended, and no held number moved
+in either direction.
