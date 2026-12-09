@@ -10805,3 +10805,36 @@ earlier costs agreement with the reference's own order (it reads a line's text b
 remaining 98 crossings are a *pairing* question again, not a placement one. On this document the
 readings' orders differ because Docling reads the caption with the line and we read the box beside
 it — and that difference cannot be closed by moving a box.
+
+## C184 — the grid read row by row, and refused (2026-12-09)
+
+**The census first.** `irs_f1040` compares in 210 rows: 30 same, 78 differ, 30 contained, 20 only ours,
+23 only the reference's, 29 placed. Our 8 grids appear as **8 rows**, each `Contained`, and each of
+them absorbs four to six items of the reference at once: one row of ours holds
+`6b`, `7a Capital gain…`, `7a`, `8 Additional income…`, `8`. The reference reads a form's line as a
+label *and* its number; we read the whole grid as one block. So the crossings are inside those 8
+contained rows, and the number of items a row holds is the reason.
+
+**The rule built: a grid row is one line.** After layout, each table element is unrolled into one text
+item per row, its cells joined in the order they stand — a row is what the reference reads as a line.
+
+**Measured: refused, and hard.** Seven documents read worse:
+
+- `irs_f1040`: **form items placed 359 → 19** (29 rows → 3), **rows that differ 78 → 87**.
+- `arxiv_attention`: **rows only ours 67 → 86** (26 a piece of one item), **rows only the reference
+  26 → 29**, **table recall answered 3 → 0 of the reference's 4**, agreed 3 → 0, order 99.173% →
+  99.168%.
+
+The placed count is the cause, again: the reference's dot leaders are placed only where a block of
+ours covers them, and a grid is that block. Without the grid, 340 placed items lose their cover and
+fall back to one-sided rows.
+
+**Refused and reverted byte-identical.** `git status` is clean; corpus report **16 passed**, census
+487, headings 227 of 234, `irs_f1040` back to 78 differs and 359 placed items. Nothing was committed
+but this record.
+
+**What it closes.** C181 refused the same unrolling at the layout stage for the same reason; this
+cycle shows the pipeline stage pays it too, and that the crossings are *inside* a contained row, not
+between rows. A grid of a form cannot be split into lines while the placed drawing needs the grid to
+cover the leaders. Round 8's checkbox-and-grid residual on `irs_f1040` is closed as a reading
+question that the placement rules forbid.

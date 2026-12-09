@@ -695,3 +695,10 @@ into its line loses the reference's own label (agreement 47 → 13); inserting t
 it stands on lowers the order (96.733% → 95.925%) and agreement (47 → 43). Both reverted
 byte-identical. The landing rule — the box before the first block that starts below it — is the best
 of the three, so this boundary is closed as a placement question.
+
+**The grid read row by row refused (C184).** Unrolling a grid into one text item per row — a row
+being the line the reference reads — is refused harder than C181's version: seven documents worse,
+`irs_f1040`'s placed items 359 → 19 and its differs 78 → 87, `arxiv_attention` table recall 3 → 0 and
+rows only ours 67 → 86. The crossings are inside the eight contained rows, and the placed drawing
+needs a grid to cover its leaders, so this residual is closed as a reading question the placement
+rules forbid.
