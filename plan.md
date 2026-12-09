@@ -789,3 +789,16 @@ column boundary is closed with evidence and no further gutter or band rule will 
 of 132) are the next two. The first build: a paragraph the reference calls `list_item` and that begins
 at a list gutter or with a marker our own reading dropped. Measure against the ratchet as always; the
 held number to protect is `list_item` agreement, which may rise but must not fall.
+
+**The list-item target refused at its biggest family (C203).** The 221 met-but-mislabelled list items
+are mostly the bibliography: our block carries the marker (`[5]Kyunghyun Cho…`) and the reference's item
+does not, and none of the reference's 301 items begins with a bracketed number. Taking `[5]` as a marker
+answers 2 items and costs 30 rows (`arxiv_attention` 67 → 72 only ours, `math_gan` 48 → 64 differs,
+`tracemonkey` 144 → 146). The marker is part of the words in one reading and not in the other, so this
+is a convention, not a reading fault.
+
+**What the label table actually says.** `list_item` recall 45.2% is not 140 missed readings: 62 of the
+301 are already labelled right, 221 are met inside our blocks, and most of those differ by the
+convention above. `caption` (30 of 56) and `formula` (86 of 132) are reading gaps of a similar size.
+No further label rule will be built that moves a marker out of the text; the next reading work, if any,
+is a family the panel names by document, not by label.
