@@ -11222,3 +11222,40 @@ Run cold: `PDFE_CACHE_DIR=$(mktemp -d) DOCLING_PY=… ./scripts/test.sh --full -
 docling test reads `compare-baseline.json`; `cli_test.rs` sets `PDFE_CACHE_DIR` in **3** places, so all
 three bridge tests own their cache. The three failures this cycle was asked about were the redline tests
 C196 fixed, and this run confirms they stay fixed.
+
+## C205 — the line across the gutter, measured and refused twice (2026-12-09)
+
+**What the census said.** `tracemonkey` page 8's paragraphs are interleaved: `Every time the trace
+recorder emits a LIR instruction, the in- Figure 9. Tagged values… struction is immediately pa…`. The
+row itself is cut (the instrumentation shows a left cell at 54–293 and a right cell at 317–556, 24 pt
+apart, past the row's own 13.4 pt break), and the **logical-line join** puts the two back together
+because no gutter was found on the page to mark the cut.
+
+**The rule.** Two runs on one baseline further apart than the row's own break are two lines: `far_apart`
+in the line join, the same gap `runs_of` cuts at.
+
+**First measurement — a heading lost.** Census **485 → 454** (31 items), but `irs_f1040` loses a heading,
+6 → 5 of 6, and the panel fails: 227 of 234 headings becomes 226.
+
+**Second measurement — prose only.** The rule restricted to runs longer than `PROSE_CELL_CHARS` (a form's
+label and value are one item). Four documents read worse:
+
+| document | before | with the rule |
+|---|---|---|
+| `tracemonkey` rows that differ | 144 | **156** |
+| `tracemonkey` rows only ours | 97 | **125**, 41 of them a piece of one item |
+| `tracemonkey` reading order | 98.565% | **98.436%** over 187 |
+| `tracemonkey` placed items | 52 in 32 rows | **39** |
+| `math_batchnorm` rows that differ | 98 | **103**, only ours 73 → **105** |
+| `math_layernorm` rows that differ | 78 | **80** |
+| `irs_f1040` rows that differ | 78 | **79** |
+
+**Why.** The interleaving is real, but the two halves of the interleaved line are **one item to the
+reference** as well: Docling reads the left column's line and the right column's line as the same block
+when they stand on one baseline. Splitting them at our end answers 19 to 31 items and costs 40 rows on
+the documents that carry columns. The page's own columns are not a line boundary; they are a block
+boundary, and the XY-cut is where a block boundary is made — C201 measured that and it cost eight
+documents.
+
+**Refused and reverted byte-identical.** `git status` is clean, corpus **16 passed**, census **485**,
+headings **227 of 234**, `tracemonkey` 144 differs and 97 only ours.
