@@ -44,7 +44,9 @@ C141's reference-list reading and C149's hanging split have moved `text` and `li
 | `list_item` | 184 | 136 / 301 | 45.2% |
 
 Headings: **227 of 234**. Reading order on `tracemonkey`: **98.6% of 183 matched blocks**. Census:
-**487** reference items on no row of ours (331 text, 172 bare; 46 formula, all bare). Corpus cost:
+**485** reference items on no row of ours (331 text, 172 bare; 46 formula, all bare); **3,133 rows**
+(857 same, 86 notation, 723 differ, 341 contained, 556 only ours, 485 only the reference's, 85 placed),
+the order score over **1,726 pairs with 49 inverted**. Corpus cost:
 **18.73 s / 250 MiB** for 62 documents (C93); a four-document legacy batch **5.98 s** (C94).
 
 ## What round 4 was for
@@ -879,13 +881,14 @@ pairs and no heading, and every route to it costs more. Do not build it.
 
 ## The ceiling of each held number (C211)
 
-The corpus today: **3,135 rows** — 855 same, 723 differ, 558 only ours, 487 only the reference's;
-**1,726 order pairs** with 51 inverted; census **485**; label recall `text` 2,155/2,919, `list_item`
-136/301, `caption` 30/56, `formula` 86/132.
+The corpus today: **3,133 rows** — 857 same, 86 notation, 723 differ, 341 contained, 556 only ours,
+485 only the reference's, 85 placed; **1,726 order pairs** with **49 inverted** (the sum of
+`(1 − order) × orderPairs` over the baseline, which C220's accept cut from 51); census **485**; label
+recall `text` 2,155/2,919, `list_item` 136/301, `caption` 30/56, `formula` 86/132.
 
 | number | realistic ceiling | on what evidence | what it costs |
 |---|---|---|---|
-| **order** | **+3 pairs**: `tracemonkey` 98.565% → 100%; corpus 1,726 pairs with 51 inverted → 48 | C200 named the three pairs; `arxiv_attention`'s one is the reference's own error | the only untested route is ordering the *narrow* blocks of a two-column page as columns and leaving the merged ones alone; it changes no text |
+| **order** | **+3 pairs**: `tracemonkey` 98.565% → 100%; corpus 1,726 pairs with 49 inverted → 46 | C200 named the three pairs; `arxiv_attention`'s one is the reference's own error | the only untested route is ordering the *narrow* blocks of a two-column page as columns and leaving the merged ones alone; it changes no text |
 | **census** | **−11**, 485 → 474 — priced, measured three times, refused; the −21 route is refused at C217 | C173/C198 measured exactly 11; C222 re-measured it on today's tree with the accepted baseline and got the same 11 | 6 differing rows on three mathematics documents: `math_gan` 48 → 50, `math_layernorm` 78 → 79, `math_seq2seq` 80 → 84 (C222) |
 | **recall** | **+11 agreed items**: `caption` 30 → 38, `list_item` 136 → 139 | 8 captions and 3 list items are met with the wrong label today | rows: C203 took 30 rows for 2 items of the same family |
 | **rows** | **0** | every rule measured since round 8 raised `differs` or `only ours`; the split rule (C210) took 7 census items for 6 documents of worse rows | — |
@@ -957,7 +960,7 @@ and the invariant row split.
 
 **The tree.** Full workspace gate: **exit 0, 105 targets, 1,517 passed, 0 failed, 1 ignored**, no
 warnings. Corpus ratchet **16 passed**, all 61 documents at or better. Census **485**, headings **227 of
-234**, **3,135 rows** (855 same, 723 differ, 558 only ours), **51 inverted order pairs of 1,726**, placed
+234**, **3,133 rows** (857 same, 723 differ, 556 only ours), **49 inverted order pairs of 1,726**, placed
 **85 rows for 424 items**. The three rounds this plan ended on — the heading cut (C218), the in-place
 placeholder answer (C214/C217) and the column model (C201–C213) — are all closed, and what is left of the
 census is reading, not comparison.
@@ -967,7 +970,7 @@ census is reading, not comparison.
 | item | state |
 |---|---|
 | the baseline's deliberate accept | **taken (C220).** The stale numbers were the note work: reading a note at its mark (C167/C178/C180) is worth `calibre_demo`'s order 87.57% → 90.50%, and pairing a note by its words (C179) the rows 117 → 115, `same` 84 → 86, `oursOnly` 7 → 5, `theirsOnly` 19 → 17 and `footnote` answered 0 → 2. Seven fields changed, all on that document, all improvements. |
-| pushing the branch | the owner's: **28 commit(s)** are on `main` on top of `origin/main`, unpushed |
+| pushing the branch | the owner's: **39 commit(s)** are on `main` on top of `origin/main`, unpushed |
 | code signing, macOS run, release | owner-only, as listed under **Blocked** |
 | the `.doc` cross-process cache | owner's decision: it puts extracted text at rest |
 | the model-based layout, OCR coverage, fonts, `.doc` pictures, GPU | **Deferred** by this plan, unchanged |
@@ -1013,3 +1016,13 @@ changes because of it.
 **What this round cannot do here, and who owns it.** W2 needs `vcpkg` and the MSVC linker; W1 and W1c need
 a Windows host; M0–M6 need a Mac. Those are the **Blocked** rows, and this round adds their Linux half as
 done rather than leaving the whole row open.
+
+**C224 — the numbers above checked against a fresh report and the last gate.** The corpus report was
+re-run at HEAD and the full gate from a cold cache (**exit 0, 105 targets, 1,517 passed, 0 failed, 1
+ignored**). Five statements that said *today* were stale and are corrected: the census in *Where the
+record stands* (487 → **485**), C211's corpus line (**3,133 rows** — 857 same, 86 notation, 723 differ,
+341 contained, 556 only ours, 485 only the reference's, 85 placed), C211's inversion count and ceiling
+(**49 inverted** of 1,726, so its +3 pair ceiling reads 49 → 46), C215's *The tree* (the same rows and
+inversions), and the ledger's push row (**39 commits**). Everything else the two files state as current
+matched the report line for line — see `progress.md`, C224, for the list. The 487s that remain are the
+dated records of rounds 7 and 8, where that was the number.

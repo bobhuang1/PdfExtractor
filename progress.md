@@ -11693,9 +11693,10 @@ form small print (5) and `arxiv_attention`'s NIPS 2017 line (1) — and they nev
 so no repetition rule can see them; relabelling a bottom-band line on its band alone is the rule the
 furniture pass's own note refuses (`math_batchnorm`'s page-2 paragraph opens 31.6 pt from the top).
 
-**State.** Tree clean; census **485**, headings **227 of 234**, **3,135 rows**, order **51 inverted of
-1,726**, placed **85 rows for 424 items**, `calibre_demo` now held at its better reading. Nothing is
-pushed; 29 commits sit on `main` on top of `origin/main`.
+**State.** Tree clean; census **485**, headings **227 of 234**, **3,133 rows** (857 same, 723 differ,
+556 only ours, 485 only the reference's), order **49 inverted of 1,726**, placed **85 rows for 424
+items**, `calibre_demo` now held at its better reading. Nothing is pushed; 29 commits sat on `main` on
+top of `origin/main` at this cycle's close, and **39** do today.
 
 ## C222 — the last priced item, re-measured on today's tree and refused (2026-12-09)
 
@@ -11745,3 +11746,40 @@ the archive ships, which is what W2 exists to prove, proved here on Linux.
 teardown, after the output is written, and no status changes because of it. The Windows legs (W2 needs
 vcpkg and the MSVC linker; W1/W1c need a Windows host) and the macOS legs stay blocked and are already
 listed as the owner's.
+
+## C224 — every number the plan and this monitor state as current, checked against a fresh report (2026-12-09)
+
+**What was compared.** The corpus report was re-run at HEAD (`--nocapture`, 16 passed) and the full gate
+was re-run from a cold cache (`PDFE_CACHE_DIR=$(mktemp -d)`, **exit 0, 105 targets, 1,517 passed, 0 failed,
+1 ignored**). Every number presented as today's state in `plan.md` and in this monitor was checked against
+those two runs; figures that are dated records of a cycle's own measurement were left as they were read.
+
+**Corrections (five in `plan.md`, one here).**
+
+| where | said | fresh |
+|---|---|---|
+| `plan.md`, *Where the record stands* | census **487** | census **485** (331 text, 172 bare; 46 formula) |
+| `plan.md`, C211's corpus line | **3,135 rows** — 855 same, 558 only ours, 487 only the reference's | **3,133 rows** — 857 same, 86 notation, 341 contained, 556 only ours, 485 only the reference's, 85 placed |
+| `plan.md`, C211's order line and ceiling | **51 inverted**; "+3 pairs … 51 → 48" | **49 inverted**; "+3 pairs … 49 → 46" |
+| `plan.md`, C215's *The tree* | **3,135 rows** (855 same, 558 only ours), **51 inverted** | **3,133 rows** (857 same, 556 only ours), **49 inverted** |
+| `plan.md`, the ledger's push row | **28 commits** above `origin/main` | **39** (`git rev-list --count origin/main..HEAD`) |
+| this monitor, C221's *State* | 3,135 rows, 51 inverted, 29 commits | 3,133 rows, 49 inverted, 29 then and 39 now |
+
+The row and inversion corrections are the C220 accept's, not new movement: `calibre_demo`'s better
+reading is 115 rows (2 fewer), `same` 84 → 86, only ours 7 → 5, only the reference 19 → 17, and its order
+87.57% → 90.50% takes 3 pairs out of the inverted total. The 49 is the same arithmetic C211 used —
+`(1 − order) × orderPairs` summed over the baseline, 48.6 rounded — and it sums to the **1,726** pairs the
+report prints.
+
+**Verified and left unchanged.** `text` 1,567 / 2,155 of 2,919 (73.8%), `list_item` 184 / 136 of 301
+(45.2%), `caption` 59 / 30 of 56, `formula` 101 / 86 of 132 (65.2%), `table` 90 / 58 of 77,
+`section_header` 235 / 187 of 220, `page_footer` 60 of 70, headings **227 of 234**, `tracemonkey` order
+**98.6% of 183** matched blocks (the baseline's `orderPairs`), census **485**, finer cuts **341**, placed
+**85 rows for 424 items** over **8** pages, the corpus's **61** documents, `calibre_demo` **115 rows / 86
+same / 90.50%**, the suite's **1,518** tests (1,517 passed and `preview_cost` ignored) over **105** targets,
+and the release round's **0.2.0**, **35.7 MB** and its two runs.
+
+**Left as written, because they are records and not claims.** 487 stands in round 7's and round 8's
+opening panels and in C208's pass — it was the census when those were measured — and so do the older
+inversion counts (51, 2,955, 2,895 crossings) in the entries that measured them. The top of `plan.md`
+and the two ledger tables are the places that say *today*, and those are the ones corrected here.
