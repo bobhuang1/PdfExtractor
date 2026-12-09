@@ -10225,3 +10225,37 @@ The real documents' heading crossings — `math_seq2seq` 72, `irs_f1040` 65 — 
 layout tables C164 refused and the form's cell grid. The next candidates, in order: the form's
 checkboxes (`irs_f1040` 53 checkbox × checkbox crossings, a grid read cell by cell) and
 `calibre_demo`'s 509, the largest single flow document outside the two catalogues.
+
+## C167 — the note's place: a footnote is read where its mark stands (2026-12-08)
+
+**Why.** Round 8's first candidate, named by C166. `calibre_demo` held 509 of the residual's 2,955
+crossings, and its largest single class was the notes: **174 of the 509** had a `footnote` on both
+sides of the pair, with no third kind between them. The cause was in the reading, not the measure:
+the DOCX reader pulled `word/footnotes.xml` and `word/endnotes.xml` after the body and appended every
+note at the end of the document, which is Docling's own bug-46 convention for the format — so every
+note crossed every paragraph it came before. A note is displayed at the foot of the page its mark
+stands on; the mark is in the paragraph that refers to it.
+
+**The build.** `w:footnoteReference` and `w:endnoteReference` are empty elements, so they arrive in
+the extractor's empty-element handler: the paragraph records which kind of note it refers to, and at
+its close, the number of items before it (a mark inside a table cell keeps no body position, so that
+note stays at the end). Word writes each note part in the order its marks appear, so the k-th note of
+a part is the k-th mark of that kind; `place_notes` pairs them and inserts each note at its mark,
+walking the items once with a map from position to notes, so two parts placed one after the other
+cannot shift each other's positions. A note the body never refers to keeps its place at the end.
+
+**Measured.** `calibre_demo`'s reading order rose **87.6% → 89.0%**; every other line of the report
+is identical to the run before it — rows 117, ours 84, same 0, notation 3, differs 4, contained 7,
+only ours 19, only the reference's 0, placed 0, agreement 100.0% — and the ratchet passes with
+**16 passed**, no baseline update. The docx parser's own suite is **69** (was 68): the new test pins
+a note between the paragraph that refers to it and the one after it.
+
+**What is left in `calibre_demo`.** The same document's table class: 174 crossings of `table × table`
+and 95 of `table × table`/`list_item` (the table of contents and the demo tables), and the note
+crossings that remain after the move. `irs_f1040`'s checkbox grid (98 of its 165) is the other named
+candidate.
+
+**Checks.** docx parser **69 + 16**, the corpus report **16 passed** with census **487** and headings
+**227 of 234**, `cargo build --workspace` **0 warnings**, `documentation_test` **4 passed** after the
+suite count moved to **1,515**. The workspace gate's three known failures (C165) are untouched by
+this cycle and still stand.

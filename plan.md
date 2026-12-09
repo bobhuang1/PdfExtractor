@@ -164,7 +164,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,514 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,515 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -435,7 +435,7 @@ wall, 665.9 → 604.5 s summed); C115 skips the half turn on a page flush on its
 legacy bridge at 76.3% of the corpus with both candidates priced. `documentation_test`'s apparent
 growth was a cold target directory, not its nested listings (C126).
 
-**Where the suite stands.** 1,514 tests (1 ignored), 105 targets, gate **exit 0** at **611.93 s
+**Where the suite stands.** 1,515 tests (1 ignored), 105 targets, gate **exit 0** at **611.93 s
 wall / 604.5 s summed** on this machine, `compare-baseline.json` unchanged since C121.
 
 **What a round 5 needs, in order.** (1) The column model C17a — the only route to
@@ -555,3 +555,9 @@ documents fell, because their footers were mostly in order.
 the ratchet: the form's checkbox grid in `irs_f1040` (53 crossings) or `calibre_demo`'s 509 are the
 two named. Anything that only moves the score's denominator is closed: C166 measured that shape and
 it loses.
+
+**The note's place (C167).** `calibre_demo`'s 509 crossings are led by the notes: 174 pairs had a
+footnote on both sides, because both readings put every note at the end of the document. Reading
+each note where its `w:footnoteReference` stands takes that document's order **87.6% → 89.0%** with
+every other number on every document unchanged and the ratchet green (16 passed). The same shape
+reads `irs_f1040`'s checkbox grid as the next candidate.
