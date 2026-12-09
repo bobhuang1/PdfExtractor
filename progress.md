@@ -10472,19 +10472,27 @@ covers it), not a folding rule, and it is the next thing to measure if the censu
 ## C174 — the equal-text class priced, built and refused again (2026-12-08)
 
 **The price.** C163 counted 27 items whose whole text is one of our blocks; folding them was priced
-at census **487 → 460**. C170 built it and measured **458**; this cycle built it on the same tree
-without the `comparable` guard on the equality arm, so an item equal to a *formula* block of ours
-folds too.
+at census **487 → 460**. C170 built it as a fold that keeps `comparable` — an item equal to one of our
+**text** blocks folds, and a `formula` block is never a candidate — and measured **458**, refused on
+three documents.
 
-**The build.** `same_words` sits beside `run_of_words` in `contained_in`: same letters, same words,
-same order, and not empty. `run_of_words` asks for a strict part, so an item that repeats a whole
-block is not a run of it; the fold is where an item that *is* the block belongs, and the joining by
-position never pairs a block with itself.
+**What this build changed, against C170's.** Two things, and they are the reason its numbers differ:
+
+1. `same_words` joins `contained_in` **without the `comparable` guard on the equality arm**. The item
+   is folded on its letters alone, so an item equal to one of our **formula** blocks folds too — the
+   class C163 counted as 27 becomes **35**, and the block it folds was never a text block.
+2. That reaches a document C170 never named: **`basicapi`**, whose `differs` goes 1 → 2 (and whose
+   rows go 9 → 8, `contained` 0 → 1). C170's three refusals stand; this build has four.
+
+**The rule itself.** `same_words` sits beside `run_of_words` in `contained_in`: same letters, same
+words, same order, and not empty. `run_of_words` asks for a strict part, so an item that repeats a
+whole block is not a run of it; the fold is where an item that *is* the block belongs, and the joining
+by position never pairs a block with itself.
 
 **Measured.** The census fell **487 → 452** — **35** items, more than C163's 27 because the formula
-equality now counts — and the `contained` rows rose only **2 → 7** across the 40 documents that print
-the panel: most of the 35 land on rows that already had a label. Four documents are worse, and the
-ratchet names the cause itself:
+equality now counts — and the `contained` count rose on every document the fold reached (measured
+again in C189: `arxiv_attention` 27 → 52, `math_seq2seq` 52 → 88, `tracemonkey` 44 → 68, `irs_f1040`
+30 → 42, `calibre_demo` 4 → 6). Four documents are worse, and the ratchet names the cause itself:
 
 | document | before | with the fold |
 |---|---|---|
@@ -10500,8 +10508,16 @@ finer stand alone — the ratchet's "a piece of one item of the reference's" is 
 item's words fall from agreed to contained, which recall counts.
 
 **Refused and reverted byte-identical.** `git status` is clean; the corpus report is **16 passed**,
-census **487**, rows only the reference **487**, headings **227 of 234**, `contained` back to 2.
-Nothing was committed but this record.
+census **487**, rows only the reference **487**, headings **227 of 234**, and every `contained` count
+back to its held value. Nothing was committed but this record.
+
+**Re-measured for this record (C189).** The rule was re-applied to today's tree and run again, because
+the entry above was written from a build the tree no longer holds. The run output says the same four
+places in the same words: `arxiv_attention` rows only ours **67 → 70**, 21 of them a piece of one
+item; `basicapi` rows that differ **1 → 2**; `irs_f1040` **20 → 22**, 3 of them a piece of one item;
+`math_seq2seq` `text` recall **246 → 245 of 268**, form lines placed **10 rows for 12 items → 11 for
+13**. Unanswered reference items **487 → 452**, which is **35** taken. Reverted again byte-identical;
+the corpus report is **16 passed**.
 
 **The class is closed.** Priced at 460, measured at 458 (C170) and 452 (this build), refused both
 times on the same four documents. Folding cannot take an item the reference also reads as its own
@@ -10868,3 +10884,38 @@ formats goldens **11**, markdown goldens **17**, corpus **16**. One golden moved
 
 **Kept.** The cell text is what a reader of the model sees, and `One Three` says the two lines are one
 row of words. The rule costs nothing on the ratchet and is the only defect the six grids have.
+
+## C189 — the C174 record corrected, and its numbers run again (2026-12-09)
+
+**What was wrong.** C174's entry read as though its build were C170's, priced again: it gave the 35
+items and the 452 census without saying that those numbers come from a *different* fold, and it did
+not say that the extra refusal is a document C170 never named. The commit message had it; the record
+did not.
+
+**What the build actually changed, against C170's.** `same_words` joins `contained_in` with the
+`comparable` guard removed from the equality arm, so an item equal to one of our **formula** blocks
+folds as well as one equal to a text block. C170's guarded build took **27** items and measured **458**
+on three refused documents; this one takes **35** and measures **452** on four.
+
+**Checked against a run, not the note.** The rule was re-applied to today's tree and the corpus
+report run with `--nocapture`. It prints, in the ratchet's own words:
+
+```
+4 document(s) now read *worse* than the baseline:
+    arxiv_attention: rows only ours 67 → 70, 21 of them a piece of one item of the reference's
+    basicapi: rows that differ 1 → 2
+    irs_f1040: rows only ours 20 → 22, 3 of them a piece of one item of the reference's
+    math_seq2seq: text recall: agreed 246 → 245 of 268, form line(s) placed: 10 row(s) for 12 item(s) → 11 for 13
+```
+
+Unanswered reference items **487 → 452** (35 taken); `basicapi` 9 rows → 8 with `contained` 0 → 1;
+`contained` rises `arxiv_attention` 27 → 52, `math_seq2seq` 52 → 88, `tracemonkey` 44 → 68,
+`irs_f1040` 30 → 42, `calibre_demo` 4 → 6.
+
+**One claim withdrawn.** The entry said the `contained` rows "rose only 2 → 7". That is not what the
+report shows: `contained` rises on every document the fold reached, as listed above. The 2 → 7 was a
+count of something narrower that the entry did not name, so it is replaced by the measured rise.
+
+**Reverted byte-identical again.** `diff.rs` is back to the tree's text; corpus report **16 passed**;
+`calibre_demo` 115 rows, 86 same, 4 contained; `irs_f1040` 78 differ, 359 placed items. Only this
+record and the `plan.md` paragraph are committed.

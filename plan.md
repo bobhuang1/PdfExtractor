@@ -625,10 +625,12 @@ by the fold's own guard — the holder's row must already hold words of the refe
 that would take them is a comparison rule that lets a placeholder agree with the block covering it,
 not a fold.
 
-**The equal-text class closed (C174).** `same_words` in `contained_in` takes 35 items and the census
-falls 487 → 452, with `contained` rows 2 → 7; refused on `arxiv_attention` (rows only ours 67 → 70,
-21 of them a piece of one reference item), `irs_f1040` (20 → 22), `basicapi` (differs 1 → 2) and
-`math_seq2seq` (recall 246 → 245, placed 10 for 12 → 11 for 13). Reverted byte-identical. Both of
+**The equal-text class closed (C174).** `same_words` in `contained_in`, with no `comparable` on the
+fold — so an item equal to one of our **formula** blocks folds, not only a text block — takes 35 items
+(C170's guarded build took 27) and the census falls 487 → 452. It is refused on four documents,
+one more than C170 had: `arxiv_attention` (rows only ours 67 → 70, 21 of them a piece of one reference
+item), `basicapi` (differs 1 → 2, the new one), `irs_f1040` (20 → 22) and `math_seq2seq` (recall
+246 → 245, placed 10 for 12 → 11 for 13). Reverted byte-identical, and re-measured the same in C189. Both of
 C163's reachable classes are now measured twice and refused; the census's remainder is a reading
 question, not a folding one.
 
