@@ -10539,3 +10539,46 @@ row that covers a placeholder is a row that is already doing work. Taking the it
 work. A placeholder has to be **answered by its own row** — the reference's placeholder agreed with
 the block that covers it, without either row changing class — and that is a comparison rule on the
 existing rows, not a move between them.
+
+## C176 — the item taken off its row and placed, and refused (2026-12-08)
+
+**The build.** A letterless item whose box exactly one block of ours covers — paired with it or not —
+is taken off the row it stood on and given a row of its own marked `Placed`, keeping the row order.
+The row it left keeps what is left of it: a row that held nothing but the item is gone, one that held
+a block of ours becomes "only ours". This is C165's "place it where a block covers the box, paired or
+not" shape, built on a tree that also has the placed rows of `collapse_lines`.
+
+**Measured: refused, and it is not C165's build.**
+
+- Census **487, unchanged**: taking an item off a row and giving it another row answers for the same
+  items, and the count of items with no row does not see class.
+- Rows placed **85 → 81**, and the items they stand for **424 → 309**: 115 items left the placed rows
+  they had been grouped into, because every letterless item of a placed row was taken out and put
+  back one row at a time, so `collapse_lines` regrouped a different set.
+- Four documents worse:
+
+| document | before | with the build |
+|---|---|---|
+| `irs_f1040` `text` answered | 438 of 457 | **204** |
+| `irs_f1040` `text` agreed | 315 | **102** |
+| `irs_f1040` form lines placed | 29 rows for 359 items | **26 for 245** |
+| `math_gan` rows only ours | 79 | **80** (22 a piece of one item) |
+| `math_gan` `text` answered / agreed | 70 / 50 | **69 / 49** |
+| `arxiv_attention` form items placed | 1 | **0** |
+| `tracemonkey` form items placed | 52 | **51** |
+
+**Why.** The split does not stop at items that were on a *paired* row: it also takes the letterless
+items that `collapse_lines` had already grouped into one placed row of a form, and puts each back on
+its own. A form's leader pattern is exactly those items, so `irs_f1040` loses most of the placed items
+that were answering for its text — text answered and agreed halve. The build is therefore not C165's
+438: it disturbs the placed grouping as well as the pairing, and C165's own measurement (438, refused
+on the placed rate) remains the record for that shape.
+
+**Refused and reverted byte-identical.** `git status` is clean; the corpus report is **16 passed**,
+census **487**, rows only the reference **487**, placed **85 rows for 424 items**, headings **227 of
+234**. Nothing was committed but this record.
+
+**What it adds.** Taking an item off its row is not free even when the row is a placed one: a form's
+placed row is a *group* the drawing and the recall both use, and pulling one item out of it moves 115
+items and halved a document's text recall. Whatever shape is tried next must leave placed rows alone
+and work on the pairing, not on the rows.

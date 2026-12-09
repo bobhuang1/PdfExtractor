@@ -640,3 +640,11 @@ items onto 486 across 20 fewer rows, and costs recall because `label_scores` ski
 replaced. Reverted byte-identical. All three ways to take the 49 by moving items between rows are now
 measured and refused; the remaining shape is a comparison rule that lets a placeholder agree with the
 block covering it, on the rows as they stand.
+
+**Taking the item off its row refused (C176).** Splitting a letterless item out of its row into a
+`Placed` row of its own leaves the census at 487 and costs heavily: placed items 424 → 309, and
+`irs_f1040` `text` answered 438 → 204, agreed 315 → 102, because the split also pulls items out of
+the placed rows `collapse_lines` groups a form's line into. `math_gan` rows only ours 79 → 80 with
+`text` 70 → 69 and `arxiv_attention` form items 1 → 0. Reverted byte-identical. This was not C165's
+438 — C165's record stands for that shape — and it shows a placed row is a group that must not be
+taken apart.
