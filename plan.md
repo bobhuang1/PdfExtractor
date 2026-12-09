@@ -561,3 +561,12 @@ footnote on both sides, because both readings put every note at the end of the d
 each note where its `w:footnoteReference` stands takes that document's order **87.6% → 89.0%** with
 every other number on every document unchanged and the ratchet green (16 passed). The same shape
 reads `irs_f1040`'s checkbox grid as the next candidate.
+
+**The order round closes (C168).** After C167 the residual is **2,895** crossings, and the three
+biggest remaining clusters are not order bugs: the form's checkbox cells (54 `irs_f1040` crossings
+where both readings' boxes agree and only the reference's tree differs), `tracemonkey`'s 112 (the
+page's two columns, where boxes interleave and the tree is right), and the two style catalogues
+(1,019 of the 1,179 heading crossings). What is left that a build could fairly take is
+`calibre_demo`'s 174 `table × paragraph` and 105 `table × list_item`: our table where the reference
+has paragraphs, which is a table-versus-list reading question and not a reordering. Round 8's order
+work therefore stops here; the next reading work is either that boundary or the column model.

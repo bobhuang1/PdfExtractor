@@ -10259,3 +10259,42 @@ candidate.
 **227 of 234**, `cargo build --workspace` **0 warnings**, `documentation_test` **4 passed** after the
 suite count moved to **1,515**. The workspace gate's three known failures (C165) are untouched by
 this cycle and still stand.
+
+## C168 — the residual after C167, and the two named candidates closed (2026-12-08)
+
+**Why.** C167 moved the notes and left two candidates named for the round: `irs_f1040`'s checkbox
+grid and `calibre_demo`'s table class. This cycle re-measured the residual on today's tree and asked
+of each whether a build could fairly take it.
+
+**The residual after C167.** The same temporary dump as C166 (both it and the harness marker
+reverted): **2,895 crossings** (was 2,955; C167's note move took 60) over 1,726 matched blocks.
+`calibre_demo` fell 509 → **449**, and its note crossings 174 → **114**. **1,179 involve a heading**
+(40.7%) and **1,560 are in flow documents** (53.9%). By document: `drawing` 762, `calibre_demo` 449,
+`math_seq2seq` 408, `FloatingPictures` 257, `tracemonkey` 239, `math_layernorm` 207, `irs_f1040` 165,
+`arxiv_attention` 116.
+
+**Candidate 1, `irs_f1040`'s checkbox grid: closed, nothing to fix.** 165 crossings, of which **54 are
+`checkbox × checkbox` and every one of them has `o=< t=<`**: our reading puts `You` before `Single`,
+and *both* readings' own boxes say the same. Only the reference's tree order differs, because
+Docling orders a form's cells by its own traversal. A build that matched it would put our words out of
+the page's order, so the crossing is the reference's convention and stays.
+
+**Candidate 2, `calibre_demo`'s tables: not an order build.** 449 crossings, led by **174
+`table × paragraph`** and **105 `table × list_item`**: our reading reads a table where the reference
+has paragraphs and list items (the demo's "One", "Two" lists). That is a **label and boundary**
+question, not an order one — the neighbouring builds were measured and lost (C164's layout tables,
+C165's placements), and a table-vs-list rule would be a new reading, not a reordering.
+
+**`tracemonkey`'s 112.** It is the largest cluster of pairs where our order disagrees with our own
+box order, and it is the page's **two columns**: ordering blocks by `(top, left)` interleaves the
+lanes, while the body tree reads one lane after the other. The tree is right and the boxes are the
+wrong test, so there is nothing here either.
+
+**What this closes.** Round 8's order work has no cheap candidate left: the residual's 2,895 divide
+into conventions (the form's cells, the page's furniture — C166), columns (`tracemonkey`), and the two
+style catalogues (`drawing` + `FloatingPictures`, 1,019). A lower number now needs a table-versus-list
+reading (C164's and C165's neighbour) or the column model, and both are reading rounds, not order
+rounds.
+
+**Checks.** The dump ran over the reverted tree; after the revert `git status` is clean and the corpus
+report is **16 passed**, census **487**, headings **227 of 234**, identical to C167's run.
