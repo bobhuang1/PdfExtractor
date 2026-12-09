@@ -610,3 +610,8 @@ the fold takes is an item the joining by position no longer pairs; the 49-item p
 census 487 → 438 and fails the placed rate exactly as C165 measured (`math_seq2seq` 10 rows for 12
 items → 26 for 28). Neither was committed. The census stays **487**: the comparator is closed as a
 route to it, and only reading moves it.
+
+**C161's rule re-measured (C171).** Built again on the tree C167 left, it reproduces C164 to the
+number: `drawing` rows only the reference 48 → 51, order 93.856 → 93.802%, `section_header` answered
+12 → 10 of 19, `table` 7 → 6, census 487 → 490, and the heading panel unmoved at 15 of 18. The rule
+does not gain headings; it loses the anchor that holds them. Refused and reverted byte-identical.

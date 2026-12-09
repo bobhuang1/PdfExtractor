@@ -10370,3 +10370,34 @@ headings **227 of 234**, and `cargo build --workspace` has 0 warnings.
 pays the placed rate that C165 named, and equality folding pays the position joins and one item's
 recall. The census's remaining 487 is not a comparator problem after all; what is left of it is
 reading (the figure's text, the column boundary) or the reference's conventions.
+
+## C171 — C161's layout-table rule re-built and re-refused (2026-12-08)
+
+**Why.** C164 built the rule and refused it; the round has since landed C167 (notes) and C169/C170
+closed the census, so this cycle re-measured the rule on today's tree rather than trusting the
+record — `drawing`'s headings are the one number the rule was priced to raise.
+
+**The build.** As C161 priced it: a cell keeps its paragraphs as (words, label) as it closes; a table
+of one row and one or two cells, at least one paragraph whose label the style gave it, no grid in a
+cell and a picture standing as an item — with a layout table written in a cell read with its parent —
+is the document's layout, and its paragraphs are the items with their labels.
+
+**Measured: identical to C164, to the number.** The ratchet refuses one document:
+
+| | before | with the rule |
+|---|---|---|
+| `drawing` rows only the reference has | 48 | **51** |
+| reading order | 93.856% of 157 | **93.802%** |
+| `section_header` answered | 12 of 19 | **10 of 19** |
+| `table` answered / agreed | 7 / 7 | **6 / 6** |
+| census | 487 | **490** |
+
+The heading panel does not move at all: `drawing` stays **15 of 18**. What moves is the ratchet's
+"answered" count, which counts the reference's heading blocks a block of ours stands beside — and the
+cell was standing beside three of them as one item. Splitting it into two `section_header` items and a
+paragraph loses two, so the rule does not gain headings; it loses the anchor that was holding them.
+
+**Refused, reverted byte-identical.** `git status` is clean; the corpus report is **16 passed**, census
+**487**, headings **227 of 234**. Nothing was committed but this record. C161's price is corrected a
+second time: the rule cannot raise `drawing`'s headings, and any build that splits the cell must
+answer the heading block it becomes one item of.
