@@ -11552,3 +11552,31 @@ number; answering in place does not.
 
 **Net.** −33 lines and +13 in `diff.rs`; the field, its four literals and its four test-fixture lines are
 gone. C214's gain stays, at the price of one 45-line pass and one condition.
+
+## C217 — the class could not be kept: C214 is reverted (2026-12-09)
+
+**The requirement was "both rows keep their class".** C214 did not keep it: it turned the reference's
+row from `TheirsOnly` to `Contained`. This cycle asked whether the class can be kept, and it cannot.
+
+**Why — the panel's own arithmetic.** `corpus_report_test` asserts, per document,
+`missing items >= rows only the reference has`. A row is in that tally precisely because one of its items
+answers nothing, so a `TheirsOnly` row must keep at least one unanswered item. Answering its items while
+the verdict stays `TheirsOnly` fails the check immediately — the first build at C214 failed exactly there:
+*"arxiv_attention: 26 row(s) only the reference has, but only 0 missing item(s) counted"*. There is no
+third state: either the verdict changes (C214), or the census cannot move.
+
+**Measured before the revert, so the number is not lost.** With the verdict changed: census **485 → 464**
+(−21), `formula` answered 86 → 107 of 132, agreed unchanged at 86, rows where the reference cut our block
+finer 341 → 362, placed 85 rows for 424 items unchanged, every other held number unchanged, ratchet 16
+passed. The simplification (C216) gave the same numbers with no field on `Block`, carried instead by the
+verdict — and the attachment variant was refused for `text` precision 90.0% → 88.5%.
+
+**Reverted, byte-identical.** `git revert` of C214 and of C216 beyond it; `diff.rs` and `ui/src/lib.rs`
+now match their pre-C214 text, with no trace of the pass, the field, or the `Contained` condition in
+`label_scores`. Measured on the reverted tree: census **485**, `formula` answered **86/132**, finer cuts
+**341**, placed **85 rows for 424 items**, UI library **142 passed**, corpus ratchet **16 passed**, and the
+full workspace gate **exit 0, 105 targets, 1,517 passed, 0 failed, 1 ignored**.
+
+**What would take the 21 without a class change.** Either the panel drops its invariant — a decision for
+the owner, because the invariant is what keeps the census and the rows about the same thing — or the item
+moves onto our block's row, which costs `text` precision. Neither is taken.

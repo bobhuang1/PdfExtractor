@@ -812,11 +812,12 @@ and there is no covering-block rule left to make. No further comparison rule wil
 
 ## Closed question: moving reference items between rows
 
-**Closed at C214.** Four shapes that *move* an item between rows were measured and refused, and the one
-shape the question left open — an item answered where it stands, by the block that covers its box — was
-built and **held**: census 485 → 464 without the placed rate paying (85 rows for 424 items, unchanged).
-See the closing paragraph of this section and C214 in `progress.md`. The numbers below are the ones that
-refused each moving shape.
+**Closed, all five shapes refused.** Four shapes that *move* an item between rows were measured and
+refused, and the fifth — an item answered where it stands, by the block that covers its box — was built
+(C214), measured, and **reverted (C217)**: the panel's arithmetic forbids it. A row that says only the
+reference has an item must hold at least one item no row answers (`missing items >= rows only the
+reference has`, asserted per document in `corpus_report_test`), so keeping the row's class and answering
+its items cannot both be true. The numbers below are the ones that refused each shape.
 
 **Shapes 1–2: the letterless item placed, and placed on the covering block's row (C170, C175, C176).**
 C170 took the 49 letterless items whose box a block of ours covers and gave each a `Placed` row: census
@@ -847,20 +848,24 @@ over 2,510 pairs). C206 searched every block and fired: the census stayed at **4
 already answered by their `Placed` rows — while `irs_f1040`'s placed items fell 359 → 351,
 `math_seq2seq` 12 → 0 and `tracemonkey` 52 → 0.
 
-**The one shape left, and it is built (C214).** A comparison rule in which a **placeholder or equal-text
-item is answered by the block that covers its box, where the item stands**: no block moves, no block
-changes label, and the block's row is not folded into. The item's own row becomes `Contained` — it has to,
-because the panel refuses a row that says "only the reference has this" while its items are answered
-(the check that fired on the first build at `arxiv_attention`). Three guards keep it honest: the covering
-block must stand alone, it must be prose (an equation or a picture of ours answers nothing), and every
-item on the row must be answered.
+**The one shape left, and it is refused (C214 → C217).** A comparison rule in which a **placeholder or
+equal-text item is answered by the block that covers its box, where the item stands**, with *both rows
+keeping their class*. It was built twice and it moves the number: census **485 → 464** (−21), `formula`
+answered 86 → 107 of 132 with agreed unchanged at 86, placed unchanged at 85 rows for 424 items, and every
+other held number unchanged.
 
-**Measured, and it holds.** Census **485 → 464** (−21), `formula` answered 86 → 107 of 132 with agreed
-unchanged at 86, rows where the reference cut a block of ours finer 341 → 362, **placed unchanged at 85
-rows for 424 items**, every other held number unchanged. Corpus ratchet 16 passed with all 61 documents
-at or better; UI library 142 passed; redline 19 passed. Without the prose guard the rule took 30 items
-(census 455, `picture` answered 86 → 89) — refused: a paragraph beside an equation does not read it, and
-`a_formula_and_a_paragraph_in_the_same_place_are_not_one_thing` says so.
+**It cannot keep the class.** With the row left `TheirsOnly`, the panel's own check fails on the first
+document it reaches: *"arxiv_attention: 26 row(s) only the reference has, but only 0 missing item(s)
+counted"*. The check is `missing items >= rows only the reference has`, taken per document, and it is
+right: a row is in the missing tally precisely because one of its items answers nothing. Answering those
+items while the row keeps its class would leave every count below reading two different things about the
+same row. Changing the row to `Contained` — what C214 did — answers the item and breaks the promise the
+shape was asked for. **Both cannot hold, so the rule is reverted (C217)**: census back to **485**,
+`formula` answered 86, finer cuts 341, placed 85/424, UI library 142 passed, ratchet 16 passed.
+
+**What would be needed to take the 21.** Either the panel drops the invariant (and then a `TheirsOnly`
+row may hold answered items, which it does not today), or the item moves onto our block's row — measured
+at C216 as costing `text` precision 90.0% → 88.5%. Neither is in this plan.
 
 **The column model priced on its two candidate documents (C207).** `drawing` is a `.docx` with one page
 and no columns — the column model changes nothing there, and its 9.7 inverted pairs are Word's body
@@ -880,7 +885,7 @@ The corpus today: **3,135 rows** — 855 same, 723 differ, 558 only ours, 487 on
 | number | realistic ceiling | on what evidence | what it costs |
 |---|---|---|---|
 | **order** | **+3 pairs**: `tracemonkey` 98.565% → 100%; corpus 1,726 pairs with 51 inverted → 48 | C200 named the three pairs; `arxiv_attention`'s one is the reference's own error | the only untested route is ordering the *narrow* blocks of a two-column page as columns and leaving the merged ones alone; it changes no text |
-| **census** | **−21, reached** (485 → 464, C214); the moving rules still cap at −11 | C214 answered 21 letterless items in place; C173/C198 measured exactly 11 by folding | the 21 cost nothing: placed 85/424 unchanged, no document worse |
+| **census** | **−11**, 485 → 474 (still unbuilt); the −21 route measured at C214 is refused at C217 | C173/C198 measured exactly 11; C214 answered 21 letterless items but could not keep the row's class | the 11 cost 6 differing rows on three mathematics documents (C198) |
 | **recall** | **+11 agreed items**: `caption` 30 → 38, `list_item` 136 → 139 | 8 captions and 3 list items are met with the wrong label today | rows: C203 took 30 rows for 2 items of the same family |
 | **rows** | **0** | every rule measured since round 8 raised `differs` or `only ours`; the split rule (C210) took 7 census items for 6 documents of worse rows | — |
 
@@ -933,16 +938,17 @@ the cut is keyed to *the run's own line*, not to boldness, and the first measure
 ## The ledger closed (C215, 2026-12-09)
 
 **Every question this plan opened has an answer in `progress.md`.** The four shapes that move a
-reference item between rows are refused; the fifth — answered in place, C214 — is built and holds.
+reference item between rows are refused; the fifth — answered in place, C214 — is refused too (C217),
+because the panel's arithmetic and the row's class cannot both be kept.
 The column model is priced and refused on its own documents (C207/C213: **+5 pairs of 1,726**, not 3).
 The last reading candidate is built or refused to a number: the column boundary (8 refusals), the row
 boundary (6), the caption cut, the line split, the list marker, the paragraph gap, the equal-text fold,
 and the invariant row split.
 
-**The tree.** Full workspace gate at `135800e`'s tree: **exit 0, 105 targets, 1,517 passed, 0 failed,
-1 ignored**, no warnings. Corpus ratchet **16 passed**, all 61 documents at or better. Census **464**,
-headings **227 of 234**, **3,135 rows** (855 same, 723 differ, 558 only ours), **51 inverted order pairs
-of 1,726**, placed **85 rows for 424 items**.
+**The tree.** Full workspace gate: **exit 0, 105 targets, 1,517 passed, 0 failed, 1 ignored**, no
+warnings. Corpus ratchet **16 passed**, all 61 documents at or better. Census **485**, headings **227 of
+234**, **3,135 rows** (855 same, 723 differ, 558 only ours), **51 inverted order pairs of 1,726**, placed
+**85 rows for 424 items**.
 
 **What is left, and who owns it.**
 
@@ -955,7 +961,7 @@ of 1,726**, placed **85 rows for 424 items**.
 | the model-based layout, OCR coverage, fonts, `.doc` pictures, GPU | **Deferred** by this plan, unchanged |
 
 **The honest close.** Seven rounds of measurement found no rule that raises a held number without
-lowering another, except C214, which answered 21 letterless items and paid nothing. The remaining gap
-to the reference is item granularity (C210: 1,404 of our 2,344 blocks hold two or more of its items) and
-labelling conventions on the reference's side (C209, C212). Neither is a boundary this reading may
-draw. The plan is finished; what remains needs the owner, not a cycle.
+lowering another, and the one that raised the census for free (C214) could not keep the row's class, so
+it is reverted. The remaining gap to the reference is item granularity (C210: 1,404 of our 2,344 blocks
+hold two or more of its items) and labelling conventions on the reference's side (C209, C212). Neither
+is a boundary this reading may draw. The plan is finished; what remains needs the owner, not a cycle.
