@@ -54,7 +54,33 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Open a draft release for this tag
+      - uses: actions/checkout@v4
+
+      # The release body is curated in the repository, one file per tag:
+      # `docs/release-notes-v0.3.0.md` for v0.3.0. Only the part between the
+      # markers is published, so the file can keep its own notes (the version
+      # decision, what is still blocked) outside the body.
+      - name: The curated notes for this tag
+        run: |
+          set -euo pipefail
+          notes="docs/release-notes-${GITHUB_REF_NAME}.md"
+          if [ ! -f "$notes" ]; then
+            echo "::error::no release notes at $notes"
+            exit 1
+          fi
+          awk '/<!-- release-body:start -->/{inside=1; next} /<!-- release-body:end -->/{inside=0; next} inside' \
+            "$notes" > release-body.md
+          # A body edited down to nothing, or one that drops what the archives
+          # need, would publish silently otherwise.
+          for heading in "## What changed for users" "## The numbers" "## What each package needs"; do
+            grep -qF "$heading" release-body.md || {
+              echo "::error::$notes has no '$heading' section"; exit 1; }
+          done
+          grep -qF 'code-signed' release-body.md || {
+            echo "::error::$notes does not say the binaries are unsigned"; exit 1; }
+          echo "release body: $(wc -l < release-body.md) lines"
+
+      - name: Open a draft release for this tag, with the curated notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -64,7 +90,49 @@ jobs:
             --verify-tag \
             --draft \
             --title "PDF Extractor $GITHUB_REF_NAME" \
-            --generate-notes
+            --notes-file release-body.md
+
+  # The suite runs at the tag, in parallel with the builds, so a tag cannot
+  # publish a tree whose gate never ran. The Docling oracle is not installed
+  # here — that is the model-validation layer the weekly gate carries — and
+  # this run says so with DOCLING_SKIP_ORACLE=1 rather than passing unvalidated.
+  gate:
+    name: the suite at the tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The pinned toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.99.0
+
+      - name: The native libraries and OCR data the workspace needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libtesseract-dev libleptonica-dev libclang-dev \
+            tesseract-ocr tesseract-ocr-eng \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev
+
+      - name: Cache the build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-release-gate-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: The workspace suite
+        env:
+          DOCLING_SKIP_ORACLE: 1
+          # Tesseract's own pool multiplied with the harness's four tests and
+          # left the runner thrashing (C105: 39 minutes to 11).
+          OMP_THREAD_LIMIT: 1
+        run: cargo test --workspace --locked
 
   cli:
     name: the command line · ${{ matrix.target }}
@@ -434,7 +502,7 @@ jobs:
   finalize:
     name: the release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [draft, cli, window]
+    needs: [draft, gate, cli, window]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -474,34 +542,25 @@ jobs:
           (cd dist && find . -type f ! -name SHA256SUMS.txt -printf '%P\n' | sort | xargs sha256sum > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
 
-      # What the auto-generated notes cannot know: what each package needs to
-      # run, and that nothing here is signed.
-      - name: Say what the release needs
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # C225 ran this by hand: the archive carries its own OCR data, and a copy
+      # extracted outside the tree reads the invoice with no TESSDATA_PREFIX.
+      # A minute here is cheaper than a published archive that cannot run.
+      - name: The archive runs outside the tree
         run: |
           set -euo pipefail
-          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --json body -q .body > dist/notes.md
-          cat >> dist/notes.md <<'EOF'
-
-          ## What each package needs
-
-          - **Windows (`.zip`, `.msi`)**: nothing else — the command line and the
-            window carry Tesseract and its English data.
-          - **Linux command line (`.tar.gz`)**: `libtesseract5`
-            (`sudo apt install libtesseract5` on Debian/Ubuntu); the OCR data is
-            in the archive.
-          - **Linux window (`.deb`, `.AppImage`)**: the deb declares its own
-            dependencies; for the AppImage, `libtesseract5` on the host.
-          - **macOS (`.tar.gz`, `.dmg`)**: `brew install tesseract` — the binaries
-            link Homebrew's Tesseract.
-
-          None of the binaries are code-signed, so Gatekeeper and SmartScreen
-          will ask you to confirm the first launch.
-          EOF
-          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --notes-file dist/notes.md
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libtesseract5 liblept5
+          tmp="$(mktemp -d)"
+          tar -xzf dist/pdfextractor-cli-*.tar.gz -C "$tmp"
+          bin="$(find "$tmp" -type f -name pdfextractor-cli -perm -u+x | head -n 1)"
+          if [ -z "$bin" ]; then echo "::error::the archive holds no pdfextractor-cli"; exit 1; fi
+          "$bin" --version
+          out="$(mktemp -d)"
+          "$bin" -i "$GITHUB_WORKSPACE/test-data/photos/01_flat.png" \
+            --ocr always --to md -o "$out"
+          grep -q 'ACME SUPPLIES' "$out/01_flat.md"
+          grep -q 'Invoice 12345' "$out/01_flat.md"
+          echo "archive OCR reads both strings"
 
       - name: Publish the release
         env:

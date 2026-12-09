@@ -1,7 +1,7 @@
 # A4 — the release rehearsal, as a checklist
 
 *For the owner to run; this document only states the commands and what to look at. Written
-2026-12-02 against the tree at `675194f` — workspace version **0.2.0**, toolchain **1.99.0**
+2026-12-02 and refreshed 2026-12-09 — workspace version **0.3.0**, toolchain **1.99.0**
 (`rust-toolchain.toml`), release targets `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.*
 
 ## What each leg actually proves
@@ -173,7 +173,7 @@ cp /c/vcpkg/installed/x64-windows/bin/*.dll package/
 cp target/package-tessdata/eng.traineddata package/tessdata/
 
 cd package
-./pdfextractor-cli.exe --version            # "pdfextractor-cli 0.2.0"
+./pdfextractor-cli.exe --version            # "pdfextractor-cli 0.3.0"
 ./pdfextractor-cli.exe -i ../test-data/photos/01_flat.png -o ../out --ocr always --to md
 grep -E "ACME SUPPLIES|Invoice 12345" ../out/01_flat.md
 ```
@@ -226,9 +226,10 @@ no CI leg would ever report.
 
 ### M1 — what the tag runs, in order
 
-`draft` (creates the draft release, `--verify-tag`) → `cli` matrix (`ubuntu-24.04`,
-`windows-latest`, `macos-latest`) → `window` matrix (deb+AppImage, msi, dmg) → `finalize`
-(tag/version agreement, `VERSION` inside the tar.gz, `SHA256SUMS.txt`, release notes, publish).
+`draft` (creates the draft release from `docs/release-notes-v<tag>.md`, `--verify-tag`) →
+`cli` matrix (`ubuntu-24.04`, `windows-latest`, `macos-latest`) → `window` matrix
+(deb+AppImage, msi, dmg) → `finalize` (tag/version agreement, `VERSION` inside the tar.gz,
+`SHA256SUMS.txt`, publish).
 Each leg installs Tesseract with `brew install tesseract pkg-config`, reads the toolchain from
 `rust-toolchain.toml`, and builds `--locked` throughout. The macOS target is **aarch64 only**;
 an Intel Mac cannot run the artifact.
@@ -263,23 +264,23 @@ the publish; that path skips `draft`, both upload steps and `finalize`.
 
 | Job | Green means | Capture |
 |---|---|---|
-| `draft` | a draft release exists for the tag, with generated notes | release URL |
+| `draft` | a draft release exists for the tag, with the notes from `docs/release-notes-v<tag>.md` | release URL |
 | `the command line · aarch64-apple-darwin` | the tar.gz uploaded | asset name and size; `tar -tzf` lists the binary, `README.md`, `VERSION`, `tessdata/eng.traineddata` |
 | `the window · aarch64-apple-darwin` | the dmg built and uploaded; the bundler resolved `bundle.resources` (a missing release binary fails here, by design) | asset name and size |
-| `finalize` | version agreement, `VERSION` inside the archive, checksums, notes naming `brew install tesseract`, release published | `SHA256SUMS.txt`, the notes' "What each package needs" block |
+| `finalize` | version agreement, `VERSION` inside the archive, checksums, release published | `SHA256SUMS.txt` |
 | every job | — | its duration and the total wall time, for the next rehearsal |
 
 ### M5 — verify the artifacts on a Mac
 
 ```bash
-tag=v0.2.0
+tag=v0.3.0
 mkdir -p dist-rehearsal && cd dist-rehearsal
 gh release download "$tag"          # from inside the clone: gh infers the repository
 shasum -a 256 -c SHA256SUMS.txt
 
 tar -xzf pdfextractor-cli-$tag-aarch64-apple-darwin.tar.gz
 cd pdfextractor-cli-$tag-aarch64-apple-darwin
-./pdfextractor-cli --version                      # pdfextractor-cli 0.2.0
+./pdfextractor-cli --version                      # pdfextractor-cli 0.3.0
 
 # The link that the release notes depend on: Homebrew's Tesseract, not a Cellar build path.
 otool -L ./pdfextractor-cli | grep -Ei 'tesseract|lept'
