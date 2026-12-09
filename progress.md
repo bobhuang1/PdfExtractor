@@ -11442,3 +11442,30 @@ wrong way.
 **What is left, priced.** Order **+3 pairs** (`tracemonkey` 98.565% → 100%) by re-ordering only the narrow
 blocks of a two-column page; census **−11** at 6 rows' cost; recall **+11 items** at a row cost; rows
 **0**. Order is the only one of the four that moves without changing what we read.
+
+## C213 — does any other paper interleave two columns? (2026-12-09)
+
+Read-only. Test over all **61** documents: a page counts only when the reference itself reads it
+column-major — a split x with 3+ blocks on each side where **every** left block comes before **every**
+right one in the reference's own order. Then count the matched pairs we put the wrong way round across
+that split.
+
+| document | pages the reference reads column-major | pairs we invert across the split |
+|---|---|---|
+| `tracemonkey` | 2, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14 | **3** (p8 `6. Implementation` and `6.1 Calling Compiled Traces` before `5.2 Register Allocation`; p6 `Branch Trace` before `4. Nested Trace Tree Formation`) |
+| `math_batchnorm` | 2–9 | **2** (p5 `3.4 Batch Normalization regularizes…` before `3.3 …enables higher learning`; p6 `4.2.1 Accelerating BN Networks` before `4.2 ImageNet classification`) |
+| `math_layernorm` | 1 | **1** at most (`Geoffrey E. Hinton`'s author block, l=391 w=81…97, read before `Abstract`) — and that band is 97 pt, one of the C202 guard's refusals |
+| `math_gan` | 6, 8 | **0** (its flags are figure axis labels) |
+| the other 57 | none | — |
+
+**So 3 is not the limit: the column shape is worth about 5 pairs, not 3.** `math_batchnorm` is a second
+genuine two-column body — both columns are 229 pt wide at l=72 and l=311 — and its 98.497% of 117 pairs
+is entirely this shape, so a column fix would take it to 100%.
+
+**And the other 46 inversions are not columns.** `irs_f1040` shows 24 inversions of column *shape* by the
+loose test (`Last name` at l=256 before `Home address` at l=36), but the reference reads no page of it
+column-major: it is a form read row by row, and a column fix there is C201's 8 documents worse.
+`math_seq2seq` and `arxiv_attention` have no column-major page at all.
+
+**Revised ceiling.** `tracemonkey` 3 + `math_batchnorm` 2, plus at most 1 for the author band the guard
+must refuse: **+5 pairs of 1,726**, corpus inversions 51 → 46. No code.
