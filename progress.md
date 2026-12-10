@@ -12083,7 +12083,7 @@ its own picture. `testPictures` reads 800×600, 800×600, 286×246, 140×135, **
 EMF; `FloatingPictures`' EMF and two drawn shapes; `testPictures`' WMF and two drawn shapes. The
 reference renders every one of them (157×21, 659×142, 434×326, 430×469, 593×123). `FloatingPictures`
 has a second gap: **18** picture items against the reference's **20**, and 15 blips for its 19 small
-pictures, so a blip is reused or not reached. That is C237's question: pair each picture with the
+pictures, so a blip is reused or not reached. That is round 11's last cycle: pair each picture with the
 blip its own character names, so a reused blip fills every place.
 
 **Checks.** `cargo test -p pdfextractor-doc-parser` **32 passed** (19 lib, 13 integration); clippy
@@ -12091,3 +12091,53 @@ blip its own character names, so a reused blip fills every place.
 `documentation_test` green after the suite count moved to **1,523**.
 
 **State.** The change is committed and not pushed; `main` is one commit above `origin/main`.
+
+## C237 — the OCR census, read-only: what the fixtures and the language data read (2026-12-10)
+
+**The round.** Round 12 opens on the Deferred list's last line: the non-English and fax coverage
+beyond the German scan and the fax fixture. This cycle is read-only: it measures, and names the one
+defect a build would take.
+
+**The language data.** Tesseract 5.3.4, `--list-langs` = **eng, osd**, `TESSDATA_PREFIX` unset, the
+system directory `/usr/share/tesseract-ocr/5/tessdata`. The published archive ships
+**`tessdata/eng.traineddata`** only. For the German measurement the model was fetched into `/tmp`
+from the pinned `tessdata_fast` commit the CI action uses — `deu.traineddata`, sha256
+`19d219bb…b22d`, 1,525,436 bytes — and removed afterwards.
+
+**The reads.** The CLI at `f54be44`, `--ocr always`, one line **exact** when a text item equals it,
+characters `1 − edit distance / reference length` per page:
+
+| fixture | language | items | exact lines | characters |
+|---|---|---|---|---|
+| `invoice_scan.png` | `eng` | 4 | **4/4** | 100.0% |
+| `german_scan.png` | `eng` | 5 | 3/5 | 97.3% |
+| `german_scan.png` | `deu` | 5 | **5/5** | **100.0%** |
+| `german_scan.png` | `eng+deu` | 5 | **5/5** | **100.0%** |
+| `german_scan.png` | `deu`, data absent | **0** | 0/5 | 0.0% |
+| `fax_scan.png` as stored | `eng` | 4 | 0/4 | 54.2% |
+| `fax_scan.png` despeckled | `eng` | 4 | 0/4 | 75.0% |
+| `jbig2_scan.pdf` | `eng` | 4 | **4/4** | 100.0% |
+| `ccitt_scan.pdf` (2 pages) | `eng` | 4 a page | 3/4 a page | 98.6% a page |
+| `ccitt_g3_2d_scan.pdf` | `eng` | 4 | 3/4 | 98.6% |
+
+**The German page needs its model.** With `eng` it loses two glyphs — `Musterstraße` →
+`musterstrabe`, `für` → `fiir` — and with `deu` it reads every line exactly. The model is worth
+**2.7 points of characters and 2 lines**, and the release ships the other model.
+
+**The defect.** A language that is not installed is not an error. `--ocr-lang deu` without
+`deu.traineddata` exits **0**, writes a document with **0 text items**, and says so only on stderr
+(`Failed loading language 'deu'`). On a release install, which ships `eng` alone, a user who asks
+for German gets an empty page and a success code. C238 is the fix: refuse the request, name the
+file and the install route, write no document.
+
+**The fax.** The pass is real and measurable — 54.2% to 75.0% — but the page is a noisy colour PNG
+at 150 dpi, not a fax: **no line is exact** either way and the pass leaves junk tokens (`.`, `~ : :`)
+in the items. The corpus's only true fax codecs are `ccitt_scan.pdf` and `ccitt_g3_2d_scan.pdf`, both
+binarised from that same 620-pixel, 150 dpi scan; they read 3 of 4 lines a page
+(`Invoice` → `inveice`), and `jbig2_scan.pdf` reads all four. C239 starts from a 200 dpi bilevel G3
+page and a per-line floor.
+
+**Checks.** Read-only: no code changed, no test added. `documentation_test` green at the unchanged
+count (the plan gained a round, not a test).
+
+**State.** Unpushed, as C236 was; `main` is two commits above `origin/main` when this is committed.

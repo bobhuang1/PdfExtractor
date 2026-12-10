@@ -479,6 +479,7 @@ and, for the measurements behind each item, from
   rule rather than by model (a run of entries at one edge), which is the one part of that label
   the page states; the rest waits on the model.
 - **OCR**: the remaining non-English and fax coverage beyond the German scan and the fax fixture.
+  *(Taken by round 12, opened 2026-12-10; its census is C237 below.)*
 - **Fonts**: no field in either JSON (C110), and no plan to add one — a font row has no second
   reading to compare against.
 - **Formats**: `.doc` pictures — taken up by round 11 (C230–) —, a run's face (no field in the
@@ -1192,8 +1193,76 @@ WMF)**, 800×600 — the reference's pictures 1, 2, 4, 5 and 7 on their own item
 **What is left.** The empty items are the pictures with no pixels: `equation`'s EMF; `FloatingPictures`'
 EMF and two drawn shapes; `testPictures`' WMF and two drawn shapes. The reference renders all of them.
 `FloatingPictures` shows a second gap: **18** picture items against the reference's **20**, and 15
-blips for 19 small pictures — a blip is reused or not reached. **C237** is that question: pair each
+blips for 19 small pictures — a blip is reused or not reached. **Round 11's last cycle** is that question: pair each
 picture with the blip its own character names (`sprmCPicLocation`), so a reused blip fills every place.
+It runs after round 12 and takes the next free cycle number.
 
 **Checks.** doc-parser **32 passed** (19 lib, 13 integration); clippy `-D warnings` clean; rustfmt
 clean; `docling_golden_test` **44 passed** with the bridge off; the suite holds **1,523** tests.
+
+## Round 12 — OCR coverage: the second language and the fax (C237–)
+
+**Why.** The Deferred list's last line: **the remaining non-English and fax coverage beyond the German
+scan and the fax fixture**. Three facts say that line is still open. The German fixture's own script
+states its reading **was never measured** where it was written. The fax fixture is a colour PNG with
+salt-and-pepper noise — the despeckle pass's test page, not a fax. And a released archive ships
+**`tessdata/eng.traineddata` only**.
+
+**The rule.** The same as every round: one measured cycle at a time, no build until the cycle names
+its **first measurement** — cheap and read-only — and its **exit check**; a change is kept only if no
+fixture reads worse, otherwise the tree goes back byte-identical and the cycle is the measurement.
+
+**C237 — the census, read-only (opened 2026-12-10, this cycle).**
+
+*First measurement.* For each OCR fixture: the language data present on this machine and in the
+published archive, then the lines read exactly and the character score against the fixture's own
+text — with the language that exists, and with `deu` fetched into `/tmp` from the pinned
+`tessdata_fast` commit the CI action uses. Method: the CLI at `f54be44` with `--ocr always`, lines
+normalised (lower case, one space), a line **exact** when a text item equals it, characters as
+`1 − edit distance / reference length` (the `ocr_quality_test` measure), per page.
+
+*Exit check.* A table of exact lines and characters per fixture and language, and **one named defect
+with its price**. No code changed.
+
+**The census.**
+
+| fixture | language | items | exact lines | characters |
+|---|---|---|---|---|
+| `invoice_scan.png` | `eng` | 4 | **4/4** | 100.0% |
+| `german_scan.png` | `eng` | 5 | 3/5 | 97.3% |
+| `german_scan.png` | `deu` | 5 | **5/5** | **100.0%** |
+| `german_scan.png` | `eng+deu` | 5 | **5/5** | **100.0%** |
+| `german_scan.png` | `deu`, data absent | **0** | 0/5 | 0.0% |
+| `fax_scan.png` as stored | `eng` | 4 | 0/4 | 54.2% |
+| `fax_scan.png` despeckled | `eng` | 4 | 0/4 | 75.0% |
+| `jbig2_scan.pdf` | `eng` | 4 | **4/4** | 100.0% |
+| `ccitt_scan.pdf` (2 pages) | `eng` | 4 a page | 3/4 a page | 98.6% a page |
+| `ccitt_g3_2d_scan.pdf` | `eng` | 4 | 3/4 | 98.6% |
+
+The language data: Tesseract **5.3.4**, `--list-langs` = **eng, osd**, `TESSDATA_PREFIX` unset. The
+German model is `tessdata_fast`'s `deu.traineddata`, sha256
+`19d219bb…b22d`, 1,525,436 bytes; with it the page reads **every line exactly**, umlaut and `ß`
+included. With `eng` it loses two glyphs: `Musterstraße` → `musterstrabe`, `für` → `fiir`.
+
+**The defect the census names.** A language that is not installed is **not an error**. `--ocr-lang
+deu` on this machine exits **0**, writes a document with **no text item**, and leaves only Tesseract's
+two stderr lines. The published archive ships `eng` alone, so a user who asks for German on a release
+install gets an empty page and a successful exit. The fix is small — check the requested files before
+recognition, name the missing `<lang>.traineddata` and the install route, and fail — and it is
+C238's.
+
+**The second gap.** The fax fixture measures the despeckle pass, not fax coverage: 54.2% → 75.0%
+with **no line exact** is a noisy page, and the pass leaves junk tokens (`.`, `~ : :`) in the items.
+A fax is bilevel at 200 dpi from a G3 stream. The corpus has that codec only in `ccitt_scan.pdf`,
+whose page was binarised from a 150 dpi, 620-pixel colour scan — a codec fixture, not a fax at a
+fax's resolution. Its one lost glyph a page (`Invoice` → `inveice`) is where C239 starts.
+
+| Cycle | Workstream | First measurement | Exit check |
+|---|---|---|---|
+| **C237** | census | the table above (**done**) | the table and the named defect |
+| **C238** | the second language | C237's 0-item read: `--ocr-lang deu` with no `deu.traineddata` exits 0 and writes no text | the request fails with a non-zero exit naming the missing file and the install route, and writes no document; the German read with the data is still **5/5**; a test pins both directions; the suite count moves once |
+| **C239** | the fax | a 200 dpi bilevel G3 page, read as stored and despeckled, scored per line against its own text | a floor on that page in the manner of `ocr_quality_test`, and the pass's gain stated per line; a page that reads worse than `fax_scan.png` refuses the fixture rather than the rule |
+
+**Stopping rule.** Each cycle either lowers a held number (exact lines, characters) or is refused and
+recorded with its numbers. The round has no build until C237's table names one, and C238's build is
+only the refusal — it changes no reading.
