@@ -12066,3 +12066,28 @@ same work on a busy host takes up to twice as long. That is what `OMP_THREAD_LIM
 and `--parallel` in the corpus run are for.
 
 **State.** Nothing changed; `main` is at `2eb3665`.
+
+## C236 — the picture a metafile used to steal (2026-12-10)
+
+**The measurement.** `testPictures`' reference has eight pictures in order: 800×600, 800×600,
+434×326, 286×246, 140×135, 430×469, 800×600, 593×123. Our five images sat on picture items 1–5,
+which put the **800×600 after the WMF in the WMF's place**: the filler paired the carried images with
+picture items one by one, and the metafile consumed no image.
+
+**The fix.** `pictures_in` returns one entry per blip, `None` for a metafile, and `fill_picture_images`
+takes one entry per picture item. A metafile now holds its own place, so the raster after it stays on
+its own picture. `testPictures` reads 800×600, 800×600, 286×246, 140×135, **NONE** (the WMF),
+800×600 — the reference's pictures 1, 2, 4, 5 and 7 on their own items.
+
+**What is left on the four documents.** The empty items are the pictures with no pixels: `equation`'s
+EMF; `FloatingPictures`' EMF and two drawn shapes; `testPictures`' WMF and two drawn shapes. The
+reference renders every one of them (157×21, 659×142, 434×326, 430×469, 593×123). `FloatingPictures`
+has a second gap: **18** picture items against the reference's **20**, and 15 blips for its 19 small
+pictures, so a blip is reused or not reached. That is C237's question: pair each picture with the
+blip its own character names, so a reused blip fills every place.
+
+**Checks.** `cargo test -p pdfextractor-doc-parser` **32 passed** (19 lib, 13 integration); clippy
+`-D warnings` clean; rustfmt clean; `docling_golden_test` **44 passed** with the bridge off;
+`documentation_test` green after the suite count moved to **1,523**.
+
+**State.** The change is committed and not pushed; `main` is one commit above `origin/main`.

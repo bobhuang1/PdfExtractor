@@ -166,7 +166,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,522 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,523 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -1177,3 +1177,23 @@ C234 measured 41.3 s against C225's 16.37 s. The same published archive ran thre
 **30.86 s, 18.70 s, 30.08 s**, with the load average at **6.86–5.92** on four cores, and the same two
 strings each time. The spread is the host's free cores, not the artifact: the fastest run is within
 two and a half seconds of the idle-host figure. Nothing changed.
+
+## C236 — the picture a metafile used to steal (2026-12-10)
+
+**The measurement.** `testPictures` has eight reference pictures: 800×600, 800×600, 434×326,
+286×246, 140×135, 430×469, 800×600, 593×123. Our five images sat on picture items 1–5, so the
+800×600 after the WMF stood in the WMF's place: the filler paired carried images with items one by
+one, and a metafile consumed no image.
+
+**The fix.** `pictures_in` now returns one entry per blip, `None` for a metafile, and the filler takes
+one entry per picture item. `testPictures` reads 800×600, 800×600, 286×246, 140×135, **NONE (the
+WMF)**, 800×600 — the reference's pictures 1, 2, 4, 5 and 7 on their own items.
+
+**What is left.** The empty items are the pictures with no pixels: `equation`'s EMF; `FloatingPictures`'
+EMF and two drawn shapes; `testPictures`' WMF and two drawn shapes. The reference renders all of them.
+`FloatingPictures` shows a second gap: **18** picture items against the reference's **20**, and 15
+blips for 19 small pictures — a blip is reused or not reached. **C237** is that question: pair each
+picture with the blip its own character names (`sprmCPicLocation`), so a reused blip fills every place.
+
+**Checks.** doc-parser **32 passed** (19 lib, 13 integration); clippy `-D warnings` clean; rustfmt
+clean; `docling_golden_test` **44 passed** with the bridge off; the suite holds **1,523** tests.

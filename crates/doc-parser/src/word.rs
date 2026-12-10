@@ -229,21 +229,25 @@ impl DocDocument {
     }
 }
 
-/// Fill each placeholder picture with a picture the Data stream carries, in
-/// order: a Word 97 shape's blip sits in a `OfficeArtDggContainer` whose
-/// nesting varies with the producer, so the blip records are scanned for
-/// rather than followed from the `PICF`.
+/// Fill each placeholder picture with the blip the Data stream holds for it.
+///
+/// Each picture's character takes the next blip in the stream's order: a
+/// Word 97 shape's blip sits in a `OfficeArtDggContainer` whose nesting varies
+/// with the producer, so the blip records are scanned for rather than followed
+/// from the `PICF`. A metafile occupies its place without bytes, so the raster
+/// after it stays on its own picture instead of moving up into the metafile's.
 fn fill_picture_images(data: &[u8], chars: &[char], items: &mut [DocItem]) {
-    let images = pictures_in(data);
-    let mut next_image = images.into_iter();
+    let mut blips = pictures_in(data).into_iter();
     for item in items.iter_mut() {
         if !matches!(item, DocItem::Picture { image: None }) {
             continue;
         }
-        let Some(image) = next_image.next() else {
+        let Some(blip) = blips.next() else {
             return;
         };
-        *item = DocItem::Picture { image: Some(image) };
+        if let Some(image) = blip {
+            *item = DocItem::Picture { image: Some(image) };
+        }
     }
     let _ = chars;
 }
@@ -274,14 +278,16 @@ fn blip(kind: u16, instance: u16) -> Option<Blip> {
     }
 }
 
-/// The pictures the Data stream carries, in order.
+/// The blips the Data stream carries, in order, one entry per picture: the
+/// image when the blip is a raster, `None` when it is a metafile, which holds
+/// the picture's place without bytes.
 ///
 /// The record header is the format's own (instance, type, length). The scan
 /// has no tree to walk — Word writes the OfficeArt records into the stream
 /// without the containers that would say where each one begins — so it reads
 /// a header at each byte and steps over the record it names. A body shorter
 /// than a hundred bytes is a false start rather than a picture.
-fn pictures_in(data: &[u8]) -> Vec<DocImage> {
+fn pictures_in(data: &[u8]) -> Vec<Option<DocImage>> {
     let mut images = Vec::new();
     let mut at = 0usize;
     while at + 8 <= data.len() && images.len() < 64 {
@@ -298,6 +304,7 @@ fn pictures_in(data: &[u8]) -> Vec<DocImage> {
             continue;
         };
         let Blip::Raster(mime) = blip else {
+            images.push(None);
             at = end;
             continue;
         };
@@ -310,10 +317,10 @@ fn pictures_in(data: &[u8]) -> Vec<DocImage> {
             at += 1;
             continue;
         }
-        images.push(DocImage {
+        images.push(Some(DocImage {
             mime,
             data: body.to_vec(),
-        });
+        }));
         at = end;
     }
     images
@@ -2045,11 +2052,11 @@ mod tests {
         data.extend(record(0x216, 0xF01B, &wmf));
         data.extend(raster(0x46A, 0xF01D, 0xCC));
 
-        let images = pictures_in(&data);
-        let mimes: Vec<&str> = images.iter().map(|image| image.mime).collect();
-        assert_eq!(mimes, ["image/png", "image/jpeg"]);
-        assert_eq!(images[0].data[0], 0xAA);
-        assert_eq!(images[1].data[0], 0xCC);
+        let blips = pictures_in(&data);
+        assert_eq!(blips.len(), 3);
+        assert_eq!(blips[0].as_ref().unwrap().data[0], 0xAA);
+        assert!(blips[1].is_none(), "the metafile holds its place");
+        assert_eq!(blips[2].as_ref().unwrap().data[0], 0xCC);
     }
 
     #[test]
@@ -2059,6 +2066,30 @@ mod tests {
         let mut body = vec![0u8; 16];
         body.extend_from_slice(&[0u8; 34]);
         body.extend_from_slice(&[0x78, 0x9C, 0x00, 0x00]);
-        assert!(pictures_in(&record(0x3D4, 0xF01A, &body)).is_empty());
+        let blips = pictures_in(&record(0x3D4, 0xF01A, &body));
+        assert_eq!(blips.len(), 1);
+        assert!(blips[0].is_none());
+    }
+
+    #[test]
+    fn a_metafile_keeps_the_next_raster_on_its_own_picture() {
+        // The metafile has no bytes to carry, but it still owns the picture
+        // item its character made; the raster after it must not slide up into
+        // that item, where it would be the wrong picture in the wrong place.
+        let mut wmf = vec![0u8; 16];
+        wmf.extend_from_slice(&[0u8; 34]);
+        let mut data = record(0x216, 0xF01B, &wmf);
+        data.extend(raster(0x46A, 0xF01D, 0xCC));
+        let chars: Vec<char> = "\u{1}\u{1}".chars().collect();
+        let mut items = vec![
+            DocItem::Picture { image: None },
+            DocItem::Picture { image: None },
+        ];
+        fill_picture_images(&data, &chars, &mut items);
+        assert!(matches!(items[0], DocItem::Picture { image: None }));
+        let DocItem::Picture { image: Some(image) } = &items[1] else {
+            panic!("expected the raster on the second picture, got {items:#?}");
+        };
+        assert_eq!(image.data[0], 0xCC);
     }
 }
