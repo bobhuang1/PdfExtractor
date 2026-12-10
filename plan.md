@@ -1093,3 +1093,19 @@ job was skipped by design. No workflow was dispatched or re-run.
 
 **What stays open.** The tag and release, the Windows and macOS legs, and code signing: the owner's, as
 under **Blocked**.
+
+## C229 — the release candidate's own gate (2026-12-10)
+
+The last full gate ran at `06cfd7b`'s tree; two pushes followed, the second changing the runner itself.
+The delta `06cfd7b..1a05c53` is six files and no Rust source (`README.md`, the two runner scripts, this
+plan, the monitor and the rehearsal document). The tag's prerequisites hold: **0.3.0** in `Cargo.toml`,
+`crates/ui/tauri.conf.json` and `Cargo.lock`'s 29 workspace entries; both `release-body` markers and the
+four sections the `draft` job requires are in the notes.
+
+**The gate at the tip.** `PDFE_CACHE_DIR=$(mktemp -d) ./scripts/test.sh --full --no-fail-fast` at
+`1a05c53`: **exit 0, 105 targets, 1,517 passed, 0 failed, 1 ignored**, with the Docling oracle from the
+machine's venv. It ran the changed `--full` path itself: the formatting check, then the workspace suite
+with the bridge off.
+
+**What is left.** `v0.3.0` on this commit is the one step left. It publishes and spends the release
+workflow's minutes, so it stays the owner's.

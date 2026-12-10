@@ -11898,3 +11898,24 @@ re-run, and no schedule ran.
 
 **What stays open.** The tag and release, the Windows and macOS legs, and code signing: the owner's, as
 under *Blocked*.
+
+## C229 — the release candidate's own gate (2026-12-10)
+
+**Why.** The last full gate ran at `06cfd7b`'s tree. Two pushes followed, and the second changed the
+runner itself (`--full --list --json`); a tag would carry the tip, so the tip needs its own green gate.
+
+**The first measurement, read-only.** `git diff 06cfd7b..1a05c53` touches six files and no Rust source:
+`README.md`, `scripts/test.sh`, `scripts/test_runner_test.sh`, `plan.md`, `progress.md` and
+`docs/a4-release-rehearsal.md`. The tag's prerequisites hold: `0.3.0` in `Cargo.toml`, in
+`crates/ui/tauri.conf.json` and in `Cargo.lock`'s 29 workspace entries; the notes carry both
+`release-body` markers and the four sections the `draft` job requires.
+
+**The exit check.** `PDFE_CACHE_DIR=$(mktemp -d) ./scripts/test.sh --full --no-fail-fast` at `1a05c53`:
+**exit 0, 105 targets, 1,517 passed, 0 failed, 1 ignored**, with the Docling oracle from the machine's
+venv. The run exercised the changed `--full` path itself: `cargo fmt --all --check` first, then
+`cargo test --workspace --locked`, the golden tests with the bridge off. The runner's own self-test
+passed at the change (C228).
+
+**State.** The tree is clean at `1a05c53` and matches `origin/main`. Nothing in the tree changed in this
+cycle. The tag `v0.3.0` on this commit is the one step left; it publishes and spends the release
+workflow's minutes, so it is the owner's.
