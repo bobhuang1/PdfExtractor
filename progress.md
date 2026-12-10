@@ -12387,3 +12387,11 @@ generator writes it, and both fixtures are regenerated (dark share 0.005).
 
 Floor: `a_noisy_200_dpi_g3_page_is_cleaned_by_the_pass`, 0.98 / 0.98 despeckled, at least one line
 gained, stored below 99.5%. Suite **1,531**.
+
+## C245 — the skewed fax page (refused, 2026-12-10)
+
+A 200 dpi Group 3 page turned 0.8°, 1.0° and 1.5° reads 8/8 stored at 1.0° or less. `--ocr-deskew`
+loses it at every turn: the lines merge (`From: ACME suppliesDate: 10 December 2026Pages: 1`). The
+debug log names the cause: **`page 1 is 8.75 degrees askew`** for a 1.0° turn. The estimator over-reads
+a bilevel page at small angles, and the pass turns it past flat. No fixture committed; generator
+removed. The estimator is open.

@@ -4,6 +4,35 @@ The full notes for a release are in `docs/release-notes-v<version>.md`, and the
 release page carries the same body. This file is the short record: what changed
 for users, and the numbers the release was measured at.
 
+## 0.3.1
+
+Released 2026-12-10, tag `v0.3.1`. The full notes are
+[docs/release-notes-v0.3.1.md](docs/release-notes-v0.3.1.md).
+
+### Fixed
+
+- A fax page that stores its runs inverted (`/Decode [1 0]`) is read the right
+  way up: it used to arrive as white ink on a black sheet, which only Tesseract's
+  own inversion hid.
+- A `.doc` metafile no longer takes the next picture's blip: each picture item
+  takes one blip, and a metafile none.
+- `--ocr-lang deu` with no model exits **1** and writes no document, and names
+  the file and the install route.
+
+### Changed
+
+- `--ocr-despeckle` removes a drop of one or two pixels that touches ink, which
+  the eight-neighbour rule kept: a 200 dpi Group 3 page with 0.15% of its pixels
+  flipped reads 6/8 lines stored and **8/8** despeckled (100.0% / 100.0%).
+- The gate installs the pinned German model and reads the German scan: 5/5
+  lines at 100.0%.
+
+### The numbers
+
+- Suite: **1,531** tests.
+- Clean fax: 8/8, 100.0% / 100.0%, stored and despeckled.
+- Noisy fax: 6/8, 96.9% / 91.3% stored; 8/8, 100.0% / 100.0% despeckled.
+
 ## 0.3.0
 
 Released 2026-12-10, tag `v0.3.0` at `e3aaad4`. The full notes are

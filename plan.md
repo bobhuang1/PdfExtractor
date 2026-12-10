@@ -166,7 +166,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,528 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,531 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -1566,3 +1566,40 @@ grainy patch stays.
 **Checks.** `ocr_quality_test`: the clean test **1 passed** (8/8 both ways, gain 0); the noisy test
 **1 passed** (6/8 → 8/8). `pdf-parser`: **all targets passed**. `ocr-engine` unit tests: **22
 passed**. `cargo fmt` clean. The suite holds **1,531** tests.
+
+## C245 — the skewed fax page (2026-12-10)
+
+**Why.** C240's fax page is straight. A fax is a sheet put on a platen by hand, and the pass that
+turns a page flat (`--ocr-deskew`) was measured on a **grey** scan at 10° (`invoice_scan_skewed.png`),
+not on the bilevel page a fax carries.
+
+**First measurement.** The clean fax page reads 8/8 at 100.0%. The new page is that page turned,
+resampled and thresholded to one bit, then encoded as Group 3 with the inversion declared. The turn
+must cost the stored reading a line, and the pass must recover it.
+
+**Exit check.** A floor for both readings and a gain per line, or a refusal with the numbers. The
+same page, as stored and deskewed, is the measurement.
+
+**The measurement.** The generator (`make_skewed_fax_page.py`) turned the page by 0.8°, 1.0° and
+1.5° clockwise about its centre, on white paper.
+
+| turn | as stored | `--ocr-deskew` |
+|---|---|---|
+| 0.8° | 8/8, 100.0% | **4 lines, merged**: `From: ACME suppliesDate: 10 December 2026Pages: 1` |
+| 1.0° | 8/8, 100.0% | **4 lines, merged**: `pages: 1To: City LibraryDate: 10 December 2026From: ACME supplies` |
+| 1.5° | 7/8, `FAX` lost, `ee` | **5 lines, merged**: `To: City LibraryFrom: ACME supplies` |
+
+The stored reading holds the page at 1.0° or less; the pass does not. At **1.0°** the debug log says
+`page 1 is 8.75 degrees askew; turned flat` — the estimator over-reads the turn nearly ninefold, and
+the page is turned past flat until its lines run together.
+
+**Why.** The estimator reports 8.75° on a page turned 1.0°. The grey scan's 10° is read correctly, so
+the failure is in the small-angle end on a bilevel page, where every glyph edge is a hard vertical run
+and the projection profile has one shallow peak. The turn is not a fixture's problem: it is the
+estimator's.
+
+**The refusal.** No fixture is committed, no floor is recorded, and the generator is removed, as
+C242's was. The cycle is the measurement and the defect it names. `--ocr-deskew` is unchanged.
+
+**What is left.** The estimator's small-angle reading on a bilevel page — 1.0° must come back as 1.0°
+before a fax skew fixture can test the pass. The measurement is here: 8.75° for a 1.0° turn.
