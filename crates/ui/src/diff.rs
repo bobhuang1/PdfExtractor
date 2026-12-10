@@ -3553,7 +3553,8 @@ fn contained_in(ours: &Block, ours_key: &Key, theirs: &Block, theirs_key: &Key) 
 fn pair_notes(rows: Vec<Row>) -> Vec<Row> {
     let is_note = |label: &str| label == "footnote";
     // Where each unanswered note of ours stands, by its words.
-    let mut loose: std::collections::BTreeMap<String, Vec<usize>> = std::collections::BTreeMap::new();
+    let mut loose: std::collections::BTreeMap<String, Vec<usize>> =
+        std::collections::BTreeMap::new();
     for (index, row) in rows.iter().enumerate() {
         if row.verdict != Verdict::OursOnly || !row.theirs.is_empty() {
             continue;
