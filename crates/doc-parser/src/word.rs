@@ -248,14 +248,39 @@ fn fill_picture_images(data: &[u8], chars: &[char], items: &mut [DocItem]) {
     let _ = chars;
 }
 
+/// What a blip record says its picture is.
+///
+/// A raster is carried: its bytes are the image after the entry's `rgbUid`
+/// (one, or two when the instance's low bit is set) and its one-byte tag — 17
+/// bytes, or 33. A metafile (`0xF01A` EMF, `0xF01B` WMF) is named but not
+/// carried: its `OfficeArtMetafileHeader` states the picture's box in device
+/// units and millimetres, not the pixel size the model needs, and the
+/// reference writes such a picture as a raster of its own rendering. Its
+/// record is still recognised, so the scan steps over it whole instead of
+/// searching the bytes inside it, where a shape can look like a blip header.
+#[derive(Clone, Copy)]
+enum Blip {
+    Raster(&'static str),
+    Metafile,
+}
+
+fn blip(kind: u16, instance: u16) -> Option<Blip> {
+    match (kind, instance) {
+        (0xF01D, 0x46A | 0x46B) => Some(Blip::Raster("image/jpeg")),
+        (0xF01E, 0x6E0 | 0x6E1) => Some(Blip::Raster("image/png")),
+        (0xF01F, 0x7A8 | 0x7A9) => Some(Blip::Raster("image/bmp")),
+        (0xF01A, 0x3D4 | 0x3D5) | (0xF01B, 0x216 | 0x217) => Some(Blip::Metafile),
+        _ => None,
+    }
+}
+
 /// The pictures the Data stream carries, in order.
 ///
-/// A blip record's instance says its media type — JPEG `0x46A`/`0x46B`, PNG
-/// `0x6E0`/`0x6E1`, DIB `0x7A8`/`0x7A9` — and its body is the image after
-/// the entry's `rgbUid` (one, or two when the instance's low bit is set) and
-/// its one-byte tag: 17 bytes, or 33. The record header is the format's own
-/// (instance, type, length), and a body shorter than a hundred bytes is a
-/// false start rather than a picture.
+/// The record header is the format's own (instance, type, length). The scan
+/// has no tree to walk — Word writes the OfficeArt records into the stream
+/// without the containers that would say where each one begins — so it reads
+/// a header at each byte and steps over the record it names. A body shorter
+/// than a hundred bytes is a false start rather than a picture.
 fn pictures_in(data: &[u8]) -> Vec<DocImage> {
     let mut images = Vec::new();
     let mut at = 0usize;
@@ -264,18 +289,20 @@ fn pictures_in(data: &[u8]) -> Vec<DocImage> {
         let kind = le16(data, at + 2).unwrap_or(0);
         let length = le32(data, at + 4).unwrap_or(0) as usize;
         let instance = header >> 4;
-        let mime = match (kind, instance) {
-            (0xF01D, 0x46A | 0x46B) => Some("image/jpeg"),
-            (0xF01E, 0x6E0 | 0x6E1) => Some("image/png"),
-            (0xF01F, 0x7A8 | 0x7A9) => Some("image/bmp"),
-            _ => None,
-        };
-        let Some(mime) = mime else {
+        let Some(blip) = blip(kind, instance) else {
             at += 1;
             continue;
         };
+        let Some(end) = at.checked_add(8 + length).filter(|end| *end <= data.len()) else {
+            at += 1;
+            continue;
+        };
+        let Blip::Raster(mime) = blip else {
+            at = end;
+            continue;
+        };
         let skip = if instance & 1 == 1 { 33 } else { 17 };
-        let Some(body) = data.get(at + 8 + skip..at + 8 + length) else {
+        let Some(body) = data.get(at + 8 + skip..end) else {
             at += 1;
             continue;
         };
@@ -287,7 +314,7 @@ fn pictures_in(data: &[u8]) -> Vec<DocImage> {
             mime,
             data: body.to_vec(),
         });
-        at += 8 + length;
+        at = end;
     }
     images
 }
@@ -1986,5 +2013,52 @@ mod tests {
         assert_eq!(cp1252(0x93), '\u{201C}');
         assert_eq!(cp1252(0x94), '\u{201D}');
         assert_eq!(cp1252(0x41), 'A');
+    }
+
+    /// One OfficeArt record: instance, type and body length, then the body.
+    fn record(instance: u16, kind: u16, body: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&(instance << 4).to_le_bytes());
+        out.extend_from_slice(&kind.to_le_bytes());
+        out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        out.extend_from_slice(body);
+        out
+    }
+
+    /// A raster blip whose bytes are not a real image: the scan carries the
+    /// body after the `rgbUid` and tag, and does not look at what it is.
+    fn raster(instance: u16, kind: u16, byte: u8) -> Vec<u8> {
+        let mut body = vec![0u8; 17];
+        body.extend(std::iter::repeat_n(byte, 120));
+        record(instance, kind, &body)
+    }
+
+    #[test]
+    fn a_metafile_record_is_stepped_over_whole() {
+        // A WMF record whose payload holds bytes that look like a JPEG blip.
+        // A byte-by-byte rescan would carry that shape as a picture of its
+        // own; the metafile's record is stepped over instead.
+        let mut wmf = vec![0u8; 16];
+        wmf.extend_from_slice(&[0u8; 34]);
+        wmf.extend(raster(0x46A, 0xF01D, 0xBB));
+        let mut data = raster(0x6E0, 0xF01E, 0xAA);
+        data.extend(record(0x216, 0xF01B, &wmf));
+        data.extend(raster(0x46A, 0xF01D, 0xCC));
+
+        let images = pictures_in(&data);
+        let mimes: Vec<&str> = images.iter().map(|image| image.mime).collect();
+        assert_eq!(mimes, ["image/png", "image/jpeg"]);
+        assert_eq!(images[0].data[0], 0xAA);
+        assert_eq!(images[1].data[0], 0xCC);
+    }
+
+    #[test]
+    fn a_metafile_alone_is_not_a_picture() {
+        // Its box is in device units and millimetres, not pixels, so there is
+        // no image to carry; the item keeps the picture's place without one.
+        let mut body = vec![0u8; 16];
+        body.extend_from_slice(&[0u8; 34]);
+        body.extend_from_slice(&[0x78, 0x9C, 0x00, 0x00]);
+        assert!(pictures_in(&record(0x3D4, 0xF01A, &body)).is_empty());
     }
 }

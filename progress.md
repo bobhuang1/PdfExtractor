@@ -11950,3 +11950,28 @@ whether the media type should be PNG as the reference writes it. The README's `.
 remain placeholders" and now says what the census found.
 
 **State.** No code changed. The tree is clean at `1a05c53`; the round is recorded in `plan.md`.
+
+## C231 — the metafile blips: named, stepped over, not carried (2026-12-10)
+
+**What the three metafiles hold.** `equation`'s EMF, `FloatingPictures`' EMF and `testPictures`' WMF
+each carry a zlib stream after the `rgbUid` and the 34-byte `OfficeArtMetafileHeader`. Inflated, they
+are valid pictures: **6356** and **4412** bytes of EMF (`01 00 00 00`) and **3004** of WMF
+(`01 00 09 00`).
+
+**Why they are not carried.** `ImageRef` needs a pixel width and height, and the metafile states its
+box in device units and millimetres: `equation`'s frame is **3035×526** in 0.01 mm, while the
+reference's PNG is **157×21** at 72 dpi — Docling rendered it, and that size is the rendering's. So the
+picture keeps its place with no image, as a furniture picture does.
+
+**The keepable change.** A metafile record (`0xF01A` EMF, `0xF01B` WMF) is now recognised and stepped
+over whole. Before, the scan slid byte by byte through its payload, where a shape can look like a blip
+header: the "DIB blip" C230 counted in `testPictures` was exactly that, not a picture. The four
+documents' output is unchanged — **22 images**, the same mimes and positions — and a unit test puts a
+fake JPEG blip inside a WMF record and asserts it is not carried.
+
+**Checks.** `cargo test -p pdfextractor-doc-parser` **31 passed** (18 lib, 13 integration); clippy
+`-D warnings` clean; rustfmt clean; `docling_golden_test` **44 passed** with the bridge off; the census
+of the four documents the same as C230's.
+
+**State.** C230's DIB claim is corrected in `plan.md` and here. The round's one remaining question is
+C232's media type: our four JPEGs against the reference's PNG.
