@@ -12028,3 +12028,24 @@ with eight assets: `pdfextractor-cli-v0.3.0-x86_64-unknown-linux-gnu.tar.gz` (14
 
 **The project is finished.** What stays blocked is what was blocked before: a Windows host for W1/W1c,
 vcpkg and the MSVC linker for W2, and signing keys. None of them held this release.
+
+## C234 — the published Linux artifact, read as a user reads it (2026-12-10)
+
+**What ran.** The release page's own `pdfextractor-cli-v0.3.0-x86_64-unknown-linux-gnu.tar.gz`,
+downloaded with `gh release download` rather than taken from `dist/`, and its `SHA256SUMS.txt`:
+
+| check | result |
+|---|---|
+| sha256 against `SHA256SUMS.txt` | **OK** |
+| the archive's entries | `pdfextractor-cli`, `README.md`, `tessdata/eng.traineddata`, `VERSION` |
+| `--version` | **`pdfextractor-cli 0.3.0`** |
+| OCR of `test-data/photos/01_flat.png`, extracted outside the tree with no `TESSDATA_PREFIX` | the Markdown carries **`ACME SUPPLIES`** and **`Invoice 12345`** |
+| the data Tesseract loaded | the archive's own `tessdata/eng.traineddata`, named in its log |
+
+The OCR took **41.3 s** on this run; C225 measured **16.37 s** for the same photo with the same
+archive layout. The host was busy with the release run's own work at the time. Both runs read the
+same two strings. Tesseract prints its `ObjectCache()` leak warning at exit here too, after the
+output is written (C223).
+
+**State.** Nothing changed. The published artifact starts outside the tree, states its version, and
+reads the invoice photo from the `tessdata` it ships.

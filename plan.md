@@ -1163,3 +1163,10 @@ commit and pushed.
 jobs passed, including **the suite at the tag** — the job that failed in the rehearsal — and the
 release published at https://github.com/bobhuang1/PdfExtractor/releases/tag/v0.3.0 with eight assets.
 The project is released.
+
+## C234 — the published Linux artifact, checked (2026-12-10)
+
+The release page's own Linux `tar.gz` was downloaded, and its sha256 matched `SHA256SUMS.txt`. Its
+`--version` says **`pdfextractor-cli 0.3.0`**, and its OCR, run outside the tree with no
+`TESSDATA_PREFIX`, read `ACME SUPPLIES` and `Invoice 12345` from the invoice photo using the
+`tessdata` the archive ships. Nothing changed.
