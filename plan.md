@@ -1246,10 +1246,17 @@ included. With `eng` it loses two glyphs: `Musterstraße` → `musterstrabe`, `f
 
 **The defect the census names.** A language that is not installed is **not an error**. `--ocr-lang
 deu` on this machine exits **0**, writes a document with **no text item**, and leaves only Tesseract's
-two stderr lines. The published archive ships `eng` alone, so a user who asks for German on a release
-install gets an empty page and a successful exit. The fix is small — check the requested files before
-recognition, name the missing `<lang>.traineddata` and the install route, and fail. **It ran as C239**
-(below).
+two stderr lines. C239 checked that on the **published binary**, not only in the source tree: the
+v0.3.0 Linux archive (`pdfextractor-cli-v0.3.0-x86_64-unknown-linux-gnu.tar.gz`, sha256
+`a1c871ad…c048`, checked against `SHA256SUMS.txt`, `VERSION` = `pdfextractor-cli 0.3.0`), extracted
+into `/tmp` with
+`TESSDATA_PREFIX` unset and the working directory outside the tree, read `german_scan.png` with
+`--ocr always --ocr-lang deu` and **exited 0** with a **592-byte** document of **0 text items** on
+**1 page**. Its stderr names `/usr/share/tesseract-ocr/5/tessdata/deu.traineddata`, so the empty page
+is the missing language data in the directory Tesseract looked in. The archive's own `tessdata/`
+holds `eng` alone and is not used for a `deu` request; a release machine with no Tesseract data of
+its own fails in that same directory. The fix is small — refuse the engine build with the missing
+`<lang>.traineddata` and the install route, and write nothing. **It ran as C239** (below).
 
 **The second gap.** The fax fixture measures the despeckle pass, not fax coverage: 54.2% → 75.0%
 with **no line exact** is a noisy page, and the pass leaves junk tokens (`.`, `~ : :`) in the items.
@@ -1318,8 +1325,10 @@ not a blip.
 ## C239 — a language that is not installed is a refusal (2026-12-10)
 
 **The measurement.** C237's census: `--ocr-lang deu` with no `deu.traineddata` exits **0**, writes a
-document with **0 text items**, and leaves two Tesseract lines on stderr. The German read with the
-data present was **5/5** lines at 100.0% characters.
+document with **0 text items**, and leaves two Tesseract lines on stderr. The **published v0.3.0
+binary** does the same: exit **0**, a 592-byte document of 0 items on one page, with the file named
+in the tessdata directory it looked in (the checks are in the round's defect paragraph above). The
+German read with the data present was **5/5** lines at 100.0% characters.
 
 **The fix.** The engine no longer fails quietly. `OcrEngine::new` maps Tesseract's refused build to
 `MissingLanguageData`, whose sentence names `<lang>.traineddata` and the install routes

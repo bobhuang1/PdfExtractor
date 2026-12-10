@@ -12127,7 +12127,7 @@ characters `1 − edit distance / reference length` per page:
 **The defect.** A language that is not installed is not an error. `--ocr-lang deu` without
 `deu.traineddata` exits **0**, writes a document with **0 text items**, and says so only on stderr
 (`Failed loading language 'deu'`). On a release install, which ships `eng` alone, a user who asks
-for German gets an empty page and a success code. C238 is the fix: refuse the request, name the
+for German gets an empty page and a success code. C239 is the fix: refuse the request, name the
 file and the install route, write no document.
 
 **The fax.** The pass is real and measurable — 54.2% to 75.0% — but the page is a noisy colour PNG
@@ -12192,9 +12192,19 @@ round-11 record called it C237 before that number was taken, and the plan now sa
 ## C239 — a language that is not installed is a refusal (2026-12-10)
 
 **What it was for.** C237's census: `--ocr-lang deu` with no `deu.traineddata` exited **0**, wrote a
-document with **0 text items**, and left only Tesseract's two stderr lines. The released archive ships
-`eng` alone, so a user who asked for German got an empty page and a successful exit. The German read
-with the data present was **5/5** lines at 100.0% characters.
+document with **0 text items**, and left only Tesseract's two stderr lines. The German read with the
+data present was **5/5** lines at 100.0% characters.
+
+**The defect, on the published binary.** C237 read this from the source tree and the archive's
+contents. This cycle ran it. `pdfextractor-cli-v0.3.0-x86_64-unknown-linux-gnu.tar.gz` from the
+v0.3.0 release (sha256 `a1c871ad…c048`), checked against `SHA256SUMS.txt`, was extracted into `/tmp`:
+`VERSION` = `pdfextractor-cli 0.3.0`, and `tessdata/` holds `eng.traineddata` alone. With
+`TESSDATA_PREFIX` unset and the working directory outside the tree, `--ocr always --ocr-lang deu` on
+`german_scan.png` **exited 0** and wrote a **592-byte** JSON document with **0 text items** on
+**1 page**. Its stderr names `/usr/share/tesseract-ocr/5/tessdata/deu.traineddata`, so the empty page
+is the missing language data in the directory Tesseract looked in. The archive's own `tessdata/` is
+not used for a `deu` request, and a machine with no Tesseract data of its own fails in that same
+directory. The census's claim holds; its cause is the missing data, not the packaging alone.
 
 **The change.** The engine no longer fails quietly. `OcrEngine::new` maps Tesseract's refused build to
 `MissingLanguageData`, whose sentence names `<lang>.traineddata` and the install routes
