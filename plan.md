@@ -481,9 +481,9 @@ and, for the measurements behind each item, from
 - **OCR**: the remaining non-English and fax coverage beyond the German scan and the fax fixture.
 - **Fonts**: no field in either JSON (C110), and no plan to add one — a font row has no second
   reading to compare against.
-- **Formats**: `.doc` pictures (still placeholders), a run's face (no field in the model), DOCX
-  page geometry (decided 2026-12-04: not published), and a rotation angle on boxes (no field in
-  Docling's `Provenance`).
+- **Formats**: `.doc` pictures — taken up by round 11 (C230–) —, a run's face (no field in the
+  model), DOCX page geometry (decided 2026-12-04: not published), and a rotation angle on boxes
+  (no field in Docling's `Provenance`).
 - **GPU (Phase 9), a custom OCR engine, a service mode.**
 
 ## Round 7 — opened (C155–)
@@ -1109,3 +1109,39 @@ with the bridge off.
 
 **What is left.** `v0.3.0` on this commit is the one step left. It publishes and spends the release
 workflow's minutes, so it stays the owner's.
+
+## Round 11 — the `.doc` pictures the built-in reader drops (C230–)
+
+**Why.** The Deferred list said "`.doc` pictures (still placeholders)", which C228's `dpi` fix did not
+settle. The reader maps three blip kinds — JPEG `0x46A`/`0x46B`, PNG `0x6E0`/`0x6E1`, DIB
+`0x7A8`/`0x7A9` — and the four corpus documents also carry EMF (`0x3D4`), WMF (`0x216`) and a DIB
+that fills nothing, while three picture items carry no blip at all.
+
+**C230 — the census, read-only.** Every picture item of the four `.doc` documents in `test-data/real`,
+converted with `PDFE_SOFFICE=/nonexistent/soffice`, against its committed reference:
+
+| document | picture items ours / reference | with an image ours / reference | ours carries | left empty |
+|---|---|---|---|---|
+| `equation` | 1 / 1 | 0 / 1 | — | one EMF blip |
+| `FloatingPictures` | 18 / 20 | 15 / 20 | 15 PNG | one EMF blip, two items with no blip |
+| `testPictures` | 8 / 8 | 5 / 8 | 3 JPEG, 2 PNG | one WMF blip, one DIB blip, one item with no blip |
+| `two_images` | 2 / 2 | 2 / 2 | 1 JPEG, 1 PNG | — |
+
+The totals: **22 of our 29 picture items carry an image**, against the reference's 31 of 31, and
+**4 of our 22 images are JPEG where the reference writes PNG**. Every image on both sides says
+`dpi: 72` (C228).
+
+**C231 — the stream's own order, and the types it skips.** The Data stream now holds 26 blips: 16 in
+`FloatingPictures` (15 PNG, 1 EMF), 7 in `testPictures` (2 JPEG, 2 PNG, 1 WMF, 1 JPEG, 1 DIB), 1 EMF
+in `equation` and 2 supported in `two_images`. The reader's byte-by-byte rescan after a kind it does
+not know is the likely reason the WMF hides the JPEG and DIB behind it. First measurement: walk the
+stream's records, and name each record's kind and length. Exit: all 29 picture items carry an image,
+the golden `.doc` schema and comparison suites stay green, and the ratchet does not move (`.doc` is
+not held).
+
+**C232 — the media type the reference writes.** The reference writes PNG for all 31 pictures; ours
+keeps JPEG for 4. First measurement: the per-document mimetype pairs. Exit: every `.doc` picture is
+PNG, each file decodes, and the golden schema stays green. If a metafile cannot be drawn without a
+renderer, the cycle records that as a refusal with the count, as the font row was.
+
+**Stopping rule.** C231 first: a picture with no image is worth more than a matching media type.

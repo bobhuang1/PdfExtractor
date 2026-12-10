@@ -11919,3 +11919,34 @@ passed at the change (C228).
 **State.** The tree is clean at `1a05c53` and matches `origin/main`. Nothing in the tree changed in this
 cycle. The tag `v0.3.0` on this commit is the one step left; it publishes and spends the release
 workflow's minutes, so it is the owner's.
+
+## C230 — round 11 opens: the `.doc` pictures, counted on both sides (2026-12-10)
+
+**Why.** The plan's Deferred list still said "`.doc` pictures (still placeholders)". C228's fix gave
+an unsized picture `dpi: 72`, so the claim needed a count, not a restatement.
+
+**What was counted.** The four `.doc` documents of `test-data/real`, converted with
+`PDFE_SOFFICE=/nonexistent/soffice`, against their committed references:
+
+| document | picture items ours / reference | with an image ours / reference | ours carries | left empty |
+|---|---|---|---|---|
+| `equation` | 1 / 1 | 0 / 1 | — | one EMF blip |
+| `FloatingPictures` | 18 / 20 | 15 / 20 | 15 PNG | one EMF blip, two items with no blip |
+| `testPictures` | 8 / 8 | 5 / 8 | 3 JPEG, 2 PNG | one WMF blip, one DIB blip, one item with no blip |
+| `two_images` | 2 / 2 | 2 / 2 | 1 JPEG, 1 PNG | — |
+
+**The totals.** **22 of our 29 picture items carry an image**, against the reference's **31 of 31**, and
+**4 of our 22 images are JPEG** where the reference writes PNG. Every image on both sides says
+`dpi: 72` (C228).
+
+**The blips.** The Data stream carries **26** blips: `FloatingPictures` 16 (15 PNG, 1 EMF),
+`testPictures` 7 (2 JPEG, 2 PNG, 1 WMF, 1 JPEG, 1 DIB), `equation` 1 (EMF) and `two_images` 2 (JPEG,
+PNG). The reader's byte-by-byte rescan after a kind it does not know is the likely reason the WMF
+hides the JPEG and the DIB behind it: it filled five pictures in `testPictures`, not six.
+
+**What this settles.** The Deferred line was stale: most `.doc` pictures are no longer placeholders.
+The round takes the rest: C231 walks the stream's records and carries the skipped kinds; C232 asks
+whether the media type should be PNG as the reference writes it. The README's `.doc` row said "images
+remain placeholders" and now says what the census found.
+
+**State.** No code changed. The tree is clean at `1a05c53`; the round is recorded in `plan.md`.
