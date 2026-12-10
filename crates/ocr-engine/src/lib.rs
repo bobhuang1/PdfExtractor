@@ -186,6 +186,59 @@ fn shipped_datapath(lang: &str) -> Option<String> {
     Some(tessdata.to_string_lossy().into_owned())
 }
 
+/// The language data Tesseract could not load, with the language list as the
+/// caller wrote it (`deu`, `eng+deu`).
+///
+/// Tesseract names a missing file on stderr and then hands back an empty page,
+/// so a caller that read only the exit status would call a blank document a
+/// reading. This is the refusal instead: it names `<lang>.traineddata` and the
+/// install routes, and the caller fails without writing anything.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissingLanguageData {
+    /// The language list Tesseract was asked for.
+    pub lang: String,
+}
+
+impl std::fmt::Display for MissingLanguageData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&language_data_refusal(&self.lang))
+    }
+}
+
+impl std::error::Error for MissingLanguageData {}
+
+/// The sentence a failed engine build carries: the language data Tesseract
+/// could not load, and the ways to install it.
+///
+/// Public because the pipeline's typed refusal says the same words; a caller
+/// that adds its own flag name keeps one wording for the routes.
+pub fn language_data_refusal(lang: &str) -> String {
+    let codes: Vec<&str> = lang.split('+').filter(|l| !l.is_empty()).collect();
+    let files = codes
+        .iter()
+        .map(|code| format!("`{code}.traineddata`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let packages = codes
+        .iter()
+        .map(|code| format!("tesseract-ocr-{code}"))
+        .collect::<Vec<_>>()
+        .join("` and `");
+    if let [code] = codes.as_slice() {
+        format!(
+            "Tesseract has no {files} for `{lang}`: install the language data — `{packages}` on \
+             Debian/Ubuntu, `tesseract-lang` on Homebrew — or put `{code}.traineddata` in the \
+             tessdata directory TESSDATA_PREFIX names"
+        )
+    } else {
+        format!(
+            "Tesseract could not load the language data for `{lang}` ({files}): install each \
+             language's data — `{packages}` on Debian/Ubuntu, `tesseract-lang` on Homebrew — or \
+             put the missing files in the tessdata directory TESSDATA_PREFIX names"
+        )
+    }
+}
+
 /// `<beside>/tessdata/<lang>.traineddata`, when the package carries it.
 #[cfg(feature = "tesseract")]
 fn tessdata_beside(beside: &Path, lang: &str) -> Option<PathBuf> {
@@ -209,10 +262,14 @@ impl OcrEngine {
             // A package that carries its own tessdata points Tesseract at it;
             // anything else leaves Tesseract to its system default.
             let shipped = shipped_datapath(lang);
-            let tess = leptess::LepTess::new(shipped.as_deref(), lang).with_context(|| {
-                format!(
-                    "failed to initialise Tesseract for language '{lang}'; is tessdata installed?"
-                )
+            // An engine Tesseract will not build is almost always data: the
+            // file for a language is not in the tessdata directory it looked
+            // in. The refusal names that file and the routes to install it;
+            // Tesseract's own stderr lines are still printed above it.
+            let tess = leptess::LepTess::new(shipped.as_deref(), lang).map_err(|_| {
+                MissingLanguageData {
+                    lang: lang.to_string(),
+                }
             })?;
             Ok(Self { tess })
         }

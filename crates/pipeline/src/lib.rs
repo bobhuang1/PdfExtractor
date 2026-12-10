@@ -18,7 +18,7 @@ use pdfextractor_core::{
 use pdfextractor_formats::{bridge_with_limits, detect, BridgeTarget, Format};
 use pdfextractor_layout::Span as LayoutSpan;
 use pdfextractor_limits::{LimitError, Limits};
-use pdfextractor_ocr_engine::{OcrEngine, QuarterTurn};
+use pdfextractor_ocr_engine::{MissingLanguageData, OcrEngine, QuarterTurn};
 use pdfextractor_pdf_parser::PdfDocument;
 use std::cell::{RefCell, RefMut};
 use std::path::{Path, PathBuf};
@@ -140,6 +140,10 @@ pub enum PipelineError {
     },
     /// The OCR language list was empty: recognition needs one code at least.
     OcrLangEmpty,
+    /// A requested OCR language's data is not installed, so recognition cannot
+    /// start: the refusal names `<lang>.traineddata` and the install routes,
+    /// and no document is written.
+    OcrLangMissing { lang: String },
     /// A page's text exists only as vector art, the caller asked for it to be
     /// rasterised, and no `pdftoppm` was found.
     RendererMissing { page_no: i32 },
@@ -243,6 +247,9 @@ impl std::fmt::Display for PipelineError {
             PipelineError::OcrLangEmpty => f.write_str(
                 "the OCR language list is empty; at least one language code is needed, e.g. `eng`",
             ),
+            PipelineError::OcrLangMissing { lang } => {
+                f.write_str(&pdfextractor_ocr_engine::language_data_refusal(lang))
+            }
             PipelineError::RendererMissing { page_no } => write!(
                 f,
                 "page {page_no}: its text is drawn as vector art and rendering it needs \
@@ -275,9 +282,12 @@ impl PipelineError {
     fn classify(error: anyhow::Error) -> Self {
         match error.downcast::<PipelineError>() {
             Ok(typed) => typed,
-            Err(error) => match budget_refusal(&error) {
-                Some(limit) => PipelineError::Limit(limit),
-                None => PipelineError::Other(error),
+            Err(error) => match error.downcast::<MissingLanguageData>() {
+                Ok(missing) => PipelineError::OcrLangMissing { lang: missing.lang },
+                Err(error) => match budget_refusal(&error) {
+                    Some(limit) => PipelineError::Limit(limit),
+                    None => PipelineError::Other(error),
+                },
             },
         }
     }
@@ -661,28 +671,23 @@ impl PagePicture<'_> {
     }
 }
 
-/// Start an OCR engine for one document, or `None` when OCR was turned off
-/// or is unavailable.
+/// Start an OCR engine for one document.
 ///
 /// A mode Tesseract will not take leaves the engine on its own default; it is
-/// not a reason to lose the text.
-fn new_ocr_engine(lang: &str, psm: Option<u8>) -> Option<OcrEngine> {
-    match OcrEngine::new(lang) {
-        Ok(mut engine) => {
-            if let Some(psm) = psm {
-                if let Err(err) = engine.set_psm(psm) {
-                    tracing::warn!(
-                        "page segmentation mode {psm} refused ({err}); keeping the engine's default"
-                    );
-                }
-            }
-            Some(engine)
-        }
-        Err(err) => {
-            tracing::warn!("OCR unavailable ({err}); continuing without OCR");
-            None
+/// not a reason to lose the text. A language Tesseract cannot load is: the
+/// error names the `<lang>.traineddata` file and the install routes, and the
+/// conversion stops before it writes a document — an empty page is not a
+/// reading.
+fn new_ocr_engine(lang: &str, psm: Option<u8>) -> anyhow::Result<OcrEngine> {
+    let mut engine = OcrEngine::new(lang)?;
+    if let Some(psm) = psm {
+        if let Err(err) = engine.set_psm(psm) {
+            tracing::warn!(
+                "page segmentation mode {psm} refused ({err}); keeping the engine's default"
+            );
         }
     }
+    Ok(engine)
 }
 
 /// One worker's engine, kept for the next document that worker reads.
@@ -729,19 +734,26 @@ impl<'a> LazyOcr<'a> {
     }
 
     /// The worker's engine, building it when this is the first page that needs one.
-    fn get(&mut self) -> Option<&mut OcrEngine> {
-        let slot = self.slot.as_mut()?;
+    ///
+    /// `Ok(None)` is a conversion with recognition switched off. An `Err` is a
+    /// language Tesseract cannot load, which stops the conversion rather than
+    /// handing back blank pages.
+    fn get(&mut self) -> anyhow::Result<Option<&mut OcrEngine>> {
+        let Some(slot) = self.slot.as_mut() else {
+            return Ok(None);
+        };
         let reusable = slot
             .as_ref()
             .is_some_and(|cached| cached.lang == self.lang && cached.psm == self.psm);
         if !reusable {
-            **slot = new_ocr_engine(self.lang, self.psm).map(|engine| CachedOcrEngine {
+            let engine = new_ocr_engine(self.lang, self.psm)?;
+            **slot = Some(CachedOcrEngine {
                 lang: self.lang.to_string(),
                 psm: self.psm,
                 engine,
             });
         }
-        (**slot).as_mut().map(|cached| &mut cached.engine)
+        Ok((**slot).as_mut().map(|cached| &mut cached.engine))
     }
 }
 
@@ -1011,7 +1023,7 @@ fn convert_pdf(
                 rotated: span.rotated,
                 bold: span.bold,
             }));
-        } else if let Some(engine) = engine.get() {
+        } else if let Some(engine) = engine.get()? {
             // Prefer the actual placement box; fall back to the whole page for
             // images the content stream never referenced.
             let targets: Vec<(&pdfextractor_pdf_parser::PlacedImage, [f64; 4])> =
@@ -3090,18 +3102,17 @@ fn convert_image(
     // own reading of the page's turns decides which one it is written in.
     let declared = image.orientation;
     let detected = if declared == pdfextractor_image_parser::Orientation::Normal {
-        match engine
-            .get()
-            .map(|engine| engine.detect_upright(source, limits))
-        {
-            Some(Ok(turn)) => turn,
-            Some(Err(err)) => {
-                tracing::debug!(
-                    "could not find the orientation of {}: {err}",
-                    path.display()
-                );
-                QuarterTurn::AsStored
-            }
+        match engine.get()? {
+            Some(engine) => match engine.detect_upright(source, limits) {
+                Ok(turn) => turn,
+                Err(err) => {
+                    tracing::debug!(
+                        "could not find the orientation of {}: {err}",
+                        path.display()
+                    );
+                    QuarterTurn::AsStored
+                }
+            },
             // Nothing will be recognised, so which way up the page is does not
             // matter; it keeps the pixels it stores.
             None => QuarterTurn::AsStored,
@@ -3250,7 +3261,7 @@ fn convert_image(
         builder.add_page(page.0, page.4, page.5);
     }
 
-    let Some(engine) = engine.get() else {
+    let Some(engine) = engine.get()? else {
         // Without recognition the pages are still the file's: one per frame or
         // directory, each at its own size — and only the ones asked for.
         return Ok(builder.build());

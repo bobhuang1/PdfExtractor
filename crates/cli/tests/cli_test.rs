@@ -13154,6 +13154,65 @@ fn a_german_scan_is_read_with_the_german_model() {
     }
 }
 
+/// A language Tesseract cannot load is a refusal, not an empty page. The
+/// tessdata directory is a new, empty one, so `deu` is absent however the
+/// machine is installed: the run must fail, name the file and the install
+/// routes, and write no document.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_missing_language_is_refused_by_name_and_writes_no_document() {
+    let ws = Workspace::new("missing-language");
+    let fixture = repository_root().join("test-data/german_scan.png");
+    let bytes =
+        std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
+    let input = ws.write("german_scan.png", &bytes);
+    let output = ws.join("german_scan.json");
+    let tessdata = ws.join("tessdata");
+    std::fs::create_dir_all(&tessdata).unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
+        .args([
+            "-i",
+            input.to_str().unwrap(),
+            "-o",
+            output.to_str().unwrap(),
+            "--ocr",
+            "always",
+            "--ocr-lang",
+            "deu",
+        ])
+        .env("TESSDATA_PREFIX", &tessdata)
+        .env("RUST_LOG", "info")
+        .env("OMP_THREAD_LIMIT", "1")
+        .output()
+        .expect("spawn the CLI binary");
+
+    let stderr = stderr_of(&out);
+    assert!(
+        !out.status.success(),
+        "the request succeeded with no `deu.traineddata`: {stderr}"
+    );
+    for needle in [
+        "deu.traineddata",
+        "tesseract-ocr-deu",
+        "tesseract-lang",
+        "TESSDATA_PREFIX",
+    ] {
+        assert!(
+            stderr.contains(needle),
+            "the refusal does not name {needle:?}: {stderr}"
+        );
+    }
+    assert!(
+        !output.exists(),
+        "the refused request wrote {}: {stderr}",
+        output.display()
+    );
+}
+
 /// The fax defect, measured rather than asserted: `fax_scan.png` is
 /// `invoice_scan.png` with two percent of its pixels replaced — salt on paper,
 /// pepper inside ink (see `test-data/make_fax_scan.py`), which is what a fax

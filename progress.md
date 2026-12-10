@@ -12188,3 +12188,51 @@ need a renderer.
 
 **State.** Committed and not pushed. The cycle is numbered C238 because C237 was the OCR census; the
 round-11 record called it C237 before that number was taken, and the plan now says C238.
+
+## C239 — a language that is not installed is a refusal (2026-12-10)
+
+**What it was for.** C237's census: `--ocr-lang deu` with no `deu.traineddata` exited **0**, wrote a
+document with **0 text items**, and left only Tesseract's two stderr lines. The released archive ships
+`eng` alone, so a user who asked for German got an empty page and a successful exit. The German read
+with the data present was **5/5** lines at 100.0% characters.
+
+**The change.** The engine no longer fails quietly. `OcrEngine::new` maps Tesseract's refused build to
+`MissingLanguageData`, whose sentence names `<lang>.traineddata` and the install routes
+(`tesseract-ocr-<code>` on Debian/Ubuntu, `tesseract-lang` on Homebrew, or the tessdata directory
+`TESSDATA_PREFIX` names). The pipeline turns it into the typed
+`PipelineError::OcrLangMissing { lang }`, and `LazyOcr::get` returns the error instead of `None`, so
+the conversion stops before it writes a document. A page segmentation mode Tesseract refuses is still
+a warning, not an error.
+
+**The measurement.** The pinned `deu.traineddata` (sha256 `19d219bb…b22d`, 1,525,436 bytes) in a
+directory named by `TESSDATA_PREFIX`:
+
+| request | exit | document | stderr |
+|---|---|---|---|
+| `--ocr always --ocr-lang deu`, data absent | **1** | none written | one line: `error: test-data/german_scan.png: Tesseract has no` `deu.traineddata` `for` `deu`: install the language data — `tesseract-ocr-deu` on Debian/Ubuntu, `tesseract-lang` on Homebrew — or put `deu.traineddata` in the tessdata directory TESSDATA_PREFIX names |
+| `--ocr always --ocr-lang deu`, data present | 0 | written | — |
+| `--ocr-lang deu` on a PDF with a text layer | 0 | written | — (no page needed recognition) |
+| `--ocr never --ocr-lang deu` | 0 | written | — |
+
+The German page with the data still reads **5 of 5** lines exactly (`MUSTER GMBH`, `Rechnung Nr. 4711`,
+`Gesamtbetrag 1.234,56 €`, `Musterstraße 7, 10115 Berlin`, `Vielen Dank für Ihr Vertrauen.`) at
+**100.0%** characters, exit **0**.
+
+**The first message was printed twice.** The refusal first arrived as an `Other(anyhow)` error, and
+`PipelineError::Other`'s `Display` and `source()` both show the top sentence, so the CLI printed it
+twice before `TessInitError{-1}`. `MissingLanguageData` is a typed case now, and the sentence appears
+once.
+
+**Checks.** `a_missing_language_is_refused_by_name_and_writes_no_document` (new) sets `TESSDATA_PREFIX`
+to a new empty directory, so the refusal is pinned on a machine that has the data as well: non-zero
+exit, `deu.traineddata`, `tesseract-ocr-deu`, `tesseract-lang`, `TESSDATA_PREFIX`, and no output file.
+The German test still reads the five lines when `deu` is installed and skips with the routes when it
+is not. Pipeline and ocr-engine suites **57 passed** (20 lib, 5, 32; 1 ignored); `cli_test` **156**;
+`docling_golden_test` **44 passed** with the oracle; clippy `-D warnings` clean; rustfmt clean;
+`documentation_test` green after the count moved to **1,527**.
+
+**What moved.** No document reads worse: no fixture's output changed. The cycle moves the exit status
+and the sentence only, which is the defect C237's census named.
+
+**Read the refusal instead of the page.** A machine without the language data now stops with a
+sentence a user can act on, rather than a blank document that looks successful.

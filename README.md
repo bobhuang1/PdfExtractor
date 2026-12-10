@@ -80,7 +80,8 @@ and [plan.md](plan.md) for the full roadmap.
   `test-data/german_scan.png` with `--ocr-lang deu`, which needs
   `deu.traineddata` — `tesseract-ocr-deu` on Debian/Ubuntu, `tesseract-lang` on
   Homebrew, or the file in the `tessdata` directory `TESSDATA_PREFIX` names. Without it
-  the test prints those routes and skips rather than reporting a reading.
+  the test prints those routes and skips rather than reporting a reading, and a run that
+  asks for `deu` fails by naming `deu.traineddata` instead of writing a blank page.
 - **LibreOffice (optional):** only for the formats no reader here implements —
   Microsoft Works (`.wps`, `.wp`, `.wks`, `.wdb`), WordPerfect (`.wpd`), legacy
   Excel (`.xls`) and legacy PowerPoint (`.ppt`). `PDFE_SOFFICE` names the executable; without it
@@ -435,7 +436,7 @@ cargo run -p pdfextractor-cli -- -i document.pdf --to chunks --chunks-type hybri
 | `-r, --recursive <BOOL>` | recurse into subdirectories (default `true`) |
 | `--page-range <RANGE>` | read only these pages: `1-4,9`, and `7-` for page 7 to the end (1-based, inclusive). A **page** is a PDF's page, a workbook's **sheet**, a presentation's **slide** (PPTX or ODP), or an image's **frame** (a GIF's or WebP's animation, a TIFF's directories). The range is applied **before layout analysis**, so a kept PDF page's furniture and footnotes are found among the kept pages only, and each page, sheet, slide or frame keeps the number it has in the file (a document read as pages 2–3 still says its pages are 2 and 3). A format with no pages — DOCX, Markdown — is read whole, and the log says so; a range that names no page fails, naming the range and how many there were |
 | `--ocr <MODE>` | `auto` (default, scans only), `always`, or `never` |
-| `--ocr-lang <LANGS>` | OCR languages as comma-separated Tesseract codes (`eng,deu`), default `eng`; the language's data must be installed, or shipped beside a released binary |
+| `--ocr-lang <LANGS>` | OCR languages as comma-separated Tesseract codes (`eng,deu`), default `eng`; the language's data must be installed, or shipped beside a released binary — a language that is not there is refused by name, with the install route, and no document is written |
 | `--pdf-password <PASSWORD>` | **refused.** `ps` shows every argument to every local user, so the password is not accepted from the command line at all: the run stops before reading the document and names the routes that keep it out of `ps`. Put it in **`PDFE_PDF_PASSWORD`** (the supported route — read when no file is named, and removed from the environment once read so no child process inherits it), or in a file named by `--pdf-password-file`. Without a password an encrypted PDF is opened with the empty user password; a non-ASCII password is written the way the file's revision writes passwords — PDFDocEncoding up to revision 4, UTF-8 after SASLprep from revision 6 |
 | `--pdf-password-file <PATH>` | read the password of an encrypted PDF from a file instead of the argument vector: the file's first line, without its `LF` or `CRLF` ending, is the password (spaces are kept; nothing after that line is read), so it never appears in `ps` or the shell history the way a `--pdf-password` value does. It takes precedence over `--pdf-password` and `PDFE_PDF_PASSWORD`. A file that cannot be read is refused by name before anything is written, and an empty file is the empty user password |
 | `--psm <N>` | Tesseract page segmentation mode, 0–13 (6 is one block, 7 one line, 11 sparse text); the engine's own default when absent |

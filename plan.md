@@ -166,7 +166,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,526 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,527 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -176,7 +176,7 @@ interpreter exists, and otherwise stops before compiling with the same two optio
 never opts out on the caller's behalf, so a gate that stops here reads as setup and not
 as a regression.
 
-There are 155 end-to-end tests in `cli_test` that run the built binary as a child process.
+There are 156 end-to-end tests in `cli_test` that run the built binary as a child process.
 The golden binary `docling_golden_test` has forty-four tests in the binary: the corpus-wide conformance check, nineteen fixture checks, a version check, twenty-one comparison units and two acceptance tests.
 62 real Docling conversions are committed under `test-data/golden/docling/`.
 
@@ -1248,8 +1248,8 @@ included. With `eng` it loses two glyphs: `Musterstraße` → `musterstrabe`, `f
 deu` on this machine exits **0**, writes a document with **no text item**, and leaves only Tesseract's
 two stderr lines. The published archive ships `eng` alone, so a user who asks for German on a release
 install gets an empty page and a successful exit. The fix is small — check the requested files before
-recognition, name the missing `<lang>.traineddata` and the install route, and fail — and it is
-C238's.
+recognition, name the missing `<lang>.traineddata` and the install route, and fail. **It ran as C239**
+(below).
 
 **The second gap.** The fax fixture measures the despeckle pass, not fax coverage: 54.2% → 75.0%
 with **no line exact** is a noisy page, and the pass leaves junk tokens (`.`, `~ : :`) in the items.
@@ -1262,6 +1262,8 @@ fax's resolution. Its one lost glyph a page (`Invoice` → `inveice`) is where C
 | **C237** | census | the table above (**done**) | the table and the named defect |
 | **C239** | the second language | C237's 0-item read: `--ocr-lang deu` with no `deu.traineddata` exits 0 and writes no text | the request fails with a non-zero exit naming the missing file and the install route, and writes no document; the German read with the data is still **5/5**; a test pins both directions; the suite count moves once |
 | **C240** | the fax | a 200 dpi bilevel G3 page, read as stored and despeckled, scored per line against its own text | a floor on that page in the manner of `ocr_quality_test`, and the pass's gain stated per line; a page that reads worse than `fax_scan.png` refuses the fixture rather than the rule |
+
+**C239 ran 2026-12-10** and is recorded below; round 12's remaining build is C240.
 
 **Stopping rule.** Each cycle either lowers a held number (exact lines, characters) or is refused and
 recorded with its numbers. The round has no build until C237's table names one, and C239's build is
@@ -1312,3 +1314,40 @@ tests **40 passed**; the suite holds **1,526** tests.
 `equation`'s EMF; `testPictures`' two drawn shapes and its WMF; and `FloatingPictures`' EMF plus the
 two picture items our body walk never makes. Reading the metafiles and the drawings needs a renderer,
 not a blip.
+
+## C239 — a language that is not installed is a refusal (2026-12-10)
+
+**The measurement.** C237's census: `--ocr-lang deu` with no `deu.traineddata` exits **0**, writes a
+document with **0 text items**, and leaves two Tesseract lines on stderr. The German read with the
+data present was **5/5** lines at 100.0% characters.
+
+**The fix.** The engine no longer fails quietly. `OcrEngine::new` maps Tesseract's refused build to
+`MissingLanguageData`, whose sentence names `<lang>.traineddata` and the install routes
+(`tesseract-ocr-<code>` on Debian/Ubuntu, `tesseract-lang` on Homebrew, or the tessdata directory
+`TESSDATA_PREFIX` names). The pipeline turns it into the typed
+`PipelineError::OcrLangMissing { lang }`, and `LazyOcr::get` returns the error instead of `None`, so
+the conversion stops before it writes a document.
+
+**What it does.** Measured with the pinned `deu.traineddata` (sha256 `19d219bb…b22d`, 1,525,436
+bytes), the CLI at this cycle:
+
+| request | exit | document | stderr |
+|---|---|---|---|
+| `--ocr always --ocr-lang deu`, data absent | **1** | none written | names `deu.traineddata`, `tesseract-ocr-deu`, `tesseract-lang` and `TESSDATA_PREFIX` |
+| `--ocr always --ocr-lang deu`, data present | 0 | written | — |
+| `--ocr-lang deu` on a PDF with a text layer | 0 | written | — (no page needed recognition) |
+| `--ocr never --ocr-lang deu` | 0 | written | — |
+
+The German page with the data still reads **5 of 5** lines exactly — `MUSTER GMBH`,
+`Rechnung Nr. 4711`, `Gesamtbetrag 1.234,56 €`, `Musterstraße 7, 10115 Berlin`, `Vielen Dank für
+Ihr Vertrauen.` — at **100.0%** characters.
+
+**Checks.** `a_missing_language_is_refused_by_name_and_writes_no_document` (new) pins the refusal with
+an empty `TESSDATA_PREFIX`, so it holds on a machine that has the data: non-zero exit, the file name,
+the two install routes, and no output file. The German test still reads the five lines when `deu` is
+installed, and skips with the routes when it is not. Pipeline and ocr-engine **57 passed** (20 + 5 +
+32; 1 ignored); `cli_test` **156**; `docling_golden_test` **44 passed** with the oracle; clippy
+`-D warnings` clean; rustfmt clean; the suite holds **1,527** tests.
+
+**What moved.** No document reads worse: no fixture's output changed. The cycle moves the exit status
+and the sentence only, which is the defect C237's census named.
