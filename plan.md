@@ -166,7 +166,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,523 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,526 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -1195,7 +1195,7 @@ EMF and two drawn shapes; `testPictures`' WMF and two drawn shapes. The referenc
 `FloatingPictures` shows a second gap: **18** picture items against the reference's **20**, and 15
 blips for 19 small pictures — a blip is reused or not reached. **Round 11's last cycle** is that question: pair each
 picture with the blip its own character names (`sprmCPicLocation`), so a reused blip fills every place.
-It runs after round 12 and takes the next free cycle number.
+**It ran as C238** (below), between round 12's census and its builds.
 
 **Checks.** doc-parser **32 passed** (19 lib, 13 integration); clippy `-D warnings` clean; rustfmt
 clean; `docling_golden_test` **44 passed** with the bridge off; the suite holds **1,523** tests.
@@ -1260,9 +1260,55 @@ fax's resolution. Its one lost glyph a page (`Invoice` → `inveice`) is where C
 | Cycle | Workstream | First measurement | Exit check |
 |---|---|---|---|
 | **C237** | census | the table above (**done**) | the table and the named defect |
-| **C238** | the second language | C237's 0-item read: `--ocr-lang deu` with no `deu.traineddata` exits 0 and writes no text | the request fails with a non-zero exit naming the missing file and the install route, and writes no document; the German read with the data is still **5/5**; a test pins both directions; the suite count moves once |
-| **C239** | the fax | a 200 dpi bilevel G3 page, read as stored and despeckled, scored per line against its own text | a floor on that page in the manner of `ocr_quality_test`, and the pass's gain stated per line; a page that reads worse than `fax_scan.png` refuses the fixture rather than the rule |
+| **C239** | the second language | C237's 0-item read: `--ocr-lang deu` with no `deu.traineddata` exits 0 and writes no text | the request fails with a non-zero exit naming the missing file and the install route, and writes no document; the German read with the data is still **5/5**; a test pins both directions; the suite count moves once |
+| **C240** | the fax | a 200 dpi bilevel G3 page, read as stored and despeckled, scored per line against its own text | a floor on that page in the manner of `ocr_quality_test`, and the pass's gain stated per line; a page that reads worse than `fax_scan.png` refuses the fixture rather than the rule |
 
 **Stopping rule.** Each cycle either lowers a held number (exact lines, characters) or is refused and
-recorded with its numbers. The round has no build until C237's table names one, and C238's build is
-only the refusal — it changes no reading.
+recorded with its numbers. The round has no build until C237's table names one, and C239's build is
+only the refusal — it changes no reading. **C238** (round 11's last cycle) ran between them and is
+recorded below; round 12's builds keep their numbers C239 and C240.
+
+## C238 — the blip a picture's own character names (2026-12-10)
+
+**The measurement.** C236 left the pairing in the stream's order: each picture item took the next blip
+found in the Data stream. That cannot read a picture whose blip is not next, and it cannot read one
+that two characters share. The four corpus documents, converted with the bridge off, before the
+change: **22 of 29** picture items carried an image.
+
+**The fix.** A picture character's `sprmCPicLocation` is the offset of its `PICF` in the Data stream.
+The reader now takes that location from the CHPX (`0x6A03`), reads the blip inside the picture's own
+`PICF` — whose first field is the length of its data — and gives each item its own picture. A
+metafile is still named and not carried; a picture that names no location (a drawn shape) keeps its
+place without bytes; a document where no picture names one falls back to the stream's order, exactly
+as before.
+
+| document | picture items | images before | images now | reference |
+|---|---|---|---|---|
+| `equation` | 1 | 0 | 0 | 1 |
+| `FloatingPictures` | 18 | 15 | **17** | 20 |
+| `testPictures` | 8 | 5 | 5 | 8 |
+| `two_images` | 2 | 2 | 2 | 2 |
+| **total** | **29** | **22** | **24** | **31** |
+
+**What moved.** `FloatingPictures` reads **two more pictures** than the walk did, and all **17** carry
+distinct bytes: these are blips the stream scan never reached, not a reused one. **No document in the
+corpus reuses a blip**, so the reuse the cycle was opened for is held by a unit test
+(`a_reused_blip_fills_every_picture_that_names_it`) and not by a corpus number. `testPictures` keeps
+its five images and now puts each on its own item: 800×600, 800×600, **—**, 286×246, 140×135, **—**,
+800×600, **—**, against the reference's 800×600, 800×600, 434×326, 286×246, 140×135, 430×469,
+800×600, 593×123. The three empty items are the EMF, the WMF and the two drawn shapes, which the
+reference renders.
+
+**The first attempt was wrong by one picture.** Bounding the search at 64 KiB past the location gave
+`testPictures` item 3 the *next* picture's 286×246 blip — a duplicate — because a drawn shape's data
+holds no blip. The `PICF`'s own length is the bound, and
+`a_shape_with_no_blip_does_not_read_the_next_picture` pins it.
+
+**Checks.** doc-parser **35 passed** (22 lib, 13 integration, three of them new); clippy `-D warnings`
+clean; rustfmt clean; `docling_golden_test` **44 passed** with the bridge off; `cli_test`'s picture
+tests **40 passed**; the suite holds **1,526** tests.
+
+**What is left.** The reference's 7 missing pictures are renderings or items we do not make:
+`equation`'s EMF; `testPictures`' two drawn shapes and its WMF; and `FloatingPictures`' EMF plus the
+two picture items our body walk never makes. Reading the metafiles and the drawings needs a renderer,
+not a blip.

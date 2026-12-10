@@ -190,12 +190,13 @@ impl DocDocument {
             &guard,
         )?;
 
-        let mut items = structure_with(&chars, &papx, &facts, &chpx, &characters, &styles, &guard)?;
-        // A picture's bytes are beside the text, in the Data stream: the
-        // character properties name where, and the OfficeArt records there
-        // hold the blip the picture is.
-        if let Some(pictures) = compound.stream("Data") {
-            fill_picture_images(&pictures, &chars, &mut items);
+        let (mut items, locations) =
+            structure_with(&chars, &papx, &facts, &chpx, &characters, &styles, &guard)?;
+        // A picture's bytes are beside the text, in the Data stream: each
+        // picture character's properties name where its own records are, and
+        // the OfficeArt record there holds the blip the picture is.
+        if let Some(data) = compound.stream("Data") {
+            fill_picture_images(&data, &locations, &mut items);
         }
         if fib.comments > 0 {
             let stories = text_in_range(
@@ -229,27 +230,71 @@ impl DocDocument {
     }
 }
 
-/// Fill each placeholder picture with the blip the Data stream holds for it.
+/// Fill each placeholder picture with the blip its own character names.
 ///
-/// Each picture's character takes the next blip in the stream's order: a
-/// Word 97 shape's blip sits in a `OfficeArtDggContainer` whose nesting varies
-/// with the producer, so the blip records are scanned for rather than followed
-/// from the `PICF`. A metafile occupies its place without bytes, so the raster
-/// after it stays on its own picture instead of moving up into the metafile's.
-fn fill_picture_images(data: &[u8], chars: &[char], items: &mut [DocItem]) {
-    let mut blips = pictures_in(data).into_iter();
+/// A picture character's `sprmCPicLocation` is the offset of its `PICF` in the
+/// Data stream, and the OfficeArt records after it hold the blip the picture
+/// is. Two characters that name one location are one picture drawn twice, and
+/// both read it — which a walk of the stream in order cannot do: it fills a
+/// reused blip once and gives every picture after it the next one's.
+///
+/// A picture that names no location (a drawn shape) keeps its place without
+/// bytes. A document where no picture names one falls back to the stream's own
+/// order, which is what the reader did before it read the locations.
+fn fill_picture_images(data: &[u8], locations: &[Option<u32>], items: &mut [DocItem]) {
+    let named = locations.iter().any(Option::is_some);
+    let mut ordered = if named {
+        Vec::new().into_iter()
+    } else {
+        pictures_in(data).into_iter()
+    };
+    let mut index = 0usize;
     for item in items.iter_mut() {
-        if !matches!(item, DocItem::Picture { image: None }) {
+        let DocItem::Picture { image: None } = item else {
             continue;
-        }
-        let Some(blip) = blips.next() else {
-            return;
         };
-        if let Some(image) = blip {
+        let image = if named {
+            let location = locations.get(index).copied().flatten();
+            index += 1;
+            location.and_then(|at| picture_at(data, at as usize))
+        } else {
+            ordered.next().flatten()
+        };
+        if let Some(image) = image {
             *item = DocItem::Picture { image: Some(image) };
         }
     }
-    let _ = chars;
+}
+
+/// The `PICF` a picture's location names is 68 bytes, and the OfficeArt record
+/// holding its blip follows it inside the same inline shape.
+const PICF_LENGTH: usize = 68;
+
+/// How far the search reaches when a location states no usable length: the
+/// `PICF`'s `lcb` is what bounds it, and this is only the fallback.
+const PICTURE_WINDOW: usize = 64 * 1024;
+
+/// The blip the picture at `at` carries: the image it holds, or `None` when it
+/// holds a metafile, which has no pixels this reads.
+///
+/// The search is bounded by the picture's own `PICF`, whose first field is the
+/// length of its data. Without that bound a drawn shape — whose data holds no
+/// blip — would read the next picture's blip, the same way a walk in order did.
+fn picture_at(data: &[u8], at: usize) -> Option<DocImage> {
+    let own = le32(data, at).unwrap_or(0) as usize;
+    let end = if own >= PICF_LENGTH && at.saturating_add(own) <= data.len() {
+        at + own
+    } else {
+        at.saturating_add(PICTURE_WINDOW).min(data.len())
+    };
+    let mut cursor = at;
+    while cursor + 8 <= end {
+        if let Some((image, _)) = blip_at(data, cursor) {
+            return image;
+        }
+        cursor += 1;
+    }
+    None
 }
 
 /// What a blip record says its picture is.
@@ -291,39 +336,45 @@ fn pictures_in(data: &[u8]) -> Vec<Option<DocImage>> {
     let mut images = Vec::new();
     let mut at = 0usize;
     while at + 8 <= data.len() && images.len() < 64 {
-        let header = le16(data, at).unwrap_or(0);
-        let kind = le16(data, at + 2).unwrap_or(0);
-        let length = le32(data, at + 4).unwrap_or(0) as usize;
-        let instance = header >> 4;
-        let Some(blip) = blip(kind, instance) else {
+        let Some((image, end)) = blip_at(data, at) else {
             at += 1;
             continue;
         };
-        let Some(end) = at.checked_add(8 + length).filter(|end| *end <= data.len()) else {
-            at += 1;
-            continue;
-        };
-        let Blip::Raster(mime) = blip else {
-            images.push(None);
-            at = end;
-            continue;
-        };
-        let skip = if instance & 1 == 1 { 33 } else { 17 };
-        let Some(body) = data.get(at + 8 + skip..end) else {
-            at += 1;
-            continue;
-        };
-        if body.len() < 100 {
-            at += 1;
-            continue;
-        }
-        images.push(Some(DocImage {
-            mime,
-            data: body.to_vec(),
-        }));
+        images.push(image);
         at = end;
     }
     images
+}
+
+/// The blip record at `at`: the image it carries (`None` for a metafile, which
+/// holds the picture's place without bytes) and the byte the record ends at.
+///
+/// A header that names no blip, a record that runs past the stream, or a raster
+/// body too short to be an image is not a record at this byte.
+fn blip_at(data: &[u8], at: usize) -> Option<(Option<DocImage>, usize)> {
+    let header = le16(data, at)?;
+    let kind = le16(data, at + 2)?;
+    let length = le32(data, at + 4)? as usize;
+    let instance = header >> 4;
+    let blip = blip(kind, instance)?;
+    let end = at
+        .checked_add(8 + length)
+        .filter(|end| *end <= data.len())?;
+    let Blip::Raster(mime) = blip else {
+        return Some((None, end));
+    };
+    let skip = if instance & 1 == 1 { 33 } else { 17 };
+    let body = data.get(at + 8 + skip..end)?;
+    if body.len() < 100 {
+        return None;
+    }
+    Some((
+        Some(DocImage {
+            mime,
+            data: body.to_vec(),
+        }),
+        end,
+    ))
 }
 
 // --- control characters in the Word character stream ----------------------
@@ -358,7 +409,7 @@ fn structure_checked(
     chars: &[char],
     guard: &Guard<'_>,
 ) -> pdfextractor_limits::Result<Vec<DocItem>> {
-    structure_with(chars, &[], &[], &[], &[], &[], guard)
+    structure_with(chars, &[], &[], &[], &[], &[], guard).map(|(items, _)| items)
 }
 
 /// Resolve the character stream into blocks, using the paragraph properties the
@@ -378,10 +429,10 @@ fn structure_with(
     characters: &[u32],
     styles: &[StyleFacts],
     guard: &Guard<'_>,
-) -> pdfextractor_limits::Result<Vec<DocItem>> {
+) -> pdfextractor_limits::Result<(Vec<DocItem>, Vec<Option<u32>>)> {
     let mut items = Vec::new();
     let mut text = String::new();
-    let mut picture = false;
+    let mut pictures = Pictures::default();
     // One entry per open field: its instruction while it is read, and the URL a
     // `HYPERLINK` instruction names. Text in an instruction ("PAGE",
     // "MERGEFORMAT", ...) is not part of the document.
@@ -440,7 +491,7 @@ fn structure_with(
                             label: "paragraph",
                             ..Block::default()
                         },
-                        &mut picture,
+                        &mut pictures,
                         &mut shape,
                         &mut shapes,
                     );
@@ -457,7 +508,7 @@ fn structure_with(
                             hyperlink: Some(link),
                             ..Block::default()
                         },
-                        &mut picture,
+                        &mut pictures,
                         &mut shape,
                         &mut shapes,
                     );
@@ -512,7 +563,7 @@ fn structure_with(
                             marker,
                             ..Block::default()
                         },
-                        &mut picture,
+                        &mut pictures,
                         &mut shape,
                         &mut shapes,
                     );
@@ -534,7 +585,13 @@ fn structure_with(
             },
             LINE_BREAK => text.push('\n'),
             COLUMN_BREAK => text.push(' '),
-            PICTURE | DRAWN_OBJECT => picture = true,
+            PICTURE | DRAWN_OBJECT => {
+                let run = characters.get(index).copied().unwrap_or(u32::MAX);
+                let location = chpx
+                    .get(run as usize)
+                    .and_then(|run| run.facts.pic_location);
+                pictures.begin(location);
+            }
             FOOTNOTE_REF => {}
             OPTIONAL_HYPHEN => {}
             TAB => text.push('\t'),
@@ -554,12 +611,38 @@ fn structure_with(
             label: "paragraph",
             ..Block::default()
         },
-        &mut picture,
+        &mut pictures,
         &mut shape,
         &mut shapes,
     );
     mark_headings(&mut items, shapes);
-    Ok(items)
+    Ok((items, pictures.locations))
+}
+
+/// The pictures the walk has seen: the one waiting for the block it stands in
+/// to be committed, and the location each committed picture item named.
+#[derive(Default)]
+struct Pictures {
+    /// `Some(location)` for a picture whose character names one, `Some(None)`
+    /// for one that names none.
+    pending: Option<Option<u32>>,
+    /// One entry per picture item pushed, in that order.
+    locations: Vec<Option<u32>>,
+}
+
+impl Pictures {
+    /// A picture character begins a picture; its block is committed later.
+    fn begin(&mut self, location: Option<u32>) {
+        self.pending = Some(location);
+    }
+
+    /// Commit the pending picture, if there is one, after its block's words.
+    fn commit(&mut self, items: &mut Vec<DocItem>) {
+        if let Some(location) = self.pending.take() {
+            items.push(DocItem::Picture { image: None });
+            self.locations.push(location);
+        }
+    }
 }
 
 /// Commit the words collected so far as a block, with its label, heading depth,
@@ -571,7 +654,7 @@ fn commit(
     level: Option<i32>,
     marker: Option<String>,
     hyperlink: Option<String>,
-    picture: &mut bool,
+    pictures: &mut Pictures,
 ) {
     let trimmed = text.trim();
     if !trimmed.is_empty() {
@@ -585,10 +668,7 @@ fn commit(
         });
     }
     text.clear();
-    if *picture {
-        items.push(DocItem::Picture { image: None });
-    }
-    *picture = false;
+    pictures.commit(items);
 }
 
 /// What a committed paragraph is: its label, heading depth, list marker and the
@@ -607,7 +687,7 @@ fn commit_shaped(
     items: &mut Vec<DocItem>,
     text: &mut String,
     block: Block<'_>,
-    picture: &mut bool,
+    pictures: &mut Pictures,
     shape: &mut ParagraphShape,
     shapes: &mut Vec<(usize, DocFormat)>,
 ) {
@@ -620,7 +700,7 @@ fn commit_shaped(
         block.level,
         block.marker,
         block.hyperlink,
-        picture,
+        pictures,
     );
     if items.len() > before {
         if let Some(DocItem::Text { formatting, .. }) = items.get_mut(before) {
@@ -1112,13 +1192,16 @@ fn papx_runs(word: &[u8], table: &[u8], fib: &Fib, guard: &Guard<'_>) -> Result<
     Ok(runs)
 }
 
-/// What a run's `CHPX` says that the model can hold: whether it is bold, and
-/// the size it is set in, in points.
+/// What a run's `CHPX` says that the model can hold: whether it is bold, the
+/// size it is set in, in points, and where a picture's records are.
 #[derive(Debug, Clone, Copy, Default)]
 struct CharacterFacts {
     bold: bool,
     italic: bool,
     size: Option<f64>,
+    /// `sprmCPicLocation`: the offset in the Data stream of the `PICF` a picture
+    /// character stands for.
+    pic_location: Option<u32>,
 }
 
 /// One CHPX run: the `WordDocument` byte range it covers and its facts.
@@ -1222,6 +1305,10 @@ fn character_properties(grpprl: &[u8]) -> CharacterFacts {
                     .filter(|half| *half > 0)
                     .map(|half| half as f64 / 2.0);
             }
+            // `sprmCPicLocation`: where the picture's records are in the Data
+            // stream. The stream's first picture sits at 0, so zero is a
+            // location and not an absence.
+            0x6A03 => facts.pic_location = le32(operand, 0),
             _ => {}
         }
         at += header + length;
@@ -1863,7 +1950,8 @@ mod tests {
             &styles,
             &Guard::unbudgeted(),
         )
-        .expect("no budget refuses nothing");
+        .expect("no budget refuses nothing")
+        .0;
         let texts: Vec<(&str, Option<&str>)> = items
             .iter()
             .filter_map(|item| match item {
@@ -2001,7 +2089,8 @@ mod tests {
         // cell's run; the row's end is the run that ends the row.
         let facts = vec![0, 0, 0, 0, 1, u32::MAX, u32::MAX];
         let items = structure_with(&chars, &runs, &facts, &[], &[], &[], &Guard::unbudgeted())
-            .expect("no budget refuses nothing");
+            .expect("no budget refuses nothing")
+            .0;
         let [DocItem::Table { table }, DocItem::Text { text, label, .. }] = items.as_slice() else {
             panic!("expected a table and a paragraph, got {items:#?}");
         };
@@ -2079,17 +2168,85 @@ mod tests {
         let mut wmf = vec![0u8; 16];
         wmf.extend_from_slice(&[0u8; 34]);
         let mut data = record(0x216, 0xF01B, &wmf);
+        let raster_at = data.len();
         data.extend(raster(0x46A, 0xF01D, 0xCC));
-        let chars: Vec<char> = "\u{1}\u{1}".chars().collect();
+        let locations = vec![Some(0), Some(raster_at as u32)];
         let mut items = vec![
             DocItem::Picture { image: None },
             DocItem::Picture { image: None },
         ];
-        fill_picture_images(&data, &chars, &mut items);
+        fill_picture_images(&data, &locations, &mut items);
         assert!(matches!(items[0], DocItem::Picture { image: None }));
         let DocItem::Picture { image: Some(image) } = &items[1] else {
             panic!("expected the raster on the second picture, got {items:#?}");
         };
         assert_eq!(image.data[0], 0xCC);
+    }
+
+    #[test]
+    fn a_reused_blip_fills_every_picture_that_names_it() {
+        // One picture drawn twice: both characters name the same location, and
+        // a walk of the stream in order would fill the first and leave the
+        // second to take a blip that is not its own.
+        let mut data = raster(0x46A, 0xF01D, 0xAA);
+        let second_at = data.len();
+        data.extend(raster(0x6E0, 0xF01E, 0xBB));
+        let locations = vec![Some(0), Some(second_at as u32), Some(0)];
+        let mut items = vec![
+            DocItem::Picture { image: None },
+            DocItem::Picture { image: None },
+            DocItem::Picture { image: None },
+        ];
+        fill_picture_images(&data, &locations, &mut items);
+        for (index, expected) in [(0, 0xAA), (1, 0xBB), (2, 0xAA)] {
+            let DocItem::Picture { image: Some(image) } = &items[index] else {
+                panic!("expected an image on picture {index}, got {items:#?}");
+            };
+            assert_eq!(image.data[0], expected, "picture {index}");
+        }
+    }
+
+    #[test]
+    fn a_shape_with_no_blip_does_not_read_the_next_picture() {
+        // A drawn shape's own data is bounded by its `PICF`'s length: the
+        // picture after it is not part of it, so its item stays empty.
+        let mut data = vec![0u8; PICF_LENGTH];
+        data[0..4].copy_from_slice(&100u32.to_le_bytes());
+        data.resize(100, 0);
+        let next_at = data.len();
+        data.extend(raster(0x6E0, 0xF01E, 0xDD));
+
+        assert!(picture_at(&data, 0).is_none(), "the shape owns no blip");
+        let image = picture_at(&data, next_at).expect("the next picture is its own");
+        assert_eq!(image.data[0], 0xDD);
+    }
+
+    #[test]
+    fn a_picture_that_names_no_location_borrows_none() {
+        // The drawn shapes of the corpus carry no location: with every entry
+        // absent, the reader falls back to the stream's order, so the pictures
+        // still read; a mix keeps each absent picture empty.
+        let mut data = raster(0x46A, 0xF01D, 0xAA);
+        let second_at = data.len();
+        data.extend(raster(0x6E0, 0xF01E, 0xBB));
+        let mut items = vec![
+            DocItem::Picture { image: None },
+            DocItem::Picture { image: None },
+        ];
+        fill_picture_images(&data, &[None, None], &mut items);
+        for (index, expected) in [(0, 0xAA), (1, 0xBB)] {
+            let DocItem::Picture { image: Some(image) } = &items[index] else {
+                panic!("the fallback fills picture {index}, got {items:#?}");
+            };
+            assert_eq!(image.data[0], expected);
+        }
+
+        let mut items = vec![
+            DocItem::Picture { image: None },
+            DocItem::Picture { image: None },
+            DocItem::Picture { image: None },
+        ];
+        fill_picture_images(&data, &[Some(second_at as u32), None, Some(0)], &mut items);
+        assert!(matches!(items[1], DocItem::Picture { image: None }));
     }
 }

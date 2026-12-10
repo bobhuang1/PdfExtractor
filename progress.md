@@ -12141,3 +12141,50 @@ page and a per-line floor.
 count (the plan gained a round, not a test).
 
 **State.** Unpushed, as C236 was; `main` is two commits above `origin/main` when this is committed.
+
+## C238 — the blip a picture's own character names (2026-12-10)
+
+**What it was for.** C236 left the pictures paired by the stream's order: a picture item took the next
+blip found in the Data stream. That cannot read a picture whose blip is not next, and it cannot read
+one that two characters share. The four corpus documents, converted with the bridge off, read **22 of
+29** picture items with an image before this cycle.
+
+**The change.** Each picture character's `sprmCPicLocation` (`0x6A03` in the CHPX) is the offset of
+its `PICF` in the Data stream. The reader now takes that location and reads the blip inside the
+picture's own `PICF`, whose first field is the length of its data. A metafile is still named and not
+carried; a drawn shape that names no location keeps its place without bytes; a document where no
+picture names a location falls back to the stream's order, as before.
+
+**The measurement.**
+
+| document | items | images before | images now | reference |
+|---|---|---|---|---|
+| `equation` | 1 | 0 | 0 | 1 |
+| `FloatingPictures` | 18 | 15 | **17** | 20 |
+| `testPictures` | 8 | 5 | 5 | 8 |
+| `two_images` | 2 | 2 | 2 | 2 |
+| total | 29 | 22 | **24** | 31 |
+
+`FloatingPictures` gains two pictures, and all 17 carry **distinct bytes** — blips the scan never
+reached. **No corpus document reuses a blip**, so the reuse this cycle names is held by a test, not by
+a corpus number: `a_reused_blip_fills_every_picture_that_names_it`.
+
+`testPictures` keeps five images and now puts each on its own item: 800×600, 800×600, —, 286×246,
+140×135, —, 800×600, — against the reference's 800×600, 800×600, 434×326, 286×246, 140×135,
+430×469, 800×600, 593×123. The empty items are the EMF, the WMF and the two drawn shapes.
+
+**The defect found on the way.** The first bound was 64 KiB past the location, and `testPictures` item
+3 then read the *next* picture's 286×246 blip — a duplicate — because a drawn shape's data holds no
+blip of its own. The `PICF`'s length is the bound;
+`a_shape_with_no_blip_does_not_read_the_next_picture` pins it.
+
+**Checks.** doc-parser **35 passed** (22 lib, 13 integration; three tests new); clippy `-D warnings`
+clean; rustfmt clean; `docling_golden_test` **44 passed** with the bridge off; `cli_test`'s picture
+tests **40 passed**; `documentation_test` green after the count moved to **1,526**.
+
+**What is left.** 7 reference pictures: `equation`'s EMF, `testPictures`' two drawn shapes and its WMF,
+and `FloatingPictures`' EMF plus the two items our body walk never makes. The metafiles and drawings
+need a renderer.
+
+**State.** Committed and not pushed. The cycle is numbered C238 because C237 was the OCR census; the
+round-11 record called it C237 before that number was taken, and the plan now says C238.
