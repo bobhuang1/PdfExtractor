@@ -89,8 +89,13 @@ reader on every machine: in `--full`, in the CI gate and on a developer's laptop
 step is there because the same push failed `fmt.yml` on one line of `crates/ui/src/diff.rs`,
 which no local gate had checked.
 
-The fix is not pushed and not tagged. `v0.3.0` stays untagged until the gate is green on the
-commit that will carry it.
+The fix is pushed: `c8f88a7..c3467bc` on `origin/main`, at the owner's request. The push ran the
+formatting, clippy, compare and test gates, and all passed. The test gate runs the same suite the
+tag's `gate` job runs (`DOCLING_SKIP_ORACLE=1`, `OMP_THREAD_LIMIT=1`), so the bridge-off reader held
+there too. No workflow was dispatched to prove it.
+
+`v0.3.0` stays untagged until the owner tags the commit that carries it. The tag is the one step
+left that publishes, and it spends the release workflow's minutes.
 
 ## Decide first which macOS check you are doing
 
