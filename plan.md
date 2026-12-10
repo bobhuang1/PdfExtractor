@@ -456,9 +456,8 @@ because it puts extracted text at rest.
 
 ## Blocked — needs a decision only the owner can make
 
-- **Pushing the branch.** Everything recorded here and in `progress.md` is on `main` on top of
-  `origin/main`, unpushed (213 commits at the close of round 8); nothing here pushes without the
-  owner asking.
+- **Pushing the branch.** **Taken at C228:** the owner asked on 2026-12-10, and
+  `c8f88a7..c3467bc` went to `origin/main`. Nothing here pushes on its own.
 - **The deliberate accept.** `CORPUS_BASELINE=update` is the owner's, one per cycle at most, each
   argued by the diff of `test-data/golden/compare-baseline.json`: C149 took `list_item`'s pair, C151
   the `formula` split, C152 a measure-only correction to the order score. No measured build now waits
@@ -970,7 +969,7 @@ census is reading, not comparison.
 | item | state |
 |---|---|
 | the baseline's deliberate accept | **taken (C220).** The stale numbers were the note work: reading a note at its mark (C167/C178/C180) is worth `calibre_demo`'s order 87.57% → 90.50%, and pairing a note by its words (C179) the rows 117 → 115, `same` 84 → 86, `oursOnly` 7 → 5, `theirsOnly` 19 → 17 and `footnote` answered 0 → 2. Seven fields changed, all on that document, all improvements. |
-| pushing the branch | the owner's: **42 commit(s)** are on `main` on top of `origin/main`, unpushed |
+| pushing the branch | **done (C228):** `c8f88a7..c3467bc` pushed to `origin/main` on 2026-12-10 at the owner's request; the four push workflows are green |
 | code signing, macOS run, release | owner-only, as listed under **Blocked** |
 | the `.doc` cross-process cache | owner's decision: it puts extracted text at rest |
 | the model-based layout, OCR coverage, fonts, `.doc` pictures, GPU | **Deferred** by this plan, unchanged |
@@ -1071,3 +1070,26 @@ OCRs the invoice photo from the archive's own tessdata before it publishes. Loca
 (`9cc7c08`, `638993a`, `cd3f5aa`); no tag, no push. The first gate run stopped while compiling with
 `No space left on device`; the rerun at HEAD `9b8b349` passed: **exit 0, 105 targets, 1,517 passed,
 0 failed, 1 ignored**.
+
+## C228 — the `.doc` fixes, and the branch pushed (2026-12-10)
+
+The 0.3.0 tag gate was red at `3cee20b`: **22 pictures** with no `dpi` (15 `FloatingPictures`, 5
+`testPictures`, 2 `two_images`), and `FloatingPictures` kept **0 of 3** reference headings. Both were
+defects of the built-in `.doc` reader that local runs hid, because `/usr/bin/soffice` bridged `.doc` to
+DOCX. `crates/doc-parser/src/word.rs` now compares the FKP `fcStart`/`fcEnd` offsets in byte space, with
+the piece's width (1 for 8-bit text, 2 for UTF-16); `describe_image` gives a picture with no stated size
+**72 dpi**, Docling's own value. Every CLI conversion in `docling_golden_test.rs` now names a missing
+bridge, so the schema and comparison tests always read the built-in reader, and `--full` runs
+`cargo fmt --all --check` before the suite.
+
+**The gate at that tree:** **exit 0, 105 targets, 1,517 passed, 0 failed, 1 ignored**; doc-parser 13
+passed, the golden suite 44 passed with no bridge, `corpus_report_test` 16 passed, clippy and rustfmt
+clean. The fixes are `06cfd7b`; the JSON view of the full gate is `c3467bc`, whose records now follow
+`--list`'s order: the formatting check, then the workspace suite whose golden tests name the bridge.
+
+**Pushed.** The owner asked, and `c8f88a7..c3467bc` went to `origin/main`. The push ran four workflows —
+formatting, clippy, compare (corpus and ratchet) and test — and all passed; the test gate's Docling oracle
+job was skipped by design. No workflow was dispatched or re-run.
+
+**What stays open.** The tag and release, the Windows and macOS legs, and code signing: the owner's, as
+under **Blocked**.

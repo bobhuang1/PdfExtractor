@@ -11858,3 +11858,43 @@ in use. The log is `/tmp/gate-head.log`.
 **Scope.** Local only: six commits above `origin/main` (`9cc7c08` the bump, `638993a` the notes and the
 workflow, `cd3f5aa` the changelog and the doc versions, `8ceffce` this entry, `a195f84` the notes
 pointed at the tree, `9b8b349` the archive guards). No tag, no push, no workflow run.
+
+## C228 — the tag gate's two `.doc` defects fixed, and the branch pushed (2026-12-10)
+
+**Why.** The `workflow_dispatch` rehearsal of the 0.3.0 release at `3cee20b` failed the tag gate's suite
+job in **4m31s**: the schema named **22 pictures** with no `dpi` (15 `FloatingPictures`, 5 `testPictures`,
+2 `two_images`), and the comparison named `FloatingPictures: 0 reference heading(s) kept, 3 at the floor`.
+Both were defects of the built-in `.doc` reader. Local runs had hidden them because `/usr/bin/soffice`
+bridged `.doc` to DOCX; CI has no LibreOffice.
+
+**The causes and the fixes.** FKP `fcStart`/`fcEnd` are byte offsets, but the style lookup used the piece
+table's doubled FC base for 8-bit text, so a heading's characters missed the style it names;
+`crates/doc-parser/src/word.rs` now compares in byte space, with width 1 for 8-bit text and 2 for UTF-16
+(`Piece.fc_fc`, now unused, is gone). `describe_image` left a picture with no stated size without a `dpi`;
+it now writes **72**, Docling's own value. `FloatingPictures.doc` gives `section_header` `Heading 1/2/3` at
+levels 1/2/3, and the 22 pictures carry `dpi: 72`.
+
+**The guard.** `crates/cli/tests/docling_golden_test.rs` sets `PDFE_SOFFICE=/nonexistent/soffice` on every
+CLI conversion (`const NO_BRIDGE`), so the schema and comparison tests always read the built-in reader, on
+a machine with LibreOffice or without it; the duplicate bridge-off preflight left `scripts/test.sh` for
+that reason. `--full` now runs `cargo fmt --all --check` before `cargo test --workspace --locked`, and the
+runner's self-test expects those two cargo calls. `docs/a4-release-rehearsal.md` records the rehearsal, the
+failure, why the local gate missed it, the reproduce command and the guard.
+
+**The checks.** With the bridge off: `cargo test -p pdfextractor-doc-parser` **13 passed**;
+`docling_golden_test` **44 passed** (72.51 s); `corpus_report_test` **16 passed**; clippy and rustfmt clean.
+The full gate on that tree: **exit 0, 105 targets, 1,517 passed, 0 failed, 1 ignored**.
+
+**The JSON view.** `--full --list --json` named only the workspace command, while `--list` printed the
+formatting check before it, so a script reading the JSON could not see the whole gate. It now emits one
+record per step `--list` prints, in that order: `cargo fmt --all --check`, then the workspace suite, whose
+record's reason names the missing LibreOffice bridge. The runner self-test compares the JSON commands with
+`--list`'s lines; `documentation_test` **4 passed**.
+
+**Pushed.** At the owner's request, `c8f88a7..c3467bc` went to `origin/main` (`06cfd7b` the fixes,
+`c3467bc` the JSON view). The push ran four workflows: formatting, clippy, compare (corpus and ratchet) and
+test. All passed; the test gate's Docling oracle job was skipped by design. No workflow was dispatched or
+re-run, and no schedule ran.
+
+**What stays open.** The tag and release, the Windows and macOS legs, and code signing: the owner's, as
+under *Blocked*.
