@@ -1300,10 +1300,14 @@ as before.
 | `two_images` | 2 | 2 | 2 | 2 |
 | **total** | **29** | **22** | **24** | **31** |
 
-**What moved.** `FloatingPictures` reads **two more pictures** than the walk did, and all **17** carry
-distinct bytes: these are blips the stream scan never reached, not a reused one. **No document in the
-corpus reuses a blip**, so the reuse the cycle was opened for is held by a unit test
-(`a_reused_blip_fills_every_picture_that_names_it`) and not by a corpus number. `testPictures` keeps
+**What moved.** `FloatingPictures` reads **two more pictures** than the walk did, and its **17**
+places carry one 100 × 75 PNG, byte for byte: the document puts the same logo in every place. The
+file holds **16** copies of those bytes for the 17 places, so **one blip fills two** — the reuse the
+cycle was opened for is in the corpus, and
+`a_reused_blip_fills_every_picture_that_names_it` pins the rule. The cycle's first record said the 17
+were distinct and that no corpus document reused a blip; a re-measurement at `8a3d203` counts one
+16,633-byte blob in 16 places serving 17. The reference places the logo 19 times plus one 659 × 142
+rendering; we place 17 logos. `testPictures` keeps
 its five images and now puts each on its own item: 800×600, 800×600, **—**, 286×246, 140×135, **—**,
 800×600, **—**, against the reference's 800×600, 800×600, 434×326, 286×246, 140×135, 430×469,
 800×600, 593×123. The three empty items are the EMF, the WMF and the two drawn shapes, which the

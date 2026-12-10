@@ -12165,9 +12165,12 @@ picture names a location falls back to the stream's order, as before.
 | `two_images` | 2 | 2 | 2 | 2 |
 | total | 29 | 22 | **24** | 31 |
 
-`FloatingPictures` gains two pictures, and all 17 carry **distinct bytes** — blips the scan never
-reached. **No corpus document reuses a blip**, so the reuse this cycle names is held by a test, not by
-a corpus number: `a_reused_blip_fills_every_picture_that_names_it`.
+`FloatingPictures` gains two pictures. All 17 of its places carry the same 100 × 75 PNG, byte for
+byte, and the file stores **16 copies** of those bytes: **one blip fills two places**, so the reuse
+this cycle names **is** in the corpus, and `a_reused_blip_fills_every_picture_that_names_it` pins the
+rule. The cycle's first record said the 17 were distinct and that no corpus document reused a blip;
+re-measured at `8a3d203`, one 16,633-byte blob sits in 16 places and serves 17. The reference places
+the logo 19 times plus one 659 × 142 rendering; we place 17 logos.
 
 `testPictures` keeps five images and now puts each on its own item: 800×600, 800×600, —, 286×246,
 140×135, —, 800×600, — against the reference's 800×600, 800×600, 434×326, 286×246, 140×135,
