@@ -3467,12 +3467,15 @@ fn convert_doc(
             pdfextractor_doc_parser::DocItem::Picture { image } => {
                 // The OfficeArt blip the picture's character named: its own
                 // bytes and media type, written beside the JSON the way the
-                // DOCX reader writes a media part.
+                // DOCX reader writes a media part. The reference writes every
+                // picture of a legacy document as PNG, so a JPEG or a DIB is
+                // re-encoded to that type here.
                 let picture = image.as_ref().and_then(|image| {
                     image_seq += 1;
                     let name = format!("pg1_{image_seq}");
-                    write_image(&mut image_dir, image_base, &name, image.mime, &image.data)
-                        .map(|uri| describe_image(image.mime, &image.data, None, None, uri))
+                    let (mime, data) = doc_picture_png(image.mime, &image.data);
+                    write_image(&mut image_dir, image_base, &name, mime, &data)
+                        .map(|uri| describe_image(mime, &data, None, None, uri))
                 });
                 builder.add_picture_plain("picture", picture);
             }
@@ -4558,6 +4561,30 @@ fn office_media(
 
 /// Describe an extracted DOCX image: pixel size when its header tells us, and
 /// the resolution implied by the size the document asked for.
+/// A `.doc` picture as PNG, the media type the reference writes for every
+/// picture of a legacy document.
+///
+/// Docling's legacy backend carries its pictures through a PNG, so a JPEG or a
+/// DIB the built-in reader takes from a blip is re-encoded here. A picture the
+/// decoder cannot read keeps its own bytes and media type: losing the picture
+/// would be worse than a media type the reference does not write.
+fn doc_picture_png(mime: &'static str, data: &[u8]) -> (&'static str, Vec<u8>) {
+    if mime == "image/png" {
+        return (mime, data.to_vec());
+    }
+    let Ok(picture) = image::load_from_memory(data) else {
+        return (mime, data.to_vec());
+    };
+    let mut png = Vec::new();
+    if picture
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .is_err()
+    {
+        return (mime, data.to_vec());
+    }
+    ("image/png", png)
+}
+
 fn describe_image(
     mime: &str,
     data: &[u8],
@@ -4909,6 +4936,35 @@ fn fnv1a(data: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A legacy document's JPEG picture is written as the PNG the reference
+    /// carries, and the pixel size survives the re-encode.
+    #[test]
+    fn a_doc_jpeg_picture_is_written_as_png() {
+        let jpeg = {
+            let pixels = image::RgbImage::from_pixel(2, 3, image::Rgb([10, 20, 30]));
+            let mut out = Vec::new();
+            image::DynamicImage::ImageRgb8(pixels)
+                .write_to(
+                    &mut std::io::Cursor::new(&mut out),
+                    image::ImageFormat::Jpeg,
+                )
+                .expect("the fixture encodes");
+            out
+        };
+        let (mime, data) = doc_picture_png("image/jpeg", &jpeg);
+        assert_eq!(mime, "image/png");
+        assert_eq!(image_dimensions(&data), Some((2, 3)));
+    }
+
+    /// A picture the decoder cannot read keeps its own bytes and media type
+    /// rather than disappearing from the document.
+    #[test]
+    fn a_doc_picture_that_does_not_decode_keeps_its_type() {
+        let (mime, data) = doc_picture_png("image/bmp", b"not a picture");
+        assert_eq!(mime, "image/bmp");
+        assert_eq!(data, b"not a picture");
+    }
 
     /// A box on the deskewed page maps back through the turn's own matrix: a
     /// known box at ten degrees lands where the inverse puts it, not mirrored

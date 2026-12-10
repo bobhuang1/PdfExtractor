@@ -166,7 +166,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,520 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,522 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -1141,8 +1141,12 @@ blip. The four documents' output is unchanged (22 images, the same mimes and pos
 blip" was such a false hit inside the WMF payload.
 
 **C232 — the media type the reference writes.** The reference writes PNG for all 31 pictures; ours
-keeps JPEG for 4. First measurement: the per-document mimetype pairs. Exit: every `.doc` picture is
-PNG, each file decodes, and the golden schema stays green. If a metafile cannot be drawn without a
-renderer, the cycle records that as a refusal with the count, as the font row was.
+kept JPEG for 4 (3 in `testPictures`, 1 in `two_images`). The `.doc` path now re-encodes a picture
+that is not PNG, so all **22** images we carry are PNG with the same pixel size and `dpi: 72`; a
+picture that does not decode keeps its own bytes and type rather than disappearing. The three
+metafiles stay without an image (C231), so 22 is the count that can match, not 31.
 
-**Stopping rule.** C231 first: a picture with no image is worth more than a matching media type.
+**The round's result.** C230 found the Deferred line stale and counted what is left; C231 named the
+metafiles and stopped the scan from reading inside them; C232 wrote the pictures in the reference's
+media type. The `.doc` table now reads: 22 of 29 picture items carry a PNG image, the three metafiles
+and the four drawn objects carry none.

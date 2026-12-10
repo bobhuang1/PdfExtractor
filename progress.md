@@ -11975,3 +11975,27 @@ of the four documents the same as C230's.
 
 **State.** C230's DIB claim is corrected in `plan.md` and here. The round's one remaining question is
 C232's media type: our four JPEGs against the reference's PNG.
+
+## C232 — the `.doc` pictures in the reference's media type (2026-12-10)
+
+**The first measurement.** The four references write **31 PNG** images. Ours carried 22: **18 PNG and
+4 JPEG** — three JPEGs in `testPictures`, one in `two_images` — with the same pixel sizes and
+`dpi: 72`.
+
+**The build.** The `.doc` picture path now re-encodes a picture that is not PNG with the `image` crate
+and writes it as PNG, the type Docling's legacy backend writes for every picture. A picture the
+decoder cannot read keeps its own bytes and media type: losing it would be worse than a media type
+the reference does not use.
+
+**Measured after.** All **22** images we carry are PNG, with the same pixel sizes (800×600, 286×246,
+140×135, 100×75, 20×20 …) and `dpi: 72`; the image files are `pg1_1.png` … as the extension follows
+the type. The three metafiles and four drawn objects still carry no image (C231, C230), so 22 is the
+count that can match.
+
+**Checks.** `cargo test -p pdfextractor-pipeline --locked --lib` **31 passed, 1 ignored** (the two new
+tests encode a JPEG and read it back as the same-size PNG, and hold an undecodable picture to its own
+type); clippy `-D warnings` clean; rustfmt clean; `docling_golden_test` **44 passed** with the bridge
+off; `documentation_test` green after the suite count moved to **1,522**.
+
+**State.** Round 11's three cycles are done. The `.doc` table reads 22 of 29 picture items with a PNG
+image; what remains is the three metafiles and four drawn objects, which state no pixels.
