@@ -783,25 +783,40 @@ assert custom["source_path"] == "crates/a/checks/custom.rs", custom
 PY
 ok '--list --json includes fixture-owner selection reason'
 
-# The unsharded full command has a single workspace record in JSON mode.
+# The unsharded full gate lists the same steps in JSON as --list prints: the
+# formatting check, then the workspace suite whose golden tests name a missing
+# LibreOffice bridge, so the gate reads the built-in .doc reader as CI does.
 reset_fixture
+listed=$(run_runner --full --list 2>/dev/null)
 output=$(run_runner --full --list --json 2>/dev/null)
-python3 - "$output" <<'PY'
+python3 - "$listed" "$output" <<'PY'
 import json
 import sys
 
-data = json.loads(sys.argv[1])
+listed = sys.argv[1].splitlines()
+data = json.loads(sys.argv[2])
 assert data["mode"] == "full", data
-assert data["targets"] == [{
-    "package": None,
-    "kind": "workspace",
-    "name": "workspace",
-    "source_path": None,
-    "reason": "--full",
-    "command": "cargo test --workspace --locked",
-}], data
+assert data["targets"] == [
+    {
+        "package": None,
+        "kind": "format",
+        "name": "format",
+        "source_path": None,
+        "reason": "--full",
+        "command": "cargo fmt --all --check",
+    },
+    {
+        "package": None,
+        "kind": "workspace",
+        "name": "workspace",
+        "source_path": None,
+        "reason": "--full; the golden tests name a missing LibreOffice bridge",
+        "command": "cargo test --workspace --locked",
+    },
+], data
+assert [target["command"] for target in data["targets"]] == listed, (data, listed)
 PY
-ok '--full --list --json emits a workspace record'
+ok '--full --list --json matches --list: the formatting check and the bridge-off workspace suite'
 
 # JSON is a view of --list/--explain, not a standalone mode.
 expect_failure '--json without a view is rejected' '--json needs --list or --explain' --json

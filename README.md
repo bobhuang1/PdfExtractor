@@ -180,7 +180,10 @@ inspect a run without executing it. `--explain` adds the changed paths and
 selection notes. `--json` with either mode prints a single JSON object without
 running tests: it carries `mode`, `base`, `changed_paths`, and a `targets` array
 whose records name the selected `package`, target `kind` and `name`,
-`source_path`, `reason`, and `command`. `--jobs N` runs independent selected
+`source_path`, `reason`, and `command`. For `--full`, `targets` holds the same
+steps `--list` prints in the same order: the formatting check, then the
+workspace suite, whose golden tests run with the LibreOffice bridge off.
+`--jobs N` runs independent selected
 targets concurrently with buffered, selection-ordered logs; it returns the
 first failure's status after the selected targets finish. A failed selected
 run records its target specs in `target/test-runner-failed.tsv`; later normal

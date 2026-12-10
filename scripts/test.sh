@@ -116,6 +116,9 @@ Output:
   --json                With --list or --explain, print a machine-readable JSON
                         object: changed paths and one record per selected target
                         with package, kind, name, source path, reason and command.
+                        --full's records are the formatting check and the
+                        workspace suite, whose golden tests name a missing
+                        LibreOffice bridge, in the order --list prints them.
   -h, --help            Show this help.
 
 Examples:
@@ -185,10 +188,12 @@ workspace_command_line() {
 }
 
 # The unsharded --full path deliberately avoids cargo metadata. Its JSON form
-# is the one workspace command, described in the same record shape as selected
-# targets from the metadata path.
+# is one record per step --list prints, in that order, described in the same
+# record shape as selected targets from the metadata path: the formatting
+# check, then the workspace suite whose golden tests name a missing LibreOffice
+# bridge.
 emit_workspace_json() {
-    local command
+    local format_command='cargo fmt --all --check' command
     command=$(workspace_command_line)
     command -v python3 >/dev/null 2>&1 \
         || die "JSON output needs python3"
@@ -202,14 +207,21 @@ print(json.dumps({
     "changed_paths": [],
     "targets": [{
         "package": None,
-        "kind": "workspace",
-        "name": "workspace",
+        "kind": "format",
+        "name": "format",
         "source_path": None,
         "reason": "--full",
         "command": sys.argv[2],
+    }, {
+        "package": None,
+        "kind": "workspace",
+        "name": "workspace",
+        "source_path": None,
+        "reason": "--full; the golden tests name a missing LibreOffice bridge",
+        "command": sys.argv[3],
     }],
 }, indent=2))
-' "$BASE" "$command"
+' "$BASE" "$format_command" "$command"
 }
 
 note() {
