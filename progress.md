@@ -11999,3 +11999,29 @@ off; `documentation_test` green after the suite count moved to **1,522**.
 
 **State.** Round 11's three cycles are done. The `.doc` table reads 22 of 29 picture items with a PNG
 image; what remains is the three metafiles and four drawn objects, which state no pixels.
+
+## C233 — the tag's tree gated, and `v0.3.0` tagged (2026-12-10)
+
+**The gate at the tree the tag names.** `PDFE_CACHE_DIR=$(mktemp -d) ./scripts/test.sh --full
+--no-fail-fast` at `7769304`: **exit 0, 105 targets, 1,521 passed, 0 failed, 1 ignored**, with the
+Docling oracle from the machine's venv and the golden tests with the bridge off.
+
+**The notes.** `docs/release-notes-v0.3.0.md` and `CHANGELOG.md` now state that tree: what the
+`.doc` reader does (headings by style, 72 dpi on an unsized picture, every picture PNG), the suite's
+**1,522** tests, and the gate above in place of the older `9b8b349` numbers.
+
+**Pushed and tagged.** The owner asked to finish, so the three local commits went to `origin/main`
+(`59ebbf9..e3aaad4`). The four push workflows passed at `e3aaad4`: formatting, clippy, compare
+(corpus and ratchet) and test. The tag **`v0.3.0`** was created on that commit and pushed.
+
+**The release run** (https://github.com/bobhuang1/PdfExtractor/actions/runs/48484185109). The draft
+release passed, and **the suite at the tag passed** in 7m42s — the job that failed at `3cee20b` and
+started all of this work. The Linux command line was assembled and uploaded. When this entry was
+written, the macOS command line and the Windows CLI had not finished, and the three window legs were
+still building; `finalize` waits for all of them.
+
+**The draft's assets at that point.** `pdfextractor-cli-v0.3.0-x86_64-unknown-linux-gnu.tar.gz`
+(14,386,629 bytes) and `pdfextractor-cli-v0.3.0-aarch64-apple-darwin.tar.gz` (13,028,334 bytes).
+
+**What is left.** The release publishes itself when every leg is green. What stays blocked is what
+was blocked before: a Windows host for W1/W1c, vcpkg and the MSVC linker for W2, and signing keys.

@@ -456,8 +456,8 @@ because it puts extracted text at rest.
 
 ## Blocked — needs a decision only the owner can make
 
-- **Pushing the branch.** **Taken at C228:** the owner asked on 2026-12-10, and
-  `c8f88a7..c3467bc` went to `origin/main`. Nothing here pushes on its own.
+- **Pushing the branch.** **Taken at C228 and C233:** the owner asked on 2026-12-10, and
+  `origin/main` now stands at `e3aaad4`. Nothing here pushes on its own.
 - **The deliberate accept.** `CORPUS_BASELINE=update` is the owner's, one per cycle at most, each
   argued by the diff of `test-data/golden/compare-baseline.json`: C149 took `list_item`'s pair, C151
   the `formula` split, C152 a measure-only correction to the order score. No measured build now waits
@@ -969,7 +969,7 @@ census is reading, not comparison.
 | item | state |
 |---|---|
 | the baseline's deliberate accept | **taken (C220).** The stale numbers were the note work: reading a note at its mark (C167/C178/C180) is worth `calibre_demo`'s order 87.57% → 90.50%, and pairing a note by its words (C179) the rows 117 → 115, `same` 84 → 86, `oursOnly` 7 → 5, `theirsOnly` 19 → 17 and `footnote` answered 0 → 2. Seven fields changed, all on that document, all improvements. |
-| pushing the branch | **done (C228):** `c8f88a7..c3467bc` pushed to `origin/main` on 2026-12-10 at the owner's request; the four push workflows are green |
+| pushing the branch | **done (C228, C233):** `origin/main` is at `e3aaad4`, and the four push workflows are green there |
 | code signing, macOS run, release | owner-only, as listed under **Blocked** |
 | the `.doc` cross-process cache | owner's decision: it puts extracted text at rest |
 | the model-based layout, OCR coverage, fonts, `.doc` pictures, GPU | **Deferred** by this plan, unchanged |
@@ -1150,3 +1150,16 @@ metafiles stay without an image (C231), so 22 is the count that can match, not 3
 metafiles and stopped the scan from reading inside them; C232 wrote the pictures in the reference's
 media type. The `.doc` table now reads: 22 of 29 picture items carry a PNG image, the three metafiles
 and the four drawn objects carry none.
+
+## C233 — the tag's tree gated, and `v0.3.0` tagged (2026-12-10)
+
+The full gate at `7769304`: **exit 0, 105 targets, 1,521 passed, 0 failed, 1 ignored**, with the
+Docling oracle. The release notes and the changelog now state that tree: the `.doc` fixes, **1,522**
+tests, and the gate above. The owner asked to finish the project, so the three local commits went to
+`origin/main`, the four push gates passed at `e3aaad4`, and the tag **`v0.3.0`** was created on that
+commit and pushed.
+
+**The release run** (https://github.com/bobhuang1/PdfExtractor/actions/runs/48484185109): the draft
+release and **the suite at the tag** passed — the job that failed in the rehearsal — and the Linux
+command line was published as a draft asset. The Windows and macOS legs were still building when this
+record was written.
