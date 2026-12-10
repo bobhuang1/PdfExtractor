@@ -13084,10 +13084,13 @@ fn a_clean_scan_reads_the_same_with_despeckle() {
 /// `für`, the `ß` in `Musterstraße` — so the words under test are the ones a
 /// language model decides, not ones an English model already reads.
 ///
-/// Tesseract's German data is a separate install. When it is missing,
-/// Tesseract says `Failed loading language 'deu'` on stderr and hands back an
-/// empty page (the run still exits 0), so this test names the install routes
-/// and skips rather than passing an empty document off as a reading.
+/// Tesseract's German data is a separate install. When it is missing, the run
+/// fails with the refusal that names `deu.traineddata`, so this test names the
+/// install routes and skips rather than failing for a missing package. The
+/// skip is keyed on the **failure**, not on the file name: Tesseract's exit
+/// warnings name the loaded data file too (`…deu.traineddatastm-word-dawg`),
+/// and a check for the name alone skipped this floor on every machine that had
+/// the model — and would have skipped it in the gate as well.
 #[test]
 #[cfg_attr(
     not(feature = "ocr"),
@@ -13112,23 +13115,23 @@ fn a_german_scan_is_read_with_the_german_model() {
         "deu",
     ]);
 
-    // No `deu.traineddata`: Tesseract itself names the file it could not open.
-    // Skip with the install routes instead of failing for a missing package.
-    if stderr_of(&out).contains("deu.traineddata")
-        || stderr_of(&out).contains("Failed loading language 'deu'")
-    {
-        eprintln!(
-            "skipped the German read: Tesseract has no `deu.traineddata` — install \
-             `tesseract-ocr-deu` (Debian/Ubuntu) or `tesseract-lang` (Homebrew), or put \
-             `deu.traineddata` in the tessdata directory named by TESSDATA_PREFIX"
-        );
-        return;
+    // No model: the run fails with the refusal that names the file. Skip with
+    // the install routes instead of failing for a missing package; a failure
+    // for any other reason is a failure.
+    if !out.status.success() {
+        let stderr = stderr_of(&out);
+        if stderr.contains("Tesseract has no `deu.traineddata`")
+            || stderr.contains("Failed loading language 'deu'")
+        {
+            eprintln!(
+                "skipped the German read: Tesseract has no `deu.traineddata` — install \
+                 `tesseract-ocr-deu` (Debian/Ubuntu) or `tesseract-lang` (Homebrew), or put \
+                 `deu.traineddata` in the tessdata directory named by TESSDATA_PREFIX"
+            );
+            return;
+        }
+        panic!("the German read failed: {stderr}");
     }
-    assert!(
-        out.status.success(),
-        "the German read failed: {}",
-        stderr_of(&out)
-    );
 
     let doc = json_of(&output);
     let size = &doc["pages"]["1"]["size"];

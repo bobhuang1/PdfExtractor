@@ -30,6 +30,7 @@ __pycache__/
 # scores the reading against it.
 !test-data/tokenizer-mini.json
 !test-data/fax_200dpi_g3.json
+!test-data/fax_200dpi_g3_noisy.json
 *_images/
 !test-data/golden/**/*_images/
 # What `tauri-build` writes out of the window's capabilities: schema and ACL

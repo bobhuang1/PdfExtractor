@@ -1483,3 +1483,86 @@ was removed. The cycle is the measurement. The suite stays at **1,528** tests.
 two pixels from ink, or a hole inside a stroke, would have something to recover on this page (`;`,
 `:`, `.`); it would need its own first measurement — the clean page's 8/8 and this page's 6/8 — and a
 floor that no clean page falls below.
+
+## C243 — the German read in CI (2026-12-10)
+
+**Why.** The German test is the only one that reads with a model other than English. It skipped on
+every machine that had no `deu.traineddata`, so no gate ever ran it. The plan's Deferred list named
+this line, and v0.3.0 shipped with the skip.
+
+**First measurement.** The test's own skip line, and the local run of the test with
+`TESSDATA_PREFIX=/tmp/c243-tessdata` (the pinned `deu` copy and `eng`): it must print the five German
+lines and pass, not skip.
+
+**Exit check.** The workflow installs the pinned model before the suite, and the test reads the page
+in CI. The pinned file is the one the plan names: `tessdata_fast` at commit
+`923915d4ced2a7235221788285785a29c4a42d4a`, `deu` with sha256
+`19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d`, written into the directory that
+holds `eng.traineddata`.
+
+**The measurement, taken.** The first local run with the model passed in **1.04 s** — too fast for a
+read, and the `--nocapture` run printed the skip line. The cause: Tesseract's exit warnings name the
+loaded file (`…deu.traineddatastm-word-dawg`), and the skip check looked for the name alone. It fired
+on success. **The German floor had never run on any machine that had the model**, this one included.
+
+**The fix.** The skip now keys on the **failure**: a non-zero exit whose message names the file. A
+success is read; any other failure fails the test. With the model, the read takes **23 s** at
+`OMP_THREAD_LIMIT` unset and passes; without it, the test skips in 0.25 s.
+
+**The workflow.** `.github/workflows/test.yml` gained **The pinned German OCR data** before the
+suite: it downloads the commit, checks the sha256, and copies `deu.traineddata` beside
+`eng.traineddata`. Nothing runs it yet; the gates run on the owner's push.
+
+**Checks.** The test passes with the model and skips without it; `cargo fmt` clean. The suite count
+moves to **1,531** with C244's tests.
+
+## C244 — the fax polarity and the small-ink rule (2026-12-10)
+
+**Why.** C242 refused the noisy page because the pass gained nothing at any density. Its record named
+the rule as the blocker: a speck that touches ink survives the eight-neighbour rule. This cycle
+reopens the fixture with a rule for that speck.
+
+**First measurement.** The clean page's stored reading, on the **same page pixels** the noise is
+added to: 8/8 at 100.0%. The noisy page at 0.15%: 6/8 at 96.9%. The pass must recover the two lines
+and lose nothing on the clean page.
+
+**The measurement, taken (first attempt).** The small-ink rule was added — a dark component of one or
+two pixels, 4-connected, is a drop, not a mark — and the noisy page still read 6/8, identical to
+stored. The PNG of the same page read **8/8** with the pass. The PDF did not. That difference is the
+real defect.
+
+**The cause.** The fax stream is written with one as the paper, and its image dictionary had no
+`/Decode [1 0]`. PDF reads a zero sample as black, so the page reached OCR as **white ink on a black
+sheet**: `pdftoppm` renders it with a **0.995** dark share, and `pdfimages` extracts the exact
+inverse of the page. Tesseract inverts such a page again and reads it, so every fax reading since C240
+passed — but the despeckle pass and the skew estimate saw the wrong pixels, which is why the pass
+could not clean the page.
+
+**The fixes.** `make_fax_page.fax_image` now writes `/Decode [1 0]`; the parser honours a `/Decode`
+array whose first value is larger than the second and inverts the decoded samples. Both fax fixtures
+are regenerated: the page renders with a **0.005** dark share.
+
+**The rule.** `remove_small_ink` paints a 4-connected dark component of at most **2** pixels white.
+It acts only where the page is two-tone around the blob (no sample between 55 and 200), so a
+photograph's grain stays as it was. A full stop is five to six pixels and the dot on an `i` is a
+dozen, so the rule cannot eat a glyph; a diagonal stroke at 200 dpi is four-connected.
+
+**The result.**
+
+| page | as stored | `--ocr-despeckle` |
+|---|---|---|
+| clean 200 dpi G3 | 8/8, 100.0% / 100.0% | 8/8, 100.0% / 100.0% |
+| noisy 200 dpi G3, 0.15% | 6/8, 96.9% / 91.3% | **8/8, 100.0% / 100.0%** |
+
+The gain is **two lines, +3.1 character points, +8.7 word points**. `From: ACME Supplies ;` and
+`Invoice 12345 .` come back without the junk.
+
+**The floor.** `a_noisy_200_dpi_g3_page_is_cleaned_by_the_pass` in `ocr_quality_test.rs` reads the
+fixture both ways, pins the despeckled reading at **0.98 / 0.98**, requires a gain of at least one
+line, and fails if the stored reading reaches 99.5% — that means the noise no longer tests the pass.
+The unit tests pin the rule: a speck touching a bar's corner goes, a period-sized blob stays, a
+grainy patch stays.
+
+**Checks.** `ocr_quality_test`: the clean test **1 passed** (8/8 both ways, gain 0); the noisy test
+**1 passed** (6/8 → 8/8). `pdf-parser`: **all targets passed**. `ocr-engine` unit tests: **22
+passed**. `cargo fmt` clean. The suite holds **1,531** tests.

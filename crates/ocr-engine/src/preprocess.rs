@@ -245,6 +245,88 @@ fn sample(image: &GrayImage, x: f64, y: f64) -> u8 {
 /// and the pass cannot thin a glyph. A photograph's grain fails the same test —
 /// its neighbours vary — so this leaves it alone rather than smoothing it.
 fn despeckle(image: &mut GrayImage) {
+    remove_isolated(image);
+    remove_small_ink(image, SMALL_INK);
+}
+
+/// The largest ink blob a fax line's drop leaves behind, in pixels.
+///
+/// A drop is one or two pixels. A full stop at the fixtures' sizes is five to
+/// six, and the dot on an `i` is a dozen, so this cannot eat a glyph.
+const SMALL_INK: usize = 2;
+
+/// Paint every ink component this small white.
+///
+/// The fax defect is often one pixel of ink a pixel or two away from a glyph,
+/// where Tesseract reads it as punctuation (`;`, `:`). The neighbour rule in
+/// [`remove_isolated`] keeps it, because one of its neighbours is the glyph.
+/// This pass takes the component instead: a blob of one or two dark pixels that
+/// is 4-connected to nothing larger is a drop, not a mark. A diagonal stroke is
+/// four-connected at the sizes a 200 dpi page draws text, so a real stroke is
+/// not a component of this size.
+fn remove_small_ink(image: &mut GrayImage, largest: usize) {
+    let (width, height) = image.dimensions();
+    let source = image.clone();
+    let mut seen = vec![false; (width as usize) * (height as usize)];
+    let mut blob = Vec::new();
+    let mut stack = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            let index = (y as usize) * (width as usize) + x as usize;
+            if seen[index] || source.get_pixel(x, y)[0] >= SPECK_DARK {
+                continue;
+            }
+            seen[index] = true;
+            blob.clear();
+            stack.clear();
+            stack.push((x, y));
+            while let Some((px, py)) = stack.pop() {
+                blob.push((px, py));
+                for (dx, dy) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
+                    let nx = px as i64 + dx;
+                    let ny = py as i64 + dy;
+                    if nx < 0 || ny < 0 || nx >= width as i64 || ny >= height as i64 {
+                        continue;
+                    }
+                    let n = (ny as usize) * (width as usize) + nx as usize;
+                    if seen[n] || source.get_pixel(nx as u32, ny as u32)[0] >= SPECK_DARK {
+                        continue;
+                    }
+                    seen[n] = true;
+                    stack.push((nx as u32, ny as u32));
+                }
+            }
+            if blob.len() > largest {
+                continue;
+            }
+            // Only where the page is two-tone around the blob: a fax writes 0
+            // and 255, a photograph's grain sits in between, and this pass is
+            // not a smoother. A grey neighbour keeps the blob.
+            let two_tone = blob.iter().all(|(px, py)| {
+                (-1i64..=1).all(|dy| {
+                    (-1i64..=1).all(|dx| {
+                        let nx = *px as i64 + dx;
+                        let ny = *py as i64 + dy;
+                        if nx < 0 || ny < 0 || nx >= width as i64 || ny >= height as i64 {
+                            return true;
+                        }
+                        let value = source.get_pixel(nx as u32, ny as u32)[0];
+                        value < SPECK_DARK || value > SPECK_LIGHT
+                    })
+                })
+            });
+            if !two_tone {
+                continue;
+            }
+            for (px, py) in &blob {
+                image.put_pixel(*px, *py, Luma([255]));
+            }
+        }
+    }
+}
+
+/// Replace every pixel its neighbours unanimously disagree with.
+fn remove_isolated(image: &mut GrayImage) {
     let (width, height) = image.dimensions();
     let source = image.clone();
     for y in 0..height {
@@ -420,6 +502,44 @@ mod tests {
             0,
             "a white pixel inside black ink survived"
         );
+    }
+
+    /// A drop one pixel away from a glyph keeps a dark neighbour, so the
+    /// neighbour rule leaves it; the small-ink pass takes it, because the page
+    /// around it is two-tone.
+    #[test]
+    fn a_small_speck_touching_a_glyph_is_removed() {
+        let mut image = GrayImage::from_pixel(40, 40, Luma([255]));
+        for y in 14..16 {
+            for x in 4..20 {
+                image.put_pixel(x, y, Luma([0]));
+            }
+        }
+        // One pixel, touching the bar's end diagonally: the drop Tesseract read
+        // as a `;` beside the word.
+        image.put_pixel(20, 13, Luma([0]));
+
+        despeckle(&mut image);
+
+        assert_eq!(image.get_pixel(20, 13)[0], 255, "the speck survived");
+        assert_eq!(image.get_pixel(4, 14)[0], 0, "the bar lost a pixel");
+    }
+
+    /// A full stop is a blob too, and it stays: removing it would change the
+    /// words the page says.
+    #[test]
+    fn a_period_sized_blob_survives() {
+        let mut image = GrayImage::from_pixel(40, 40, Luma([255]));
+        for y in 20..25 {
+            for x in 20..25 {
+                image.put_pixel(x, y, Luma([0]));
+            }
+        }
+        let before = image.clone();
+
+        despeckle(&mut image);
+
+        assert_eq!(image, before, "a full stop was read as a speck");
     }
 
     #[test]

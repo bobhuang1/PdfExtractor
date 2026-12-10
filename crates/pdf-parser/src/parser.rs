@@ -2241,6 +2241,21 @@ impl PdfDocument {
                 tracing::warn!("a CCITT image is {columns}x{height}; leaving it out");
                 return None;
             }
+            // A fax stream can store its runs the other way round, and the file
+            // says so with `/Decode [1 0]`. The decoder below writes every
+            // black run as 0; a declared inversion is turned back here, or the
+            // page reaches OCR as white ink on a black sheet — which Tesseract
+            // silently reads by inverting it again, while the pass that cleans
+            // a fax and the one that measures its skew see the wrong pixels.
+            let inverted = dict
+                .get("Decode")
+                .and_then(|value| self.resolve(value))
+                .and_then(|value| value.as_array())
+                .is_some_and(|items| {
+                    let first = items.first().and_then(|value| value.as_number());
+                    let second = items.get(1).and_then(|value| value.as_number());
+                    matches!((first, second), (Some(first), Some(second)) if first > second)
+                });
             let settings = images::CcittParams {
                 k: number("K").unwrap_or(0),
                 end_of_line: flag("EndOfLine", false),
@@ -2255,8 +2270,14 @@ impl PdfDocument {
                 &settings,
                 self.limits.max_image_pixels,
             )
-            .and_then(|samples| images::encode_gray(columns, height, &samples))
-            {
+            .and_then(|mut samples| {
+                if inverted {
+                    for sample in &mut samples {
+                        *sample = 255 - *sample;
+                    }
+                }
+                images::encode_gray(columns, height, &samples)
+            }) {
                 Some(png) => {
                     return Some(PageImage {
                         width: columns,

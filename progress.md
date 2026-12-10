@@ -12360,3 +12360,30 @@ its own first measurement (the clean page's 8/8, this page's 6/8) and a floor th
 falls below.
 
 **State.** Committed and not pushed.
+
+## C243 — the German read in CI (2026-12-10)
+
+The German test skipped on every machine that had no model, and the gate skipped it too. The CI job
+now installs the pinned `deu` (tessdata_fast `923915d4…`, sha256 `19d219bb…`) beside `eng`.
+
+The first local run with the model passed in 1.04 s — the skip line was printed. The check looked for
+`deu.traineddata` in stderr, and Tesseract's exit warnings name the loaded file on success. **The
+floor had never run anywhere.** The skip now keys on a non-zero exit whose message names the file; a
+success is read, and any other failure fails the test. With the model: **5 German lines, 23 s,
+passed.** Without it: skip, 0.25 s.
+
+## C244 — the fax polarity and the small-ink rule (2026-12-10)
+
+C242's refusal named the rule. The rule was written (a 4-connected dark blob of at most 2 pixels,
+painted white where the page is two-tone), and the PDF still read 6/8, while a PNG of the same pixels
+read 8/8. The fax PDFs had no `/Decode [1 0]`: the pages were **inverted** (render dark share
+0.995), and Tesseract's own inversion hid it. The parser now honours `/Decode` for CCITT, the
+generator writes it, and both fixtures are regenerated (dark share 0.005).
+
+| page | as stored | `--ocr-despeckle` |
+|---|---|---|
+| clean | 8/8, 100.0 / 100.0 | 8/8, 100.0 / 100.0 |
+| noisy 0.15% | 6/8, 96.9 / 91.3 | **8/8, 100.0 / 100.0** |
+
+Floor: `a_noisy_200_dpi_g3_page_is_cleaned_by_the_pass`, 0.98 / 0.98 despeckled, at least one line
+gained, stored below 99.5%. Suite **1,531**.

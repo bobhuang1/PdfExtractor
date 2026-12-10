@@ -1,0 +1,17 @@
+{
+  "file": "fax_200dpi_g3_noisy.pdf",
+  "dpi": 200,
+  "encoding": "CCITTFaxDecode Group 3 one-dimensional (/K 0)",
+  "noise": 0.0015,
+  "seed": 20261210,
+  "lines": [
+    "FAX",
+    "To: City Library",
+    "From: ACME Supplies",
+    "Date: 10 December 2026",
+    "Pages: 1",
+    "Invoice 12345",
+    "Total Due 42.50",
+    "Thank you for your business."
+  ]
+}

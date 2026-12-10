@@ -135,6 +135,10 @@ def fax_image(data: bytes) -> bytes:
         " /Filter /CCITTFaxDecode"
         f" /DecodeParms << /K 0 /Columns {WIDTH} /Rows {HEIGHT}"
         " /EndOfLine true /EndOfBlock true >>"
+        # Pillow writes the run lengths with one as the paper, so the stream's
+        # zero samples are paper; PDF reads a zero sample as black unless the
+        # file says otherwise, and this is the entry that says so.
+        " /Decode [1 0]"
         f" /Length {len(data)} >>\nstream\n"
     ).encode() + data + b"\nendstream"
 

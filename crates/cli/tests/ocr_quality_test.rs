@@ -559,6 +559,121 @@ fn a_200_dpi_g3_fax_page_reads_to_its_floor() {
     );
 }
 
+/// The fax page with the pixels a line drops: 0.15% of the page's pixels are
+/// flipped, one bit each, by a fixed generator (`make_noisy_fax_page.py`).
+///
+/// The noise costs the stored reading two lines: Tesseract finds a `;` after
+/// `Supplies` and a `.` after `12345`, because a drop beside a glyph is not an
+/// isolated pixel and the neighbour rule keeps it. The small-ink rule removes a
+/// blob of one or two pixels, which is the size a drop has, and the lines come
+/// back exact. The clean page's own test pins that the pass does not cost a
+/// reading where there is nothing to clean.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_noisy_200_dpi_g3_page_is_cleaned_by_the_pass() {
+    let manifest_path = repository_root().join("test-data/fax_200dpi_g3_noisy.json");
+    let manifest: Value = serde_json::from_str(
+        &std::fs::read_to_string(&manifest_path)
+            .unwrap_or_else(|e| panic!("missing {}: {e}", manifest_path.display())),
+    )
+    .unwrap_or_else(|e| panic!("{} is not JSON: {e}", manifest_path.display()));
+    assert_eq!(manifest["dpi"], 200, "the fax resolution");
+    let lines: Vec<String> = manifest["lines"]
+        .as_array()
+        .expect("the page's own lines")
+        .iter()
+        .map(|line| line.as_str().expect("a line").to_string())
+        .collect();
+    assert_eq!(lines.len(), 8, "the fax page's eight lines");
+
+    let source = repository_root().join("test-data/fax_200dpi_g3_noisy.pdf");
+    let bytes =
+        std::fs::read(&source).unwrap_or_else(|e| panic!("missing {}: {e}", source.display()));
+    assert!(
+        bytes
+            .windows(b"/Decode [1 0]".len())
+            .any(|window| window == b"/Decode [1 0]"),
+        "{} must declare the inversion the fax stream is written with",
+        source.display()
+    );
+
+    let scratch = Scratch::new("noisy-fax");
+    let stored = fax_reading(&scratch, &source, false, &lines);
+    let despeckled = fax_reading(&scratch, &source, true, &lines);
+
+    let (stored_text, _, _, stored_exact, stored_characters, stored_words) = &stored;
+    let (despeckled_text, _, _, despeckled_exact, despeckled_characters, despeckled_words) =
+        &despeckled;
+    println!(
+        "\nnoisy fax page (200 dpi, Group 3, 0.15% flipped) — {} lines",
+        lines.len()
+    );
+    for (tag, exact, characters, words, text) in [
+        (
+            "as stored",
+            stored_exact,
+            stored_characters,
+            stored_words,
+            stored_text,
+        ),
+        (
+            "despeckled",
+            despeckled_exact,
+            despeckled_characters,
+            despeckled_words,
+            despeckled_text,
+        ),
+    ] {
+        println!(
+            "  {tag:<11} {exact:>2}/{:<2} {:>6.1}%c {:>6.1}%w  {}",
+            lines.len(),
+            characters * 100.0,
+            words * 100.0,
+            normalized(text)
+        );
+    }
+
+    // The fixture is only worth keeping where the noise shows: a reading of
+    // 100% as stored means the page is too clean to test the pass.
+    assert!(
+        *stored_characters < 0.995,
+        "the noise no longer costs the stored reading anything: {:.1}%",
+        stored_characters * 100.0
+    );
+    assert!(
+        *despeckled_characters >= FAX_FLOOR.0 && *despeckled_words >= FAX_FLOOR.1,
+        "despeckled: {:.1}% characters, {:.1}% words — floor {:.1}% / {:.1}%\n  \
+         expected: {}\n  read:     {}",
+        despeckled_characters * 100.0,
+        despeckled_words * 100.0,
+        FAX_FLOOR.0 * 100.0,
+        FAX_FLOOR.1 * 100.0,
+        normalized(&lines.join(" ")),
+        normalized(despeckled_text),
+    );
+    assert!(
+        *despeckled_exact > *stored_exact,
+        "the pass gained no line: as stored {stored_exact}/{}, despeckled \
+         {despeckled_exact}/{}\n  as stored: {}\n  despeckled: {}",
+        lines.len(),
+        lines.len(),
+        normalized(stored_text),
+        normalized(despeckled_text),
+    );
+    assert!(
+        despeckled_characters >= stored_characters && despeckled_words >= stored_words,
+        "the despeckle pass read fewer characters or words: {:.1}% / {:.1}% against \
+         {:.1}% / {:.1}%",
+        despeckled_characters * 100.0,
+        despeckled_words * 100.0,
+        stored_characters * 100.0,
+        stored_words * 100.0,
+    );
+}
+
 /// Convert one of the photographed pages through the real binary and return
 /// its JSON.
 fn convert_photo(scratch: &Scratch, file: &str) -> Value {
