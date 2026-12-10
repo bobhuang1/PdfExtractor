@@ -21,6 +21,11 @@
 //! The aggregate row is weighted by the reference's own length, not an average of
 //! percentages, so a short page cannot outvote a long one.
 //!
+//! Beside the photographs, `test-data/fax_200dpi_g3.pdf` is a fax page as a fax
+//! stores one: bilevel at 200 dpi in a Group 3 `/CCITTFaxDecode` stream. It is
+//! scored the same way, twice — as stored and after `--ocr-despeckle` — so the
+//! pass's gain on a page that needs no cleaning is a number and not a hope.
+//!
 //! The floors are the regression. They are recorded from a run that was read and
 //! accepted, with a margin: a change that costs a clean page a couple of characters,
 //! or the hardest page more than a few points, fails here and prints what was read
@@ -29,7 +34,7 @@
 //! ground truth is written with it, so the images and the reference cannot drift
 //! apart.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -56,6 +61,14 @@ const FLOORS: &[(&str, f64, f64)] = &[
 /// The whole corpus has to hold at least this much of the reference, weighted by
 /// the reference's length: a single hard page cannot be traded for a clean one.
 const CORPUS_FLOOR: (f64, f64) = (0.96, 0.92);
+
+/// The fax page's floor, as `(characters, words)`.
+///
+/// The page is clean bilevel text at the standard fax resolution, and both the
+/// stored reading and the despeckled one read **every line exactly** today. The
+/// margin is the room a different Tesseract build has before a perfect fax page
+/// is called a regression.
+const FAX_FLOOR: (f64, f64) = (0.98, 0.98);
 
 struct Scratch {
     path: PathBuf,
@@ -362,6 +375,187 @@ fn the_photographed_corpus_is_read_to_its_recorded_quality() {
         failures.is_empty(),
         "OCR quality fell below the recorded floors:\n\n{}",
         failures.join("\n\n")
+    );
+}
+
+/// The recognised text of one fax conversion, its page size, and the score.
+fn fax_reading(
+    scratch: &Scratch,
+    source: &Path,
+    despeckle: bool,
+    lines: &[String],
+) -> (String, f64, f64, usize, f64, f64) {
+    let tag = if despeckle { "despeckled" } else { "stored" };
+    let output = scratch.path.join(format!("fax-{tag}.json"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"));
+    command
+        .args([
+            "-i",
+            source.to_str().expect("input path is utf-8"),
+            "-o",
+            output.to_str().expect("output path is utf-8"),
+            "--ocr",
+            "always",
+        ])
+        .env("RUST_LOG", "warn")
+        .env("OMP_THREAD_LIMIT", "1");
+    if despeckle {
+        command.arg("--ocr-despeckle");
+    }
+    let run = command.output().expect("spawn the CLI binary");
+    assert!(
+        run.status.success(),
+        "{tag}: the CLI failed\nstdout={}\nstderr={}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+
+    let text = std::fs::read_to_string(&output)
+        .unwrap_or_else(|e| panic!("{tag}: missing {}: {e}", output.display()));
+    let doc: Value =
+        serde_json::from_str(&text).unwrap_or_else(|e| panic!("{tag}: output is not JSON: {e}"));
+    assert_eq!(
+        doc["pages"].as_object().map(|pages| pages.len()),
+        Some(1),
+        "{tag}: a fax page is one page"
+    );
+
+    let (recognized, width, height) = reading(&doc);
+    let items: Vec<String> = doc["texts"]
+        .as_array()
+        .expect("a text list")
+        .iter()
+        .map(|item| normalized(item["text"].as_str().unwrap_or_default()))
+        .collect();
+    let exact = lines
+        .iter()
+        .filter(|line| items.contains(&normalized(line)))
+        .count();
+    let ((characters, _, _), (words, _, _)) = score(&lines.join(" "), &recognized);
+    (recognized, width, height, exact, characters, words)
+}
+
+/// A fax page is bilevel at 200 dpi, and its page is a Group 3 stream. That is a
+/// different page from every other fixture here — the others are colour or grey,
+/// or a codec page binarised from a 150 dpi scan — so it is scored on its own
+/// floor, twice: as stored, and after the pass that replaces the isolated pixels
+/// a noisy line leaves.
+///
+/// **The gain today is zero.** Both readings are 8 of 8 lines at 100.0%
+/// characters and words, so on a page that needs no cleaning the pass changes
+/// nothing; the test pins that it may not change the reading for the worse. The
+/// noise the pass is for is `fax_scan.png`, whose own test names the lines it
+/// recovers.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_200_dpi_g3_fax_page_reads_to_its_floor() {
+    let manifest_path = repository_root().join("test-data/fax_200dpi_g3.json");
+    let manifest: Value = serde_json::from_str(
+        &std::fs::read_to_string(&manifest_path)
+            .unwrap_or_else(|e| panic!("missing {}: {e}", manifest_path.display())),
+    )
+    .unwrap_or_else(|e| panic!("{} is not JSON: {e}", manifest_path.display()));
+    assert_eq!(manifest["dpi"], 200, "the fax resolution");
+    assert!(
+        manifest["encoding"]
+            .as_str()
+            .is_some_and(|encoding| encoding.contains("Group 3")),
+        "the page's encoding: {}",
+        manifest["encoding"]
+    );
+    let lines: Vec<String> = manifest["lines"]
+        .as_array()
+        .expect("the page's own lines")
+        .iter()
+        .map(|line| line.as_str().expect("a line").to_string())
+        .collect();
+    assert!(
+        !lines.is_empty(),
+        "a page with no ground truth cannot be scored"
+    );
+
+    let source = repository_root().join("test-data/fax_200dpi_g3.pdf");
+    let bytes =
+        std::fs::read(&source).unwrap_or_else(|e| panic!("missing {}: {e}", source.display()));
+    assert!(
+        bytes
+            .windows(b"/CCITTFaxDecode".len())
+            .any(|window| window == b"/CCITTFaxDecode"),
+        "{} is not a CCITT stream",
+        source.display()
+    );
+    assert!(
+        bytes.windows(4).any(|window| window == b"/K 0"),
+        "{} is not Group 3 one-dimensional",
+        source.display()
+    );
+
+    let scratch = Scratch::new("fax");
+    let stored = fax_reading(&scratch, &source, false, &lines);
+    let despeckled = fax_reading(&scratch, &source, true, &lines);
+
+    for (tag, (recognized, width, height, exact, characters, words)) in
+        [("as stored", &stored), ("despeckled", &despeckled)]
+    {
+        // 1654 x 2339 pixels at 200 dpi is an A4 page: 595.44 x 842.04 points.
+        assert!(
+            (width - 595.44).abs() < 0.5 && (height - 842.04).abs() < 0.5,
+            "{tag}: the A4 page of a 200 dpi fax: {width} x {height}"
+        );
+        assert!(
+            *characters >= FAX_FLOOR.0 && *words >= FAX_FLOOR.1,
+            "{tag}: {:.1}% characters, {:.1}% words — floor {:.1}% / {:.1}%\n  \
+             expected: {}\n  read:     {}",
+            characters * 100.0,
+            words * 100.0,
+            FAX_FLOOR.0 * 100.0,
+            FAX_FLOOR.1 * 100.0,
+            normalized(&lines.join(" ")),
+            normalized(recognized),
+        );
+        assert!(
+            *exact > 0,
+            "{tag}: no line was read exactly from: {}",
+            normalized(recognized)
+        );
+    }
+
+    let (stored_text, _, _, stored_exact, stored_characters, _) = &stored;
+    let (despeckled_text, _, _, despeckled_exact, despeckled_characters, _) = &despeckled;
+    println!("\nfax page (200 dpi, Group 3) — {} lines", lines.len());
+    for (tag, exact, characters, text) in [
+        ("as stored", stored_exact, stored_characters, stored_text),
+        (
+            "despeckled",
+            despeckled_exact,
+            despeckled_characters,
+            despeckled_text,
+        ),
+    ] {
+        println!(
+            "  {tag:<11} {exact:>2}/{:<2} {:>6.1}%  {}",
+            lines.len(),
+            characters * 100.0,
+            normalized(text)
+        );
+    }
+    println!(
+        "the pass's gain: {} line(s), {:+.2} character points",
+        *despeckled_exact as i64 - *stored_exact as i64,
+        (despeckled_characters - stored_characters) * 100.0,
+    );
+
+    assert!(
+        despeckled_exact >= stored_exact,
+        "the despeckle pass lost a line: as stored {stored_exact}/{}, despeckled \
+         {despeckled_exact}/{}\n  as stored: {}\n  despeckled: {}",
+        lines.len(),
+        lines.len(),
+        normalized(stored_text),
+        normalized(despeckled_text),
     );
 }
 

@@ -166,7 +166,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,527 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,528 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -1270,7 +1270,8 @@ fax's resolution. Its one lost glyph a page (`Invoice` → `inveice`) is where C
 | **C239** | the second language | C237's 0-item read: `--ocr-lang deu` with no `deu.traineddata` exits 0 and writes no text | the request fails with a non-zero exit naming the missing file and the install route, and writes no document; the German read with the data is still **5/5**; a test pins both directions; the suite count moves once |
 | **C240** | the fax | a 200 dpi bilevel G3 page, read as stored and despeckled, scored per line against its own text | a floor on that page in the manner of `ocr_quality_test`, and the pass's gain stated per line; a page that reads worse than `fax_scan.png` refuses the fixture rather than the rule |
 
-**C239 ran 2026-12-10** and is recorded below; round 12's remaining build is C240.
+**C239 ran 2026-12-10** and **C240 ran the same day**; both are recorded at the end of this file,
+and round 12's builds are done.
 
 **Stopping rule.** Each cycle either lowers a held number (exact lines, characters) or is refused and
 recorded with its numbers. The round has no build until C237's table names one, and C239's build is
@@ -1360,3 +1361,45 @@ installed, and skips with the routes when it is not. Pipeline and ocr-engine **5
 
 **What moved.** No document reads worse: no fixture's output changed. The cycle moves the exit status
 and the sentence only, which is the defect C237's census named.
+
+## C240 — a fax page at 200 dpi, as stored and despeckled (2026-12-10)
+
+**The measurement.** C237's census left the fax open: `fax_scan.png` is a colour page with
+salt-and-pepper noise, so its 54.2% → 75.0% measures the despeckle pass, not a fax. A fax is
+**bilevel at 200 dpi**, and its page is a **Group 3** stream. No fixture had both: `ccitt_scan.pdf`'s
+Group 3 page was binarised from a 150 dpi colour scan, and `ccitt_g3_2d_scan.pdf` is 620 × 350
+pixels.
+
+**The fixture.** `test-data/make_fax_page.py` draws an A4 page at 200 dpi (1654 × 2339 pixels) — a
+cover header and three invoice lines — thresholds it to one bit per pixel with no dithering, asks
+Pillow's Group 3 encoder for one strip, and writes that strip as `/CCITTFaxDecode` with `/K 0` and
+`/EndOfLine true` on a 595.44 × 842.04 point page. `fax_200dpi_g3.json` beside it holds the **eight**
+lines the page was drawn from. A second run writes the same bytes: both files' sha256 were unchanged.
+
+**What it reads.**
+
+| reading | exact lines | characters | words |
+|---|---|---|---|
+| as stored | **8/8** | **100.0%** | **100.0%** |
+| `--ocr-despeckle` | **8/8** | **100.0%** | **100.0%** |
+
+**The gain is zero.** Both readings carry the same eight text items: on a page that needs no cleaning,
+the pass changes no word. The noise the pass is for stays `fax_scan.png`, whose test names the lines
+it recovers. So the fixture answers the census's second gap the other way round: the 54.2% was the
+noise, not the resolution or the codec, and the reader handles a 200 dpi bilevel Group 3 fax page
+exactly.
+
+**The floor.** `a_200_dpi_g3_fax_page_reads_to_its_floor` in `ocr_quality_test.rs` pins both
+readings at **0.98 / 0.98** — the margin a different Tesseract build has before a perfect page is
+called a regression — and pins that the despeckled reading loses no line. It checks the fixture's own
+claims too: `/CCITTFaxDecode`, `/K 0`, 200 dpi in the manifest, and a 595.44 × 842.04 point A4 page.
+
+**Checks.** `ocr_quality_test` **6 passed** (the new test and the five it was added to); clippy
+`-D warnings` clean; rustfmt clean; the suite holds **1,528** tests.
+
+**What is left.** A fax line's damage: dropped rows and threshold loss after transmission. This page
+is what the fax format holds, not what a line did to it. A noisy 200 dpi Group 3 page would be a new
+fixture, and the pass's gain is the number to read first.
+
+**The number.** The request for this cycle called it C239, but C239 is the language refusal (above);
+round 12's fax build keeps the plan's number, C240.

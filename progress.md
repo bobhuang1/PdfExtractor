@@ -12246,3 +12246,50 @@ and the sentence only, which is the defect C237's census named.
 
 **Read the refusal instead of the page.** A machine without the language data now stops with a
 sentence a user can act on, rather than a blank document that looks successful.
+
+## C240 — a fax page at 200 dpi, as stored and despeckled (2026-12-10)
+
+**What it was for.** C237's census left the fax open. `fax_scan.png` is a colour page with
+salt-and-pepper noise, so its 54.2% → 75.0% measures the despeckle pass and not a fax. A fax is
+bilevel at 200 dpi, and its page is a Group 3 stream. No fixture had both: `ccitt_scan.pdf`'s Group 3
+page was binarised from a 150 dpi colour scan, and `ccitt_g3_2d_scan.pdf` is 620 × 350 pixels.
+
+**The fixture.** `test-data/make_fax_page.py` draws an A4 page at 200 dpi (1654 × 2339 pixels) — a
+cover header and three invoice lines — thresholds it to one bit per pixel with no dithering, asks
+Pillow's Group 3 encoder for one strip, and writes that strip as `/CCITTFaxDecode` with `/K 0` and
+`/EndOfLine true` on a 595.44 × 842.04 point page. `fax_200dpi_g3.json` beside it holds the eight
+lines the page was drawn from, so the test scores the reading against the page's own text. Pillow's
+first attempt cut the page into 8 TIFF strips, each with its own end of block; `RowsPerStrip` set to
+the page height gives the one stream a fax is.
+
+**The measurement.** One page, `--ocr always`, then the same with `--ocr-despeckle`, scored per line
+and by characters and words (the `ocr_quality_test` measure):
+
+| reading | exact lines | characters | words |
+|---|---|---|---|
+| as stored | **8/8** | **100.0%** | **100.0%** |
+| `--ocr-despeckle` | **8/8** | **100.0%** | **100.0%** |
+
+The page reads 595.44 × 842.04 points, A4, as the grid says. A second generation of the fixture
+wrote the same bytes for both files.
+
+**The gain is zero.** Both readings carry the same eight text items, so on a page that needs no
+cleaning the pass changes no word. The noise it is for stays `fax_scan.png`, whose test names the
+lines it recovers. The census's second gap is answered the other way round: the 54.2% was the noise,
+not the resolution or the codec, and a 200 dpi bilevel Group 3 fax page reads exactly.
+
+**The floor.** `a_200_dpi_g3_fax_page_reads_to_its_floor` pins both readings at **0.98 / 0.98**, the
+margin a different Tesseract build has before a perfect page is called a regression, and pins that
+the despeckled reading loses no line. It also checks the fixture's claims: `/CCITTFaxDecode`, `/K 0`,
+200 dpi in the manifest, and the A4 page. Its report prints the pass's gain, which is 0 lines and
++0.00 character points.
+
+**Checks.** `ocr_quality_test` **6 passed** (the new test and the five it was added to); clippy
+`-D warnings` clean; rustfmt clean; `documentation_test` green after the count moved to **1,528**.
+
+**What is left.** A fax line's damage: dropped rows and threshold loss after transmission. This page
+is what the fax format holds, not what a line did to it. A noisy 200 dpi Group 3 page would be a new
+fixture, and the pass's gain is the number to read first.
+
+**State.** Committed and not pushed. The request called this cycle C239, but C239 is the language
+refusal; the fax build keeps the plan's number, C240.
