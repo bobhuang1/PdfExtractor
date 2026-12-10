@@ -28,6 +28,7 @@ Not tagged yet. The full notes are
 - A PDF heading is found by its shape, under the outline gate.
 - A right-to-left line is put back into reading order.
 - The order score uses the boxes the reference itself states.
+- A legacy `.doc` heading is found by its style, and its pictures are written as PNG.
 
 ### Speed
 
@@ -52,7 +53,7 @@ Against Docling's 62 committed conversions of 61 documents:
 
 - Rows **3,133**; reading order **1,726** matched pairs with **49 inverted**.
 - Headings **227 of 234**.
-- The suite: **105 targets, 1,517 passed, 0 failed, 1 ignored**, green at `9b8b349`.
+- The suite: **105 targets, 1,521 passed, 0 failed, 1 ignored**, green at `7769304`.
 
 ## 0.2.0
 
