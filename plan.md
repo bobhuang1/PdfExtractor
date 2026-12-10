@@ -1402,8 +1402,9 @@ claims too: `/CCITTFaxDecode`, `/K 0`, 200 dpi in the manifest, and a 595.44 × 
 `-D warnings` clean; rustfmt clean; the suite holds **1,528** tests.
 
 **What is left.** A fax line's damage: dropped rows and threshold loss after transmission. This page
-is what the fax format holds, not what a line did to it. A noisy 200 dpi Group 3 page would be a new
-fixture, and the pass's gain is the number to read first.
+is what the fax format holds, not what a line did to it. C242 measured a noisy 200 dpi Group 3 page
+and refused the fixture: the despeckle pass gains **nothing** on bilevel noise, because the specks
+that change a line touch ink and its rule leaves them.
 
 **The number.** The request for this cycle called it C239, but C239 is the language refusal (above);
 round 12's fax build keeps the plan's number, C240.
@@ -1434,3 +1435,51 @@ line. Nothing in the code is open.
 **What it leaves.** The owner's push, which runs the four gates, and a release after `v0.3.0`. The
 CHANGELOG and `docs/release-notes-v0.3.0.md` now say the release was published, not drafted: no
 tagged work is described as pending.
+
+## C242 — the noisy fax page (2026-12-10)
+
+**Why.** C240's page is the fax format on its own: clean bilevel at 200 dpi in a Group 3 stream. A
+fax line is not clean; it drops pixels. `fax_scan.png` is noisy, but it is a colour page at 150 dpi,
+so it cannot say what the pass recovers from a fax page.
+
+**First measurement.** C240's page is the baseline: **8/8** lines at 100.0% stored and despeckled.
+The new page is that page with isolated pixels flipped. The number the cycle opens with is the
+density at which the stored reading first loses a line: below it the fixture measures nothing, above
+it the noise lands on the glyphs and no pass over isolated pixels can undo it.
+
+**Exit check.** A floor for both readings in the manner of `ocr_quality_test`, the pass's gain stated
+per line and per character, and a page on which the pass loses no line. If no density between those
+two failures gives the pass a measurable gain, the fixture is refused with the numbers.
+
+**The first measurement, taken.** The stored reading first loses a line at **0.10%** of the pixels
+flipped: at 0.05% both readings are 8/8, and at 0.20% the page still reads but with junk tokens.
+
+**The measurement.** The clean page's eight lines are the reference; each reading is scored per line
+and by characters and words, in the manner of `ocr_quality_test`.
+
+| pixels flipped | as stored | `--ocr-despeckle` | the pass's gain |
+|---|---|---|---|
+| 0.05% | 8/8, 100.0% | 8/8, 100.0% | **0** |
+| 0.10% | 7/8, 98.5% | 7/8, 98.5% | **0** |
+| 0.15% | 6/8, 96.9% | 6/8, 96.9% | **0** |
+| 0.20% | 6/8, 95.4% | 6/8, 95.4% | **0** |
+
+The lost lines and the readings are **identical in both runs at every density**. The specks turn the
+line `From: ACME Supplies` into `From: ACME Supplies ;`, and at 0.15% and above `Invoice 12345` into
+`Invoice 12345 .`. The junk survives the pass in both.
+
+**Why the gain is zero.** The pass replaces a dark speck only when all eight of its neighbours are
+light, and a light one only when all eight are dark. A speck that changes a line touches ink — that
+is what makes Tesseract read it as punctuation — so the rule leaves it. The specks the rule does
+remove sit in whitespace, where recognition already ignores them. On a bilevel page the pass is
+inert: its measured gain on `fax_scan.png` (54.2% → 75.0%) came from a **grey** page, where the noise
+changed what binarisation saw.
+
+**The refusal.** The exit check said that if no density gave the pass a measurable gain, the fixture
+is refused with the numbers. It is: no floor is recorded, no fixture is committed, and the generator
+was removed. The cycle is the measurement. The suite stays at **1,528** tests.
+
+**What is left.** The pass's rule is the blocker, not the fixture. A rule that replaces a speck one or
+two pixels from ink, or a hole inside a stroke, would have something to recover on this page (`;`,
+`:`, `.`); it would need its own first measurement — the clean page's 8/8 and this page's 6/8 — and a
+floor that no clean page falls below.

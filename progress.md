@@ -12318,3 +12318,45 @@ line. Nothing in the code is open.
 **State.** Seven local commits were unpushed when the gate ran; this record makes eight. A push is
 the owner's, and it runs the four gates. A release after `v0.3.0` is the owner's decision too. The
 Windows desktop leg and code signing need a Windows host and signing identities.
+
+## C242 — the noisy fax page, refused (2026-12-10)
+
+**What it was for.** C240's page is the fax format alone: clean bilevel at 200 dpi in a Group 3
+stream. A fax line drops pixels, and `fax_scan.png` cannot say what that costs at 200 dpi, because it
+is a grey page at 150 dpi.
+
+**The first measurement, named before the build.** The clean page's **8/8** at 100.0% is the
+baseline; the number the cycle opens with is the density at which the stored reading first loses a
+line. It is **0.10%** of the pixels flipped.
+
+**The measurement.** The clean page's eight lines are the reference, and each reading is scored per
+line and by characters and words, in the manner of `ocr_quality_test`:
+
+| pixels flipped | as stored | `--ocr-despeckle` | the pass's gain |
+|---|---|---|---|
+| 0.05% | 8/8, 100.0% | 8/8, 100.0% | **0** |
+| 0.10% | 7/8, 98.5% | 7/8, 98.5% | **0** |
+| 0.15% | 6/8, 96.9% | 6/8, 96.9% | **0** |
+| 0.20% | 6/8, 95.4% | 6/8, 95.4% | **0** |
+
+The readings are identical in both runs at every density. The specks turn `From: ACME Supplies` into
+`From: ACME Supplies ;`, and at 0.15% and above `Invoice 12345` into `Invoice 12345 .`. The junk
+survives the pass in both.
+
+**Why the gain is zero.** The pass replaces a dark speck only when all eight neighbours are light,
+and a light one only when all eight are dark. A speck that changes a line **touches ink** — that is
+why Tesseract reads it as punctuation — so the rule leaves it. The specks the rule removes sit in
+whitespace, where recognition already ignores them. On a bilevel page the pass is inert. Its measured
+gain on `fax_scan.png` (54.2% → 75.0%) came from a **grey** page, where the noise changed what
+binarisation saw.
+
+**The refusal.** The cycle's exit check said that if no density gave the pass a measurable gain, the
+fixture is refused with the numbers. It is: no fixture is committed, no floor is recorded, and the
+generator was deleted. The cycle is the measurement, and the suite stays at **1,528** tests.
+
+**What is left.** The rule is the blocker, not the fixture. A pass that replaces a speck one or two
+pixels from ink, or a hole inside a stroke, would have something to recover on this page; it needs
+its own first measurement (the clean page's 8/8, this page's 6/8) and a floor that no clean page
+falls below.
+
+**State.** Committed and not pushed.
