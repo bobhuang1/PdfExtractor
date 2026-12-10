@@ -1170,3 +1170,10 @@ The release page's own Linux `tar.gz` was downloaded, and its sha256 matched `SH
 `--version` says **`pdfextractor-cli 0.3.0`**, and its OCR, run outside the tree with no
 `TESSDATA_PREFIX`, read `ACME SUPPLIES` and `Invoice 12345` from the invoice photo using the
 `tessdata` the archive ships. Nothing changed.
+
+## C235 — the published artifact's OCR time, re-measured (2026-12-10)
+
+C234 measured 41.3 s against C225's 16.37 s. The same published archive ran three times more:
+**30.86 s, 18.70 s, 30.08 s**, with the load average at **6.86–5.92** on four cores, and the same two
+strings each time. The spread is the host's free cores, not the artifact: the fastest run is within
+two and a half seconds of the idle-host figure. Nothing changed.

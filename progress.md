@@ -12049,3 +12049,20 @@ output is written (C223).
 
 **State.** Nothing changed. The published artifact starts outside the tree, states its version, and
 reads the invoice photo from the `tessdata` it ships.
+
+## C235 — the published artifact's OCR time, re-measured under load (2026-12-10)
+
+**Why.** C234 measured **41.3 s** for the invoice photo, against C225's **16.37 s** for the same
+photo and the same archive layout. A 2.5× gap is worth a number, not a shrug.
+
+**What ran.** The same published `tar.gz`, three runs, `--ocr always --to md`, on this host:
+**30.86 s, 18.70 s and 30.08 s**, while the load average read **6.86, 6.16 and 5.92** on four
+cores. Every run read `ACME SUPPLIES` and `Invoice 12345`.
+
+**What it settles.** The spread is the host's free cores, not the artifact or its build. The fastest
+run, **18.70 s**, is within two and a half seconds of C225's idle-host figure, and the slowest is
+close to C234's. No byte of output differs. The OCR time in the notes is an idle-host figure; the
+same work on a busy host takes up to twice as long. That is what `OMP_THREAD_LIMIT=1` in the gate
+and `--parallel` in the corpus run are for.
+
+**State.** Nothing changed; `main` is at `2eb3665`.
