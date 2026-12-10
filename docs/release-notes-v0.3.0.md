@@ -1,7 +1,7 @@
 # Release notes — v0.3.0
 
-*Draft, 2026-12-10. Written from `progress.md` and `plan.md` at `7769304`. The branch is
-pushed; nothing here is tagged or published.*
+*Published 2026-12-10 as `v0.3.0`, tag `v0.3.0` at `e3aaad4`. Written from `progress.md` and
+`plan.md` at `7769304`.*
 
 ## The version
 

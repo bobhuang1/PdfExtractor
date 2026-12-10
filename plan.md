@@ -479,7 +479,7 @@ and, for the measurements behind each item, from
   rule rather than by model (a run of entries at one edge), which is the one part of that label
   the page states; the rest waits on the model.
 - **OCR**: the remaining non-English and fax coverage beyond the German scan and the fax fixture.
-  *(Taken by round 12, opened 2026-12-10; its census is C237 below.)*
+  *(Done by round 12: C237's census, C239's refusal and C240's fax page. Nothing here is open.)*
 - **Fonts**: no field in either JSON (C110), and no plan to add one — a font row has no second
   reading to compare against.
 - **Formats**: `.doc` pictures — taken up by round 11 (C230–) —, a run's face (no field in the
@@ -1200,7 +1200,7 @@ picture with the blip its own character names (`sprmCPicLocation`), so a reused 
 **Checks.** doc-parser **32 passed** (19 lib, 13 integration); clippy `-D warnings` clean; rustfmt
 clean; `docling_golden_test` **44 passed** with the bridge off; the suite holds **1,523** tests.
 
-## Round 12 — OCR coverage: the second language and the fax (C237–)
+## Round 12 — OCR coverage: the second language and the fax (C237–C240, closed 2026-12-10)
 
 **Why.** The Deferred list's last line: **the remaining non-English and fax coverage beyond the German
 scan and the fax fixture**. Three facts say that line is still open. The German fixture's own script
@@ -1407,3 +1407,30 @@ fixture, and the pass's gain is the number to read first.
 
 **The number.** The request for this cycle called it C239, but C239 is the language refusal (above);
 round 12's fax build keeps the plan's number, C240.
+
+**The round is closed.** Its census (C237), its language refusal (C239) and its fax page (C240) are
+done, and every item is written down with its numbers. A requested language that is not installed
+now fails by name, with the install route, and writes no document; the German read stays 5 of 5 lines
+when the data is present; a 200 dpi bilevel Group 3 fax page reads 8 of 8 lines, stored and
+despeckled.
+
+**What is left for the project.** Nothing in the code. The plan's own blocking list stands: the owner
+pushes (which runs the four gates), a release after `v0.3.0` is the owner's decision, and the Windows
+desktop leg and code signing need a Windows host and signing identities.
+
+## C241 — the closing gate (2026-12-10)
+
+**What it measured.** The whole workspace at the tip of rounds 11 and 12, after C236–C240:
+`PDFE_CACHE_DIR=$(mktemp -d) ./scripts/test.sh --full --no-fail-fast`, with the Docling oracle from
+the machine's venv.
+
+**The result.** exit **0**, **105 targets**, **1,527 passed, 0 failed, 1 ignored** — the **1,528**
+tests the plan states. The run covers the formatting check, the picture pairing, the OCR refusal and
+the fax floor, and every target reported `ok`.
+
+**What it closes.** Round 12 (C237–C240), round 11's last cycle (C238), and the Deferred list's OCR
+line. Nothing in the code is open.
+
+**What it leaves.** The owner's push, which runs the four gates, and a release after `v0.3.0`. The
+CHANGELOG and `docs/release-notes-v0.3.0.md` now say the release was published, not drafted: no
+tagged work is described as pending.

@@ -12296,3 +12296,25 @@ fixture, and the pass's gain is the number to read first.
 
 **State.** Committed and not pushed. The request called this cycle C239, but C239 is the language
 refusal; the fax build keeps the plan's number, C240.
+
+## C241 — the closing gate (2026-12-10)
+
+**What it measured.** The whole workspace at the tip of rounds 11 and 12, after C236–C240:
+`PDFE_CACHE_DIR=$(mktemp -d) ./scripts/test.sh --full --no-fail-fast`, with the Docling oracle from
+the machine's venv.
+
+**The result.** exit **0**, **105 targets**, **1,527 passed, 0 failed, 1 ignored** — the **1,528**
+tests the plan states. The run covers the formatting check, the picture pairing, the OCR refusal and
+the fax floor, and every target reported `ok`.
+
+**The record corrections.** The CHANGELOG said `0.3.0` was "not tagged yet", and
+`docs/release-notes-v0.3.0.md` called itself a draft. Both said so after the tag and the public
+release at https://github.com/bobhuang1/PdfExtractor/releases/tag/v0.3.0. They now say published
+2026-12-10 at `e3aaad4`. The Deferred list's OCR line is marked done, and round 12 is closed.
+
+**What it closes.** Round 12 (C237–C240), round 11's last cycle (C238), and the Deferred list's OCR
+line. Nothing in the code is open.
+
+**State.** Seven local commits were unpushed when the gate ran; this record makes eight. A push is
+the owner's, and it runs the four gates. A release after `v0.3.0` is the owner's decision too. The
+Windows desktop leg and code signing need a Windows host and signing identities.

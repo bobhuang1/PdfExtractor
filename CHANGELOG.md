@@ -6,7 +6,7 @@ for users, and the numbers the release was measured at.
 
 ## 0.3.0
 
-Not tagged yet. The full notes are
+Released 2026-12-10, tag `v0.3.0` at `e3aaad4`. The full notes are
 [docs/release-notes-v0.3.0.md](docs/release-notes-v0.3.0.md).
 
 ### Added
