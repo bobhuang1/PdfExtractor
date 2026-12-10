@@ -12,7 +12,11 @@
 #
 #     scripts/test.sh --full
 #
-# That is `cargo test --workspace --locked`, unchanged. No GitHub Actions are
+# That is `cargo test --workspace --locked`, preceded by `cargo fmt --all
+# --check`. The golden tests name a missing LibreOffice bridge (`PDFE_SOFFICE`),
+# so a legacy `.doc` takes the built-in reader even on a machine that has
+# LibreOffice: CI has none, and a bridge-on run here once hid two defects in
+# that reader while the tag gate failed on them. No GitHub Actions are
 # dispatched or modified by this script.
 set -eo pipefail
 
@@ -41,7 +45,13 @@ Modes:
   --changed             Select from changed files (the default).
   --full, --all         Run the explicit full workspace suite:
                         cargo test --workspace --locked
-                        With --shard, split every target instead. The suite's
+                        The gate first runs cargo fmt --all --check. The suite's
+                        golden tests name a missing LibreOffice bridge, so a
+                        legacy .doc takes the built-in reader here as it does
+                        on CI, which has no LibreOffice: a bridge-on run once
+                        hid two defects in that reader that failed the tag.
+                        With --shard, split every target instead; a sharded
+                        run does not run the formatting check. The suite's
                         docling_core_accepts_our_documents fails rather than
                         passing silently when nothing can load docling-core:
                         set DOCLING_PY to a Python with docling-core, or opt
@@ -436,15 +446,20 @@ if [[ $MODE == full && -z $SHARD ]]; then
         exit 0
     fi
     if [[ $LIST_ONLY -eq 1 ]]; then
+        printf 'cargo fmt --all --check\n'
         workspace_command_line
         exit 0
     fi
     note "running the explicit full workspace suite"
+    # The oracle is resolved first, so a run that cannot load docling-core stops
+    # before any cargo call.
     if ((NO_RUN)); then
         ensure_docling_oracle 0
     else
         ensure_docling_oracle 1
     fi
+    note "formatting: cargo fmt --all --check"
+    cargo fmt --all --check
     full_args=(test --workspace --locked)
     full_args+=("${CARGO_TEST_OPTIONS[@]}" "${TEST_FILTERS[@]}")
     if ((${#CARGO_TEST_PASSTHROUGH[@]} > 0)); then

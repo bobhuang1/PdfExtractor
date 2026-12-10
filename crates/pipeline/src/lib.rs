@@ -4568,6 +4568,11 @@ fn describe_image(
     let dims = image_dimensions(data);
     let dpi = match (dims, width_pt) {
         (Some((w, _)), Some(pt)) => effective_dpi(w, pt),
+        // A picture nothing places has one pixel per point, the resolution an
+        // image has when its document states no size: the same 72 dpi an
+        // unplaced image file reports, and what Docling says for these
+        // documents.
+        (Some(_), None) => Some(72),
         _ => None,
     };
     let _ = height_pt;

@@ -1,7 +1,7 @@
 # A4 — the release rehearsal, as a checklist
 
 *For the owner to run; this document only states the commands and what to look at. Written
-2026-12-02 and refreshed 2026-12-09 — workspace version **0.3.0**, toolchain **1.99.0**
+2026-12-02 and refreshed 2026-12-10 — workspace version **0.3.0**, toolchain **1.99.0**
 (`rust-toolchain.toml`), release targets `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`.*
 
 ## What each leg actually proves
@@ -15,6 +15,82 @@
 Signing is in neither leg: the identities are not in this repository, the artifacts stay
 unsigned, and the release notes say Gatekeeper and SmartScreen will ask. That is the
 documented state, not a failure to investigate.
+
+## The rehearsal of 2026-12-10 (`workflow_dispatch` at `3cee20b`)
+
+One dispatch of `release.yml` ran at `3cee20b`
+([run 48452900170](https://github.com/bobhuang1/PdfExtractor/actions/runs/48452900170)).
+It published nothing, as expected: a dispatch skips `draft` and `finalize`, and the upload
+steps run only for a tag. The packages were built and discarded.
+
+| Job | Result | Time |
+|---|---|---|
+| `the draft release` | skipped (dispatch, not a tag) | — |
+| `the suite at the tag` | **failed** | 4m31s |
+| `the command line · x86_64-unknown-linux-gnu` | passed | 4m13s |
+| `the command line · aarch64-apple-darwin` | passed | 6m53s |
+| `the command line · x86_64-pc-windows-msvc` | passed | 20m17s |
+| `the window · x86_64-unknown-linux-gnu` | passed | 7m44s |
+| `the window · aarch64-apple-darwin` | passed | 15m23s |
+| `the window · x86_64-pc-windows-msvc` | passed | 37m24s |
+| `the release` | skipped (it needs `draft`) | — |
+
+Every build leg passed on all three systems. One job failed: the suite. Total wall time
+was 37m29s.
+
+### Why the gate failed
+
+`the suite at the tag` ran the workspace suite and reported two failures, both in
+`crates/cli/tests/docling_golden_test.rs`:
+
+- `every_corpus_document_conforms_to_the_docling_schema`: 22 pictures had no `dpi` — 15 in
+  `FloatingPictures`, 5 in `testPictures`, 2 in `two_images`. Docling needs `dpi` on every
+  image.
+- `our_output_agrees_with_real_docling_conversions`: on `FloatingPictures`, our reading gave
+  `paragraph` to `Heading 1`, `Heading 2` and `Heading 3`, where Docling gives
+  `section_header` at level 1, 2 and 3.
+
+Both were defects in the built-in `.doc` reader, not in the workflow:
+
+- Commit `b474396` made a `.doc` picture carry the OfficeArt blip. The `.doc` pipeline passes
+  no size in points, so `describe_image` left `dpi` empty. The DOCX path always has a size,
+  so only `.doc` files were affected.
+- Commits `86401c1` and `9a435ee` read a paragraph's style. The lookup put the `CHPX` and
+  `PAPX` file offsets in the piece table's space, where 8-bit text is counted twice. An FKP
+  stores byte offsets. `FloatingPictures` is written in 8-bit text, so every paragraph
+  matched the wrong run and read style 0 (`Normal`).
+
+### Why the local gate did not see it
+
+This machine has LibreOffice at `/usr/bin/soffice`. The pipeline bridges a legacy `.doc`
+through LibreOffice to DOCX when it can, so the local gate read `FloatingPictures` as DOCX,
+with headings and picture sizes, and was green. CI has no LibreOffice and takes the
+built-in reader. The same two failures had already shown at `e3dac77` in run 48389587552,
+before this round's workflow changes.
+
+Reproduce without the bridge, and without CI minutes:
+
+```bash
+PDFE_SOFFICE=/nonexistent PDFE_CACHE_DIR=$(mktemp -d) DOCLING_SKIP_ORACLE=1 \
+  cargo test -p pdfextractor-cli --locked --test docling_golden_test -- --nocapture
+```
+
+### The fix and the guard
+
+Both defects are fixed in the working tree. A picture with no stated size gets 72 dpi, the
+value Docling gives these documents. The style lookup now compares the FKP's byte offset
+with the piece's byte offset. Both tests pass with the bridge off, and the corpus ratchet
+still passes, so no held number fell.
+
+The golden test's own conversions now name a bridge that is not there
+(`PDFE_SOFFICE=/nonexistent/soffice`), so the schema and comparison tests hold the built-in
+reader on every machine: in `--full`, in the CI gate and on a developer's laptop alike.
+`scripts/test.sh --full` also runs `cargo fmt --all --check` before the workspace suite. That
+step is there because the same push failed `fmt.yml` on one line of `crates/ui/src/diff.rs`,
+which no local gate had checked.
+
+The fix is not pushed and not tagged. `v0.3.0` stays untagged until the gate is green on the
+commit that will carry it.
 
 ## Decide first which macOS check you are doing
 

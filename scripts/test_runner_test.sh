@@ -1037,9 +1037,9 @@ set -e
 contains "$no_python_output" 'cargo metadata parsing needs python3' 'missing python3'
 ok 'missing python3 is fail-closed'
 
-# The unsharded full path is the exact workspace command and must not consult
-# metadata. The stub records every cargo invocation, so even a metadata call
-# that happens to succeed is visible here.
+# The unsharded full path is the exact workspace command, after the formatting
+# check, and must not consult metadata. The stub records every cargo
+# invocation, so even a metadata call that happens to succeed is visible here.
 reset_fixture
 mkdir -p "$TMP/full-bin"
 cat >"$TMP/full-bin/cargo" <<'EOF'
@@ -1057,11 +1057,14 @@ status=$?
 set -e
 [[ $status -eq 0 ]] \
     || fail "full fast path returned status $status: $full_output"
-[[ $(grep -c '' "$TMP/full-calls") -eq 1 ]] \
+[[ $(grep -c '' "$TMP/full-calls") -eq 2 ]] \
     || fail "full fast path made extra cargo calls: $(<"$TMP/full-calls")"
-[[ $(<"$TMP/full-calls") == 'test --workspace --locked' ]] \
+[[ $(sed -n '1p' "$TMP/full-calls") == 'fmt --all --check' ]] \
+    || fail "full fast path did not check formatting first: $(<"$TMP/full-calls")"
+[[ $(sed -n '2p' "$TMP/full-calls") == 'test --workspace --locked' ]] \
     || fail "full fast path did not use the exact workspace command: $(<"$TMP/full-calls")"
 contains "$full_output" 'running the explicit full workspace suite' 'full fast path'
+contains "$full_output" 'formatting: cargo fmt --all --check' 'full formatting'
 ok '--full fast path does not call cargo metadata'
 
 # The unsharded --full fast path must forward the same options instead of
@@ -1075,7 +1078,12 @@ status=$?
 set -e
 [[ $status -eq 0 ]] \
     || fail "full pass-through returned status $status: $full_extra_output"
-[[ $(<"$TMP/full-calls") == 'test --workspace --locked --features full --no-run --no-fail-fast filtered -- --nocapture' ]] \
+[[ $(grep -c '' "$TMP/full-calls") -eq 2 ]] \
+    || fail "full pass-through made extra cargo calls: $(<"$TMP/full-calls")"
+[[ $(sed -n '1p' "$TMP/full-calls") == 'fmt --all --check' ]] \
+    || fail "full pass-through did not check formatting first: $(<"$TMP/full-calls")"
+# --no-run builds tests; it does not run the bridge-off golden suite.
+[[ $(sed -n '2p' "$TMP/full-calls") == 'test --workspace --locked --features full --no-run --no-fail-fast filtered -- --nocapture' ]] \
     || fail "full pass-through built the wrong command: $(<"$TMP/full-calls")"
 contains "$full_extra_output" 'running the explicit full workspace suite' 'full pass-through'
 
@@ -1096,7 +1104,7 @@ status=$?
 set -e
 [[ $status -eq 0 ]] \
     || fail "machine venv run returned status $status: $gate_venv_output"
-[[ $(<"$TMP/full-calls.docling-py") == "$gate_venv" ]] \
+[[ $(tail -n 1 "$TMP/full-calls.docling-py") == "$gate_venv" ]] \
     || fail "the machine venv did not become DOCLING_PY: $(<"$TMP/full-calls.docling-py")"
 contains "$gate_venv_output" "docling oracle: DOCLING_PY=$gate_venv" 'gate oracle'
 ok '--full uses the machine venv when DOCLING_PY is unset'
@@ -1124,7 +1132,7 @@ status=$?
 set -e
 [[ $status -eq 0 ]] \
     || fail "a named DOCLING_PY run returned status $status: $gate_named_output"
-[[ $(<"$TMP/full-calls.docling-py") == '/opt/python/bin/python' ]] \
+[[ $(tail -n 1 "$TMP/full-calls.docling-py") == '/opt/python/bin/python' ]] \
     || fail "the caller's DOCLING_PY was overridden: $(<"$TMP/full-calls.docling-py")"
 ok "--full leaves the caller's DOCLING_PY alone"
 

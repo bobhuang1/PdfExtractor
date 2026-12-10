@@ -14,6 +14,16 @@
 //! loadable by Docling at all. The schema check is written against the schema
 //! file rather than against a copy of it, so bumping the schema re-checks the
 //! output instead of silently drifting.
+//!
+//! A legacy `.doc` is read as the file itself, never through LibreOffice. The
+//! references are Docling's reading of the original document, and a bridged
+//! `.doc` is DOCX read by another program: on a machine with LibreOffice that
+//! conversion once hid two defects in the built-in reader — its pictures had
+//! no `dpi`, and `FloatingPictures`' headings read as prose — while CI, which
+//! has no LibreOffice, failed on them. Every conversion here names a bridge
+//! that is not there, so the schema and the comparison hold the built-in
+//! reader on every machine. `compare_mode_test` and `legacy_batch_test` are
+//! where the bridge itself is tested.
 
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -28,6 +38,11 @@ fn repository_root() -> PathBuf {
 fn golden_dir() -> PathBuf {
     repository_root().join("test-data/golden")
 }
+
+/// The `PDFE_SOFFICE` every conversion here names: a path that is not a
+/// bridge, so a legacy `.doc` takes the built-in reader even on a machine with
+/// LibreOffice. See the module docs.
+const NO_BRIDGE: &str = "/nonexistent/soffice";
 
 fn corpus_dir() -> PathBuf {
     repository_root().join("test-data/real")
@@ -71,6 +86,7 @@ fn convert_corpus(out: &Path) {
             "4",
         ])
         .env("RUST_LOG", "error")
+        .env("PDFE_SOFFICE", NO_BRIDGE)
         .status()
         .expect("run the CLI binary");
     assert!(status.success(), "the corpus conversion failed");
@@ -653,6 +669,7 @@ fn assert_fixture_conforms(file: &str, stem: &str, tag: &str) {
             "-o",
             output.to_str().expect("a UTF-8 path"),
         ])
+        .env("PDFE_SOFFICE", NO_BRIDGE)
         .status()
         .expect("run the CLI binary");
     assert!(status.success(), "{file} did not convert");
@@ -1890,6 +1907,7 @@ fn our_output_agrees_with_real_docling_conversions() {
                 "-o",
                 out.join("out.json").to_str().expect("a UTF-8 path"),
             ])
+            .env("PDFE_SOFFICE", NO_BRIDGE)
             .status()
             .expect("run the CLI binary");
         assert!(status.success(), "{stem} did not convert");
@@ -2161,6 +2179,7 @@ fn docling_core_accepts_our_documents() {
                     .to_str()
                     .expect("a UTF-8 path"),
             ])
+            .env("PDFE_SOFFICE", NO_BRIDGE)
             .status()
             .expect("run the CLI binary");
         assert!(status.success(), "{file} did not convert");

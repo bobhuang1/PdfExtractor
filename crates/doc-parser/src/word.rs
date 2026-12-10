@@ -1265,16 +1265,20 @@ fn runs_by_character(ranges: &[(usize, usize)], pieces: &[Piece], ccp: u32) -> V
     }
     for (index, &(fc_start, fc_end)) in ranges.iter().enumerate() {
         for piece in pieces {
-            // A run's range and a piece's start are both in the FC space, two
-            // to a character for 8-bit text, so they are compared there.
-            let piece_end = piece.fc_fc + piece.ccp as usize * 2;
-            let start = fc_start.max(piece.fc_fc);
+            // An FKP's FC is a byte offset in the WordDocument stream, so it
+            // is compared with the piece's own byte offset: one byte to a
+            // character when the piece is 8-bit, two when it is UTF-16. (The
+            // piece table's FC is doubled for 8-bit text; the FKP's is not,
+            // which is why `fc_fc` is not the base here.)
+            let width = if piece.compressed { 1 } else { 2 };
+            let piece_end = piece.fc + piece.ccp as usize * width;
+            let start = fc_start.max(piece.fc);
             let end = fc_end.min(piece_end);
             if end <= start {
                 continue;
             }
-            let cp_start = piece.cp as usize + (start - piece.fc_fc) / 2;
-            let cp_end = piece.cp as usize + (end - piece.fc_fc) / 2;
+            let cp_start = piece.cp as usize + (start - piece.fc) / width;
+            let cp_end = piece.cp as usize + (end - piece.fc) / width;
             let length = by_character.len();
             for slot in by_character
                 .iter_mut()
@@ -1380,12 +1384,10 @@ struct Piece {
     /// Character position the run starts at, counted over the whole character
     /// stream — the body and every subdocument that follows it.
     cp: u32,
-    /// Byte offset of the run in the `WordDocument` stream.
+    /// Byte offset of the run in the `WordDocument` stream. The piece table
+    /// stores 8-bit text at twice this offset; the FKP's FCs are byte offsets,
+    /// so this is the one both are compared in.
     fc: usize,
-    /// The run's file offset in the FC space the piece table and the FKPs
-    /// share: 8-bit text takes two of those per character, so its start is the
-    /// stored offset, not the halved byte offset the run is decoded at.
-    fc_fc: usize,
     /// Number of character positions the run covers.
     ccp: u32,
     compressed: bool,
@@ -1471,7 +1473,6 @@ fn piece_table(table: &[u8], fib: &Fib) -> Result<Vec<Piece>> {
             cp: cps[k],
             // In the compressed form the stored byte offset is doubled.
             fc: if compressed { fc_fc / 2 } else { fc_fc },
-            fc_fc,
             ccp: cps[k + 1].saturating_sub(cps[k]),
             compressed,
         });
