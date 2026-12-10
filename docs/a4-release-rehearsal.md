@@ -94,8 +94,9 @@ formatting, clippy, compare and test gates, and all passed. The test gate runs t
 tag's `gate` job runs (`DOCLING_SKIP_ORACLE=1`, `OMP_THREAD_LIMIT=1`), so the bridge-off reader held
 there too. No workflow was dispatched to prove it.
 
-`v0.3.0` stays untagged until the owner tags the commit that carries it. The tag is the one step
-left that publishes, and it spends the release workflow's minutes.
+`v0.3.0` is tagged on `e3aaad4` and published at
+https://github.com/bobhuang1/PdfExtractor/releases/tag/v0.3.0. The run's nine jobs passed, including
+the `gate` job that failed in the rehearsal this document records.
 
 ## Decide first which macOS check you are doing
 

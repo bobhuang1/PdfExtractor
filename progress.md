@@ -12014,14 +12014,17 @@ Docling oracle from the machine's venv and the golden tests with the bridge off.
 (`59ebbf9..e3aaad4`). The four push workflows passed at `e3aaad4`: formatting, clippy, compare
 (corpus and ratchet) and test. The tag **`v0.3.0`** was created on that commit and pushed.
 
-**The release run** (https://github.com/bobhuang1/PdfExtractor/actions/runs/48484185109). The draft
-release passed, and **the suite at the tag passed** in 7m42s — the job that failed at `3cee20b` and
-started all of this work. The Linux command line was assembled and uploaded. When this entry was
-written, the macOS command line and the Windows CLI had not finished, and the three window legs were
-still building; `finalize` waits for all of them.
+**The release run** (https://github.com/bobhuang1/PdfExtractor/actions/runs/48484185109). All nine
+jobs passed: the draft release, **the suite at the tag** in 7m42s — the job that failed at `3cee20b`
+and started all of this work — the three command-line legs, the three window legs and `finalize`.
+The run ended **success**.
 
-**The draft's assets at that point.** `pdfextractor-cli-v0.3.0-x86_64-unknown-linux-gnu.tar.gz`
-(14,386,629 bytes) and `pdfextractor-cli-v0.3.0-aarch64-apple-darwin.tar.gz` (13,028,334 bytes).
+**Published.** https://github.com/bobhuang1/PdfExtractor/releases/tag/v0.3.0 is public, not a draft,
+with eight assets: `pdfextractor-cli-v0.3.0-x86_64-unknown-linux-gnu.tar.gz` (14,386,629 bytes),
+`…-x86_64-pc-windows-msvc.zip` (19,625,719), `…-aarch64-apple-darwin.tar.gz` (13,028,334),
+`pdf-extractor-v0.3.0-x86_64-unknown-linux-gnu.AppImage` (100,436,472) and `.deb` (19,716,118),
+`…-x86_64-pc-windows-msvc.msi` (24,674,304), `…-aarch64-apple-darwin.dmg` (17,515,136) and
+`SHA256SUMS.txt`.
 
-**What is left.** The release publishes itself when every leg is green. What stays blocked is what
-was blocked before: a Windows host for W1/W1c, vcpkg and the MSVC linker for W2, and signing keys.
+**The project is finished.** What stays blocked is what was blocked before: a Windows host for W1/W1c,
+vcpkg and the MSVC linker for W2, and signing keys. None of them held this release.

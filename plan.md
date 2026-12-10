@@ -1159,7 +1159,7 @@ tests, and the gate above. The owner asked to finish the project, so the three l
 `origin/main`, the four push gates passed at `e3aaad4`, and the tag **`v0.3.0`** was created on that
 commit and pushed.
 
-**The release run** (https://github.com/bobhuang1/PdfExtractor/actions/runs/48484185109): the draft
-release and **the suite at the tag** passed — the job that failed in the rehearsal — and the Linux
-command line was published as a draft asset. The Windows and macOS legs were still building when this
-record was written.
+**The release run** (https://github.com/bobhuang1/PdfExtractor/actions/runs/48484185109): all nine
+jobs passed, including **the suite at the tag** — the job that failed in the rehearsal — and the
+release published at https://github.com/bobhuang1/PdfExtractor/releases/tag/v0.3.0 with eight assets.
+The project is released.
