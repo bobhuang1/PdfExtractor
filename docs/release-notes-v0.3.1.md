@@ -3,14 +3,14 @@
 *Published 2026-12-10 as `v0.3.1`. This is a patch release: no new format, no
 new flag.*
 
+<!-- release-body:start -->
+
 ## The version
 
 The last release is **v0.3.0**, published on 2026-12-10. `Cargo.toml`,
 `Cargo.lock` and `crates/ui/tauri.conf.json` now say **0.3.1**, and the release
 workflow compares the tag with those files and with the `VERSION` inside every
 archive. It refuses a tag that disagrees, so the tag must be **v0.3.1**.
-
-<!-- release-body:start -->
 
 ## What changed for users
 
@@ -68,6 +68,21 @@ blips, all 17 the same 100×75 PNG (16,633 bytes).
 - Noisy fax: 6/8, 96.9% / 91.3% stored; 8/8, 100.0% / 100.0% despeckled.
 - `.doc` pictures: 17 places, 16 blips, one 100×75 PNG.
 
+## What each package needs
+
+- **Windows (`.zip`, `.msi`)**: nothing else — the command line and the
+  window carry Tesseract and its English data.
+- **Linux command line (`.tar.gz`)**: `libtesseract5`
+  (`sudo apt install libtesseract5` on Debian/Ubuntu); the OCR data is
+  in the archive.
+- **Linux window (`.deb`, `.AppImage`)**: the deb declares its own
+  dependencies; for the AppImage, `libtesseract5` on the host.
+- **macOS (`.tar.gz`, `.dmg`)**: `brew install tesseract` — the binaries
+  link Homebrew's Tesseract.
+
+None of the binaries are code-signed, so Gatekeeper and SmartScreen will ask
+for confirmation at the first launch.
+
 ## What is not in this release
 
 - The seven `.doc` pictures that are metafiles or drawn shapes: no renderer is
@@ -75,3 +90,5 @@ blips, all 17 the same 100×75 PNG (16,633 bytes).
 - The Windows desktop leg and code signing: they need a Windows host and signing
   identities.
 - Model-based layout: it needs a model dependency, which the plan keeps out.
+
+<!-- release-body:end -->
