@@ -79,13 +79,8 @@ pub fn despeckle_page(image_bytes: &[u8], limits: &Limits) -> Result<Vec<u8>> {
 /// actually stored on its side. Widening this range without a measurement of
 /// that band would only let the noise guess pass for a reading.
 const SKEW_RANGE: f64 = 12.0;
-/// The refinement's step, and the grid the answer is reported on: a quarter of
-/// a degree.
+/// The candidate step: a quarter of a degree.
 const SKEW_STEP: f64 = 0.25;
-/// The coarse sweep's step: a whole degree, refined at [`SKEW_STEP`] around its
-/// peak. Every coarse candidate is a fine one, so a page with one peak reads
-/// the angle the full sweep reads.
-const SKEW_COARSE_STEP: f64 = 1.0;
 /// Ink, for the skew estimate. The pages this runs on are text on paper; a dark
 /// photograph has no line structure to sharpen, so its estimate is noise. The
 /// caller's half-degree threshold only keeps a straight page from being
@@ -101,8 +96,8 @@ const MAX_POINTS: usize = 400_000;
 /// The estimator bins the ink into rows along each candidate direction and
 /// keeps the direction whose rows separate the text lines most sharply, so it
 /// reads the direction the text runs rather than the direction the page's
-/// frame is drawn in. The search is a whole-degree sweep and a quarter-degree
-/// refinement around its peak.
+/// frame is drawn in. The sweep is a quarter of a degree at a time over
+/// ±[`SKEW_RANGE`] degrees.
 ///
 /// A page with too little ink to measure — a blank page — comes back as zero
 /// rather than a guess; a photograph has ink but no line structure, so its
@@ -139,10 +134,11 @@ fn estimate_skew(image: &GrayImage) -> f64 {
     }
 
     // One bin per row. Ink sheared outside the page is skipped rather than
-    // wrapped into row zero. Sharp rows: a line of text occupies few rows, so
-    // its edges are steep.
+    // wrapped into row zero.
     let mut rows = vec![0u32; height as usize];
-    let mut sharpness = |candidate: f64| -> f64 {
+    let mut best = (0.0f64, f64::MIN);
+    let mut candidate = -SKEW_RANGE;
+    while candidate <= SKEW_RANGE + 1e-9 {
         rows.iter_mut().for_each(|count| *count = 0);
         let tangent = candidate.to_radians().tan();
         for &(x, y) in &points {
@@ -152,6 +148,7 @@ fn estimate_skew(image: &GrayImage) -> f64 {
             }
             rows[row as usize] += 1;
         }
+        // Sharp rows: a line of text occupies few rows, so its edges are steep.
         let mut score = 0.0f64;
         let mut previous = rows[0] as f64;
         for &count in &rows[1..] {
@@ -159,28 +156,6 @@ fn estimate_skew(image: &GrayImage) -> f64 {
             score += difference * difference;
             previous = count as f64;
         }
-        score
-    };
-
-    // A whole-degree sweep finds the peak's neighbourhood, then the quarter-degree
-    // one reads it on the grid the answer is reported on. Every coarse candidate
-    // is a fine one, so the refinement scores the same angles, and the peak it
-    // reports is the one the fine sweep would have found whenever the curve has
-    // a single peak.
-    let mut coarse = (0.0f64, f64::MIN);
-    let mut candidate = -SKEW_RANGE;
-    while candidate <= SKEW_RANGE + 1e-9 {
-        let score = sharpness(candidate);
-        if score > coarse.1 {
-            coarse = (candidate, score);
-        }
-        candidate += SKEW_COARSE_STEP;
-    }
-    let mut best = coarse;
-    let limit = (coarse.0 + SKEW_COARSE_STEP).min(SKEW_RANGE);
-    let mut candidate = (coarse.0 - SKEW_COARSE_STEP).max(-SKEW_RANGE);
-    while candidate <= limit + 1e-9 {
-        let score = sharpness(candidate);
         if score > best.1 {
             best = (candidate, score);
         }

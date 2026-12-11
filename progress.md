@@ -12435,6 +12435,8 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   separate line boxes for that PNG. The deskew moves each box by under a point (`From` 182.88 →
   183.24 pt), which flips `paragraphs_in`'s `full_width` test and joins two lines. No build: the fix
   is a paragraph rule that must pass the 62-document ratchet, and the next step is named in the plan.
+  *(Corrected by C249: the join is `size_changed` reading the box-height estimate, 11.520/11.808 pt
+  against 12.384/13.536 pt; see C249 below. The widths stay as measured.)*
 - **The gain pinned where it happens.** `fax_200dpi_g3_skewed_2.pdf` (2.0 degrees, Group 3,
   `/Decode [1 0]`) reads 6/8 at 97.7% / 95.7% stored and **8/8 at 100.0% / 100.0%** deskewed, logged
   2.00 degrees. `a_two_degree_fax_page_gains_its_lines_back` holds the gain and the angle.
@@ -12487,6 +12489,16 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   no identities).
 - **Checks.** `ocr_quality_test` **9 passed**; `documentation_test` green; fmt and clippy clean;
   suite **1,538**.
+- **C254 — the search cut back to one sweep.** `SKEW_COARSE_STEP` and the refinement loop are gone:
+  one quarter-degree sweep over ±12°. Nine-run medians put the estimate at **50.6 ms** (coarse
+  23.7), the turn and encode at 289.7 (286.9) and the pass at **371.7 ms** (338.4): the 33.3 ms the
+  coarse search saved was the estimate's whole share, and the turn did not move. Angles unchanged
+  (1.00° on the page, bars `0, 2, −4.25, 5.75, 10`); `ocr_quality_test` **9 passed**.
+- **C253 — the 2-degree gain re-pinned on characters.** `a_two_degree_fax_page_gains_its_lines_back`
+  now holds `deskewed.characters > stored.characters + 0.01` instead of a line count: stored 97.7% /
+  95.7% (the spurious `ee`), deskewed 100.0% / 100.0%, 2.3 points of margin. The 6/8 and 8/8 stay
+  in the printed table. A paragraph rule that separates the pair on the stored page no longer fails
+  it; losing the character gain does. `ocr_quality_test` **9 passed** (112 s).
 - **C252 — the leading rule, built and refused.** Two short lines more than 0.4 em apart are two
   items (`stacked_labels`). It reads 8/8 deskewed at 0.8, 1.0 and 2.0 degrees, stored 8/8 at all
   five turns, but **6/8 at 1.2 and 1.5**, where `Date`/`Pages` sit under 0.4 em apart. The ratchet

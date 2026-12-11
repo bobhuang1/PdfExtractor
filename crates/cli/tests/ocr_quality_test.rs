@@ -881,12 +881,13 @@ fn a_slightly_turned_fax_page_is_read_and_turned_flat() {
 
 /// The fax page turned 2.0 degrees (`make_skewed_fax_page.py`).
 ///
-/// The neighbouring turns measured in C247 are not a gain: at 0.8, 1.0, 1.2 and
-/// 1.5 degrees the pass either reads the page as stored or reads one item where
-/// two lines stand (the words are all there, joined). At 2.0 degrees the stored
-/// reading loses two lines and turning the page flat gives them back — 6/8
-/// stored against 8/8 deskewed. This pins the gain where the pass earns one,
-/// beside the 1.0 degree page that pins its reading.
+/// The pass earns **characters** on this page: as stored the reading invents an `ee`
+/// beside `fax` and holds 97.7% of the page's characters; turning the page flat removes
+/// it and holds 100.0%. The exact-line counts are printed beside that — 6/8 stored and
+/// 8/8 deskewed today — but they are not what this test holds. C249 measured the gap as
+/// two different size estimates for the same type, and only characters survive a rule
+/// that reads the leading instead: such a rule separates the same two lines on the
+/// stored page, so the line gap goes with the defect, and the character gain stays.
 #[test]
 #[cfg_attr(
     not(feature = "ocr"),
@@ -945,14 +946,16 @@ fn a_two_degree_fax_page_gains_its_lines_back() {
         (angle - turned).abs() <= 0.5,
         "a {turned} degree page was read as {angle:.2} degrees and turned by it"
     );
+    // The gain is the reading's, not its item count: a paragraph rule that removes the
+    // size estimate's instability removes the 6/8 against 8/8 with it, and what it
+    // leaves is the stored reading's spurious `ee` — 97.7% of the characters against
+    // 100.0%. This margin is what a stability rule may not cost.
     assert!(
-        deskewed.exact > stored.exact,
-        "the turn gained no line: as stored {}/{}, deskewed {}/{}\n  as stored: {}\n  \
+        deskewed.characters > stored.characters + 0.01,
+        "the turn gained no character: as stored {:.1}%, deskewed {:.1}%\n  as stored: {}\n  \
          deskewed:  {}",
-        stored.exact,
-        lines.len(),
-        deskewed.exact,
-        lines.len(),
+        stored.characters * 100.0,
+        deskewed.characters * 100.0,
         normalized(&stored.text),
         normalized(&deskewed.text),
     );

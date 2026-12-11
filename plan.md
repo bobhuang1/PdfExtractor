@@ -1746,23 +1746,35 @@ a point — `From: ACME Supplies` reads 182.88 pt wide as stored and 183.24 pt d
 enough to flip the test and join the two lines. No word is lost at any angle; the joined item
 carries both lines' words.
 
+**Correction, C249.** The cause named above is wrong. C249 rebuilt the same two lines with the
+sizes the recogniser reported and the join is `size_changed`, not `full_width`: the 2-degree
+page's `To:` and `From:` read **11.520 and 11.808 pt** as stored (0.288 apart, under the half
+point that test breaks at) and **12.384 and 13.536 pt** deskewed (1.152 apart), for the same
+12.24 pt type. The deskew does not move the type; it moves the box the height was measured in, and
+the size read from that box follows. The box widths recorded above stay as they were measured
+(182.88 → 183.24 pt) — they are not what decides the join. C249 (below) also measured the rule this
+cycle names and refused it; C252 then built the same rule in its leading form (0.4 em) and refused
+it too, on six documents.
+
 **The decision.** No build. The fix is a paragraph rule (two OCR lines more than 0.6 em apart are
 two paragraphs), which is a page-layout change, not a deskew change: it must be judged by the
 62-document ratchet, and this cycle does not carry that run. The estimate and the rotation are
 right; the merged item is a reading a corpus cycle has to accept or refuse. The next step is named,
-not guessed.
+not guessed. *C249 ran it, and C252 ran its leading form: both were refused, and the numbers are
+in those cycles, not here.*
 
 **The 2.0° fixture.** `fax_200dpi_g3_skewed_2.pdf` from `make_skewed_fax_page.py`, the same page
 turned 2.0 degrees and written the same way (Group 3, `/Decode [1 0]`). The pass gains its two lost
 lines: as stored 6/8 at 97.7% / 95.7%, deskewed **8/8 at 100.0% / 100.0%**, logged 2.00 degrees.
-`a_two_degree_fax_page_gains_its_lines_back` pins the gain and the logged angle; it fails if the
-pass stops earning a line there.
+`a_two_degree_fax_page_gains_its_lines_back` pins the logged angle and the character gain; C253
+re-pinned it from exact lines to characters, because the line gap is the instability C249 measured.
 
 **The Tesseract-free guard.** The generator now writes the page's own bilevel PNG beside the PDF.
 `a_bilevel_fax_turned_one_degree_is_read_as_one` in `preprocess.rs` reads it through `skew_angle`
 and requires 1.0 ± 0.5 degrees — the C245 defect in a build with no recogniser, no CLI and no PDF.
-It also asserts the page is large enough that a grid step drops pixels, so a `MAX_POINTS` change
-cannot make the guard blind. With the old grid stepping re-applied in place, that test, in a build
+Its comment also states why the page is large enough for a grid step to drop pixels, which is what
+the defect needed; a smaller fixture would still catch a wrong angle but not the budget. With the
+old grid stepping re-applied in place, that test, in a build
 with no `ocr` feature, reads the page as **9.50 degrees** and fails; restored, it passes.
 The 1.0 PDF regenerates byte-identical (md5 `cd018c70266e6157b6944ddb1ca79fdb`).
 
@@ -1810,8 +1822,8 @@ it moves the box the height was measured in.
 **What that means.** C248's line gain *is* this instability: at 2.0 degrees the two readings report
 different size estimates, and only the deskewed one separates the lines. What the pass earns
 reliably on the page is characters — 97.7% → **100.0%**, the spurious `ee` the stored reading
-invents. Refused; the line gain stays as C248 pinned it. A rule that removes the instability must
-re-pin that test on characters, and that is the owner's call, not a cycle's.
+invents. Refused; the line gain stayed as C248 pinned it until **C253**, where the owner re-pinned
+it on characters so that a stability rule can land later.
 
 **What landed instead (item 6).** Two tests in `crates/layout/src/lib.rs`:
 `a_sub_point_box_move_does_not_repartition_the_page` (the fax header's four lines each moved by
@@ -1844,7 +1856,8 @@ built from the same tree:
 
 The estimate falls **29.3 ms (−55%)** and the pass **27.3 ms (−7.5%)**. The turn and its encode are
 about **85% of the pass**, which is why the search's share is small there. The earlier 244–295 ms
-range was one run per variant and did not separate the turn; this supersedes it.
+range was one run per variant and did not separate the turn; this supersedes it. *C254 cut the
+search back to one sweep: see below.*
 
 **The readings are unchanged, exactly:** both searches return **1.00 degree** on the page, and the
 deskewed 2.0° PDF's eight items are byte-identical under the two builds (`diff` empty). The bars
@@ -1924,6 +1937,53 @@ reachable from the page geometry this reading has.
 
 **Checks.** layout **82 passed**; `corpus_report_test` **16 passed** after the revert; the rule's own
 build failed it by name, which is the gate working.
+
+## C253 — the 2-degree gain re-pinned on characters (2026-12-11)
+
+**Why.** C249 showed the 6/8 against 8/8 is the recogniser's size estimate moving with the box, so
+the only part of that gain a stability rule leaves is the characters. C252's rule would have read
+the stored page 8/8 and failed the old pin, which is why the pin had to change before any rule can
+land.
+
+**The change.** `a_two_degree_fax_page_gains_its_lines_back` asserts
+`deskewed.characters > stored.characters + 0.01` instead of `deskewed.exact > stored.exact`. The
+exact counts stay in the printed table — 6/8 stored, 8/8 deskewed — and the test's doc says why.
+The deskewed reading keeps its `FAX_FLOOR` (98% characters and words).
+
+**What it holds now.** Stored **97.7% / 95.7%** with the spurious `ee` beside `fax`, deskewed
+**100.0% / 100.0%**: a margin of 2.3 character points. A paragraph rule that separates the pair on
+the stored page no longer fails this test; losing the `ee` gain, or the clean deskewed reading,
+does.
+
+**Checks.** `ocr_quality_test` **9 passed** (112 s): the 1.0° page reads 8/8 both ways, the 2.0° page
+6/8 at 97.7% stored and 8/8 at 100.0% deskewed, aggregate **99.5% / 98.5%** over 9 pages.
+
+## C254 — the search cut back to one sweep (2026-12-11)
+
+**Why.** C250's coarse-then-fine search saved the estimate, but the pass kept the turn's 290 ms; the
+owner asked for one sweep again, with every angle unchanged.
+
+**What changed.** `SKEW_COARSE_STEP` and the refinement loop are gone: one quarter-degree sweep over
+±12 degrees, scored in place. The estimator's own doc says so.
+
+**The measurement** (nine runs, median, release, the same 1654 × 2339 page):
+
+| stage | one sweep | coarse then fine (C250) |
+|---|---|---|
+| decode | 15.2 ms | 15.3 ms |
+| estimate | **50.6 ms** | **23.7 ms** |
+| turn and encode | 289.7 ms | 286.9 ms |
+| whole pass | **371.7 ms** | **338.4 ms** |
+
+The coarse search was **33.3 ms of the pass (−9%)**, and all of it is the estimate's share: the turn
+did not move. Cutting it buys one rule fewer and pays about 33 ms a page.
+
+**Every angle is the same.** `skew_angle` reads **1.00°** on the page, the bars read
+`0, 2, −4.25, 5.75, 10`, and `ocr_quality_test` is **9 passed**: the 1.0° page 8/8 both ways, the
+2.0° page 6/8 at 97.7% stored and 8/8 at 100.0% deskewed, aggregate 99.5% / 98.5%.
+
+**Checks.** `preprocess::` **11 passed, 1 ignored**; `cargo fmt --all --check` and
+`clippy --all-targets -D warnings` clean.
 
 **Review cuts (2026-12-11).** A fresh read of the whole deskew change cut what repetition had
 added, with no behaviour change: the 2.0 degree page no longer writes a bilevel PNG that nothing
