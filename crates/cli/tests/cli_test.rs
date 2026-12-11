@@ -13157,6 +13157,110 @@ fn a_german_scan_is_read_with_the_german_model() {
     }
 }
 
+/// A French scan is read with the French model. `french_scan.png` is the
+/// invoice layout in French — `Facture`, `Montant`, `Merci`, the accents in
+/// `SOCIÉTÉ` and the `ç` — so the words under test are the ones a language
+/// model decides: read with `eng`, the title comes back `SOCIETE`, and the
+/// French model keeps the accent.
+///
+/// Tesseract's French data is a separate install. When it is missing, the run
+/// fails with the refusal that names `fra.traineddata`, so this test names the
+/// install routes and skips rather than failing for a missing package. The skip
+/// is keyed on the **failure**, not on the file name: Tesseract's exit warnings
+/// name the loaded data file too.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_french_scan_is_read_with_the_french_model() {
+    let ws = Workspace::new("french-scan");
+    let fixture = repository_root().join("test-data/french_scan.png");
+    let bytes =
+        std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
+    let input = ws.write("french_scan.png", &bytes);
+    let output = ws.join("french_scan.json");
+
+    let out = run(&[
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--ocr",
+        "always",
+        "--ocr-lang",
+        "fra",
+    ]);
+
+    // No model: the run fails with the refusal that names the file. Skip with
+    // the install routes instead of failing for a missing package; a failure
+    // for any other reason is a failure.
+    if !out.status.success() {
+        let stderr = stderr_of(&out);
+        if stderr.contains("Tesseract has no `fra.traineddata`")
+            || stderr.contains("Failed loading language 'fra'")
+        {
+            eprintln!(
+                "skipped the French read: Tesseract has no `fra.traineddata` — install \
+                 `tesseract-ocr-fra` (Debian/Ubuntu) or `tesseract-lang` (Homebrew), or put \
+                 `fra.traineddata` in the tessdata directory named by TESSDATA_PREFIX"
+            );
+            return;
+        }
+        panic!("the French read failed: {stderr}");
+    }
+
+    let doc = json_of(&output);
+    let size = &doc["pages"]["1"]["size"];
+    let width = size["width"].as_f64().expect("a width");
+    let height = size["height"].as_f64().expect("a height");
+    assert!((width - 297.575).abs() < 0.1, "width {width}");
+    assert!((height - 167.986).abs() < 0.1, "height {height}");
+
+    let texts: Vec<String> = doc["texts"]
+        .as_array()
+        .expect("a text list")
+        .iter()
+        .map(|text| text["text"].as_str().unwrap_or_default().to_string())
+        .collect();
+    let normalize = |line: &str| {
+        line.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
+    // The page's five lines, as `make_french_scan.py` draws them.
+    let lines = [
+        "SOCIÉTÉ DUPONT",
+        "Facture n° 2026-0142",
+        "Montant total 1 234,56 €",
+        "12 rue de la Paix, 75002 Paris",
+        "Merci pour votre confiance.",
+    ];
+    let seen: Vec<String> = texts.iter().map(|text| normalize(text)).collect();
+    let joined = normalize(&texts.join(" "));
+    assert!(
+        joined.contains("société"),
+        "the title's accent is what the French model decides: {joined}"
+    );
+    assert!(
+        joined.contains("merci pour votre confiance"),
+        "the footer line was not read: {joined}"
+    );
+
+    // The floor, measured on this fixture: four of the five lines come back
+    // exactly, and the one mark Tesseract drops is the footer's full stop.
+    let exact = lines
+        .iter()
+        .filter(|line| seen.contains(&normalize(line)))
+        .count();
+    assert!(
+        exact >= 4,
+        "read {exact} of {} lines exactly: {texts:?}",
+        lines.len()
+    );
+}
+
 /// A language Tesseract cannot load is a refusal, not an empty page. The
 /// tessdata directory is a new, empty one, so `deu` is absent however the
 /// machine is installed: the run must fail, name the file and the install

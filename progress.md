@@ -12402,3 +12402,12 @@ two languages cannot drift. The hash is `deu`'s own (`19d219bb…b22d`). A new s
 with `--nocapture` and **fails on the skip line**, so a green run proves the five lines were read. The
 weekly Docling job installs the same file. Local simulation of the step's own logic: commit
 `923915d4…`, `tesseract --list-langs` = `deu, eng`, and the test passed in **1.1 s** with no skip line.
+
+## C246 — the French scan (2026-12-11)
+
+`french_scan.png` (620 × 350, 150 dpi) is read with `fra.traineddata` from the pinned commit the `eng`
+action names, sha256 `ced03756…45ca`. Census on the five lines: `fra` **4/5 exact, 99.2% characters,
+95.2% words**; `eng` 3/5, 97.5%, 90.5%. The model decides the title (`SOCIÉTÉ` against `SOCIETE`); both
+drop the footer's full stop. Floor: at least 4 of 5 exact plus the two decisive phrases, skip when the
+data is missing (same failure-keyed rule as German). CI installs `deu` and `fra` from the `eng`
+action's commit, checks both hashes and `--list-langs`, and fails on a skip line. Suite **1,532**.

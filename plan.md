@@ -166,7 +166,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,531 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,532 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -176,7 +176,7 @@ interpreter exists, and otherwise stops before compiling with the same two optio
 never opts out on the caller's behalf, so a gate that stops here reads as setup and not
 as a regression.
 
-There are 156 end-to-end tests in `cli_test` that run the built binary as a child process.
+There are 157 end-to-end tests in `cli_test` that run the built binary as a child process.
 The golden binary `docling_golden_test` has forty-four tests in the binary: the corpus-wide conformance check, nineteen fixture checks, a version check, twenty-one comparison units and two acceptance tests.
 62 real Docling conversions are committed under `test-data/golden/docling/`.
 
@@ -1603,3 +1603,40 @@ C242's was. The cycle is the measurement and the defect it names. `--ocr-deskew`
 
 **What is left.** The estimator's small-angle reading on a bilevel page — 1.0° must come back as 1.0°
 before a fax skew fixture can test the pass. The measurement is here: 8.75° for a 1.0° turn.
+
+## C246 — the French scan (2026-12-11)
+
+**Why.** The Deferred list named the remaining non-English coverage beyond the German scan. C243 moved
+that read into CI and C245 refused the skewed fax page; the third language was still open. A language
+model decides words an English model already reads, so the cycle has to say which words, by number.
+
+**First measurement.** `fra.traineddata` from the pinned `tessdata_fast` commit the `eng` action names,
+`923915d4ced2a7235221788285785a29c4a42d4a`, sha256
+`ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca`, **1,130,365 bytes**. The page is
+the German scan's 620 × 350, 150 dpi frame, drawn by `make_french_scan.py`, with five lines:
+`SOCIÉTÉ DUPONT`, `Facture n° 2026-0142`, `Montant total 1 234,56 €`, `12 rue de la Paix, 75002
+Paris`, `Merci pour votre confiance.`
+
+**The census.** The same page read with each model, scored per exact line and by characters and words.
+
+| reading | exact lines | characters | words |
+|---|---|---|---|
+| `--ocr-lang fra` | **4/5** | **99.2%** | **95.2%** |
+| `--ocr-lang eng` | 3/5 | 97.5% | 90.5% |
+
+The model decides the title: `fra` reads `SOCIÉTÉ DUPONT`, `eng` reads `SOCIETE DUPONT`. Both read
+`Merci pour votre confiance` without the full stop; that is the one lost mark, and no line is lost.
+
+**The floor.** `a_french_scan_is_read_with_the_french_model` in `cli_test.rs` needs at least **4 of 5**
+lines exactly, the two decisive phrases (`société`, `merci pour votre confiance`), and the scan's own
+297.6 × 168 point page. When the run fails naming `fra.traineddata`, the test names the install routes
+(`tesseract-ocr-fra`, `tesseract-lang`, `TESSDATA_PREFIX`) and skips; any other failure fails the test.
+That is the rule the German test uses, keyed on the failure rather than on the file name.
+
+**CI.** One step now fetches `deu` and `fra` from the commit the `eng` action names, checks each
+sha256, installs both beside `eng`, and requires `tesseract --list-langs` to list each. The proof step
+runs both floors with `--nocapture` and fails on any `skipped the …` line.
+
+**Checks.** The suite holds **1,532** tests, 157 of them end-to-end in `cli_test`. Locally, with the
+three models in one directory: both floors read (`2 passed`, 1.6 s, no skip line); with an empty
+directory the French test skips and names `fra.traineddata`.

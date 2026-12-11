@@ -136,13 +136,14 @@ jobs:
             target
           key: ${{ runner.os }}-test-${{ hashFiles('**/Cargo.lock') }}
 
-      # The German read is a floor, not a skip: without this the test skips on
-      # the runner and the released feature is never checked here. The file is
-      # the pinned tessdata_fast one, checked by sha256, put beside the English
-      # data the package installed. The commit is not repeated here: it is read
-      # from the action that fetches `eng`, so the two languages cannot drift to
-      # different commits, and the file it names must be the one Tesseract reads.
-      - name: The pinned German OCR data
+      # The non-English reads are floors, not skips: without this the tests
+      # skip on the runner and the released features are never checked here.
+      # The files are the pinned tessdata_fast ones, checked by sha256, put
+      # beside the English data the package installed. The commit is not
+      # repeated here: it is read from the action that fetches `eng`, so the
+      # languages cannot drift to different commits, and each file must be one
+      # Tesseract's own lookup finds.
+      - name: The pinned German and French OCR data
         run: |
           set -euo pipefail
           commit="$(sed -n 's/^[[:space:]]*TESSDATA_COMMIT:[[:space:]]*//p' \
@@ -151,32 +152,36 @@ jobs:
             echo "::error::the English tessdata action names no TESSDATA_COMMIT"
             exit 1
           fi
-          echo "German data from the English data's commit: $commit"
-          curl -fsSL \
-            "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$commit/deu.traineddata" \
-            -o /tmp/deu.traineddata
-          echo "19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d  /tmp/deu.traineddata" \
-            | sha256sum -c -
+          echo "German and French data from the English data's commit: $commit"
+          declare -A sha=(
+            [deu]=19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d
+            [fra]=ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca
+          )
           tessdata="$(dirname "$(find /usr/share/tesseract-ocr -name eng.traineddata -print -quit)")"
-          sudo install -m 0644 /tmp/deu.traineddata "$tessdata/deu.traineddata"
-          # The install is only useful if Tesseract's own lookup finds it.
-          tesseract --list-langs 2>&1 | grep -qx deu
+          for lang in deu fra; do
+            curl -fsSL \
+              "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$commit/$lang.traineddata" \
+              -o "/tmp/$lang.traineddata"
+            echo "${sha[$lang]}  /tmp/$lang.traineddata" | sha256sum -c -
+            sudo install -m 0644 "/tmp/$lang.traineddata" "$tessdata/$lang.traineddata"
+            tesseract --list-langs 2>&1 | grep -qx "$lang"
+          done
 
-      # The suite runs this test as well, but its output is captured there: a
-      # skip and a read look alike in the log. This step shows the five lines
-      # and fails on the skip line, so a red run says which of the two happened.
-      - name: The German floor, read and not skipped
+      # The suite runs these tests as well, but its output is captured there: a
+      # skip and a read look alike in the log. This step shows their output and
+      # fails on any skip line, so a red run says which of the two happened.
+      - name: The non-English floors, read and not skipped
         env:
           DOCLING_SKIP_ORACLE: 1
           OMP_THREAD_LIMIT: 1
         run: |
           set -o pipefail
           output="$(cargo test -p pdfextractor-cli --test cli_test -- \
-            a_german_scan_is_read_with_the_german_model --nocapture 2>&1)" || {
+            is_read_with_the --nocapture 2>&1)" || {
             printf '%s\n' "$output"; exit 1; }
           printf '%s\n' "$output"
-          if grep -qF "skipped the German read" <<<"$output"; then
-            echo "::error::the German test skipped: Tesseract did not find deu.traineddata"
+          if grep -qF "skipped the " <<<"$output"; then
+            echo "::error::a non-English test skipped: Tesseract did not find its data"
             exit 1
           fi
 
@@ -215,10 +220,10 @@ jobs:
             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
             librsvg2-dev libxdo-dev
 
-      # The same pinned German data as the push job, from the same commit as
-      # `eng`: this job runs the whole suite too, and a skipped German read
+      # The same pinned German and French data as the push job, from the same
+      # commit as `eng`: this job runs the whole suite too, and a skipped read
       # must not be the weekly run's silent state.
-      - name: The pinned German OCR data
+      - name: The pinned German and French OCR data
         run: |
           set -euo pipefail
           commit="$(sed -n 's/^[[:space:]]*TESSDATA_COMMIT:[[:space:]]*//p' \
@@ -227,14 +232,19 @@ jobs:
             echo "::error::the English tessdata action names no TESSDATA_COMMIT"
             exit 1
           fi
-          curl -fsSL \
-            "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$commit/deu.traineddata" \
-            -o /tmp/deu.traineddata
-          echo "19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d  /tmp/deu.traineddata" \
-            | sha256sum -c -
+          declare -A sha=(
+            [deu]=19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d
+            [fra]=ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca
+          )
           tessdata="$(dirname "$(find /usr/share/tesseract-ocr -name eng.traineddata -print -quit)")"
-          sudo install -m 0644 /tmp/deu.traineddata "$tessdata/deu.traineddata"
-          tesseract --list-langs 2>&1 | grep -qx deu
+          for lang in deu fra; do
+            curl -fsSL \
+              "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$commit/$lang.traineddata" \
+              -o "/tmp/$lang.traineddata"
+            echo "${sha[$lang]}  /tmp/$lang.traineddata" | sha256sum -c -
+            sudo install -m 0644 "/tmp/$lang.traineddata" "$tessdata/$lang.traineddata"
+            tesseract --list-langs 2>&1 | grep -qx "$lang"
+          done
 
       - name: The Docling oracle's Python
         uses: actions/setup-python@v5
