@@ -12509,3 +12509,33 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   pixels), the budget is one `step_by`, the ink-budget note is stated once in the module doc, and
   the guard's `MAX_POINTS` assert is gone. The fax fixtures and manifests regenerate
   byte-identical and the guard still reads 1.00°.
+
+### 2026-12-11 — C255–C258: the OCR source flag, three turns, and the turn priced
+
+- **C255 — the leading rule, scoped to OCR and landed.** `Span` carries `ocr`, threaded through
+  `Cell`, `Run` and `LogicalLine`; the pipeline sets it on OCR spans and clears it on a text layer's
+  spans. Two short OCR lines at one edge with 0.4 em (`SHORT_LINE_GAP`) of leading are two items.
+  The stored 2.0 degree page reads **8/8** (was 6/8), the deskewed 0.8 degree page **8/8** (was
+  6/8), and the stored 1.2/1.5 pages **8/8** (was 6/8); the 1.2/1.5 deskewed pages still read 6/8
+  because `Date`/`Pages` stand under 0.4 em apart — C252's number. The 2.0 degree character gain
+  (97.7% → 100.0%) is unchanged, so C253's pin holds. layout **83 passed**, `real_corpus_test` **6
+  passed**, ratchet **16 passed with the baseline unchanged**, `ocr_quality_test` **10 passed**.
+- **C256 — the three smaller turns pinned.** `_08`, `_12` and `_15` fixtures with manifests; the
+  1.0/2.0 pages and the guard's PNG regenerate byte-identical.
+  `the_smaller_turns_lose_nothing_to_the_pass` holds the angle (±0.5°) and that the pass costs no
+  character or word. Readings: 0.8° 8/8 both ways at 100.0% / 100.0%; 1.2° stored 8/8 at 96.9% /
+  95.7%, deskewed 6/8 at 100.0% / 100.0%; 1.5° stored 8/8 at 97.7% / 95.7%, deskewed 6/8 at 100.0%
+  / 100.0%.
+- **C257 — the turn priced and cheaper.** Nine-run medians: decode 15.0 ms, estimate 50.6, turn
+  **233.4**, encode 5.3, pass 331.5–371.7 ms; the turn is 70–78% of the pass. `sample` now reads
+  the page's own pixels from the raw buffer, with the old path only at the edge. Interleaved pairs:
+  turn 285.2 → **233.9 ms** and 391.5 → **261.1 ms**. The turned page's pixels hash
+  `dfd68dc377baabff` both ways, so no reading changed.
+- **C258 — skipping the estimate on later pages refused.** It saves 50.6 ms a page, and a turned
+  page after a straight first page loses 2.3–3.1 character points (the C255 readings). Read-only.
+- **C259 — one scan in the Docling ratchet: open.** The fax page has no Docling reference, so the
+  row must hold our own reading, and that regenerates `compare-baseline.json` — the owner's call.
+- **C260 — the OCR suite's pages read four at a time.** The photographed-corpus test fell from
+  59.5 s to **30.3 s** (two readers: 39.7 s) and the whole suite from 111.4 s to **104.5 s**, with
+  every printed number identical; the test builds its report in manifest order.
+- **Checks.** fmt and clippy clean; suite **1,540**.

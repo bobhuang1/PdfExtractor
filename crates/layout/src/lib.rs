@@ -68,6 +68,11 @@ pub struct Span {
     /// Every glyph in the run is bold: the font is a bold face, or its text is
     /// stroked as well as filled.
     pub bold: bool,
+    /// The run's text was read by OCR from the page's pixels, not taken from its
+    /// own glyphs. A recogniser measures a line's size from the box it drew, and
+    /// that box moves with the page, so a rule that reads the size has to know
+    /// which lines it may not trust for one (see [`SHORT_LINE_GAP`]).
+    pub ocr: bool,
 }
 
 /// A heading the document's own outline names, for one page.
@@ -141,6 +146,18 @@ pub enum Element {
 /// neighbouring column becomes its own run. Prose never approaches it.
 const RUN_GAP_EM: f64 = 1.5;
 
+/// Two short OCR lines at one edge with this much leading between them are two
+/// labels, not one paragraph.
+///
+/// A recogniser measures a line's size from the box it drew, and a deskew moves
+/// that box by a fraction of a point; the paragraph rule then breaks the pair at
+/// a half-point size change, which is the box's noise rather than the page's type
+/// (C249). The leading is the page's own and does not move with the turn. Only
+/// OCR lines take this rule: a form's caption rows are short lines on the same
+/// leading, and C252 measured the rule splitting `irs_f1040`'s form when it read
+/// every page instead of the ones OCR read.
+const SHORT_LINE_GAP: f64 = 0.4;
+
 /// A longer cell than this makes a row prose: tables hold short entries, prose
 /// columns hold sentences, and the two are otherwise geometrically identical.
 const MAX_CELL_CHARS: usize = 25;
@@ -209,6 +226,8 @@ struct Cell {
     /// heading set beside another column's body text shares its baseline with
     /// non-bold cells, and the run it forms is still bold.
     bold: bool,
+    /// The cell's text came from OCR.
+    ocr: bool,
 }
 
 /// A baseline band: every span that shares a line on the page.
@@ -243,6 +262,8 @@ struct Run {
     rotated: bool,
     /// Every glyph in the run is bold, inherited from its row.
     bold: bool,
+    /// The run's text came from OCR, inherited from its row.
+    ocr: bool,
     /// Index of the row this run came from, so runs can be grouped into lines.
     row: usize,
     /// This run came from a row [`runs_of`] cut at the page's gutter, so it is one
@@ -386,6 +407,7 @@ fn to_rows(spans: &[Span]) -> Vec<Row> {
                     text: s.text.trim().to_string(),
                     size: s.font_size,
                     bold: s.bold,
+                    ocr: s.ocr,
                 })
                 .collect();
             let rotated = row.iter().all(|s| s.rotated);
@@ -766,6 +788,7 @@ fn finish_run(cells: &[&Cell], row: &Row, row_index: usize, cut: bool) -> Run {
         text: join_cells(cells, row.font_size),
         rotated: row.rotated,
         bold: cells.iter().all(|cell| cell.bold),
+        ocr: cells.iter().all(|cell| cell.ocr),
         row: row_index,
         cut,
     }
@@ -1687,6 +1710,8 @@ struct LogicalLine {
     rotated: bool,
     /// Every glyph on the line is bold.
     bold: bool,
+    /// Every run on the line came from OCR.
+    ocr: bool,
     /// One of the runs this line is made of came from a row cut at the page's gutter.
     cut: bool,
 }
@@ -1951,6 +1976,7 @@ fn paragraphs_in(
                 last.font_size = last.font_size.max(run.font_size);
                 last.rotated |= run.rotated;
                 last.bold &= run.bold;
+                last.ocr &= run.ocr;
                 last.cut |= run.cut;
                 if !last.text.ends_with(' ') && !run.text.starts_with(' ') {
                     last.text.push(' ');
@@ -1963,6 +1989,7 @@ fn paragraphs_in(
                 text: run.text.clone(),
                 rotated: run.rotated,
                 bold: run.bold,
+                ocr: run.ocr,
                 cut: run.cut,
             }),
         }
@@ -1997,6 +2024,7 @@ fn paragraphs_in(
             text: prefix,
             rotated: line.rotated,
             bold: line.bold,
+            ocr: line.ocr,
             cut: line.cut,
         });
         split_lines.push(LogicalLine {
@@ -2005,6 +2033,7 @@ fn paragraphs_in(
             text: suffix,
             rotated: line.rotated,
             bold: line.bold,
+            ocr: line.ocr,
             cut: line.cut,
         });
     }
@@ -2165,7 +2194,16 @@ fn paragraphs_in(
             && (next.bbox[0] - prev.bbox[0]).abs() <= COLUMN_TOLERANCE
             // Set on the title's own leading, not a heading below it.
             && next.bbox[1] - prev.bbox[3] <= 0.75 * prev.font_size;
-        let line_break = ends_paragraph || indented || size_changed;
+        // Two short OCR labels stacked at one edge are two items however close
+        // their estimated sizes are: the size is the recogniser's reading of the
+        // box, not the page's type, and the leading is the page's (C249).
+        let stacked_labels = prev.ocr
+            && next.ocr
+            && !full_width(prev)
+            && !full_width(next)
+            && (next.bbox[0] - prev.bbox[0]).abs() <= COLUMN_TOLERANCE
+            && next.bbox[1] - prev.bbox[3] >= SHORT_LINE_GAP * prev.font_size;
+        let line_break = ends_paragraph || indented || size_changed || stacked_labels;
         if (line_break && !title_continuation && !bold_continuation)
             || (bold_break && !bold_continuation)
             || starts_item
@@ -2772,6 +2810,14 @@ mod tests {
             font_size: size,
             rotated: false,
             bold: false,
+            ocr: false,
+        }
+    }
+
+    fn ocr_span(text: &str, l: f64, t: f64, r: f64, b: f64, size: f64) -> Span {
+        Span {
+            ocr: true,
+            ..span(text, l, t, r, b, size)
         }
     }
 
@@ -2789,6 +2835,7 @@ mod tests {
             font_size: size,
             rotated: true,
             bold: false,
+            ocr: false,
         }
     }
 
@@ -3219,15 +3266,14 @@ mod tests {
     /// two when deskewed, where it reported 12.384 and 13.536 pt for the same
     /// 12.24 pt type; `size_changed` breaks at half a point.
     ///
-    /// **The rule that removes this was measured and is not landed.** Splitting
-    /// any two short lines at one edge makes the stored page read 8 of 8 lines as
-    /// well as the deskewed one, and C248's gain test
-    /// (`a_two_degree_fax_page_gains_its_lines_back`) asks the deskewed reading
-    /// to hold *more* lines than the stored one — the gain it pins is this very
-    /// instability. Over the corpus the rule costs seven documents
-    /// (`tracemonkey` rows only ours 97 → 536, 105 of them inside one item of the
-    /// reference's; `math_gan` `list_item` agreement 40 → 9). This test is what
-    /// that rule replaces, and it fails by name when the rule lands.
+    /// **This is the non-OCR case, and the rule keeps it.** Splitting any two
+    /// short lines at one edge costs the corpus seven documents when it reads
+    /// every page (`tracemonkey` rows only ours 97 → 536, 105 of them inside one
+    /// item of the reference's; `math_gan` `list_item` agreement 40 → 9), so the
+    /// rule landed for OCR lines only: see
+    /// [`two_stacked_ocr_labels_are_two_items`]. A line the page's own glyphs set
+    /// keeps the estimate's answer, and this test fails by name if the rule
+    /// reaches it.
     #[test]
     fn a_size_estimated_from_a_box_splits_two_short_lines() {
         // The labels are not the point here — on a page of four lines the taller
@@ -3265,6 +3311,38 @@ mod tests {
             ],
             "the deskewed page's two labels are two items, on no more than their \
              size estimate"
+        );
+    }
+
+    /// Two short labels an OCR read stacked at one edge are two items, on their
+    /// leading rather than on the size the recogniser estimated from their boxes.
+    ///
+    /// The geometry is the stored 2-degree fax page's: `To:` and `From:` are
+    /// 0.53 em apart and reported at 11.520 and 11.808 pt — a fifth of a point,
+    /// which `size_changed` reads as one paragraph. The leading says they are
+    /// two. A line that runs to the leaf's edge is a wrapped line and not a
+    /// label, so the rule leaves it cut where the page wrapped it.
+    #[test]
+    fn two_stacked_ocr_labels_are_two_items() {
+        let spans = vec![
+            ocr_span("To: City Library", 60.5, 101.5, 152.6, 117.0, 11.520),
+            ocr_span("From: ACME Supplies", 61.2, 123.1, 189.7, 140.0, 11.808),
+            ocr_span("Date: 10 December 2026", 60.5, 144.7, 214.9, 160.2, 11.232),
+            ocr_span("Pages: 1", 59.8, 166.7, 110.2, 180.4, 9.504),
+        ];
+        let got: Vec<String> = texts(&analyze(&spans, [595.28, 841.89], &[]))
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                "To: City Library".to_string(),
+                "From: ACME Supplies".to_string(),
+                "Date: 10 December 2026".to_string(),
+                "Pages: 1".to_string(),
+            ],
+            "two stacked OCR labels followed the estimate instead of their leading"
         );
     }
 

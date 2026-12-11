@@ -43,6 +43,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 
 use serde_json::Value;
 
@@ -246,6 +247,124 @@ fn floor_of(file: &str) -> (f64, f64) {
         .unwrap_or_else(|| panic!("no floor recorded for {file}"))
 }
 
+/// One page of the corpus, read and scored, before the report is assembled in
+/// the manifest's order.
+struct PageOutcome {
+    file: String,
+    condition: String,
+    characters: f64,
+    words: f64,
+    char_floor: f64,
+    word_floor: f64,
+    reference_length: usize,
+    char_misses: usize,
+    word_count: usize,
+    word_misses: usize,
+    failure: Option<String>,
+}
+
+/// Convert one corpus page through the real binary, score it, and say whether it
+/// fell below its floor.
+fn read_page(scratch: &Scratch, document: &Document) -> PageOutcome {
+    let source = repository_root().join(&document.path);
+    assert!(source.is_file(), "missing page {}", source.display());
+    let output = scratch.path.join(format!("{}.json", document.file));
+
+    let run = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
+        .args([
+            "-i",
+            source.to_str().expect("input path is utf-8"),
+            "-o",
+            output.to_str().expect("output path is utf-8"),
+        ])
+        .args(&document.args)
+        .env("RUST_LOG", "warn")
+        .output()
+        .expect("spawn the CLI binary");
+    assert!(
+        run.status.success(),
+        "{}: the CLI failed\nstdout={}\nstderr={}",
+        document.file,
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+
+    let text = std::fs::read_to_string(&output).unwrap_or_else(|e| {
+        panic!(
+            "{}: missing output {}: {e}",
+            document.file,
+            output.display()
+        )
+    });
+    let doc: Value = serde_json::from_str(&text)
+        .unwrap_or_else(|e| panic!("{}: output is not JSON: {e}", document.file));
+
+    // One scored page is one page, whatever its text says; a page count here
+    // would make a text quality report silently accept a document cut in two.
+    assert_eq!(
+        doc["pages"].as_object().map(|pages| pages.len()),
+        Some(1),
+        "{}: one page",
+        document.file
+    );
+    assert!(
+        doc["origin"]["mimetype"]
+            .as_str()
+            .is_some_and(|mime| mime.starts_with(&document.mimetype)),
+        "{}: not read as {}: {}",
+        document.file,
+        document.mimetype,
+        doc["origin"]["mimetype"]
+    );
+
+    let recognized = doc["texts"]
+        .as_array()
+        .map(|texts| {
+            texts
+                .iter()
+                .map(|item| item["text"].as_str().unwrap_or_default())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .unwrap_or_default();
+    assert!(
+        !document.lines.is_empty(),
+        "{}: a page with no ground truth cannot be scored",
+        document.file
+    );
+    let reference = document.lines.join(" ");
+    let ((characters, char_misses, reference_length), (words, word_misses, word_count)) =
+        score(&reference, &recognized);
+    let (char_floor, word_floor) = floor_of(&document.file);
+    let failure = (characters < char_floor || words < word_floor).then(|| {
+        format!(
+            "{} ({}): {:.1}% characters, {:.1}% words — floor {:.1}% / {:.1}%\n  \
+             expected: {}\n  read:     {}",
+            document.file,
+            document.condition,
+            characters * 100.0,
+            words * 100.0,
+            char_floor * 100.0,
+            word_floor * 100.0,
+            normalized(&reference),
+            normalized(&recognized),
+        )
+    });
+    PageOutcome {
+        file: document.file.clone(),
+        condition: document.condition.clone(),
+        characters,
+        words,
+        char_floor,
+        word_floor,
+        reference_length,
+        char_misses,
+        word_count,
+        word_misses,
+        failure,
+    }
+}
+
 #[test]
 #[cfg_attr(
     not(feature = "ocr"),
@@ -260,111 +379,47 @@ fn the_photographed_corpus_is_read_to_its_recorded_quality() {
     );
 
     let scratch = Scratch::new("quality");
+    // Four pages at once: each conversion is its own process writing its own
+    // file, and the report below is still assembled in the manifest's order.
+    let readers = 4.min(documents.len());
+    let next = AtomicUsize::new(0);
+    let outcomes: Mutex<Vec<Option<PageOutcome>>> =
+        Mutex::new((0..documents.len()).map(|_| None).collect());
+    std::thread::scope(|scope| {
+        for _ in 0..readers {
+            scope.spawn(|| loop {
+                let index = next.fetch_add(1, Ordering::Relaxed);
+                if index >= documents.len() {
+                    break;
+                }
+                let outcome = read_page(&scratch, &documents[index]);
+                outcomes.lock().expect("the outcome list")[index] = Some(outcome);
+            });
+        }
+    });
+
     let mut failures = Vec::new();
     let mut rows = Vec::new();
     let (mut reference_chars, mut char_errors) = (0usize, 0usize);
     let (mut reference_words, mut word_errors) = (0usize, 0usize);
     let mut total_words = 0usize;
-
-    for document in &documents {
-        let source = repository_root().join(&document.path);
-        assert!(source.is_file(), "missing page {}", source.display());
-        let output = scratch.path.join(format!("{}.json", document.file));
-
-        let run = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
-            .args([
-                "-i",
-                source.to_str().expect("input path is utf-8"),
-                "-o",
-                output.to_str().expect("output path is utf-8"),
-            ])
-            .args(&document.args)
-            .env("RUST_LOG", "warn")
-            .output()
-            .expect("spawn the CLI binary");
-        assert!(
-            run.status.success(),
-            "{}: the CLI failed\nstdout={}\nstderr={}",
-            document.file,
-            String::from_utf8_lossy(&run.stdout),
-            String::from_utf8_lossy(&run.stderr)
-        );
-
-        let text = std::fs::read_to_string(&output).unwrap_or_else(|e| {
-            panic!(
-                "{}: missing output {}: {e}",
-                document.file,
-                output.display()
-            )
-        });
-        let doc: Value = serde_json::from_str(&text)
-            .unwrap_or_else(|e| panic!("{}: output is not JSON: {e}", document.file));
-
-        // One scored page is one page, whatever its text says; a page count here
-        // would make a text quality report silently accept a document cut in two.
-        assert_eq!(
-            doc["pages"].as_object().map(|pages| pages.len()),
-            Some(1),
-            "{}: one page",
-            document.file
-        );
-        assert!(
-            doc["origin"]["mimetype"]
-                .as_str()
-                .is_some_and(|mime| mime.starts_with(&document.mimetype)),
-            "{}: not read as {}: {}",
-            document.file,
-            document.mimetype,
-            doc["origin"]["mimetype"]
-        );
-
-        let recognized = doc["texts"]
-            .as_array()
-            .map(|texts| {
-                texts
-                    .iter()
-                    .map(|item| item["text"].as_str().unwrap_or_default())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            })
-            .unwrap_or_default();
-        assert!(
-            !document.lines.is_empty(),
-            "{}: a page with no ground truth cannot be scored",
-            document.file
-        );
-        let reference = document.lines.join(" ");
-        let ((characters, char_misses, reference_length), (words, word_misses, word_count)) =
-            score(&reference, &recognized);
-        let (char_floor, word_floor) = floor_of(&document.file);
-
-        reference_chars += reference_length;
-        char_errors += char_misses;
-        reference_words += word_count;
-        word_errors += word_misses;
-        total_words += word_count;
-
-        if characters < char_floor || words < word_floor {
-            failures.push(format!(
-                "{} ({}): {:.1}% characters, {:.1}% words — floor {:.1}% / {:.1}%\n  \
-                 expected: {}\n  read:     {}",
-                document.file,
-                document.condition,
-                characters * 100.0,
-                words * 100.0,
-                char_floor * 100.0,
-                word_floor * 100.0,
-                normalized(&reference),
-                normalized(&recognized),
-            ));
+    for outcome in outcomes.into_inner().expect("the outcome list") {
+        let outcome = outcome.expect("every page was read");
+        reference_chars += outcome.reference_length;
+        char_errors += outcome.char_misses;
+        reference_words += outcome.word_count;
+        word_errors += outcome.word_misses;
+        total_words += outcome.word_count;
+        if let Some(failure) = outcome.failure {
+            failures.push(failure);
         }
         rows.push((
-            document.file.clone(),
-            document.condition.clone(),
-            characters,
-            words,
-            char_floor,
-            word_floor,
+            outcome.file,
+            outcome.condition,
+            outcome.characters,
+            outcome.words,
+            outcome.char_floor,
+            outcome.word_floor,
         ));
     }
 
@@ -950,6 +1005,17 @@ fn a_two_degree_fax_page_gains_its_lines_back() {
     // size estimate's instability removes the 6/8 against 8/8 with it, and what it
     // leaves is the stored reading's spurious `ee` — 97.7% of the characters against
     // 100.0%. This margin is what a stability rule may not cost.
+    //
+    // Both readings have a floor of their own, because a difference alone is blind to
+    // a page that falls on both sides: the stored reading at 90% still leaves the
+    // deskewed one a point ahead. The recorded pair is 97.7% against 100.0%, and the
+    // stored floor is the one C248 measured.
+    assert!(
+        stored.characters >= 0.96 && deskewed.characters >= 0.99,
+        "the readings' own floors: as stored {:.1}%, deskewed {:.1}%",
+        stored.characters * 100.0,
+        deskewed.characters * 100.0,
+    );
     assert!(
         deskewed.characters > stored.characters + 0.01,
         "the turn gained no character: as stored {:.1}%, deskewed {:.1}%\n  as stored: {}\n  \
@@ -966,6 +1032,97 @@ fn a_two_degree_fax_page_gains_its_lines_back() {
         deskewed.words * 100.0,
         FAX_FLOOR.0 * 100.0,
         FAX_FLOOR.1 * 100.0,
+    );
+}
+
+/// The turn and the ground-truth lines a fax manifest names.
+fn fax_manifest(path: &str) -> (f64, Vec<String>) {
+    let manifest_path = repository_root().join(path);
+    let manifest: Value = serde_json::from_str(
+        &std::fs::read_to_string(&manifest_path)
+            .unwrap_or_else(|e| panic!("missing {}: {e}", manifest_path.display())),
+    )
+    .unwrap_or_else(|e| panic!("{} is not JSON: {e}", manifest_path.display()));
+    let turned = manifest["skew_degrees"]
+        .as_f64()
+        .expect("the page's own turn");
+    let lines = manifest["lines"]
+        .as_array()
+        .expect("the page's own lines")
+        .iter()
+        .map(|line| line.as_str().expect("a line").to_string())
+        .collect();
+    (turned, lines)
+}
+
+/// The fax page at the turns below the gain: 0.8, 1.2 and 1.5 degrees.
+///
+/// C248 measured these and found no line gain — the pass either reads the page as
+/// stored or joins two lines into one item, with every word still there. That is the
+/// behaviour to keep: the pass may not cost a word at a turn where it earns no line.
+/// (The 1.2 and 1.5 degree pages join `Date:` and `Pages:` at 0.4 em of leading, which
+/// is why they are not expected to gain.)
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn the_smaller_turns_lose_nothing_to_the_pass() {
+    let scratch = Scratch::new("small-turns");
+    let mut failures = Vec::new();
+    for (manifest, stem) in [
+        (
+            "test-data/manifests/fax_200dpi_g3_skewed_08.json",
+            "fax_200dpi_g3_skewed_08.pdf",
+        ),
+        (
+            "test-data/manifests/fax_200dpi_g3_skewed_12.json",
+            "fax_200dpi_g3_skewed_12.pdf",
+        ),
+        (
+            "test-data/manifests/fax_200dpi_g3_skewed_15.json",
+            "fax_200dpi_g3_skewed_15.pdf",
+        ),
+    ] {
+        let (turned, lines) = fax_manifest(manifest);
+        let source = repository_root().join("test-data").join(stem);
+        let stored = fax_reading(&scratch, &source, false, false, &lines);
+        let deskewed = fax_reading(&scratch, &source, false, true, &lines);
+        println!(
+            "\nturned fax page ({turned} degrees) — {} lines",
+            lines.len()
+        );
+        for (tag, reading) in [("as stored", &stored), ("deskewed", &deskewed)] {
+            println!(
+                "  {tag:<11} {:>2}/{:<2} {:>6.1}%c {:>6.1}%w  {}",
+                reading.exact,
+                lines.len(),
+                reading.characters * 100.0,
+                reading.words * 100.0,
+                normalized(&reading.text)
+            );
+        }
+        let angle = deskewed.angle.unwrap_or(-999.0);
+        if (angle - turned).abs() > 0.5 {
+            failures.push(format!(
+                "{turned} degrees: the pass read {angle:.2} and turned by it"
+            ));
+        }
+        if deskewed.words + 1e-9 < stored.words || deskewed.characters + 1e-9 < stored.characters {
+            failures.push(format!(
+                "{turned} degrees: the pass lost a word or a character: as stored \
+                 {:.1}%c / {:.1}%w, deskewed {:.1}%c / {:.1}%w",
+                stored.characters * 100.0,
+                stored.words * 100.0,
+                deskewed.characters * 100.0,
+                deskewed.words * 100.0,
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "the deskew pass cost a reading at a small turn:\n\n{}",
+        failures.join("\n\n")
     );
 }
 

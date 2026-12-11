@@ -1022,6 +1022,7 @@ fn convert_pdf(
                 font_size: span.font_size,
                 rotated: span.rotated,
                 bold: span.bold,
+                ocr: false,
             }));
         } else if let Some(engine) = engine.get()? {
             // Prefer the actual placement box; fall back to the whole page for
@@ -1226,6 +1227,7 @@ fn convert_pdf(
                                 // OCR reads the pixels, not the face, so it
                                 // cannot tell a bold glyph from a regular one.
                                 bold: false,
+                                ocr: true,
                                 // Tesseract's line box is a little taller than the
                                 // em, so shrink it back to a font size. Only the
                                 // ratios matter, and they survive this estimate.
@@ -3350,6 +3352,7 @@ fn convert_image(
                     bbox,
                     rotated: false,
                     bold: false,
+                    ocr: true,
                     font_size: ((bbox[3] - bbox[1]) * 0.8).clamp(4.0, 400.0),
                 }
             })

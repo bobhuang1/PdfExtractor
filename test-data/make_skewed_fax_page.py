@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the fax page turned slightly on the platen, at 1.0 and 2.0 degrees.
+"""Write the fax page turned slightly on the platen, at five turns.
 
 A fax is a sheet laid on the glass by hand, so its lines are seldom level. C245
 turned `fax_200dpi_g3.pdf` by 0.8, 1.0 and 1.5 degrees and found that the stored
@@ -9,13 +9,16 @@ page past flat until its lines merged. C247 fixed the estimate and pinned the
 1.0 degree page; C248 pinned the 2.0 degree page, the one turn where the pass
 gains lines back.
 
-Two fixtures are written, each as a Group 3 PDF and a manifest of its own lines:
+Each fixture is a Group 3 PDF and a manifest of its own lines:
 
 * `fax_200dpi_g3_skewed` — 1.0 degree, the page C245 measured; stored and
   deskewed both read 8/8 lines. It also writes its bilevel PNG, which the
   estimator's unit test reads without Tesseract.
 * `fax_200dpi_g3_skewed_2` — 2.0 degrees; stored reads 6/8 and the pass reads
   8/8, so the gain is pinned where it happens.
+* `fax_200dpi_g3_skewed_08`, `_12` and `_15` — 0.8, 1.2 and 1.5 degrees, the
+  turns C248 measured: the pass reads the page as stored or joins two lines
+  into one item, and it must never lose a word there.
 
 The turn is clockwise about the page's centre on white paper. The page is then
 thresholded to one bit and written as a Group 3 stream with the inversion
@@ -41,7 +44,10 @@ HERE = Path(__file__).resolve().parent
 #: positive value here stores lines that run downhill to the right — the sign
 #: the estimator reports as positive.
 FIXTURES = [
+    (0.8, "fax_200dpi_g3_skewed_08", False),
     (1.0, "fax_200dpi_g3_skewed", True),
+    (1.2, "fax_200dpi_g3_skewed_12", False),
+    (1.5, "fax_200dpi_g3_skewed_15", False),
     (2.0, "fax_200dpi_g3_skewed_2", False),
 ]
 

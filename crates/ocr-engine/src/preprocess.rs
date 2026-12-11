@@ -231,6 +231,12 @@ fn rotate_about_centre(image: &GrayImage, degrees: f64) -> GrayImage {
 }
 
 /// The bilinear value at a fractional position, paper outside the page.
+///
+/// The turn is the pass's cost, so the page's own pixels take the short route:
+/// four reads from the raw buffer and no bounds test per neighbour. Only the
+/// edge — a pixel whose 2 x 2 cell leaves the page — falls back to the slow
+/// path, and that is paper. The arithmetic is the loop's, term for term, so the
+/// turned page is the same bytes.
 fn sample(image: &GrayImage, x: f64, y: f64) -> u8 {
     let (width, height) = image.dimensions();
     if x < -1.0 || y < -1.0 || x > width as f64 || y > height as f64 {
@@ -238,6 +244,18 @@ fn sample(image: &GrayImage, x: f64, y: f64) -> u8 {
     }
     let (x0, y0) = (x.floor() as i64, y.floor() as i64);
     let (fx, fy) = (x - x.floor(), y - y.floor());
+    let (w00, w10) = ((1.0 - fx) * (1.0 - fy), fx * (1.0 - fy));
+    let (w01, w11) = ((1.0 - fx) * fy, fx * fy);
+    if x0 >= 0 && y0 >= 0 && x0 + 1 < width as i64 && y0 + 1 < height as i64 {
+        let raw = image.as_raw();
+        let stride = width as usize;
+        let start = y0 as usize * stride + x0 as usize;
+        let value = raw[start] as f64 * w00
+            + raw[start + 1] as f64 * w10
+            + raw[start + stride] as f64 * w01
+            + raw[start + stride + 1] as f64 * w11;
+        return value.round().clamp(0.0, 255.0) as u8;
+    }
     let mut value = 0.0;
     for (dx, dy, weight) in [
         (0, 0, (1.0 - fx) * (1.0 - fy)),
@@ -498,30 +516,54 @@ mod tests {
         );
     }
 
-    /// What the estimate costs on that page, for the record: the estimator is
-    /// 97 candidates over the ink list, and the plan states the seconds. Run it
+    /// What the pass costs on that page, stage by stage, for the record. Run it
     /// with `cargo test -p pdfextractor-ocr-engine --release --lib -- --ignored
-    /// --nocapture`; it is ignored so the gate does not carry a timing. The
-    /// second number is the whole pass — decode, estimate, turn and encode — as
-    /// a caller with `--ocr-deskew` pays it.
+    /// --nocapture`; it is ignored so the gate does not carry a timing. Nine runs,
+    /// median: the decode alone, the estimate, the turn, the PNG encode, and the
+    /// whole pass a caller with `--ocr-deskew` pays. The turn is timed apart from
+    /// the encode because they are the only two stages after the estimate, and the
+    /// pass's shape cannot say which one to make cheaper.
     #[test]
-    #[ignore = "measures the estimator's cost; run with --release --ignored"]
+    #[ignore = "measures the pass's cost; run with --release --ignored"]
     fn the_estimator_costs_what_it_costs_on_a_fax_page() {
         let png = include_bytes!("../../../test-data/fax_200dpi_g3_skewed.png");
-        let started = std::time::Instant::now();
-        let measured = skew_angle(png, &Limits::default()).expect("measure the page");
-        println!(
-            "skew_angle on the 1654 x 2339 fax page: {measured:.2} degrees in {:?}",
-            started.elapsed()
-        );
-        let started = std::time::Instant::now();
-        let (angle, turned) =
-            skew_and_deskew(png, &Limits::default(), 0.5).expect("measure and turn the page");
-        println!(
-            "skew_and_deskew on the same page: {angle:.2} degrees, turned={} in {:?}",
-            turned.is_some(),
-            started.elapsed()
-        );
+        let limits = Limits::default();
+        let mut stage = [[0u128; 9]; 5];
+        let mut measured = 0.0;
+        for run in &mut stage {
+            let started = std::time::Instant::now();
+            let bitmap = pdfextractor_image_parser::decode_checked(png, &limits).expect("decode");
+            run[0] = started.elapsed().as_micros();
+            let gray = bitmap.to_luma8();
+            let started = std::time::Instant::now();
+            measured = estimate_skew(&gray);
+            run[1] = started.elapsed().as_micros();
+            let started = std::time::Instant::now();
+            let turned = rotate_about_centre(&gray, measured);
+            run[2] = started.elapsed().as_micros();
+            let started = std::time::Instant::now();
+            let mut out = Vec::new();
+            image::DynamicImage::ImageLuma8(turned)
+                .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+                .expect("encode");
+            run[3] = started.elapsed().as_micros();
+            let started = std::time::Instant::now();
+            let (angle, page) = skew_and_deskew(png, &limits, 0.5).expect("the whole pass");
+            run[4] = started.elapsed().as_micros();
+            assert!(page.is_some() && angle.abs() > 0.5);
+        }
+        println!("1654 x 2339 fax page, {measured:.2} degrees, nine runs (median):");
+        for (name, index) in [
+            ("decode", 0),
+            ("estimate", 1),
+            ("turn", 2),
+            ("encode", 3),
+            ("whole pass", 4),
+        ] {
+            let mut times: Vec<u128> = stage.iter().map(|run| run[index]).collect();
+            times.sort_unstable();
+            println!("  {name:<11} {:>7.1} ms", times[4] as f64 / 1000.0);
+        }
     }
 
     #[test]
