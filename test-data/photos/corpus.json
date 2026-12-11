@@ -129,6 +129,29 @@
         "Closed on public holidays",
         "Please return books on time."
       ]
+    },
+    {
+      "file": "fax_200dpi_g3_skewed_2.pdf",
+      "source": "fax",
+      "condition": "+2\u00b0 \u00b7 200 dpi Group 3 fax \u00b7 --ocr-deskew",
+      "skew_degrees": 2.0,
+      "path": "test-data/fax_200dpi_g3_skewed_2.pdf",
+      "args": [
+        "--ocr",
+        "always",
+        "--ocr-deskew"
+      ],
+      "mimetype": "application/pdf",
+      "lines": [
+        "FAX",
+        "To: City Library",
+        "From: ACME Supplies",
+        "Date: 10 December 2026",
+        "Pages: 1",
+        "Invoice 12345",
+        "Total Due 42.50",
+        "Thank you for your business."
+      ]
     }
   ]
 }

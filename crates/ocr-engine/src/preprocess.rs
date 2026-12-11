@@ -24,6 +24,14 @@
 //! about its centre, keeping the grid so the caller maps boxes back through
 //! the same turn.
 //!
+//! **The ink budget.** A large page is scored from every n-th *ink* pixel, not
+//! from every n-th pixel of the grid. A regular step across a 200 dpi fax page
+//! lands on ink every ninth pixel of each row, and that period beat against the
+//! shear: the page turned 1 degree scored highest at 8.75, where the sampling
+//! pattern lined its ink up again, so `--ocr-deskew` turned it past flat and the
+//! lines merged (C245). Stepping through the ink list has no such period and
+//! reads the turn; `fax_200dpi_g3_skewed.pdf` pins the reading at 1.0 degree.
+//!
 //! **Budgets.** The decode is held to the run's image limits like every other
 //! decode, and the pass works on a grey copy of the page, so it costs one byte
 //! per pixel beyond the decoded image itself.
@@ -73,19 +81,32 @@ pub fn despeckle_page(image_bytes: &[u8], limits: &Limits) -> Result<Vec<u8>> {
 const SKEW_RANGE: f64 = 12.0;
 /// The candidate step: a quarter of a degree.
 const SKEW_STEP: f64 = 0.25;
+/// The coarse sweep's step: a whole degree, then [`SKEW_STEP`] around the
+/// coarse peak. The coarse sweep is every fourth fine candidate, so the two
+/// searches score the same angles wherever the peak is one peak; the whole
+/// pass is dominated by the turn, so this buys a little of the estimate's
+/// share rather than the pass's, and the recorded cost says which.
+const SKEW_COARSE_STEP: f64 = 1.0;
 /// Ink, for the skew estimate. The pages this runs on are text on paper; a dark
 /// photograph has no line structure to sharpen, so its estimate is noise. The
 /// caller's half-degree threshold only keeps a straight page from being
 /// resampled; it cannot tell a photograph from a page, so a picture handed in
 /// with deskew on can be turned by a few degrees it did not have.
 const INK: u8 = 128;
+/// The most ink points one estimate scores. A larger page keeps its ink and
+/// drops every n-th point: see [`estimate_skew`].
+const MAX_POINTS: usize = 400_000;
 
 /// The page's skew in degrees: positive when its lines descend to the right.
 ///
 /// The estimator bins the ink into rows along each candidate direction and
 /// keeps the direction whose rows separate the text lines most sharply, so it
 /// reads the direction the text runs rather than the direction the page's
-/// frame is drawn in. A page with too little ink to measure — a blank page —
+/// frame is drawn in. The search is a whole-degree sweep and a quarter-degree
+/// refinement around its peak: the sweep is a quarter of the candidates, and a
+/// page at 1.0 or 2.0 degrees reads the same angle either way.
+///
+/// A page with too little ink to measure — a blank page —
 /// comes back as zero rather than a guess; a photograph has ink but no line
 /// structure, so its reading is noise and the caller has no way to tell.
 pub fn skew_angle(image_bytes: &[u8], limits: &Limits) -> Result<f64> {
@@ -101,24 +122,37 @@ fn estimate_skew(image: &GrayImage) -> f64 {
     }
     // The ink is collected once: every candidate bins the same pixels, only
     // the row each one falls in changes.
-    let stride = ((width as usize * height as usize) / 400_000).max(1);
     let width_usize = width as usize;
     let mut points: Vec<(f64, f64)> = Vec::new();
     for (index, pixel) in image.pixels().enumerate() {
-        if pixel[0] < INK && index % stride == 0 {
+        if pixel[0] < INK {
             points.push(((index % width_usize) as f64, (index / width_usize) as f64));
         }
     }
     if points.len() < 16 {
         return 0.0;
     }
+    // Keep the point budget by dropping ink, not by stepping over the grid. A
+    // regular step across a 200 dpi fax page lands on ink every ninth pixel of
+    // each row, and that period beats against the shear: a page turned 1 degree
+    // scored highest at 8.75, where the sampling pattern lined the ink up again.
+    // Stepping through the ink list instead has no such period — the points stay
+    // spread over the page's own columns — and reads the turn.
+    let stride = points.len().div_ceil(MAX_POINTS);
+    if stride > 1 {
+        let mut index = 0;
+        points.retain(|_| {
+            let keep = index % stride == 0;
+            index += 1;
+            keep
+        });
+    }
 
     // One bin per row. Ink sheared outside the page is skipped rather than
-    // wrapped into row zero.
+    // wrapped into row zero. Sharp rows: a line of text occupies few rows, so
+    // its edges are steep.
     let mut rows = vec![0u32; height as usize];
-    let mut best = (0.0f64, f64::MIN);
-    let mut candidate = -SKEW_RANGE;
-    while candidate <= SKEW_RANGE + 1e-9 {
+    let mut sharpness = |candidate: f64| -> f64 {
         rows.iter_mut().for_each(|count| *count = 0);
         let tangent = candidate.to_radians().tan();
         for &(x, y) in &points {
@@ -128,7 +162,6 @@ fn estimate_skew(image: &GrayImage) -> f64 {
             }
             rows[row as usize] += 1;
         }
-        // Sharp rows: a line of text occupies few rows, so its edges are steep.
         let mut score = 0.0f64;
         let mut previous = rows[0] as f64;
         for &count in &rows[1..] {
@@ -136,6 +169,28 @@ fn estimate_skew(image: &GrayImage) -> f64 {
             score += difference * difference;
             previous = count as f64;
         }
+        score
+    };
+
+    // A whole-degree sweep finds the peak's neighbourhood, then the quarter-degree
+    // one reads it on the grid the answer is reported on. Every coarse candidate
+    // is a fine one, so the refinement scores the same angles, and the peak it
+    // reports is the one the fine sweep would have found whenever the curve has
+    // a single peak.
+    let mut coarse = (0.0f64, f64::MIN);
+    let mut candidate = -SKEW_RANGE;
+    while candidate <= SKEW_RANGE + 1e-9 {
+        let score = sharpness(candidate);
+        if score > coarse.1 {
+            coarse = (candidate, score);
+        }
+        candidate += SKEW_COARSE_STEP;
+    }
+    let mut best = coarse;
+    let limit = (coarse.0 + SKEW_COARSE_STEP).min(SKEW_RANGE);
+    let mut candidate = (coarse.0 - SKEW_COARSE_STEP).max(-SKEW_RANGE);
+    while candidate <= limit + 1e-9 {
+        let score = sharpness(candidate);
         if score > best.1 {
             best = (candidate, score);
         }
@@ -458,6 +513,56 @@ mod tests {
             skew_and_deskew(&encode(&bars(0.0)), &Limits::default(), 0.5).expect("deskew");
         assert!(angle.abs() < 0.5, "a straight page read {angle}");
         assert!(png.is_none(), "a straight page was resampled");
+    }
+
+    /// The 200 dpi fax page turned 1.0 degree, as the fixture's own bilevel
+    /// pixels: the C245 defect (8.75 degrees for a 1.0 degree turn) without
+    /// Tesseract, the CLI or a PDF. This is the guard the OCR floor cannot be:
+    /// it runs in a build with no recogniser, and it names the estimator.
+    #[test]
+    fn a_bilevel_fax_turned_one_degree_is_read_as_one() {
+        // The guard exists only while a budget stepped over this page's grid
+        // would drop pixels: 1654 x 2339 is nearly ten times `MAX_POINTS`, so
+        // the old sampling kept every tenth pixel — the period that beat
+        // against the shear. If the page or the budget moves until no period is
+        // left, this test measures nothing and says so.
+        let grid = 1654 * 2339;
+        assert!(
+            grid / MAX_POINTS >= 2,
+            "a grid step over this page drops no pixel, so the guard is blind"
+        );
+        let png = include_bytes!("../../../test-data/fax_200dpi_g3_skewed.png");
+        let measured = skew_angle(png, &Limits::default()).expect("measure the page");
+        assert!(
+            (measured - 1.0).abs() <= 0.5,
+            "the 1.0 degree page read as {measured:.2} degrees"
+        );
+    }
+
+    /// What the estimate costs on that page, for the record: the estimator is
+    /// 97 candidates over the ink list, and the plan states the seconds. Run it
+    /// with `cargo test -p pdfextractor-ocr-engine --release --lib -- --ignored
+    /// --nocapture`; it is ignored so the gate does not carry a timing. The
+    /// second number is the whole pass — decode, estimate, turn and encode — as
+    /// a caller with `--ocr-deskew` pays it.
+    #[test]
+    #[ignore = "measures the estimator's cost; run with --release --ignored"]
+    fn the_estimator_costs_what_it_costs_on_a_fax_page() {
+        let png = include_bytes!("../../../test-data/fax_200dpi_g3_skewed.png");
+        let started = std::time::Instant::now();
+        let measured = skew_angle(png, &Limits::default()).expect("measure the page");
+        println!(
+            "skew_angle on the 1654 x 2339 fax page: {measured:.2} degrees in {:?}",
+            started.elapsed()
+        );
+        let started = std::time::Instant::now();
+        let (angle, turned) =
+            skew_and_deskew(png, &Limits::default(), 0.5).expect("measure and turn the page");
+        println!(
+            "skew_and_deskew on the same page: {angle:.2} degrees, turned={} in {:?}",
+            turned.is_some(),
+            started.elapsed()
+        );
     }
 
     #[test]

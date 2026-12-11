@@ -30,7 +30,7 @@ from make_fax_page import DPI, HEIGHT, TEXT, WIDTH, fax_image, group3, pdf, stre
 
 HERE = Path(__file__).resolve().parent
 PDF = HERE / "fax_200dpi_g3_noisy.pdf"
-LINES = HERE / "fax_200dpi_g3_noisy.json"
+LINES = HERE / "manifests" / "fax_200dpi_g3_noisy.json"
 
 #: The share of the pixels the line flips: the share at which the stored
 #: reading first loses two lines (C242's table).

@@ -3167,6 +3167,107 @@ mod tests {
         );
     }
 
+    /// A sub-point move of a box must not repartition a page. A deskew turns a
+    /// page by a fraction of a degree, and every paragraph decision here reads
+    /// the boxes that turn moved; a decision that flips on the last tenth of a
+    /// point is the box noise rather than the page.
+    ///
+    /// The lines and the sizes are the 2-degree fax page's header as its stored
+    /// reading reports them (C248). Each line moves by a different sub-point
+    /// amount, which is what a turn by a fraction of a degree does to it, and
+    /// the reading has to be the same: same items, same words, same labels. The
+    /// one input this does not move is the size the recogniser estimated from
+    /// each box's height; [`a_size_estimated_from_a_box_splits_two_short_lines`]
+    /// pins that one.
+    #[test]
+    fn a_sub_point_box_move_does_not_repartition_the_page() {
+        let header = |shift: [f64; 4]| {
+            let lines = [
+                ("To: City Library", [60.5, 101.5, 152.6, 117.0], 11.520),
+                ("From: ACME Supplies", [61.2, 123.1, 189.7, 140.0], 11.808),
+                (
+                    "Date: 10 December 2026",
+                    [60.5, 144.7, 214.9, 160.2],
+                    11.232,
+                ),
+                ("Pages: 1", [59.8, 166.7, 110.2, 180.4], 9.504),
+            ];
+            let spans: Vec<Span> = lines
+                .iter()
+                .zip(shift)
+                .map(|((text, bbox, size), delta)| {
+                    let bbox = bbox.map(|edge| edge + delta);
+                    span(text, bbox[0], bbox[1], bbox[2], bbox[3], *size)
+                })
+                .collect();
+            analyze(&spans, [595.28, 841.89], &[])
+        };
+        let still = header([0.0; 4]);
+        for shift in [[0.4, -0.4, 0.4, -0.4], [-0.4, 0.4, -0.4, 0.4]] {
+            assert_eq!(
+                texts(&header(shift)),
+                texts(&still),
+                "a sub-point move ({shift:?}) repartitioned the page"
+            );
+        }
+    }
+
+    /// Where the reading is **not** stable, pinned: two short OCR lines are one
+    /// paragraph or two according to a size the recogniser estimated from their
+    /// box heights. The 2-degree fax page's `To:` and `From:` lines are one
+    /// paragraph as stored, where Tesseract reported 11.520 and 11.808 pt, and
+    /// two when deskewed, where it reported 12.384 and 13.536 pt for the same
+    /// 12.24 pt type; `size_changed` breaks at half a point.
+    ///
+    /// **The rule that removes this was measured and is not landed.** Splitting
+    /// any two short lines at one edge makes the stored page read 8 of 8 lines as
+    /// well as the deskewed one, and C248's gain test
+    /// (`a_two_degree_fax_page_gains_its_lines_back`) asks the deskewed reading
+    /// to hold *more* lines than the stored one — the gain it pins is this very
+    /// instability. Over the corpus the rule costs seven documents
+    /// (`tracemonkey` rows only ours 97 → 536, 105 of them inside one item of the
+    /// reference's; `math_gan` `list_item` agreement 40 → 9). This test is what
+    /// that rule replaces, and it fails by name when the rule lands.
+    #[test]
+    fn a_size_estimated_from_a_box_splits_two_short_lines() {
+        // The labels are not the point here — on a page of four lines the taller
+        // one is the title by size — so the words are what this test reads.
+        let header = |to: f64, from: f64| {
+            let spans = vec![
+                span("To: City Library", 60.5, 101.5, 152.6, 117.0, to),
+                span("From: ACME Supplies", 61.2, 123.1, 189.7, 140.0, from),
+                span("Date: 10 December 2026", 60.5, 144.7, 214.9, 160.2, 11.232),
+                span("Pages: 1", 59.8, 166.7, 110.2, 180.4, 9.504),
+            ];
+            texts(&analyze(&spans, [595.28, 841.89], &[]))
+                .into_iter()
+                .map(|(text, _)| text)
+                .collect::<Vec<String>>()
+        };
+        // A fifth of a point apart, which is one type size: one paragraph.
+        assert_eq!(
+            header(11.520, 11.808),
+            vec![
+                "To: City Library From: ACME Supplies".to_string(),
+                "Date: 10 December 2026".to_string(),
+                "Pages: 1".to_string(),
+            ],
+            "the stored page's two labels are one paragraph"
+        );
+        // A point and a fifth apart, and the same type: two items.
+        assert_eq!(
+            header(12.384, 13.536),
+            vec![
+                "To: City Library".to_string(),
+                "From: ACME Supplies".to_string(),
+                "Date: 10 December 2026".to_string(),
+                "Pages: 1".to_string(),
+            ],
+            "the deskewed page's two labels are two items, on no more than their \
+             size estimate"
+        );
+    }
+
     #[test]
     fn two_columns_are_read_left_column_first() {
         // Real prose lines, unequal column lengths: a uniform grid would be a

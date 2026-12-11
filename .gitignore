@@ -25,12 +25,13 @@ __pycache__/
 # conversion's own output is ignored.
 /test-data/*.json
 /test-data/real/*.json
-# A tokenizer fixture is source, not conversion litter, and so is the fax page's
-# own text: `make_fax_page.py` writes it beside the PDF, and the quality test
-# scores the reading against it.
+# A fixture's ground truth is source, not conversion litter, and it has a place of
+# its own: `test-data/manifests/`, which the two rules above do not reach. A
+# generator writes its manifest there (`make_fax_page.py` writes
+# `manifests/fax_200dpi_g3.json`), so a new fixture needs no exception here and
+# no `git add -f`. `tokenizer-mini.json` is a vocabulary rather than a
+# document's manifest, and stays beside its siblings.
 !test-data/tokenizer-mini.json
-!test-data/fax_200dpi_g3.json
-!test-data/fax_200dpi_g3_noisy.json
 *_images/
 !test-data/golden/**/*_images/
 # What `tauri-build` writes out of the window's capabilities: schema and ACL

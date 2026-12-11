@@ -403,6 +403,13 @@ test-data/photos/07_sideways.jpg	crates/image-parser/tests/fixture_test.rs
 test-data/photos/07_sideways.jpg	crates/ocr-engine/tests/ocr_integration.rs
 test-data/photos/08_upside_down.png	crates/cli/tests/ocr_quality_test.rs
 test-data/photos/08_upside_down.png	crates/ocr-engine/tests/ocr_integration.rs
+
+# The fax pages' ground truth: each generator writes a manifest into `manifests/`,
+# and the quality test scores the reading against it.
+test-data/manifests/fax_200dpi_g3.json	crates/cli/tests/ocr_quality_test.rs
+test-data/manifests/fax_200dpi_g3_noisy.json	crates/cli/tests/ocr_quality_test.rs
+test-data/manifests/fax_200dpi_g3_skewed.json	crates/cli/tests/ocr_quality_test.rs
+test-data/manifests/fax_200dpi_g3_skewed_2.json	crates/cli/tests/ocr_quality_test.rs
 test-data/photos/corpus.json	crates/cli/tests/ocr_quality_test.rs
 
 # photos/README.md documents the corpus; no test reads it.

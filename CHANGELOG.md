@@ -4,6 +4,30 @@ The full notes for a release are in `docs/release-notes-v<version>.md`, and the
 release page carries the same body. This file is the short record: what changed
 for users, and the numbers the release was measured at.
 
+## 0.3.2
+
+Released 2026-12-11, tag `v0.3.2`. The full notes are
+[docs/release-notes-v0.3.2.md](docs/release-notes-v0.3.2.md).
+
+### Fixed
+
+- `--ocr-deskew` reads a small tilt on a fax page correctly. A 200 dpi page turned 1.0 degree was
+  measured as 8.75 degrees and turned past flat, which merged its lines. It now reads 1.0 degree,
+  and the page comes back 8/8 lines at 100.0% / 100.0%, as stored and deskewed.
+- A page turned 2.0 degrees gains its two lost lines back when deskewed: 6/8 as stored, 8/8 after
+  the pass.
+
+### Changed
+
+- `--ocr-deskew`'s estimate scores **34** candidate angles instead of 97: the reading on the
+  1654 × 2339 fax page falls **45.6 → 29.5 ms**, and every angle it reads is unchanged.
+
+### The numbers
+
+- Suite: **1,538** tests.
+- Deskew estimate: 97 → 34 candidates, 45.6 → 29.5 ms; the whole pass is unchanged within noise,
+  because the turn itself is the cost.
+
 ## 0.3.1
 
 Released 2026-12-10, tag `v0.3.1`. The full notes are

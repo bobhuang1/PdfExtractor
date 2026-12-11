@@ -166,7 +166,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,532 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
+The workspace builds with zero warnings, and the suite holds 1,538 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only).
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -463,6 +463,9 @@ because it puts extracted text at rest.
   the `formula` split, C152 a measure-only correction to the order score. No measured build now waits
   on a decision; the `.doc` cache does, and is the last thing in this plan that does.
 - **Code signing** of the installers: needs signing identities that are not in this repository.
+- **The `.doc` metafiles.** Three EMF/WMF pictures and four drawn objects carry no image, and no
+  renderer for either format is in the build or in CI. Adding one is a dependency decision, not a
+  test to write (C230–C236).
 - **macOS testing**: no Mac here; the release workflow's macOS job is the only check.
 - **Releasing** (tag, push, publish): the owner pushes after review.
 
@@ -1640,3 +1643,239 @@ runs both floors with `--nocapture` and fails on any `skipped the …` line.
 **Checks.** The suite holds **1,532** tests, 157 of them end-to-end in `cli_test`. Locally, with the
 three models in one directory: both floors read (`2 passed`, 1.6 s, no skip line); with an empty
 directory the French test skips and names `fra.traineddata`.
+
+## C247 — the estimator's small-angle reading (2026-12-11)
+
+**Why.** C245 named the defect and refused its fixture: a 200 dpi bilevel fax page turned 1.0° was
+read as **8.75°**, and `--ocr-deskew` turned it past flat until its header lines merged.
+
+**The cause, measured.** The estimate keeps a 400,000-point budget by stepping over the pixel grid —
+every ninth pixel of the fax page — and those points land on ink at a fixed period. That period
+beats against the shear: at 8.75° the sampled ink lines up again and the score is highest, on the
+straight page as well as the turned one. A score curve per candidate angle showed the false peak at
++8.75° (7.7–9.8e3) against 5.7e3 at the page's own 1.0° turn; the twin at −8.25° is the same pattern
+mirrored.
+
+**The fix.** The budget now steps through the **ink**, not the grid: the ink is collected in scan
+order and every n-th point is kept (n = 1 under 400,000, so no small page changes). The points keep
+the page's own columns, so no period is left to beat with. `MAX_POINTS` is the budget.
+
+**The measurement.** The estimator, before and after, on the same page turned in the generator:
+
+| turn | before | after |
+|---|---|---|
+| 0.0° | 0.00 | 0.00 |
+| 0.8° | 8.75 | 0.75 |
+| 1.0° | 8.75 | **1.00** |
+| 1.5° | 8.75 | 1.50 |
+| 2.0° | — | 2.00 |
+| 4.0° | 8.75 | 4.00 |
+| 10.0° | 8.75 | 10.00 |
+
+The 620 × 350 grey scan at 10° read 10.00 before the change too: its grid step was 1, so its
+sampling had no period. That is why only the 200 dpi page failed.
+
+**The fixture.** `test-data/fax_200dpi_g3_skewed.pdf` from `make_skewed_fax_page.py`: the clean fax
+page turned 1.0° clockwise about its centre, thresholded to one bit, and written as Group 3 with
+`/Decode [1 0]`. `fax_200dpi_g3_skewed.json` carries `skew_degrees: 1.0` and the page's eight lines.
+
+**The reading, through the CLI** (`OMP_THREAD_LIMIT=1`):
+
+| reading | exact lines | characters | words |
+|---|---|---|---|
+| as stored | 8/8 | 100.0% | 100.0% |
+| `--ocr-deskew` | **8/8** | **100.0%** | **100.0%** |
+
+The log names **1.00 degrees askew**. C245's log named 8.75, and its deskewed read was 4 merged
+lines.
+
+**The floor.** `a_slightly_turned_fax_page_is_read_and_turned_flat` in `ocr_quality_test.rs`: the
+manifest's turn is 1.0; the deskewed page holds the fax floor (0.98 / 0.98), loses no line against
+the stored reading, keeps the A4 595.44 × 842.04 page, and the logged angle is within 0.5° of 1.0.
+The logged angle is the direct guard: 8.75 fails it, and so does a pass that turns by a reading
+that is not the page's turn.
+
+**What the pass does at the neighbouring turns.** Exact lines of 8, both readings:
+
+| turn | stored | deskewed |
+|---|---|---|
+| 0.5° | 8 | 8 |
+| 0.8° | 8 | 6 |
+| 1.0° | 8 | **8** |
+| 1.2° | 6 | 6 |
+| 1.5° | 6 | 6 |
+| 2.0° | 6 | **8** |
+
+At 2.0° the pass gains two lines. At 0.8°, 1.2° and 1.5° the merge that the turn costs stays merged:
+resampling a 34 px line by a degree gives back about what it costs. That is the pass's limit on this
+page, not the estimate's — every angle above is read to within 0.25°. The fixture is the 1.0° page
+because that is the case C245 measured and the one where the pass holds all eight lines.
+
+**Checks.** `ocr_quality_test`: **8 passed**, including the two fax floors and the new one. `cli_test`:
+`a_skewed_scan_is_turned_flat_and_read` and `a_straight_page_is_left_alone_by_deskew` **1 passed**
+each. `ocr-engine` unit tests: **22 passed**. `cargo clippy -- -D warnings` and `cargo fmt --check`
+clean. The suite holds **1,533** tests.
+
+## C248 — the deskew's neighbouring turns, the guard and the cost (2026-12-11)
+
+**Why.** C247 fixed the estimator's small-angle reading and left one number open: at 0.8, 1.2 and
+1.5 degrees the pass read no better than the stored page, and the gain appeared only at 2.0. The
+ranked follow-up list made that gap the first item.
+
+**First measurement.** The neighbouring turns re-read through the CLI at 0.8, 1.0, 1.2, 1.5 and
+2.0 degrees, with the recognised **items** printed beside each count, not only the count.
+
+**The measurement.** Exact lines of 8, and what the deskewed reading's items are:
+
+| turn | stored | deskewed | the deskewed items |
+|---|---|---|---|
+| 0.8° | 8 | 6 | `To: City Library From: ACME Supplies` — two lines, one item |
+| 1.0° | 8 | 8 | all eight separate |
+| 1.2° | 6 | 6 | `Date: 10 December 2026 Pages: 1` — two lines, one item |
+| 1.5° | 6 | 6 | `Date: 10 December 2026 Pages: 1` — two lines, one item |
+| 2.0° | 6 | **8** | all eight separate, 100.0% / 100.0% |
+
+**The cause, measured.** Three checks rule out the estimator and the resampler. (1) The logged
+angles are the page's turns: 0.75, 1.00, 1.25, 1.50 and 2.00 degrees. (2) The deskewed PNG the
+pipeline hands Tesseract, read by the `tesseract` command alone, is **8/8**; so is the same page
+rotated in float arithmetic by the crate's own bilinear sampler, at every angle above. (3) The
+engine hands back **eight separate line boxes** for that PNG. The merge is the layout's
+paragraphing: `paragraphs_in` ends a paragraph where a short line is followed by a full one, and
+`full_width` is measured against the leaf the page is cut into. The deskew moves every box by under
+a point — `From: ACME Supplies` reads 182.88 pt wide as stored and 183.24 pt deskewed — and that is
+enough to flip the test and join the two lines. No word is lost at any angle; the joined item
+carries both lines' words.
+
+**The decision.** No build. The fix is a paragraph rule (two OCR lines more than 0.6 em apart are
+two paragraphs), which is a page-layout change, not a deskew change: it must be judged by the
+62-document ratchet, and this cycle does not carry that run. The estimate and the rotation are
+right; the merged item is a reading a corpus cycle has to accept or refuse. The next step is named,
+not guessed.
+
+**The 2.0° fixture.** `fax_200dpi_g3_skewed_2.pdf` from `make_skewed_fax_page.py`, the same page
+turned 2.0 degrees and written the same way (Group 3, `/Decode [1 0]`). The pass gains its two lost
+lines: as stored 6/8 at 97.7% / 95.7%, deskewed **8/8 at 100.0% / 100.0%**, logged 2.00 degrees.
+`a_two_degree_fax_page_gains_its_lines_back` pins the gain and the logged angle; it fails if the
+pass stops earning a line there.
+
+**The Tesseract-free guard.** The generator now writes the page's own bilevel PNG beside the PDF.
+`a_bilevel_fax_turned_one_degree_is_read_as_one` in `preprocess.rs` reads it through `skew_angle`
+and requires 1.0 ± 0.5 degrees — the C245 defect in a build with no recogniser, no CLI and no PDF.
+It also asserts the page is large enough that a grid step drops pixels, so a `MAX_POINTS` change
+cannot make the guard blind. With the old grid stepping re-applied in place, that test, in a build
+with no `ocr` feature, reads the page as **9.50 degrees** and fails; restored, it passes.
+The 1.0 PDF regenerates byte-identical (md5 `cd018c70266e6157b6944ddb1ca79fdb`).
+
+**The cost.** `the_estimator_costs_what_it_costs_on_a_fax_page` is ignored by default so the gate
+does not carry a timing; run in release, it printed **303 ms** (1.00 degrees) for the 1654 × 2339
+page. The turn itself was not timed here.
+
+**The list's other items, answered.** The angle is **not** published in the JSON: Docling's page
+object has `page_no` and `size` and no field for an OCR reading, so a new key would be a
+non-standard field the oracle does not model. The debug line `page 1 is 1.00 degrees askew; turned
+flat` stays the record. The archives keep **English only**: every package carries `eng`, the other
+models stay the host's, and a missing one exits 1 naming the install routes (C244). The `.doc`
+metafiles, the Windows leg and signing, and model-based layout stay where the plan already puts
+them: blocked or deferred, with their reasons.
+
+**Checks.** `ocr_quality_test`: **9 passed**, including the 1.0 and 2.0 degree floors.
+`pdfextractor-ocr-engine --lib preprocess::`: **11 passed, 1 ignored**, with and without default
+features. `cargo clippy --all-targets -D warnings` clean with and without the feature (the bench's
+`drop` of a type with no `Drop` in the no-feature build is now `black_box(engine)`). `cargo build`
+clean after the version bump. The suite holds **1,536** tests.
+
+## C249 — the paragraph rule behind the sub-point merge (2026-12-11)
+
+**Why.** C248 named the fix — a paragraph rule — and did not run it. The ranked follow-up list
+made it the third item.
+
+**First measurement.** The two merged lines rebuilt through the layout with the box sizes
+Tesseract reported, so the rule could be named before it was measured.
+
+**C248's cause corrected.** The merge is not `full_width`. It is `size_changed`, the half-point test
+on the size the recogniser estimates from a box's height: on the 2-degree page `To:` and `From:`
+read **11.520 and 11.808 pt** as stored (0.288 apart, one paragraph) and **12.384 and 13.536 pt**
+deskewed (1.152 apart, two items), for the same 12.24 pt type. The deskew does not move the type;
+it moves the box the height was measured in.
+
+**Two rules built, both refused.**
+
+- Split any two short lines at one edge: the stored page then reads 8/8 as well as the deskewed
+  one, so `a_two_degree_fax_page_gains_its_lines_back` fails (`the turn gained no line: as stored
+  8/8, deskewed 8/8`), and the ratchet has **7 documents worse** — `tracemonkey` rows only ours
+  **97 → 536**, `math_gan` `list_item` agreed **40 → 9**.
+- A 10% size tolerance: the deskewed page merges to 6/8 like the stored one, so the same test
+  fails.
+
+**What that means.** C248's line gain *is* this instability: at 2.0 degrees the two readings report
+different size estimates, and only the deskewed one separates the lines. What the pass earns
+reliably on the page is characters — 97.7% → **100.0%**, the spurious `ee` the stored reading
+invents. Refused; the line gain stays as C248 pinned it. A rule that removes the instability must
+re-pin that test on characters, and that is the owner's call, not a cycle's.
+
+**What landed instead (item 6).** Two tests in `crates/layout/src/lib.rs`:
+`a_sub_point_box_move_does_not_repartition_the_page` (the fax header's four lines each moved by
+±0.4 pt read the same items, words and labels) and
+`a_size_estimated_from_a_box_splits_two_short_lines`, which pins the defect with both size pairs
+and fails by name when a rule lands.
+
+**Checks.** layout **82 passed** (6 doc-tests), `cargo fmt --all --check` clean, `clippy -p
+pdfextractor-layout --all-targets -D warnings` clean, corpus ratchet **16 passed**,
+`ocr_quality_test` **9 passed**. Suite **1,538**.
+
+## C250 — the deskew estimate's search (2026-12-11)
+
+**Why.** C248 recorded the estimate at 303 ms and left the whole pass untimed; the follow-up list
+made a coarse-then-fine search the seventh item.
+
+**The build.** The same ±12° range, swept at one degree, then refined at the quarter degree the
+answer is reported on, so the scoring loop is untouched and every coarse candidate is a fine one.
+97 candidates become **34**.
+
+**The measurement** (release, 1654 × 2339 fax page, this tree): `skew_angle` **45.6 ms** with the
+full quarter-degree sweep and **29.5 ms** with the coarse-first search (−35%); the ignored test
+prints one run per invocation. C248's 303 ms did not reproduce here (45.6–73.0 ms across three
+runs). The whole pass — `skew_and_deskew`, decode, estimate, turn, encode — measured **244–295 ms**
+either way: the bilinear turn is the cost, and the search's share is inside that noise.
+
+**The readings are unchanged, exactly:** bars at 0, 2, −4, 6 and 10 degrees read
+`0, 2, −4.25, 5.75, 10` on both searches; both fax pages read 1.00 and 2.00 degrees; the OCR
+suite's fax tests stay 8/8 at 100.0%.
+
+**Checks.** `pdfextractor-ocr-engine`: **23 passed, 1 ignored**, and **11 passed, 1 ignored**
+without default features; `cargo fmt --all --check` and `clippy --all-targets -D warnings` clean;
+`ocr_quality_test` **9 passed**.
+
+## C251 — fixture manifests by rule, the deskewed page in the corpus, and `deu`/`fra` (2026-12-11)
+
+**Why.** Items 4 and 5 of the list, and the decision item 8 named.
+
+**Manifests by rule.** A fixture's ground truth now lives in `test-data/manifests/`, which the
+ignore rules do not reach: the four fax manifests moved there, the three generators write there,
+and `/test-data/*.json` no longer needs a `!` exception per file, so a new manifest needs no
+`git add -f`. `tokenizer-mini.json` keeps its exception because it is a vocabulary, not a
+document's manifest. `scripts/fixture-owners.tsv` names `crates/cli/tests/ocr_quality_test.rs` as
+their owner.
+
+**The deskewed page in the OCR ratchet.** The photographed corpus's ninth page is
+`fax_200dpi_g3_skewed_2.pdf`, read with `--ocr always --ocr-deskew`; the manifest carries its
+`path`, `args` and `mimetype`, and its eight lines are ground truth. The page prints **8/8 at
+100.0% / 100.0%** and the aggregate is **99.5% / 98.5% over 9 pages** (floor 96 / 92), so a deskew
+regression now moves a corpus number and not only the fax test. `make_photo_corpus.py` writes the
+entry, so regeneration keeps it.
+
+**`deu`/`fra` for the archives: decided, English only.** The archive's `eng.traineddata` is
+**4.1 MB**; `deu` is **1.5 MB** and `fra` **1.1 MB**, so shipping both adds **2.6 MB to each
+artifact**. No package's test reads either: the German scan is read in the gate from a pinned
+model, and a missing model already exits 1 with the two install routes (C244, tested). The decision
+is to keep the archives English-only rather than carry models a host install already proves. A
+release that must read German or French out of the box reverses it by adding both files to the
+pinned-tessdata action and to the bundle's `tessdata/`.
+
+**Still blocked, unchanged.** The `.doc` metafiles need an EMF/WMF renderer that is in neither the
+build nor CI; the Windows desktop test leg and code signing need a Windows host and signing
+identities. Both stay under *Blocked*.
+
+**Checks.** `ocr_quality_test` **9 passed** (79 s), `documentation_test` green at **1,538**,
+`cargo fmt --all --check` and `clippy -p pdfextractor-cli --tests --features ocr -D warnings`
+clean, and `git check-ignore` answers "not ignored" for all four manifests.

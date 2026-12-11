@@ -27,6 +27,12 @@ Each file is one page of a synthetic document rendered at 150 dpi on
   find which way up it is;
 * `08_upside_down.png` — the library hours stored upside down, again with no
   tag: the other way a page arrives the wrong way round.
+* `fax_200dpi_g3_skewed_2.pdf` — not a photograph: a scanned 200 dpi Group 3
+  fax turned 2.0 degrees, read with `--ocr always --ocr-deskew`. Its stored
+  reading is 6 of 8 lines and its deskewed one is 8 of 8, so the corpus
+  aggregate and its floor cover the deskew pass as well as the photographs. Its
+  ground truth is the fixture's own manifest in `test-data/manifests/`, and the
+  entry states its path, its flags and its kind, because a PDF is not an image.
 
 The frame is cropped to the page rather than expanded to the desk around it:
 the desk would add large, dim triangles that the reader is right to pick words
@@ -258,6 +264,29 @@ def main() -> None:
             }
         )
         print(f"wrote {path} ({picture.width}x{picture.height})")
+
+    # The corpus's one scanned page. Its lines are the fixture's own manifest, so
+    # the score and the page cannot drift apart; the entry says where the document
+    # lives, the flags it is read with and the kind of document it is, which is
+    # what the test would otherwise have to special-case.
+    fax_manifest = HERE / "manifests" / "fax_200dpi_g3_skewed_2.json"
+    if not fax_manifest.is_file():
+        raise SystemExit(
+            f"{fax_manifest} is missing: run make_skewed_fax_page.py first"
+        )
+    fax = json.loads(fax_manifest.read_text(encoding="utf-8"))
+    documents.append(
+        {
+            "file": fax["file"],
+            "source": "fax",
+            "condition": f"+{fax['skew_degrees']:g}° · 200 dpi Group 3 fax · --ocr-deskew",
+            "skew_degrees": fax["skew_degrees"],
+            "path": f"test-data/{fax['file']}",
+            "args": ["--ocr", "always", "--ocr-deskew"],
+            "mimetype": "application/pdf",
+            "lines": fax["lines"],
+        }
+    )
 
     manifest = OUT / "corpus.json"
     manifest.write_text(

@@ -63,8 +63,8 @@ fn main() -> anyhow::Result<()> {
         let started = Instant::now();
         let engine = OcrEngine::new("eng")?;
         construction.push(started.elapsed());
-        black_box(&engine);
-        drop(engine);
+        // Dropped here, before the next starts: `black_box` takes it by value.
+        black_box(engine);
     }
     report("engine construction", construction.clone());
 

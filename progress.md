@@ -12411,3 +12411,77 @@ action names, sha256 `ced03756…45ca`. Census on the five lines: `fra` **4/5 ex
 drop the footer's full stop. Floor: at least 4 of 5 exact plus the two decisive phrases, skip when the
 data is missing (same failure-keyed rule as German). CI installs `deu` and `fra` from the `eng`
 action's commit, checks both hashes and `--list-langs`, and fails on a skip line. Suite **1,532**.
+
+## C247 — the estimator's small-angle reading (2026-12-11)
+
+C245's defect is fixed. The estimate's 400,000-point budget stepped over the pixel grid — every ninth
+pixel of a 200 dpi fax page — and that period beat against the shear: a 1.0° turn scored highest at
+**8.75°**, so the pass turned the page past flat. The budget now steps through the ink list, which
+has no period. The same page reads 0.00 / 0.75 / **1.00** / 1.50 / 2.00 / 4.00 / 10.00 degrees for
+turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0°, Group 3,
+`/Decode [1 0]`) reads 8/8 at 100.0 / 100.0, stored and deskewed, and the log names 1.00°. Floor:
+`a_slightly_turned_fax_page_is_read_and_turned_flat`. Suite **1,533**.
+
+### 2026-12-11 — C248: the deskew's neighbouring turns, the guard and the cost
+
+- **The neighbours re-read, item by item.** C247 left 0.8/1.2/1.5 degrees at 6/8 deskewed. The
+  CLI run at 0.8, 1.0, 1.2, 1.5 and 2.0 printed the items, not only the count: at 0.8 `To: City
+  Library` and `From: ACME Supplies` come back as one item; at 1.2 and 1.5 `Date: 10 December 2026`
+  and `Pages: 1` do. Every word is present. The merged item is the reading's paragraphing, not a
+  lost line.
+- **The cause, measured, and the estimator cleared.** The logged angles are the turns (0.75, 1.00,
+  1.25, 1.50, 2.00). The deskewed PNG read by `tesseract` alone is 8/8 at every angle, and so is the
+  float-arithmetic copy rotated by the crate's own bilinear sampler. The engine returns eight
+  separate line boxes for that PNG. The deskew moves each box by under a point (`From` 182.88 →
+  183.24 pt), which flips `paragraphs_in`'s `full_width` test and joins two lines. No build: the fix
+  is a paragraph rule that must pass the 62-document ratchet, and the next step is named in the plan.
+- **The gain pinned where it happens.** `fax_200dpi_g3_skewed_2.pdf` (2.0 degrees, Group 3,
+  `/Decode [1 0]`) reads 6/8 at 97.7% / 95.7% stored and **8/8 at 100.0% / 100.0%** deskewed, logged
+  2.00 degrees. `a_two_degree_fax_page_gains_its_lines_back` holds the gain and the angle.
+- **The Tesseract-free guard.** The generator also writes each page's bilevel PNG.
+  `a_bilevel_fax_turned_one_degree_is_read_as_one` reads it through `skew_angle` and requires
+  1.0 ± 0.5 degrees without a recogniser, a CLI or a PDF; it also asserts the page is large enough
+  for a grid step to drop pixels. Re-applying the old grid sampling in place made it read
+  **9.50 degrees** and fail in a build with no `ocr` feature; restored, it passes. The bench's
+  `drop(engine)` is now `black_box(engine)`, so the no-feature clippy gate is clean too. The 1.0
+  PDF still regenerates byte-identical (md5 `cd018c70266e6157b6944ddb1ca79fdb`).
+- **The cost.** The ignored release test prints the estimator's time on the 1654 × 2339 page:
+  **303 ms**, reading 1.00 degrees.
+- **The list's decisions.** No angle in the JSON — Docling's page object has no field for it, and
+  the debug line stays the record. Archives stay English-only; a missing model exits 1 with the
+  install routes. `.doc` metafiles, Windows/signing and model layout stay blocked/deferred.
+- **Release 0.3.2 prepared.** `Cargo.toml`, `Cargo.lock` and `tauri.conf.json` say 0.3.2;
+  `docs/release-notes-v0.3.2.md` and the CHANGELOG entry are written. The tag, push and publish are
+  the owner's.
+- **Checks.** `ocr_quality_test` **9 passed**; `pdfextractor-ocr-engine --lib preprocess::` **11
+  passed, 1 ignored**; `cargo build` clean. Suite **1,536**.
+
+### 2026-12-11 — C249/C250/C251: the paragraph rule, the search, the manifests
+
+- **The paragraph rule measured, and refused.** C248's cause is corrected: the merge is
+  `size_changed`, not `full_width`. The 2-degree page's `To:`/`From:` read 11.520 and 11.808 pt as
+  stored (0.288 apart) and 12.384 and 13.536 pt deskewed (1.152 apart) for the same type. Splitting
+  two short lines at one edge reads the stored page 8/8 too, so the gain test fails, and the ratchet
+  has 7 documents worse (`tracemonkey` only ours 97 → 536, `math_gan` `list_item` agreed 40 → 9); a
+  10% size tolerance reads the deskewed page 6/8. C248's line gain is this instability; the pass
+  earns characters (97.7% → 100.0%). Refused.
+- **The stability test landed.** `a_sub_point_box_move_does_not_repartition_the_page` holds the
+  reading under ±0.4 pt moves; `a_size_estimated_from_a_box_splits_two_short_lines` pins the defect
+  and names the refused rule. layout **82 passed**, ratchet **16 passed**, OCR **9 passed**.
+- **The deskew search kept.** One-degree sweep plus quarter-degree refinement: 97 → 34 candidates,
+  `skew_angle` 45.6 → **29.5 ms** on the fax page; the whole pass is 244–295 ms either way because
+  the bilinear turn dominates. Every angle is the same (bars `0, 2, −4.25, 5.75, 10`; fax pages
+  1.00 and 2.00). C248's 303 ms did not reproduce.
+- **Manifests by rule.** The four fax manifests moved to `test-data/manifests/`, which
+  `/test-data/*.json` does not reach; the generators write there and the per-file `!` exceptions
+  are gone. `tokenizer-mini.json` keeps its exception (a vocabulary, not a manifest). Four rows in
+  `scripts/fixture-owners.tsv`.
+- **The deskewed page in the OCR corpus.** Its ninth page is `fax_200dpi_g3_skewed_2.pdf` with
+  `--ocr always --ocr-deskew`, 8/8 at 100.0% / 100.0%; the aggregate is 99.5% / 98.5% over 9 pages.
+- **`deu`/`fra`: English only, decided.** eng is 4.1 MB, deu 1.5 MB, fra 1.1 MB, so both add
+  2.6 MB to each artifact; no test reads them from an archive, and a missing model exits 1 with the
+  install routes. Revisit only for a release that must read them out of the box.
+- **Blocked, unchanged.** `.doc` metafiles (no renderer), the Windows leg and signing (no host,
+  no identities).
+- **Checks.** `ocr_quality_test` **9 passed**; `documentation_test` green; fmt and clippy clean;
+  suite **1,538**.

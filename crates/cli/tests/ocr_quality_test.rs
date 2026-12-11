@@ -26,6 +26,12 @@
 //! scored the same way, twice — as stored and after `--ocr-despeckle` — so the
 //! pass's gain on a page that needs no cleaning is a number and not a hope.
 //!
+//! The corpus's ninth page is not a photograph: `test-data/fax_200dpi_g3_skewed_2.pdf`
+//! is a scanned 200 dpi fax turned 2.0 degrees, read with `--ocr always --ocr-deskew`.
+//! It is scored in the same aggregate, so the corpus floor covers the deskew pass as
+//! well as the photographs, and the manifest's own `path`, `args` and `mimetype` say
+//! so rather than the test holding a second list.
+//!
 //! The floors are the regression. They are recorded from a run that was read and
 //! accepted, with a margin: a change that costs a clean page a couple of characters,
 //! or the hardest page more than a few points, fails here and prints what was read
@@ -56,6 +62,10 @@ const FLOORS: &[(&str, f64, f64)] = &[
     ("06_rotated.jpg", 0.98, 0.98),
     ("07_sideways.jpg", 0.98, 0.98),
     ("08_upside_down.png", 0.98, 0.98),
+    // The scanned page: 8 of 8 lines deskewed, 100.0% / 100.0%. Its stored
+    // reading is 6 of 8 at 97.7% / 95.7%, which is why the corpus reads it with
+    // `--ocr-deskew`: a regression in the pass shows here as a lower score.
+    ("fax_200dpi_g3_skewed_2.pdf", 0.98, 0.98),
 ];
 
 /// The whole corpus has to hold at least this much of the reference, weighted by
@@ -100,11 +110,24 @@ fn repository_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// One photographed page: the ground-truth lines it was drawn from, and the
-/// condition it was photographed under.
+/// One scored page: the ground-truth lines it was drawn from, and the condition
+/// it was read under.
+///
+/// A photographed page needs nothing beyond its name: it lives in `photos/` and
+/// is read with `--ocr auto`. A page that arrives another way states the three
+/// facts the test would otherwise have to special-case — where it lives, the
+/// conversion flags it is read with, and the kind of document it is.
 struct Document {
     file: String,
     condition: String,
+    /// The document, from the repository root.
+    path: String,
+    /// The conversion flags, the whole of them: `--ocr auto` when the manifest
+    /// says nothing.
+    args: Vec<String>,
+    /// The prefix the output's origin mimetype must have: `image/` for a page,
+    /// `application/pdf` for the scanned fax.
+    mimetype: String,
     lines: Vec<String>,
 }
 
@@ -119,18 +142,39 @@ fn corpus() -> Vec<Document> {
         .as_array()
         .unwrap_or_else(|| panic!("{} names no documents", path.display()))
         .iter()
-        .map(|document| Document {
-            file: document["file"].as_str().expect("a file name").to_string(),
-            condition: document["condition"]
-                .as_str()
-                .expect("a condition")
-                .to_string(),
-            lines: document["lines"]
-                .as_array()
-                .expect("ground-truth lines")
-                .iter()
-                .map(|line| line.as_str().expect("a line").to_string())
-                .collect(),
+        .map(|document| {
+            let file = document["file"].as_str().expect("a file name").to_string();
+            Document {
+                path: document["path"]
+                    .as_str()
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("test-data/photos/{file}")),
+                args: document["args"]
+                    .as_array()
+                    .map(|args| {
+                        args.iter()
+                            .map(|argument| {
+                                argument.as_str().expect("a conversion flag").to_string()
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_else(|| vec!["--ocr".to_string(), "auto".to_string()]),
+                mimetype: document["mimetype"]
+                    .as_str()
+                    .unwrap_or("image/")
+                    .to_string(),
+                condition: document["condition"]
+                    .as_str()
+                    .expect("a condition")
+                    .to_string(),
+                lines: document["lines"]
+                    .as_array()
+                    .expect("ground-truth lines")
+                    .iter()
+                    .map(|line| line.as_str().expect("a line").to_string())
+                    .collect(),
+                file,
+            }
         })
         .collect()
 }
@@ -223,14 +267,8 @@ fn the_photographed_corpus_is_read_to_its_recorded_quality() {
     let mut total_words = 0usize;
 
     for document in &documents {
-        let source = repository_root()
-            .join("test-data/photos")
-            .join(&document.file);
-        assert!(
-            source.is_file(),
-            "missing photographed page {}",
-            source.display()
-        );
+        let source = repository_root().join(&document.path);
+        assert!(source.is_file(), "missing page {}", source.display());
         let output = scratch.path.join(format!("{}.json", document.file));
 
         let run = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
@@ -239,9 +277,8 @@ fn the_photographed_corpus_is_read_to_its_recorded_quality() {
                 source.to_str().expect("input path is utf-8"),
                 "-o",
                 output.to_str().expect("output path is utf-8"),
-                "--ocr",
-                "auto",
             ])
+            .args(&document.args)
             .env("RUST_LOG", "warn")
             .output()
             .expect("spawn the CLI binary");
@@ -263,20 +300,21 @@ fn the_photographed_corpus_is_read_to_its_recorded_quality() {
         let doc: Value = serde_json::from_str(&text)
             .unwrap_or_else(|e| panic!("{}: output is not JSON: {e}", document.file));
 
-        // An image is one page, whatever its text says; a page count here would
-        // make a text quality report silently accept a document cut in two.
+        // One scored page is one page, whatever its text says; a page count here
+        // would make a text quality report silently accept a document cut in two.
         assert_eq!(
             doc["pages"].as_object().map(|pages| pages.len()),
             Some(1),
-            "{}: one photograph is one page",
+            "{}: one page",
             document.file
         );
         assert!(
             doc["origin"]["mimetype"]
                 .as_str()
-                .is_some_and(|mime| mime.starts_with("image/")),
-            "{}: not read as an image: {}",
+                .is_some_and(|mime| mime.starts_with(&document.mimetype)),
+            "{}: not read as {}: {}",
             document.file,
+            document.mimetype,
             doc["origin"]["mimetype"]
         );
 
@@ -334,17 +372,17 @@ fn the_photographed_corpus_is_read_to_its_recorded_quality() {
     let corpus_words = confidence(reference_words, word_errors);
 
     println!(
-        "\nphotographed OCR quality — {} page(s), {} reference words",
+        "\nOCRed page quality — {} page(s), {} reference words",
         rows.len(),
         total_words
     );
     println!(
-        "{:<16} {:>8} {:>8}  {:<46} {:>7}",
+        "{:<30} {:>8} {:>8}  {:<46} {:>7}",
         "document", "chars", "words", "condition", "floor"
     );
     for (file, condition, characters, words, char_floor, word_floor) in &rows {
         println!(
-            "{file:<16} {:>7.1}% {:>7.1}%  {condition:<46} {:>3.0}/{:<3.0}",
+            "{file:<30} {:>7.1}% {:>7.1}%  {condition:<46} {:>3.0}/{:<3.0}",
             characters * 100.0,
             words * 100.0,
             char_floor * 100.0,
@@ -352,7 +390,7 @@ fn the_photographed_corpus_is_read_to_its_recorded_quality() {
         );
     }
     println!(
-        "{:<16} {:>7.1}% {:>7.1}%  {:<46} {:>3.0}/{:<3.0}",
+        "{:<30} {:>7.1}% {:>7.1}%  {:<46} {:>3.0}/{:<3.0}",
         "aggregate",
         corpus_characters * 100.0,
         corpus_words * 100.0,
@@ -378,14 +416,43 @@ fn the_photographed_corpus_is_read_to_its_recorded_quality() {
     );
 }
 
-/// The recognised text of one fax conversion, its page size, and the score.
+/// One fax conversion: its recognised text, page size, score, and the turn the
+/// estimator logged, if it turned the page at all.
+struct FaxReading {
+    text: String,
+    width: f64,
+    height: f64,
+    exact: usize,
+    characters: f64,
+    words: f64,
+    angle: Option<f64>,
+}
+
+/// The reading the estimator logged, in degrees: `page 1 is 8.75 degrees
+/// askew; turned flat`.
+fn logged_angle(stderr: &str) -> Option<f64> {
+    stderr.lines().find_map(|line| {
+        let (_, rest) = line.split_once(" is ")?;
+        let (degrees, _) = rest.split_once(" degrees askew")?;
+        degrees.trim().parse().ok()
+    })
+}
+
+/// The recognised text of one fax conversion, its page size, the score, and the
+/// angle the debug log names.
 fn fax_reading(
     scratch: &Scratch,
     source: &Path,
     despeckle: bool,
+    deskew: bool,
     lines: &[String],
-) -> (String, f64, f64, usize, f64, f64) {
-    let tag = if despeckle { "despeckled" } else { "stored" };
+) -> FaxReading {
+    let tag = match (despeckle, deskew) {
+        (false, false) => "stored".to_string(),
+        (true, false) => "despeckled".to_string(),
+        (false, true) => "deskewed".to_string(),
+        (true, true) => "despeckled-deskewed".to_string(),
+    };
     let output = scratch.path.join(format!("fax-{tag}.json"));
     let mut command = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"));
     command
@@ -397,10 +464,15 @@ fn fax_reading(
             "--ocr",
             "always",
         ])
-        .env("RUST_LOG", "warn")
+        // Debug only when the log is part of the measurement: a deskewed run
+        // names the angle it read.
+        .env("RUST_LOG", if deskew { "debug" } else { "warn" })
         .env("OMP_THREAD_LIMIT", "1");
     if despeckle {
         command.arg("--ocr-despeckle");
+    }
+    if deskew {
+        command.arg("--ocr-deskew");
     }
     let run = command.output().expect("spawn the CLI binary");
     assert!(
@@ -432,7 +504,15 @@ fn fax_reading(
         .filter(|line| items.contains(&normalized(line)))
         .count();
     let ((characters, _, _), (words, _, _)) = score(&lines.join(" "), &recognized);
-    (recognized, width, height, exact, characters, words)
+    FaxReading {
+        text: recognized,
+        width,
+        height,
+        exact,
+        characters,
+        words,
+        angle: logged_angle(&String::from_utf8_lossy(&run.stderr)),
+    }
 }
 
 /// A fax page is bilevel at 200 dpi, and its page is a Group 3 stream. That is a
@@ -452,7 +532,7 @@ fn fax_reading(
     ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
 )]
 fn a_200_dpi_g3_fax_page_reads_to_its_floor() {
-    let manifest_path = repository_root().join("test-data/fax_200dpi_g3.json");
+    let manifest_path = repository_root().join("test-data/manifests/fax_200dpi_g3.json");
     let manifest: Value = serde_json::from_str(
         &std::fs::read_to_string(&manifest_path)
             .unwrap_or_else(|e| panic!("missing {}: {e}", manifest_path.display())),
@@ -494,37 +574,39 @@ fn a_200_dpi_g3_fax_page_reads_to_its_floor() {
     );
 
     let scratch = Scratch::new("fax");
-    let stored = fax_reading(&scratch, &source, false, &lines);
-    let despeckled = fax_reading(&scratch, &source, true, &lines);
+    let stored = fax_reading(&scratch, &source, false, false, &lines);
+    let despeckled = fax_reading(&scratch, &source, true, false, &lines);
 
-    for (tag, (recognized, width, height, exact, characters, words)) in
-        [("as stored", &stored), ("despeckled", &despeckled)]
-    {
+    for (tag, reading) in [("as stored", &stored), ("despeckled", &despeckled)] {
         // 1654 x 2339 pixels at 200 dpi is an A4 page: 595.44 x 842.04 points.
         assert!(
-            (width - 595.44).abs() < 0.5 && (height - 842.04).abs() < 0.5,
-            "{tag}: the A4 page of a 200 dpi fax: {width} x {height}"
+            (reading.width - 595.44).abs() < 0.5 && (reading.height - 842.04).abs() < 0.5,
+            "{tag}: the A4 page of a 200 dpi fax: {} x {}",
+            reading.width,
+            reading.height
         );
         assert!(
-            *characters >= FAX_FLOOR.0 && *words >= FAX_FLOOR.1,
+            reading.characters >= FAX_FLOOR.0 && reading.words >= FAX_FLOOR.1,
             "{tag}: {:.1}% characters, {:.1}% words — floor {:.1}% / {:.1}%\n  \
              expected: {}\n  read:     {}",
-            characters * 100.0,
-            words * 100.0,
+            reading.characters * 100.0,
+            reading.words * 100.0,
             FAX_FLOOR.0 * 100.0,
             FAX_FLOOR.1 * 100.0,
             normalized(&lines.join(" ")),
-            normalized(recognized),
+            normalized(&reading.text),
         );
         assert!(
-            *exact > 0,
+            reading.exact > 0,
             "{tag}: no line was read exactly from: {}",
-            normalized(recognized)
+            normalized(&reading.text)
         );
     }
 
-    let (stored_text, _, _, stored_exact, stored_characters, _) = &stored;
-    let (despeckled_text, _, _, despeckled_exact, despeckled_characters, _) = &despeckled;
+    let (stored_text, stored_exact, stored_characters) =
+        (&stored.text, stored.exact, stored.characters);
+    let (despeckled_text, despeckled_exact, despeckled_characters) =
+        (&despeckled.text, despeckled.exact, despeckled.characters);
     println!("\nfax page (200 dpi, Group 3) — {} lines", lines.len());
     for (tag, exact, characters, text) in [
         ("as stored", stored_exact, stored_characters, stored_text),
@@ -544,7 +626,7 @@ fn a_200_dpi_g3_fax_page_reads_to_its_floor() {
     }
     println!(
         "the pass's gain: {} line(s), {:+.2} character points",
-        *despeckled_exact as i64 - *stored_exact as i64,
+        despeckled_exact as i64 - stored_exact as i64,
         (despeckled_characters - stored_characters) * 100.0,
     );
 
@@ -574,7 +656,7 @@ fn a_200_dpi_g3_fax_page_reads_to_its_floor() {
     ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
 )]
 fn a_noisy_200_dpi_g3_page_is_cleaned_by_the_pass() {
-    let manifest_path = repository_root().join("test-data/fax_200dpi_g3_noisy.json");
+    let manifest_path = repository_root().join("test-data/manifests/fax_200dpi_g3_noisy.json");
     let manifest: Value = serde_json::from_str(
         &std::fs::read_to_string(&manifest_path)
             .unwrap_or_else(|e| panic!("missing {}: {e}", manifest_path.display())),
@@ -601,12 +683,17 @@ fn a_noisy_200_dpi_g3_page_is_cleaned_by_the_pass() {
     );
 
     let scratch = Scratch::new("noisy-fax");
-    let stored = fax_reading(&scratch, &source, false, &lines);
-    let despeckled = fax_reading(&scratch, &source, true, &lines);
+    let stored = fax_reading(&scratch, &source, false, false, &lines);
+    let despeckled = fax_reading(&scratch, &source, true, false, &lines);
 
-    let (stored_text, _, _, stored_exact, stored_characters, stored_words) = &stored;
-    let (despeckled_text, _, _, despeckled_exact, despeckled_characters, despeckled_words) =
-        &despeckled;
+    let (stored_text, stored_exact, stored_characters, stored_words) =
+        (&stored.text, stored.exact, stored.characters, stored.words);
+    let (despeckled_text, despeckled_exact, despeckled_characters, despeckled_words) = (
+        &despeckled.text,
+        despeckled.exact,
+        despeckled.characters,
+        despeckled.words,
+    );
     println!(
         "\nnoisy fax page (200 dpi, Group 3, 0.15% flipped) — {} lines",
         lines.len()
@@ -639,12 +726,12 @@ fn a_noisy_200_dpi_g3_page_is_cleaned_by_the_pass() {
     // The fixture is only worth keeping where the noise shows: a reading of
     // 100% as stored means the page is too clean to test the pass.
     assert!(
-        *stored_characters < 0.995,
+        stored_characters < 0.995,
         "the noise no longer costs the stored reading anything: {:.1}%",
         stored_characters * 100.0
     );
     assert!(
-        *despeckled_characters >= FAX_FLOOR.0 && *despeckled_words >= FAX_FLOOR.1,
+        despeckled_characters >= FAX_FLOOR.0 && despeckled_words >= FAX_FLOOR.1,
         "despeckled: {:.1}% characters, {:.1}% words — floor {:.1}% / {:.1}%\n  \
          expected: {}\n  read:     {}",
         despeckled_characters * 100.0,
@@ -655,7 +742,7 @@ fn a_noisy_200_dpi_g3_page_is_cleaned_by_the_pass() {
         normalized(despeckled_text),
     );
     assert!(
-        *despeckled_exact > *stored_exact,
+        despeckled_exact > stored_exact,
         "the pass gained no line: as stored {stored_exact}/{}, despeckled \
          {despeckled_exact}/{}\n  as stored: {}\n  despeckled: {}",
         lines.len(),
@@ -671,6 +758,211 @@ fn a_noisy_200_dpi_g3_page_is_cleaned_by_the_pass() {
         despeckled_words * 100.0,
         stored_characters * 100.0,
         stored_words * 100.0,
+    );
+}
+
+/// The fax page turned 1.0 degree on the platen (`make_skewed_fax_page.py`).
+///
+/// C245 measured this page and refused it: the estimator read the 1.0 degree
+/// turn as **8.75 degrees**, so `--ocr-deskew` turned the page past flat and its
+/// header lines merged. The cause was the estimate's point budget, a regular
+/// step across the pixel grid that beat against the shear; stepping through the
+/// ink list instead reads 1.0. This page pins both halves: the logged angle is
+/// within half a degree of the page's own turn, and turning the page flat keeps
+/// the lines it was read from.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_slightly_turned_fax_page_is_read_and_turned_flat() {
+    let manifest_path = repository_root().join("test-data/manifests/fax_200dpi_g3_skewed.json");
+    let manifest: Value = serde_json::from_str(
+        &std::fs::read_to_string(&manifest_path)
+            .unwrap_or_else(|e| panic!("missing {}: {e}", manifest_path.display())),
+    )
+    .unwrap_or_else(|e| panic!("{} is not JSON: {e}", manifest_path.display()));
+    assert_eq!(manifest["dpi"], 200, "the fax resolution");
+    let turned = manifest["skew_degrees"]
+        .as_f64()
+        .expect("the page's own turn");
+    assert!(
+        (turned - 1.0).abs() < 1e-9,
+        "the fixture is the small turn C245 measured, not {turned} degrees"
+    );
+    let lines: Vec<String> = manifest["lines"]
+        .as_array()
+        .expect("the page's own lines")
+        .iter()
+        .map(|line| line.as_str().expect("a line").to_string())
+        .collect();
+    assert_eq!(lines.len(), 8, "the fax page's eight lines");
+
+    let source = repository_root().join("test-data/fax_200dpi_g3_skewed.pdf");
+    let bytes =
+        std::fs::read(&source).unwrap_or_else(|e| panic!("missing {}: {e}", source.display()));
+    for marker in ["/CCITTFaxDecode", "/Decode [1 0]"] {
+        assert!(
+            bytes
+                .windows(marker.len())
+                .any(|window| window == marker.as_bytes()),
+            "{} must declare {marker}",
+            source.display()
+        );
+    }
+
+    let scratch = Scratch::new("skewed-fax");
+    let stored = fax_reading(&scratch, &source, false, false, &lines);
+    let deskewed = fax_reading(&scratch, &source, false, true, &lines);
+
+    println!(
+        "\nturned fax page (200 dpi, Group 3, {turned} degrees) — {} lines",
+        lines.len()
+    );
+    for (tag, reading) in [("as stored", &stored), ("deskewed", &deskewed)] {
+        println!(
+            "  {tag:<11} {:>2}/{:<2} {:>6.1}%c {:>6.1}%w  {}",
+            reading.exact,
+            lines.len(),
+            reading.characters * 100.0,
+            reading.words * 100.0,
+            normalized(&reading.text)
+        );
+    }
+
+    // The reading the pass logged is the page's own turn. This is the C245
+    // defect in one number: 8.75 for a 1.0 degree page turned it past flat.
+    let angle = deskewed.angle.unwrap_or_else(|| {
+        panic!(
+            "deskew turned nothing, so it measured no tilt: {}",
+            normalized(&deskewed.text)
+        )
+    });
+    assert!(
+        (angle - turned).abs() <= 0.5,
+        "a {turned} degree page was read as {angle:.2} degrees and turned by it\n  \
+         as stored: {}\n  deskewed:  {}",
+        normalized(&stored.text),
+        normalized(&deskewed.text),
+    );
+
+    // The page keeps the A4 grid of the fax, so the boxes map back onto it.
+    assert!(
+        (deskewed.width - 595.44).abs() < 0.5 && (deskewed.height - 842.04).abs() < 0.5,
+        "the deskewed page is still the A4 fax page: {} x {}",
+        deskewed.width,
+        deskewed.height
+    );
+    assert!(
+        deskewed.characters >= FAX_FLOOR.0 && deskewed.words >= FAX_FLOOR.1,
+        "deskewed: {:.1}% characters, {:.1}% words — floor {:.1}% / {:.1}%\n  \
+         expected: {}\n  read:     {}",
+        deskewed.characters * 100.0,
+        deskewed.words * 100.0,
+        FAX_FLOOR.0 * 100.0,
+        FAX_FLOOR.1 * 100.0,
+        normalized(&lines.join(" ")),
+        normalized(&deskewed.text),
+    );
+    // The turn is small enough that Tesseract already reads the page as stored;
+    // the pass may not cost a line. Before the fix it cost four.
+    assert!(
+        deskewed.exact >= stored.exact,
+        "the turn lost a line: as stored {}/{}, deskewed {}/{}\n  as stored: {}\n  \
+         deskewed:  {}",
+        stored.exact,
+        lines.len(),
+        deskewed.exact,
+        lines.len(),
+        normalized(&stored.text),
+        normalized(&deskewed.text),
+    );
+}
+
+/// The fax page turned 2.0 degrees (`make_skewed_fax_page.py`).
+///
+/// The neighbouring turns measured in C247 are not a gain: at 0.8, 1.0, 1.2 and
+/// 1.5 degrees the pass either reads the page as stored or reads one item where
+/// two lines stand (the words are all there, joined). At 2.0 degrees the stored
+/// reading loses two lines and turning the page flat gives them back — 6/8
+/// stored against 8/8 deskewed. This pins the gain where the pass earns one,
+/// beside the 1.0 degree page that pins its reading.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_two_degree_fax_page_gains_its_lines_back() {
+    let manifest_path = repository_root().join("test-data/manifests/fax_200dpi_g3_skewed_2.json");
+    let manifest: Value = serde_json::from_str(
+        &std::fs::read_to_string(&manifest_path)
+            .unwrap_or_else(|e| panic!("missing {}: {e}", manifest_path.display())),
+    )
+    .unwrap_or_else(|e| panic!("{} is not JSON: {e}", manifest_path.display()));
+    assert_eq!(manifest["dpi"], 200, "the fax resolution");
+    let turned = manifest["skew_degrees"]
+        .as_f64()
+        .expect("the page's own turn");
+    assert!(
+        (turned - 2.0).abs() < 1e-9,
+        "the fixture is the turn the pass earns its gain at, not {turned} degrees"
+    );
+    let lines: Vec<String> = manifest["lines"]
+        .as_array()
+        .expect("the page's own lines")
+        .iter()
+        .map(|line| line.as_str().expect("a line").to_string())
+        .collect();
+    assert_eq!(lines.len(), 8, "the fax page's eight lines");
+
+    let source = repository_root().join("test-data/fax_200dpi_g3_skewed_2.pdf");
+    let scratch = Scratch::new("skewed-fax-2");
+    let stored = fax_reading(&scratch, &source, false, false, &lines);
+    let deskewed = fax_reading(&scratch, &source, false, true, &lines);
+
+    println!(
+        "\nturned fax page (200 dpi, Group 3, {turned} degrees) — {} lines",
+        lines.len()
+    );
+    for (tag, reading) in [("as stored", &stored), ("deskewed", &deskewed)] {
+        println!(
+            "  {tag:<11} {:>2}/{:<2} {:>6.1}%c {:>6.1}%w  {}",
+            reading.exact,
+            lines.len(),
+            reading.characters * 100.0,
+            reading.words * 100.0,
+            normalized(&reading.text)
+        );
+    }
+
+    let angle = deskewed.angle.unwrap_or_else(|| {
+        panic!(
+            "deskew turned nothing, so it measured no tilt: {}",
+            normalized(&deskewed.text)
+        )
+    });
+    assert!(
+        (angle - turned).abs() <= 0.5,
+        "a {turned} degree page was read as {angle:.2} degrees and turned by it"
+    );
+    assert!(
+        deskewed.exact > stored.exact,
+        "the turn gained no line: as stored {}/{}, deskewed {}/{}\n  as stored: {}\n  \
+         deskewed:  {}",
+        stored.exact,
+        lines.len(),
+        deskewed.exact,
+        lines.len(),
+        normalized(&stored.text),
+        normalized(&deskewed.text),
+    );
+    assert!(
+        deskewed.characters >= FAX_FLOOR.0 && deskewed.words >= FAX_FLOOR.1,
+        "deskewed: {:.1}% characters, {:.1}% words — floor {:.1}% / {:.1}%",
+        deskewed.characters * 100.0,
+        deskewed.words * 100.0,
+        FAX_FLOOR.0 * 100.0,
+        FAX_FLOOR.1 * 100.0,
     );
 }
 

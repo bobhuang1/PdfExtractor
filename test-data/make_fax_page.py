@@ -12,9 +12,10 @@ The page is 1654 x 2339 pixels — A4 at 200 dpi — placed on an A4 page
 (595.28 x 841.89 points), so a recognised line lands where the fax has it and the
 page is the size a reader expects.
 
-`fax_200dpi_g3.json` beside it holds the lines the page was drawn from, so the
+`manifests/fax_200dpi_g3.json` holds the lines the page was drawn from, so the
 quality test scores the reading against the page's own text rather than a copy
-of it kept in the test.
+of it kept in the test. A manifest lives in that folder, which `.gitignore` does
+not reach, so a fixture's ground truth is tracked without an exception.
 
 The page is clean: a fax line drops pixels, but this fixture is about what the
 reader does with the resolution and the encoding, not about a particular line's
@@ -36,7 +37,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 PDF = HERE / "fax_200dpi_g3.pdf"
-LINES = HERE / "fax_200dpi_g3.json"
+LINES = HERE / "manifests" / "fax_200dpi_g3.json"
 
 #: The standard fax resolution, and the A4 grid at it.
 DPI = 200
