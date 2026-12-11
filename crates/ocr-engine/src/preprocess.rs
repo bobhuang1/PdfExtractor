@@ -311,7 +311,7 @@ fn remove_small_ink(image: &mut GrayImage, largest: usize) {
                             return true;
                         }
                         let value = source.get_pixel(nx as u32, ny as u32)[0];
-                        value < SPECK_DARK || value > SPECK_LIGHT
+                        !(SPECK_DARK..=SPECK_LIGHT).contains(&value)
                     })
                 })
             });
