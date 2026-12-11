@@ -12468,10 +12468,12 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
 - **The stability test landed.** `a_sub_point_box_move_does_not_repartition_the_page` holds the
   reading under ±0.4 pt moves; `a_size_estimated_from_a_box_splits_two_short_lines` pins the defect
   and names the refused rule. layout **82 passed**, ratchet **16 passed**, OCR **9 passed**.
-- **The deskew search kept.** One-degree sweep plus quarter-degree refinement: 97 → 34 candidates,
-  `skew_angle` 45.6 → **29.5 ms** on the fax page; the whole pass is 244–295 ms either way because
-  the bilinear turn dominates. Every angle is the same (bars `0, 2, −4.25, 5.75, 10`; fax pages
-  1.00 and 2.00). C248's 303 ms did not reproduce.
+- **The deskew search kept, timed stage by stage.** One-degree sweep plus quarter-degree
+  refinement: 97 → 34 candidates, and on the fax page (nine runs, median) decode 15.3 ms both
+  ways, estimate **53.0 → 23.7 ms**, turn and encode 292.2 → 286.9 ms, whole pass **365.7 →
+  338.4 ms** (−7.5%). The turn is 85% of the pass. Both searches return 1.00 degree and the
+  deskewed 2.0° page's eight items are byte-identical, so no reading changed. C248's 303 ms did
+  not reproduce.
 - **Manifests by rule.** The four fax manifests moved to `test-data/manifests/`, which
   `/test-data/*.json` does not reach; the generators write there and the per-file `!` exceptions
   are gone. `tokenizer-mini.json` keeps its exception (a vocabulary, not a manifest). Four rows in
@@ -12485,3 +12487,13 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   no identities).
 - **Checks.** `ocr_quality_test` **9 passed**; `documentation_test` green; fmt and clippy clean;
   suite **1,538**.
+- **C252 — the leading rule, built and refused.** Two short lines more than 0.4 em apart are two
+  items (`stacked_labels`). It reads 8/8 deskewed at 0.8, 1.0 and 2.0 degrees, stored 8/8 at all
+  five turns, but **6/8 at 1.2 and 1.5**, where `Date`/`Pages` sit under 0.4 em apart. The ratchet
+  refused it on **6 documents** (`irs_f1040` text agreed 315 → 295, `math_seq2seq` 80 → 102 rows
+  that differ, `math_layernorm` only ours 77 → 110). Reverted byte-identical; the layout cannot tell
+  an OCR label column from a form's rows.
+- **Review cuts.** The unused 2.0° PNG is no longer written (only the 1.0° page's guard reads
+  pixels), the budget is one `step_by`, the ink-budget note is stated once in the module doc, and
+  the guard's `MAX_POINTS` assert is gone. The fax fixtures and manifests regenerate
+  byte-identical and the guard still reads 1.00°.

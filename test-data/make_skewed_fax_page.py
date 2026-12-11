@@ -9,11 +9,11 @@ page past flat until its lines merged. C247 fixed the estimate and pinned the
 1.0 degree page; C248 pinned the 2.0 degree page, the one turn where the pass
 gains lines back.
 
-Two fixtures are written, each as a Group 3 PDF, a manifest of its own lines,
-and the bilevel PNG the estimator's unit test reads without Tesseract:
+Two fixtures are written, each as a Group 3 PDF and a manifest of its own lines:
 
 * `fax_200dpi_g3_skewed` — 1.0 degree, the page C245 measured; stored and
-  deskewed both read 8/8 lines.
+  deskewed both read 8/8 lines. It also writes its bilevel PNG, which the
+  estimator's unit test reads without Tesseract.
 * `fax_200dpi_g3_skewed_2` — 2.0 degrees; stored reads 6/8 and the pass reads
   8/8, so the gain is pinned where it happens.
 
@@ -35,12 +35,14 @@ from make_fax_page import DPI, HEIGHT, TEXT, WIDTH, fax_image, group3, page as c
 
 HERE = Path(__file__).resolve().parent
 
-#: The fixtures: `(turn in degrees, file stem)`. `Image.rotate` turns
-#: anticlockwise, so a positive value here stores lines that run downhill to the
-#: right — the sign the estimator reports as positive.
+#: The fixtures: `(turn in degrees, file stem, write the bilevel PNG)`. The PNG
+#: exists for the estimator's unit test, which reads the page without a PDF;
+#: only the 1.0 degree page has one. `Image.rotate` turns anticlockwise, so a
+#: positive value here stores lines that run downhill to the right — the sign
+#: the estimator reports as positive.
 FIXTURES = [
-    (1.0, "fax_200dpi_g3_skewed"),
-    (2.0, "fax_200dpi_g3_skewed_2"),
+    (1.0, "fax_200dpi_g3_skewed", True),
+    (2.0, "fax_200dpi_g3_skewed_2", False),
 ]
 
 
@@ -56,7 +58,7 @@ def page(degrees: float) -> Image.Image:
 def main() -> None:
     page_width = WIDTH * 72.0 / DPI
     page_height = HEIGHT * 72.0 / DPI
-    for degrees, stem in FIXTURES:
+    for degrees, stem, bilevel_png in FIXTURES:
         turned = page(degrees)
         strip = group3(turned)
         body = stream(
@@ -76,9 +78,8 @@ def main() -> None:
         ]
         path = HERE / f"{stem}.pdf"
         path.write_bytes(pdf(objects))
-        # The bilevel page itself, for the estimator's unit test: that test
-        # measures the tilt without Tesseract, so it needs pixels, not the PDF.
-        (HERE / f"{stem}.png").write_bytes(_png(turned))
+        if bilevel_png:
+            (HERE / f"{stem}.png").write_bytes(_png(turned))
         manifest = HERE / "manifests" / f"{stem}.json"
         manifest.write_text(
             json.dumps(
@@ -94,7 +95,9 @@ def main() -> None:
             + "\n"
         )
         print(f"wrote {path} ({path.stat().st_size} bytes; turned {degrees} degrees)")
-        print(f"wrote {path.with_suffix('.png')} and {manifest}")
+        if bilevel_png:
+            print(f"wrote {path.with_suffix('.png')}")
+        print(f"wrote {manifest}")
 
 
 def _png(image: Image.Image) -> bytes:

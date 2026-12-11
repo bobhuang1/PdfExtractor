@@ -1832,15 +1832,23 @@ made a coarse-then-fine search the seventh item.
 answer is reported on, so the scoring loop is untouched and every coarse candidate is a fine one.
 97 candidates become **34**.
 
-**The measurement** (release, 1654 × 2339 fax page, this tree): `skew_angle` **45.6 ms** with the
-full quarter-degree sweep and **29.5 ms** with the coarse-first search (−35%); the ignored test
-prints one run per invocation. C248's 303 ms did not reproduce here (45.6–73.0 ms across three
-runs). The whole pass — `skew_and_deskew`, decode, estimate, turn, encode — measured **244–295 ms**
-either way: the bilinear turn is the cost, and the search's share is inside that noise.
+**The measurement**, nine runs a stage, median, release, 1654 × 2339 fax page, the two searches
+built from the same tree:
 
-**The readings are unchanged, exactly:** bars at 0, 2, −4, 6 and 10 degrees read
-`0, 2, −4.25, 5.75, 10` on both searches; both fax pages read 1.00 and 2.00 degrees; the OCR
-suite's fax tests stay 8/8 at 100.0%.
+| stage | 97 candidates | 34 candidates |
+|---|---|---|
+| decode | 15.3 ms | 15.3 ms |
+| estimate | **53.0 ms** | **23.7 ms** |
+| turn and encode | 292.2 ms | 286.9 ms |
+| whole pass | **365.7 ms** | **338.4 ms** |
+
+The estimate falls **29.3 ms (−55%)** and the pass **27.3 ms (−7.5%)**. The turn and its encode are
+about **85% of the pass**, which is why the search's share is small there. The earlier 244–295 ms
+range was one run per variant and did not separate the turn; this supersedes it.
+
+**The readings are unchanged, exactly:** both searches return **1.00 degree** on the page, and the
+deskewed 2.0° PDF's eight items are byte-identical under the two builds (`diff` empty). The bars
+read `0, 2, −4.25, 5.75, 10` on both; the OCR suite's fax tests stay 8/8 at 100.0%.
 
 **Checks.** `pdfextractor-ocr-engine`: **23 passed, 1 ignored**, and **11 passed, 1 ignored**
 without default features; `cargo fmt --all --check` and `clippy --all-targets -D warnings` clean;
@@ -1879,3 +1887,47 @@ identities. Both stay under *Blocked*.
 **Checks.** `ocr_quality_test` **9 passed** (79 s), `documentation_test` green at **1,538**,
 `cargo fmt --all --check` and `clippy -p pdfextractor-cli --tests --features ocr -D warnings`
 clean, and `git check-ignore` answers "not ignored" for all four manifests.
+
+## C252 — the leading rule for two OCR labels (2026-12-11)
+
+**Why.** C249 refused "split any two short lines" and named the rule C248 had proposed, a leading
+between the two lines. The owner asked for that rule, gated on the 62-document ratchet.
+
+**The rule built.** In `paragraphs_in`: two lines that both stop short of the leaf's right edge, with
+a leading above **0.4 em**, are two items (`stacked_labels`). The constant sits between a
+paragraph's 0.2 em leading and the fax page's 0.52 em label gap, so a sub-point box move keeps the
+pair on the same side of it.
+
+**What it read.** The CLI over the generated turns, stored and deskewed:
+
+| turn | stored | deskewed | the deskewed join |
+|---|---|---|---|
+| 0.8° | 8/8 | **8/8** | — |
+| 1.0° | 8/8 | 8/8 | — |
+| 1.2° | 8/8 | **6/8** | `Date: 10 December 2026 Pages: 1` |
+| 1.5° | 8/8 | **6/8** | `Date: 10 December 2026 Pages: 1` |
+| 2.0° | 8/8 | 8/8 | — |
+
+The rule reaches 0.8° and leaves 1.2° and 1.5° where they were: on those deskewed readings the
+`Date`/`Pages` gap is under 0.4 em, and a lower threshold would move into ordinary leading.
+
+**The gate refused it — 6 documents worse.** `arxiv_attention` rows that differ 87 → 91, only ours
+67 → 72; `irs_f1040` differs 78 → 87, only ours 20 → 21, reading order 96.733% → 96.555%, `text`
+agreed **315 → 295** of 457, form lines 29 rows / 359 items → 31 / 380; `math_batchnorm` 98 → 99 /
+73 → 74; `math_gan` 48 → 52 / 79 → 91; `math_layernorm` 78 → 86 / 77 → 110; `math_seq2seq` 80 →
+102 / 58 → 75, `formula` agreed 8 → 7. Headings held at 227 of 234.
+
+**Refused and reverted byte-identical.** The layout cannot tell a column of OCR labels from a
+form's rows: both are short lines on a wide leading, and the band that reads the fax page splits
+`irs_f1040`'s form. C249's pin stays the record of the defect; the estimate's instability is not
+reachable from the page geometry this reading has.
+
+**Checks.** layout **82 passed**; `corpus_report_test` **16 passed** after the revert; the rule's own
+build failed it by name, which is the gate working.
+
+**Review cuts (2026-12-11).** A fresh read of the whole deskew change cut what repetition had
+added, with no behaviour change: the 2.0 degree page no longer writes a bilevel PNG that nothing
+reads; the point budget is one `step_by` instead of a `retain` with a counter; the ink-budget
+reason lives in the module note rather than in three places; and the guard no longer asserts on
+`MAX_POINTS` — its own comment states the page size the defect needs. The fixtures and manifests
+still regenerate byte-identical.

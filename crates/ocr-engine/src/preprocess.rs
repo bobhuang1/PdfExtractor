@@ -79,13 +79,12 @@ pub fn despeckle_page(image_bytes: &[u8], limits: &Limits) -> Result<Vec<u8>> {
 /// actually stored on its side. Widening this range without a measurement of
 /// that band would only let the noise guess pass for a reading.
 const SKEW_RANGE: f64 = 12.0;
-/// The candidate step: a quarter of a degree.
+/// The refinement's step, and the grid the answer is reported on: a quarter of
+/// a degree.
 const SKEW_STEP: f64 = 0.25;
-/// The coarse sweep's step: a whole degree, then [`SKEW_STEP`] around the
-/// coarse peak. The coarse sweep is every fourth fine candidate, so the two
-/// searches score the same angles wherever the peak is one peak; the whole
-/// pass is dominated by the turn, so this buys a little of the estimate's
-/// share rather than the pass's, and the recorded cost says which.
+/// The coarse sweep's step: a whole degree, refined at [`SKEW_STEP`] around its
+/// peak. Every coarse candidate is a fine one, so a page with one peak reads
+/// the angle the full sweep reads.
 const SKEW_COARSE_STEP: f64 = 1.0;
 /// Ink, for the skew estimate. The pages this runs on are text on paper; a dark
 /// photograph has no line structure to sharpen, so its estimate is noise. The
@@ -103,12 +102,11 @@ const MAX_POINTS: usize = 400_000;
 /// keeps the direction whose rows separate the text lines most sharply, so it
 /// reads the direction the text runs rather than the direction the page's
 /// frame is drawn in. The search is a whole-degree sweep and a quarter-degree
-/// refinement around its peak: the sweep is a quarter of the candidates, and a
-/// page at 1.0 or 2.0 degrees reads the same angle either way.
+/// refinement around its peak.
 ///
-/// A page with too little ink to measure — a blank page —
-/// comes back as zero rather than a guess; a photograph has ink but no line
-/// structure, so its reading is noise and the caller has no way to tell.
+/// A page with too little ink to measure — a blank page — comes back as zero
+/// rather than a guess; a photograph has ink but no line structure, so its
+/// reading is noise and the caller has no way to tell.
 pub fn skew_angle(image_bytes: &[u8], limits: &Limits) -> Result<f64> {
     let bitmap = pdfextractor_image_parser::decode_checked(image_bytes, limits)
         .context("failed to decode a page for the skew estimate")?;
@@ -132,20 +130,12 @@ fn estimate_skew(image: &GrayImage) -> f64 {
     if points.len() < 16 {
         return 0.0;
     }
-    // Keep the point budget by dropping ink, not by stepping over the grid. A
-    // regular step across a 200 dpi fax page lands on ink every ninth pixel of
-    // each row, and that period beats against the shear: a page turned 1 degree
-    // scored highest at 8.75, where the sampling pattern lined the ink up again.
-    // Stepping through the ink list instead has no such period — the points stay
-    // spread over the page's own columns — and reads the turn.
+    // The budget drops ink, not grid positions: a regular step across a 200 dpi
+    // fax page lands on ink every ninth pixel of each row, and that period beats
+    // against the shear (see the module note).
     let stride = points.len().div_ceil(MAX_POINTS);
     if stride > 1 {
-        let mut index = 0;
-        points.retain(|_| {
-            let keep = index % stride == 0;
-            index += 1;
-            keep
-        });
+        points = points.into_iter().step_by(stride).collect();
     }
 
     // One bin per row. Ink sheared outside the page is skipped rather than
@@ -519,18 +509,12 @@ mod tests {
     /// pixels: the C245 defect (8.75 degrees for a 1.0 degree turn) without
     /// Tesseract, the CLI or a PDF. This is the guard the OCR floor cannot be:
     /// it runs in a build with no recogniser, and it names the estimator.
+    ///
+    /// The page is 1654 x 2339, nearly ten times [`MAX_POINTS`]: that size is
+    /// what made a grid step drop pixels and read 8.75 degrees, so a smaller
+    /// fixture would still read a wrong angle but would not guard the budget.
     #[test]
     fn a_bilevel_fax_turned_one_degree_is_read_as_one() {
-        // The guard exists only while a budget stepped over this page's grid
-        // would drop pixels: 1654 x 2339 is nearly ten times `MAX_POINTS`, so
-        // the old sampling kept every tenth pixel — the period that beat
-        // against the shear. If the page or the budget moves until no period is
-        // left, this test measures nothing and says so.
-        let grid = 1654 * 2339;
-        assert!(
-            grid / MAX_POINTS >= 2,
-            "a grid step over this page drops no pixel, so the guard is blind"
-        );
         let png = include_bytes!("../../../test-data/fax_200dpi_g3_skewed.png");
         let measured = skew_angle(png, &Limits::default()).expect("measure the page");
         assert!(
