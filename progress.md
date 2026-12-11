@@ -12395,3 +12395,10 @@ loses it at every turn: the lines merge (`From: ACME suppliesDate: 10 December 2
 debug log names the cause: **`page 1 is 8.75 degrees askew`** for a 1.0° turn. The estimator over-reads
 a bilevel page at small angles, and the pass turns it past flat. No fixture committed; generator
 removed. The estimator is open.
+
+**C243 (continued, 2026-12-11).** The German step no longer repeats the commit: it reads
+`TESSDATA_COMMIT` from `.github/actions/pinned-tessdata/action.yml`, the action that fetches `eng`, so the
+two languages cannot drift. The hash is `deu`'s own (`19d219bb…b22d`). A new step runs the German test
+with `--nocapture` and **fails on the skip line**, so a green run proves the five lines were read. The
+weekly Docling job installs the same file. Local simulation of the step's own logic: commit
+`923915d4…`, `tesseract --list-langs` = `deu, eng`, and the test passed in **1.1 s** with no skip line.
