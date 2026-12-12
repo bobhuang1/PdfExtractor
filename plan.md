@@ -168,7 +168,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,541 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only). The count is held by `suite_facts_test`, beside `documentation_test`: listing the tests builds every target they are in, so that check runs in the full gate where the build is already paid, and the documentation gate alone reads only the files.
+The workspace builds with zero warnings, and the suite holds 1,547 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only). The count is held by `suite_facts_test`, beside `documentation_test`: listing the tests builds every target they are in, so that check runs in the full gate where the build is already paid, and the documentation gate alone reads only the files.
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -1185,7 +1185,7 @@ list mode prints no per-target headers (C126) — and no Cargo mode lists tests 
 them, so the list is the half that stays in the built gate.
 
 **The counts it holds.** Suite **1,540** tests; **28** crates; **62** committed Docling
-references, split into corpus documents and fixtures; **62** baseline entries. `documentation_test`
+references, split into corpus documents and fixtures; **71** baseline entries. `documentation_test`
 **4 passed**; `suite_facts_test` **1 passed**; clippy and fmt clean.
 
 ## C264 — two OCR labels at one edge read as two items (2026-12-12)
@@ -1245,3 +1245,135 @@ asks the lines to be short. The test docs now state 8/8 where they still said 6/
 than C262, and the release notes count each page's gain as two lines. Re-ran after the change:
 layout **83 passed**; `ocr_quality_test` **10 passed** (111.0 s); ratchet **16 passed** (70.5 s);
 clippy and fmt clean.
+
+## Round 13 — ten follow-ups for the OCR reading and the ratchet (C265–C274, 2026-12-12)
+
+The owner asked for the ten follow-ups ranked after v0.3.3's label rule, all of
+them. They are one round of measured cycles in the same manner as every round
+before: each one names what it measures, and a cycle that finds nothing to fix is
+recorded as a refusal with its numbers rather than built. Nothing was pushed.
+
+**C265 — a dense scanned page, and the heading a page loses.** *First
+measurement:* a page with a three-line paragraph at ordinary leading and a column
+of amounts (`09_prose.png`), read with the label rule and without it. *Result:*
+**4 items both ways** — the paragraph whole in one item, the three amounts
+separate — and the same paragraph set on a 1.3 leading reads **5 items**, its
+second line cut off at a gap of **3.84 pt on a 9.6 pt line (0.40 em)**. The rule's
+threshold is therefore exactly at a 1.3 leading and clear of a 1.2 one; the page
+holds the 1.2 case at **4 items and at its exact item texts**. *A second finding,
+named and not built:* the page's heading, set apart above the paragraph, is not
+read at all. Tesseract's API default is the single-block mode; with `--psm 3` the
+same page reads **7 lines and 6 items** where the default reads **6 and 5**. The
+record never mentioned the mode. A `--psm 3` default would change every OCR
+reading in the tree, so it stays a defect with its number, priced for a later
+cycle.
+
+**C266 — the items' texts, not only their count.** *First measurement:* the ten
+pages' item lists, joined per page. *Exit:* each page's list pinned by name, so a
+boundary that moves between two items of equal count fails. `PINNED_TEXTS` holds
+the ten lists; `PINNED_ITEMS` gained `09_prose.png` (4 items). A pin edited from
+`invoice 12345` to `invoice 12346` fails by name on all four pages that carry
+the line, printing the recorded and the read list: `01_flat.png (+0° · even):
+the items' texts moved`. The file was restored byte-identical.
+
+**C267 — the fax row's outside referee.** *First measurement:* the committed
+reference against the fixture's manifest. *Result:* the reference's eight items
+are exactly the page's eight lines, and a reference edited to `Pages: 2` fails by
+name (`the fax's reference is not the page's own lines`), then is restored
+byte-identical (sha256 `21207bfd…`). Every OCR row gained the weaker referee
+`every_ocr_rows_reference_holds_its_pages_lines`: each manifest line's words must
+be in its reference.
+
+**C268 — a skip that must be asked for.** *First measurement:* the ratchet with
+an empty `TESSDATA_PREFIX`. *Result:* the row used to be skipped silently and the
+suite stayed green. It now **fails with the install routes and the opt-out
+variable**; `PDFE_OCR_SKIP_SCAN=1` skips on purpose and keeps the entry, like
+`DOCLING_SKIP_ORACLE`. Without English data: **16 passed, 1 failed** by the new
+sentence; with the opt-out and with `--no-default-features`: **17 passed**.
+
+**C269 — a page that is noisy and skewed.** *First measurement:* a fax page
+turned 1.5 degrees and then given 0.15% flipped pixels, read four ways. *Result:*
+as stored **7/8 at 96.2% / 91.3%** with a stray `ee` and a `.`; despeckled alone
+**8/8 at 97.7% / 95.7%** with the `ee` left; deskewed alone **8/8 at 98.5% /
+95.7%** with the `.` left; **both 8/8 at 100.0% / 100.0%**. The two passes are
+each measured alone on other pages; this page is the one where they are needed
+together. Kept, with the `FAX_FLOOR` and a required line of gain on the stored
+reading.
+
+**C270 — the label gap scaled by the line pitch, refused.** *First measurement:*
+the four deskewed turns' item counts, and the label pair's measured gap on each.
+*Result:* every turn reads **8 items** — 0.8, 1.2, 1.5 and 2.0 degrees, 8 of 8
+lines — so there is no page a new scale would fix. The measured gaps are **0.83 em
+at 1.2 degrees** and **0.67 em at 1.5 degrees**, a fifth of the measure moving with
+a third of a degree of turn, while the dense page's prose sits at **0.30 em (1.2
+leading)** and **0.40 em (1.3)**. A pitch-scaled threshold would have to sit
+inside that band to change anything, with no page reading wrong to pay for it.
+Refused; the constant is unchanged.
+
+**C271 — a scanned two-column page, measured.** *First measurement:* a page of
+two columns of four lines under a heading (`10_columns.png`), read through OCR.
+*Result:* **5 items for nine lines** — the heading, two whole lines, and two items
+that each splice a left-column line with the right column's line on its baseline
+(`…closes at|room twelve, and attendance is recorded.`). This is C17a's column
+model, measured on OCR for the first time. Pinned by name in
+`a_scanned_two_column_page_splices_its_columns`, with the two spliced items
+counted, so a column model changes it deliberately. No build.
+
+**C272 — the rule's two constants at their edges.** *First measurement:* a line
+pair at 0.395 and 0.405 em of leading, and at 5.9 and 6.1 pt of left-edge offset.
+*Result:* one item, two items, two items, one item — each constant acts on its own
+side and neither leaks. layout **84 passed** (+1).
+
+**C273 — the ratchet holds the OCR corpus.** *First measurement:* the nine pages
+the quality corpus reads (`test-data/photos/corpus.json`), converted apart with
+their own flags and given our reading in `test-data/golden/ours` as their
+reference. *Result:* **71 document rows** (62 + 9), every new row at **agreement
+1.0, order 1.0, 1 page**; the baseline gained **9 entries and moved nothing
+else** (414 inserted lines in `compare-baseline.json`, 36 in `heading-baseline.json`,
+no deletions); the ratchet is **18 passed**. The rows are read from the quality
+corpus's own manifest, so a page added there is a row here. Regenerating the
+fax's reference changed one line and no number: its picture `uri` had been
+written under the scratch name `fax-self_images`, and now names the document's
+own `fax_200dpi_g3_skewed_2_images`.
+
+**C274 — a lost scanline.** *First measurement:* the clean fax page with 24 pairs
+of rows cut out (2.05%), read as stored and despeckled. *Result:* **7/8 at 99.2% /
+95.7%** both ways — `Invoice 12345` reads `Invoice 123245` — and the pass changes
+nothing, because a lost row is not a speck. Pinned as it is, so a rule that does
+change this page says so.
+
+**The round's checks.** layout **84 passed**; `ocr_quality_test` **13 passed**
+(155 s) with the corpus at **99.6% / 98.7% over 10 pages**; `corpus_report_test`
+**18 passed** (95 s); `documentation_test` **4 passed**; `suite_facts_test`
+**1 passed**; clippy `-D warnings` and fmt clean. Suite **1,547**.
+
+**The round is closed.** Ten items, eight built and two measured: the dense page,
+the item texts, the refusals' referee, the explicit skip, the noisy-and-skewed
+page, the rule's constant edges, the ratchet's nine rows and the lost scanline are
+in the tree. The pitch-scaled gap is refused with its numbers, and the two-column
+page is pinned as the defect it is. The full gate is the closing check, and the
+round is committed when it is green.
+
+## What is left
+
+Four things, and none of them is code:
+
+1. **The push.** `main` is ahead of `origin/main`. The owner pushes, and the push
+   runs the four gates.
+2. **The release.** v0.3.3 is prepared and not tagged. Tagging and publishing is
+   the owner's decision.
+3. **The Windows leg and code signing.** Both need a Windows host and signing
+   identities.
+4. **The `.doc` metafiles.** No EMF/WMF renderer is in the build or in CI.
+
+Two defects are recorded with their numbers and not built: the page-segmentation
+default that loses a heading set apart from its body (C265), and the two-column
+splice (C271). Both are priced in the cycles above.
+
+## C275 — the closing gate (2026-12-12)
+
+`./scripts/test.sh --full --no-fail-fast` on the closed round: **exit 0, 108
+targets, 1,545 passed, 0 failed, 2 ignored** — the 1,547 the suite facts state —
+with the Docling oracle from the machine's venv, the pinned `deu` model in
+`TESSDATA_PREFIX`, and the ratchet's 71 rows all read. Formatting and lints are
+part of the script and were clean. Nothing failed on the way.

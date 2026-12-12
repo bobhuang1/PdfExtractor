@@ -131,6 +131,22 @@
       ]
     },
     {
+      "file": "09_prose.png",
+      "source": "prose",
+      "condition": "+0\u00b0 \u00b7 even",
+      "skew_degrees": 0.0,
+      "lighting": "even",
+      "exif_orientation": 1,
+      "lines": [
+        "Consulting services for the warehouse audit in",
+        "October: twelve days on site at the Leeds depot,",
+        "including travel, storage and the final report.",
+        "Subtotal 1320.00",
+        "Travel 45.50",
+        "Total due 1365.50"
+      ]
+    },
+    {
       "file": "fax_200dpi_g3_skewed_2.pdf",
       "source": "fax",
       "condition": "+2\u00b0 \u00b7 200 dpi Group 3 fax \u00b7 --ocr-deskew",

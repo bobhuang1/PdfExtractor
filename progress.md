@@ -16,8 +16,9 @@ the known limitations — is [docs/history/progress-2026-11-19.md](docs/history/
 | WS6 | The window's password | done | `the_pdf_password_travels_in_the_environment_only`, `no_password_adds_nothing_to_the_environment`, `the_page_sends_the_password_as_pdf_password` pass; field in `dist/index.html`, sent as `PDFE_PDF_PASSWORD` through `Job::spawn_with_env` |
 | WS7 | Documentation reset | done | plan.md, progress.md, README rows; `documentation_test` passes on both platforms (counts 1,105 / 128 / 35 / 49) |
 
-All workstreams finished. What is left is listed in plan.md under *Blocked* (owner decisions:
-local `main`, signing, macOS, releasing) and *Deferred*.
+All workstreams finished. What is left is listed in plan.md under *What is left*:
+the owner's push, the v0.3.3 release, the Windows leg and code signing, and the
+`.doc` metafiles.
 
 ## Log
 
@@ -12609,3 +12610,45 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
 - **C264 item pins.** The photographed-corpus test now holds each page's item count by name (6, 6,
   6, 6, 8, 6, 6, 6; the fax 8) and prints it. A mutated pin (`02_skew` 6 → 7) failed by name; the
   count was restored byte-identical (`cmp`).
+
+### 2026-12-12 — round 13: ten follow-ups for the OCR reading and the ratchet (C265–C274)
+
+- **C265, the dense page.** `09_prose.png` (a three-line paragraph at 1.2 leading
+  and a column of amounts) reads **4 items with the label rule and 4 without**: the
+  paragraph whole either way. On a 1.3 leading the same paragraph splits at a
+  **3.84 pt gap on a 9.6 pt line (0.40 em)**, so the page guards the rule's edge.
+  Found beside it: the page's heading, set apart above the paragraph, is lost to
+  Tesseract's single-block default; `--psm 3` reads **7 lines / 6 items** where the
+  default reads **6 / 5**. Named, not fixed.
+- **C266, the texts.** `PINNED_TEXTS` holds all ten pages' item lists; the counts
+  are still held beside them (`09_prose` = 4). A pin edited to `invoice 12346`
+  fails by name on the four pages that carry the line; restored byte-identical.
+- **C267, the referee.** The fax reference must be the manifest's eight lines, and
+  `every_ocr_rows_reference_holds_its_pages_lines` holds each OCR row's reference
+  to its page's lines. A reference edited to `Pages: 2` fails by name.
+- **C268, the skip.** Without English data the row now fails with the install
+  routes and `PDFE_OCR_SKIP_SCAN=1`; the opt-out and `--no-default-features` keep
+  the row out on purpose. 16/17 and 17 passing runs.
+- **C269, noisy and skewed.** Stored **7/8 at 96.2% / 91.3%** (`ee`, `.`);
+  despeckled **8/8 at 97.7%** (the `ee` left); deskewed **8/8 at 98.5%** (the `.`
+  left); **both 8/8 at 100.0% / 100.0%**.
+- **C270, the pitch scale.** Refused: every deskewed turn already reads 8 items, and
+  the label gap measures 0.83 em at 1.2 degrees and 0.67 at 1.5 while the dense
+  page's prose sits at 0.30 and 0.40 em. No page reads wrong; the constant is
+  unchanged.
+- **C271, the columns.** `10_columns.png` reads **5 items for nine lines**, two of
+  them splicing a left line with the right column's line on its baseline. Pinned,
+  not built.
+- **C272, the constants.** 0.395 em = one item, 0.405 = two; 5.9 pt = one column,
+  6.1 pt = another. layout **84 passed**.
+- **C273, the ratchet.** Nine new rows from the quality corpus's manifest, our
+  reading in `ours/`: **71 documents**, all new rows at agreement 1.0 and order
+  1.0; the baseline gained nine entries (414 + 36 inserted lines, no deletions);
+  `corpus_report_test` **18 passed**.
+- **C274, the lost row.** 24 pairs of rows cut (2.05%): **7/8 at 99.2% / 95.7%**
+  both stored and despeckled, `Invoice 12345` → `Invoice 123245`; the pass changes
+  nothing, and the test pins that.
+- **Checks.** layout **84**; `ocr_quality_test` **13** (155 s), corpus
+  **99.6% / 98.7% over 10 pages**; `corpus_report_test` **18** (95 s);
+  `documentation_test` **4**; `suite_facts_test` **1**; clippy and fmt clean.
+  Suite **1,547**.

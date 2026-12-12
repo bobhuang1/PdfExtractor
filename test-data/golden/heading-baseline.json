@@ -7,6 +7,42 @@
     "settings": {}
   },
   "documents": {
+    "01_flat": {
+      "kept": 2,
+      "theirs": 2
+    },
+    "02_skew": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "03_backlit": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "04_shadow": {
+      "kept": 1,
+      "theirs": 1
+    },
+    "05_photo": {
+      "kept": 1,
+      "theirs": 1
+    },
+    "06_rotated": {
+      "kept": 2,
+      "theirs": 2
+    },
+    "07_sideways": {
+      "kept": 2,
+      "theirs": 2
+    },
+    "08_upside_down": {
+      "kept": 1,
+      "theirs": 1
+    },
+    "09_prose": {
+      "kept": 0,
+      "theirs": 0
+    },
     "EquationAsScientificNumbering": {
       "kept": 0,
       "theirs": 0

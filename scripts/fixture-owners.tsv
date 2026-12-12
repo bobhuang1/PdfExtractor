@@ -403,6 +403,11 @@ test-data/photos/07_sideways.jpg	crates/image-parser/tests/fixture_test.rs
 test-data/photos/07_sideways.jpg	crates/ocr-engine/tests/ocr_integration.rs
 test-data/photos/08_upside_down.png	crates/cli/tests/ocr_quality_test.rs
 test-data/photos/08_upside_down.png	crates/ocr-engine/tests/ocr_integration.rs
+# The dense page: a wrapped paragraph and a column of amounts (C265).
+test-data/photos/09_prose.png	crates/cli/tests/ocr_quality_test.rs
+test-data/photos/09_prose.png	crates/cli/tests/corpus_report_test.rs
+# The two-column page, held by its own splice test (C271).
+test-data/photos/10_columns.png	crates/cli/tests/ocr_quality_test.rs
 
 # The fax pages' ground truth: each generator writes a manifest into `manifests/`,
 # and the quality test scores the reading against it.
@@ -410,7 +415,12 @@ test-data/manifests/fax_200dpi_g3.json	crates/cli/tests/ocr_quality_test.rs
 test-data/manifests/fax_200dpi_g3_noisy.json	crates/cli/tests/ocr_quality_test.rs
 test-data/manifests/fax_200dpi_g3_skewed.json	crates/cli/tests/ocr_quality_test.rs
 test-data/manifests/fax_200dpi_g3_skewed_2.json	crates/cli/tests/ocr_quality_test.rs
+test-data/manifests/fax_200dpi_g3_noisy_skewed.json	crates/cli/tests/ocr_quality_test.rs
+test-data/manifests/fax_200dpi_g3_dropped_rows.json	crates/cli/tests/ocr_quality_test.rs
+test-data/fax_200dpi_g3_noisy_skewed.pdf	crates/cli/tests/ocr_quality_test.rs
+test-data/fax_200dpi_g3_dropped_rows.pdf	crates/cli/tests/ocr_quality_test.rs
 test-data/photos/corpus.json	crates/cli/tests/ocr_quality_test.rs
+test-data/photos/corpus.json	crates/cli/tests/corpus_report_test.rs
 
 # photos/README.md documents the corpus; no test reads it.
 
@@ -420,6 +430,7 @@ test-data/golden/docling/*	crates/cli/tests/documentation_test.rs
 test-data/golden/docling/*	crates/cli/tests/tracked_fixtures_test.rs
 test-data/golden/docling/*	crates/ui/tests/compare_test.rs
 test-data/golden/docling/*	crates/cli/tests/corpus_report_test.rs
+test-data/golden/ours/*	crates/cli/tests/corpus_report_test.rs
 test-data/golden/markdown/*	crates/cli/tests/md_golden_test.rs
 test-data/golden/markdown/*	crates/cli/tests/picture_fixed_point_test.rs
 test-data/golden/markdown/*	crates/cli/tests/tracked_fixtures_test.rs

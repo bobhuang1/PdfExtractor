@@ -27,6 +27,14 @@ Each file is one page of a synthetic document rendered at 150 dpi on
   find which way up it is;
 * `08_upside_down.png` — the library hours stored upside down, again with no
   tag: the other way a page arrives the wrong way round.
+* `09_prose.png` — the dense page: a paragraph that wraps over three lines at
+  ordinary leading, and a column of amounts set apart from it. It is the one
+  page where a paragraph's itemisation can be seen, and a split would raise
+  its count; the same paragraph on a 1.3 leading splits, so it guards the
+  label rule's edge.
+* `10_columns.png` — a heading over two columns of four lines. It is written
+  beside the corpus but not into its manifest: its reading splices the lines
+  the columns share a baseline with, which a floor would record as quality.
 * `fax_200dpi_g3_skewed_2.pdf` — not a photograph: a scanned 200 dpi Group 3
   fax turned 2.0 degrees, read with `--ocr always --ocr-deskew`. Its stored
   reading is 6 of 8 lines and its deskewed one is 8 of 8, so the corpus
@@ -98,7 +106,37 @@ DOCUMENTS = {
         "Wear your badge in the yard.",
         "Sign in at the gate before entry.",
     ],
+    # The dense page: a paragraph that wraps over three lines at ordinary
+    # leading, and a column of amounts set apart from it. The other pages are
+    # one short line per item, so none of them can say whether the OCR label
+    # rule leaves a scanned paragraph whole.
+    "prose": [
+        "Consulting services for the warehouse audit in",
+        "October: twelve days on site at the Leeds depot,",
+        "including travel, storage and the final report.",
+        "Subtotal 1320.00",
+        "Travel 45.50",
+        "Total due 1365.50",
+    ],
+    # The two-column page: the shape C17a's column model is for, read by OCR
+    # here for the first time.
+    "columns": [
+        "HARBOUR LOGISTICS",
+        "The north gate opens at six and closes at",
+        "ten. Drivers sign in at the gatehouse and",
+        "collect a badge before entering the yard.",
+        "A safety briefing runs every Monday in",
+        "room twelve, and attendance is recorded.",
+        "Loads over twenty tonnes use the west",
+        "entrance, where the weighbridge stands.",
+        "Report damage to the duty manager.",
+    ],
 }
+
+# The dense page's own drawing: the paragraph's lines at ordinary leading, the
+# amounts in a column set apart from it.
+PROSE_LINES = DOCUMENTS["prose"]
+PROSE_PARAGRAPH = slice(0, 3)
 
 
 def page(lines: list[str], body: int = 30) -> Image.Image:
@@ -111,6 +149,45 @@ def page(lines: list[str], body: int = 30) -> Image.Image:
         font = ImageFont.truetype(SANS_BOLD if heading else SANS, 46 if heading else body)
         draw.text((120, y), text, font=font, fill=(25, 25, 25))
         y += 100 if heading else int(body * 2.2)
+    return image
+
+
+def prose_page(body: int = 26) -> Image.Image:
+    """A page with a wrapped paragraph and a column of amounts.
+
+    The paragraph is set on ordinary leading, 1.2 times the body: its lines
+    stand 0.3 em apart as box gaps, inside the 0.4 em the label rule cuts at,
+    so the rule must leave the paragraph whole. The amounts stand on a wider
+    leading, which is where the rule is meant to fire.
+    """
+    image = Image.new("RGB", PAGE, "white")
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.truetype(SANS, body)
+    y = 170
+    for text in PROSE_LINES[PROSE_PARAGRAPH]:
+        draw.text((120, y), text, font=font, fill=(25, 25, 25))
+        y += int(body * 1.2)
+    y = 470
+    for text in PROSE_LINES[PROSE_PARAGRAPH.stop :]:
+        width = draw.textlength(text, font=font)
+        draw.text((1120 - width, y), text, font=font, fill=(25, 25, 25))
+        y += int(body * 1.9)
+    return image
+
+
+def columns_page(body: int = 24) -> Image.Image:
+    """A heading over two columns of four lines each."""
+    image = Image.new("RGB", PAGE, "white")
+    draw = ImageDraw.Draw(image)
+    heading = ImageFont.truetype(SANS_BOLD, 44)
+    font = ImageFont.truetype(SANS, body)
+    draw.text((120, 170), DOCUMENTS["columns"][0], font=heading, fill=(25, 25, 25))
+    left, right = DOCUMENTS["columns"][1:5], DOCUMENTS["columns"][5:]
+    for column, x in ((left, 120), (right, 660)):
+        y = 290
+        for text in column:
+            draw.text((x, y), text, font=font, fill=(25, 25, 25))
+            y += int(body * 1.5)
     return image
 
 
@@ -187,6 +264,7 @@ CASES = [
     ("06_rotated.jpg", "invoice", 30, 0.0, "even", 0.0, "JPEG", "exif6"),
     ("07_sideways.jpg", "invoice", 30, 0.0, "even", 0.0, "JPEG", "sideways"),
     ("08_upside_down.png", "library", 30, 0.0, "even", 0.0, "PNG", "upside-down"),
+    ("09_prose.png", "prose", 26, 0.0, "even", 0.0, "PNG", "upright"),
 ]
 
 
@@ -220,8 +298,12 @@ def main() -> None:
     documents = []
     for name, source, body, angle, lighting, blur, encoding, storage in CASES:
         lines = DOCUMENTS[source]
+        drawn = {
+            "prose": prose_page,
+            "columns": columns_page,
+        }.get(source, lambda size: page(lines, size))(body)
         picture = photograph(
-            page(lines, body),
+            drawn,
             angle=angle,
             lighting=lighting,
             blur=blur,
@@ -287,6 +369,15 @@ def main() -> None:
             "lines": fax["lines"],
         }
     )
+
+    # The two-column page is written but is not a quality page: its reading
+    # splices the four lines a column shares a baseline with the other column's
+    # (the column model, C17a), so a floor over it would record a defect as
+    # quality. Its own test in `ocr_quality_test.rs` holds the reading instead,
+    # and it is not a manifest entry.
+    columns = photograph(columns_page(24), angle=0.0, lighting="even")
+    columns.save(OUT / "10_columns.png", format="PNG", dpi=(DPI, DPI))
+    print(f"wrote {OUT / '10_columns.png'}")
 
     manifest = OUT / "corpus.json"
     manifest.write_text(

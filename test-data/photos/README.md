@@ -8,6 +8,15 @@ is sideways with no tag at all, and one is upside down with no tag either — th
 last two can only be found by reading the pixels. They exist so that OCR
 quality has a number, and a floor under it, that a change has to move.
 
+Two more pages answer questions the eight cannot. `09_prose.png` is a **dense**
+page — a paragraph that wraps over three lines at ordinary leading, and a column
+of amounts — so itemisation has a page where a split would be visible; the
+paragraph reads as one item, and the same paragraph on a 1.3 leading splits, so
+it guards the rule's edge. `10_columns.png` is a **two-column** page, and it is
+not in the quality corpus: its reading splices the lines the two columns share a
+baseline with, and a floor would record that defect as quality. Its own test
+pins the splice instead.
+
 | File | Page | Condition |
 |---|---|---|
 | `01_flat.png` | ACME invoice | square to the frame, even light, sharp |
@@ -18,8 +27,10 @@ quality has a number, and a floor under it, that a change has to move.
 | `06_rotated.jpg` | ACME invoice | held sideways: pixels stored 90° counter-clockwise, EXIF orientation 6 |
 | `07_sideways.jpg` | ACME invoice | pixels stored 90° counter-clockwise, **no EXIF tag**: the orientation has to be found from the page |
 | `08_upside_down.png` | City Library hours | pixels stored upside down, **no EXIF tag**: the half turn has to be found from the page |
+| `09_prose.png` | ACME consulting memo | a wrapped paragraph at ordinary leading, and a column of amounts |
+| `10_columns.png` | Harbour Logistics notice | two columns of four lines under a heading |
 
-All eight are A4 pages at 150 dpi, so the page size the reader reports is the
+The eight photographs are A4 pages at 150 dpi, so the page size the reader reports is the
 same for each. `06_rotated.jpg` and `07_sideways.jpg` are stored as a
 1754 × 1240 landscape grid, the way a phone held on its side writes it;
 `06_rotated.jpg`'s EXIF tag says to turn it back, while `07_sideways.jpg` has no
@@ -72,7 +83,9 @@ Measured with the corpus as committed:
 06_rotated.jpg     100.0%   100.0%
 07_sideways.jpg    100.0%   100.0%
 08_upside_down.png 100.0%   100.0%
-aggregate           99.4%    98.3%
+09_prose.png       100.0%   100.0%
+fax_200dpi_g3_skewed_2.pdf 100.0%   100.0%
+aggregate           99.6%    98.7%
 ```
 
 The test's floors sit a margin below those numbers (98/98 on the clean pages,

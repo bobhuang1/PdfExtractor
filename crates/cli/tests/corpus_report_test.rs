@@ -88,6 +88,10 @@ const MAX_LISTED_ROWS: usize = 2000;
 /// The environment variable that rewrites the baseline instead of checking it.
 const BASELINE_UPDATE: &str = "CORPUS_BASELINE";
 
+/// The environment variable that leaves the fax row out instead of failing when
+/// this machine has no English OCR data.
+const SCAN_SKIP: &str = "PDFE_OCR_SKIP_SCAN";
+
 /// What a reader who opens the baseline file should know before changing it.
 const BASELINE_NOTE: &str = "The Compare mode's numbers per document, as measured by crates/cli/tests/\
      corpus_report_test.rs over test-data/real with --ocr never — except one row: \
@@ -816,7 +820,10 @@ fn heading_ratchet(
 /// beside a document are directories, not documents.
 fn corpus_inputs() -> BTreeMap<String, PathBuf> {
     let mut found = BTreeMap::new();
-    for directory in ["test-data/real", "test-data"] {
+    // `photos/` is scanned for the OCR corpus's own pages: their text exists only
+    // through recognition, and the rows that hold them (`scan_rows`) name them by
+    // stem like every other document.
+    for directory in ["test-data/real", "test-data", "test-data/photos"] {
         let directory = repository_root().join(directory);
         for entry in std::fs::read_dir(&directory)
             .expect("read the document directories")
@@ -933,8 +940,14 @@ fn partition(
 /// What this run will measure, and what it leaves out: every reference whose
 /// document is on this machine, asked the question above.
 fn planned(inputs: &BTreeMap<String, PathBuf>) -> (Vec<(String, PathBuf)>, Vec<String>) {
+    let scans: Vec<String> = scan_rows().into_iter().map(|row| row.stem).collect();
     let documents = references()
         .into_iter()
+        // A page read through OCR is converted apart, with its own flags (§
+        // `convert_scan`): handing it to the `--ocr never` run would measure an
+        // empty page and then overwrite it, and a run that stops on the missing
+        // recogniser would never reach the apart read that says so.
+        .filter(|(stem, _)| !scans.contains(stem))
         .filter_map(|(stem, _)| inputs.get(&stem).map(|path| (stem, path.clone())))
         .collect();
     partition(documents, libreoffice().is_some())
@@ -979,25 +992,79 @@ fn convert_corpus(cli: &Path, out: &Path, documents: &[(String, PathBuf)]) {
     );
 }
 
-/// The one corpus document whose page has no text layer: the fax scan.
+/// The scanned page whose reading the whole ratchet knows by name: the fax scan.
 ///
-/// Docling has no conversion of it, so its reference is our own reading, in
-/// `test-data/golden/ours`. Its text exists only through OCR, and the corpus run is
-/// `--ocr never`, so it is converted apart from that run.
+/// Its reference is the referee check's subject,
+/// `the_fax_rows_reference_is_the_pages_own_lines`.
 const OCR_ROW: &str = "fax_200dpi_g3_skewed_2";
 
-/// Convert the fax scan the way the OCR corpus reads it: `--ocr always --ocr-deskew`.
+/// One page the ratchet reads through OCR: its stem, and the flags its reading
+/// takes.
+struct ScanRow {
+    stem: String,
+    args: Vec<String>,
+}
+
+/// The rows whose text exists only through recognition, read from the OCR
+/// corpus's manifest.
+///
+/// Every page of `test-data/photos/corpus.json` — the eight photographs, the dense
+/// page and the skewed fax — has no text layer, so the corpus's `--ocr never` run
+/// reads nothing from it. The manifest is the one statement of which pages those
+/// are and the flags each is read with, so the ratchet and the quality test cannot
+/// part company: a page added to the corpus is a row here, and one whose reading
+/// gets worse fails both.
+///
+/// Their reference is our own reading, in `test-data/golden/ours`, which is why a
+/// page reads with the flags the manifest names rather than the corpus's flag.
+fn scan_rows() -> Vec<ScanRow> {
+    let path = repository_root().join("test-data/photos/corpus.json");
+    let manifest = read_json(&path);
+    manifest["documents"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{} names no documents", path.display()))
+        .iter()
+        .map(|document| {
+            let file = document["file"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{} names a page with no file", path.display()));
+            let stem = Path::new(file)
+                .file_stem()
+                .expect("a page with a name")
+                .to_string_lossy()
+                .into_owned();
+            let args = document["args"]
+                .as_array()
+                .map(|args| {
+                    args.iter()
+                        .map(|argument| {
+                            argument
+                                .as_str()
+                                .unwrap_or_else(|| panic!("{stem}: a flag that is not text"))
+                                .to_string()
+                        })
+                        .collect()
+                })
+                .unwrap_or_else(|| vec!["--ocr".to_string(), "auto".to_string()]);
+            ScanRow { stem, args }
+        })
+        .collect()
+}
+
+/// Convert one OCR page with the flags its manifest gives it.
 ///
 /// Returns false when this machine cannot read it — no English data for Tesseract.
-/// The row is then left out and its baseline entry kept, exactly as a document only
-/// the missing bridge can read keeps its entry.
-fn convert_scan(cli: &Path, out: &Path, input: &Path) -> bool {
+/// That is not a pass: the caller refuses by name and says how to install the data,
+/// unless `PDFE_OCR_SKIP_SCAN=1` leaves the rows out on purpose. A skipped row keeps
+/// its baseline entry, exactly as a document only the missing bridge can read keeps
+/// its entry.
+fn convert_scan(cli: &Path, out: &Path, input: &Path, args: &[String]) -> bool {
     let stem = input.file_stem().expect("a document with a name");
     let output = out.join(format!("{}.json", stem.to_string_lossy()));
     Command::new(cli)
         .args(["-i", input.to_str().expect("a UTF-8 path")])
         .args(["-o", output.to_str().expect("a UTF-8 path")])
-        .args(["--ocr", "always", "--ocr-deskew"])
+        .args(args)
         .env("PDFE_CACHE_DIR", out.join("cache"))
         .output()
         .is_ok_and(|run| run.status.success())
@@ -1168,6 +1235,119 @@ fn a_document_whose_name_lies_about_its_format_is_held() {
     assert!(measured.is_empty());
 }
 
+/// The fax row's reference is the page's own lines, not a reading that happens to
+/// be committed.
+///
+/// The row is the one document whose reference we wrote ourselves, so nothing
+/// outside this tree would notice a later regeneration that accepts a worse
+/// reading: the gate would compare that reading with itself and pass. The
+/// fixture's manifest is the outside statement — the eight lines the page was
+/// drawn from — and the reference has to be exactly them, in order.
+#[test]
+fn the_fax_rows_reference_is_the_pages_own_lines() {
+    let manifest_path = repository_root().join(format!("test-data/manifests/{OCR_ROW}.json"));
+    let manifest = read_json(&manifest_path);
+    let expected: Vec<String> = manifest["lines"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{} names no lines", manifest_path.display()))
+        .iter()
+        .map(|line| {
+            normalized(line.as_str().unwrap_or_else(|| {
+                panic!("{} holds a line that is not text", manifest_path.display())
+            }))
+        })
+        .collect();
+
+    let reference_path = repository_root()
+        .join("test-data/golden/ours")
+        .join(format!("{OCR_ROW}.json"));
+    let reference = read_json(&reference_path);
+    let read: Vec<String> = reference["texts"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{} holds no text", reference_path.display()))
+        .iter()
+        .map(|item| {
+            normalized(item["text"].as_str().unwrap_or_else(|| {
+                panic!("{} holds an item with no text", reference_path.display())
+            }))
+        })
+        .collect();
+
+    assert_eq!(
+        read, expected,
+        "{OCR_ROW}: the committed reference is not the page's own lines — the row would \
+         compare a worse reading with itself and pass"
+    );
+}
+
+/// Every OCR row's reference holds the lines its page was drawn from.
+///
+/// The nine pages besides the fax have no outside conversion, only the manifest's
+/// lines, so a reference that lost one of them would be compared with itself and
+/// pass. The words have to be there, in whatever item shape the page reads: the
+/// softest photograph reads eight items for six lines, and the junk a soft page
+/// leaves is not a lost line. The fax's own reference is held exactly, by
+/// `the_fax_rows_reference_is_the_pages_own_lines`.
+#[test]
+fn every_ocr_rows_reference_holds_its_pages_lines() {
+    let path = repository_root().join("test-data/photos/corpus.json");
+    let manifest = read_json(&path);
+    for document in manifest["documents"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{} names no documents", path.display()))
+    {
+        let file = document["file"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{} names a page with no file", path.display()));
+        let stem = Path::new(file)
+            .file_stem()
+            .expect("a page with a name")
+            .to_string_lossy()
+            .into_owned();
+        let reference_path = repository_root()
+            .join("test-data/golden/ours")
+            .join(format!("{stem}.json"));
+        let reference = read_json(&reference_path);
+        let read = normalized(
+            &reference["texts"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{} holds no text", reference_path.display()))
+                .iter()
+                .map(|item| item["text"].as_str().unwrap_or_default())
+                .collect::<Vec<_>>()
+                .join(" "),
+        );
+        for line in document["lines"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{stem}: the manifest names no lines"))
+        {
+            let line = normalized(line.as_str().expect("a line"));
+            assert!(
+                read.contains(&line),
+                "{stem}: the committed reference does not hold {line:?}, so the row would \
+                 compare a worse reading with itself and pass\n  read: {read}"
+            );
+        }
+    }
+}
+
+/// Lower-cased, with every run of whitespace one space: what two readings of one
+/// page can honestly be compared on.
+fn normalized(text: &str) -> String {
+    text.to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// One committed JSON file, read whole.
+fn read_json(path: &Path) -> serde_json::Value {
+    let text = std::fs::read_to_string(path)
+        .unwrap_or_else(|error| panic!("missing {}: {error}", path.display()));
+    serde_json::from_str(&text)
+        .unwrap_or_else(|error| panic!("{} is not JSON: {error}", path.display()))
+}
+
 /// Compare every corpus document with its reference and print them worst first.
 #[test]
 fn the_whole_corpus_compared_worst_first() {
@@ -1182,18 +1362,51 @@ fn the_whole_corpus_compared_worst_first() {
     let inputs = corpus_inputs();
     let (documents, unbridged) = planned(&inputs);
     convert_corpus(&cli, &scratch.0, &documents);
-    // The fax scan is read apart: its page has no text layer, so the corpus's
-    // `--ocr never` run reads nothing from it. The OCR corpus reads it with
-    // `--ocr always --ocr-deskew`, and its row holds that reading.
+    // The pages read through OCR are read apart: none has a text layer, so the
+    // corpus's `--ocr never` run reads nothing from them. Each row's reference is
+    // our own reading, in `test-data/golden/ours`, and the flags come from the OCR
+    // corpus's manifest so the row and the quality test read the page the same way.
     let mut unread = unbridged.clone();
-    let scan_read = inputs
-        .get(OCR_ROW)
-        .is_some_and(|input| convert_scan(&cli, &scratch.0, input));
-    if !scan_read {
-        println!(
-            "skipping {OCR_ROW}: its page needs OCR, and this machine has no English data for it"
-        );
-        unread.push(OCR_ROW.to_string());
+    let scans = scan_rows();
+    let mut scan_read: BTreeMap<String, bool> = BTreeMap::new();
+    let mut unread_scans = Vec::new();
+    for row in &scans {
+        let read = inputs
+            .get(&row.stem)
+            .is_some_and(|input| convert_scan(&cli, &scratch.0, input, &row.args));
+        if !read {
+            unread_scans.push(row.stem.clone());
+            unread.push(row.stem.clone());
+        }
+        scan_read.insert(row.stem.clone(), read);
+    }
+    if !unread_scans.is_empty() {
+        let rows = unread_scans.join(", ");
+        let opt_out = std::env::var(SCAN_SKIP).unwrap_or_default();
+        if matches!(opt_out.trim(), "1" | "true" | "yes") {
+            println!(
+                "skipping {rows} on purpose ({SCAN_SKIP}={opt_out}): their pages need OCR, and \
+                 this machine has no English data for it, so this run does not say the rows hold"
+            );
+        } else if cfg!(feature = "ocr") {
+            panic!(
+                "{rows}: their pages need OCR, and this machine has no English Tesseract data, \
+                 so the rows cannot be read — and a run that does not read them must not report \
+                 them as held.\n  \
+                 Point TESSDATA_PREFIX at a directory that holds eng.traineddata:\n  \
+                 TESSDATA_PREFIX=/path/to/tessdata cargo test -p pdfextractor-cli --test \
+                 corpus_report_test\n  \
+                 or leave the rows out on purpose, for a run that checks every other document:\n  \
+                 {SCAN_SKIP}=1 cargo test -p pdfextractor-cli --test corpus_report_test"
+            );
+        } else {
+            // A build without the `ocr` feature has no recogniser at all, so the
+            // rows cannot be read here whatever data the machine has: this is the
+            // build's shape, not missing data, and it is said rather than failed.
+            println!(
+                "skipping {rows}: this build has no `ocr` feature, so their pages cannot be read"
+            );
+        }
     }
 
     let golden = repository_root().join("test-data/golden/docling");
@@ -1218,7 +1431,7 @@ fn the_whole_corpus_compared_worst_first() {
             missing.push(format!("{stem}: the corpus has no such document"));
             continue;
         };
-        if is_plain_image(input) {
+        if is_plain_image(input) && !scan_read.contains_key(&stem) {
             println!(
                 "skipping {stem}: an image's text needs OCR, and this report is measured with --ocr never"
             );
@@ -1233,7 +1446,7 @@ fn the_whole_corpus_compared_worst_first() {
             skipped.push(stem.clone());
             continue;
         }
-        if stem == OCR_ROW && !scan_read {
+        if scan_read.get(&stem).is_some_and(|read| !*read) {
             skipped.push(stem.clone());
             continue;
         }

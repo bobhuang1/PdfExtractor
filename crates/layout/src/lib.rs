@@ -2870,6 +2870,36 @@ mod tests {
         );
     }
 
+    /// The label rule's two constants at their edges: 0.39 em of leading is one
+    /// item and 0.41 em is two, and a left edge 5.9 pt in from its neighbour's is
+    /// the same column while 6.1 pt is not.
+    ///
+    /// Both lines are set at the same size and reach the leaf's right edge, so
+    /// only `OCR_LABEL_GAP` and `COLUMN_TOLERANCE` can cut them: the size rule,
+    /// the paragraph end and the indent are all answered "no" by their shape.
+    #[test]
+    fn the_label_rule_cuts_where_its_constants_say() {
+        let pair = |gap: f64, edge: f64| {
+            vec![
+                ocr_span("Alpha label one", 100.0, 100.0, 300.0, 120.0, 20.0),
+                ocr_span(
+                    "Beta label two",
+                    100.0 + edge,
+                    120.0 + gap,
+                    300.0 + edge,
+                    140.0 + gap,
+                    20.0,
+                ),
+            ]
+        };
+        let count =
+            |gap: f64, edge: f64| texts(&analyze(&pair(gap, edge), [595.28, 841.89], &[])).len();
+        assert_eq!(count(7.9, 0.0), 1, "0.395 em of leading is one item");
+        assert_eq!(count(8.1, 0.0), 2, "0.405 em of leading is two items");
+        assert_eq!(count(8.1, 5.9), 2, "5.9 pt in from the edge is one column");
+        assert_eq!(count(8.1, 6.1), 1, "6.1 pt in from the edge is another");
+    }
+
     /// A page of two columns 9 pt apart: `body` lines on each side, and then `crossing`
     /// rows set across the gutter, given as `(left text, left indent, left size, bold)`.
     fn gutter_page(crossing: &[(&str, f64, f64, bool, &str)]) -> Vec<Span> {

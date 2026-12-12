@@ -63,6 +63,9 @@ const FLOORS: &[(&str, f64, f64)] = &[
     ("06_rotated.jpg", 0.98, 0.98),
     ("07_sideways.jpg", 0.98, 0.98),
     ("08_upside_down.png", 0.98, 0.98),
+    // The dense page (C265): a wrapped paragraph and a column of amounts. It
+    // reads every line, the paragraph as one item, at 100.0% / 100.0%.
+    ("09_prose.png", 0.98, 0.98),
     // The scanned page: 8 of 8 lines deskewed, 100.0% / 100.0%. Its stored
     // reading is 6 of 8 at 97.7% / 95.7%, which is why the corpus reads it with
     // `--ocr-deskew`: a regression in the pass shows here as a lower score.
@@ -256,7 +259,7 @@ fn floor_of(file: &str) -> (f64, f64) {
 /// lines of the page; the other six read the same with the rule and without it
 /// (56 → 58 items over the nine pages). A threshold that split prose would raise
 /// one of these counts and fail here by name.
-const PINNED_ITEMS: [(&str, usize); 9] = [
+const PINNED_ITEMS: [(&str, usize); 10] = [
     ("01_flat.png", 6),
     ("02_skew.png", 6),
     ("03_backlit.png", 6),
@@ -265,6 +268,12 @@ const PINNED_ITEMS: [(&str, usize); 9] = [
     ("06_rotated.jpg", 6),
     ("07_sideways.jpg", 6),
     ("08_upside_down.png", 6),
+    // The dense page (C265): a three-line paragraph read as ONE item, and the
+    // three amounts as three. The paragraph's lines stand 0.3 em apart as box
+    // gaps, inside the 0.4 em the label rule cuts at; on a 1.3 leading the same
+    // paragraph splits into two items, so this page is the guard that the rule
+    // leaves a scanned paragraph whole.
+    ("09_prose.png", 4),
     ("fax_200dpi_g3_skewed_2.pdf", 8),
 ];
 
@@ -276,6 +285,76 @@ fn pinned_items(file: &str) -> usize {
         .unwrap_or_else(|| panic!("no item count recorded for {file}"))
 }
 
+/// The items each page reads as, by name, joined with ` / `.
+///
+/// A count alone cannot see a boundary move: two lines can join one way and split
+/// another and leave six items either way. These are the texts, so a re-split
+/// fails by name and prints what it read. `05_photo.jpg`'s last two items are the
+/// junk the softest page leaves (`|`, `!`), held here as they are — the page's
+/// floor is what says they are not a lost line.
+const PINNED_TEXTS: [(&str, &str); 10] = [
+    (
+        "01_flat.png",
+        "acme supplies / invoice 12345 / date: 18 october 2026 / bill to: northwind traders / \
+         total due 42.50 / thank you for your business.",
+    ),
+    (
+        "02_skew.png",
+        "city library / opening hours / monday to friday 9:00 to 18:00 / saturday 10:00 to 16:00 \
+         / closed on public holidays / please return books on time.",
+    ),
+    (
+        "03_backlit.png",
+        "harbour logistics / memo to all staff / the warehouse closes at 17:30 today. / safety \
+         briefing in room 12 at 14:00. / wear your badge in the yard. / sign in at the gate before \
+         entry.",
+    ),
+    (
+        "04_shadow.png",
+        "acme supplies / invoice 12345 / date: 18 october 2026 / bill to: northwind traders / \
+         total due 42.50 / thank you for your business.",
+    ),
+    (
+        "05_photo.jpg",
+        "city library : / opening hours / monday to friday 9:00 to 18:00 / saturday 10:00 to 16:00 \
+         / closed on public holidays / please return books on time. / | / !",
+    ),
+    (
+        "06_rotated.jpg",
+        "acme supplies / invoice 12345 / date: 18 october 2026 / bill to: northwind traders / \
+         total due 42.50 / thank you for your business.",
+    ),
+    (
+        "07_sideways.jpg",
+        "acme supplies / invoice 12345 / date: 18 october 2026 / bill to: northwind traders / \
+         total due 42.50 / thank you for your business.",
+    ),
+    (
+        "08_upside_down.png",
+        "city library / opening hours / monday to friday 9:00 to 18:00 / saturday 10:00 to 16:00 \
+         / closed on public holidays / please return books on time.",
+    ),
+    (
+        "09_prose.png",
+        "consulting services for the warehouse audit in october: twelve days on site at the leeds \
+         depot, including travel, storage and the final report. / subtotal 1320.00 / travel 45.50 \
+         / total due 1365.50",
+    ),
+    (
+        "fax_200dpi_g3_skewed_2.pdf",
+        "fax / to: city library / from: acme supplies / date: 10 december 2026 / pages: 1 / \
+         invoice 12345 / total due 42.50 / thank you for your business.",
+    ),
+];
+
+fn pinned_texts(file: &str) -> &'static str {
+    PINNED_TEXTS
+        .iter()
+        .find(|(name, _)| *name == file)
+        .map(|(_, texts)| *texts)
+        .unwrap_or_else(|| panic!("no item texts recorded for {file}"))
+}
+
 /// One page of the corpus, read and scored, before the report is assembled in
 /// the manifest's order.
 struct PageOutcome {
@@ -283,6 +362,8 @@ struct PageOutcome {
     condition: String,
     /// How many text items the reading is made of.
     items: usize,
+    /// The same items as texts, normalized and joined with ` / `.
+    items_text: String,
     characters: f64,
     words: f64,
     char_floor: f64,
@@ -349,6 +430,16 @@ fn read_page(scratch: &Scratch, document: &Document) -> PageOutcome {
     );
 
     let items = doc["texts"].as_array().map_or(0, |texts| texts.len());
+    let items_text = doc["texts"]
+        .as_array()
+        .map(|texts| {
+            texts
+                .iter()
+                .map(|item| normalized(item["text"].as_str().unwrap_or_default()))
+                .collect::<Vec<_>>()
+                .join(" / ")
+        })
+        .unwrap_or_default();
     let recognized = doc["texts"]
         .as_array()
         .map(|texts| {
@@ -386,6 +477,7 @@ fn read_page(scratch: &Scratch, document: &Document) -> PageOutcome {
         file: document.file.clone(),
         condition: document.condition.clone(),
         items,
+        items_text,
         characters,
         words,
         char_floor,
@@ -449,6 +541,14 @@ fn the_photographed_corpus_is_read_to_its_recorded_quality() {
             failures.push(format!(
                 "{} ({}): {} item(s), recorded {} — the reading split or joined a line",
                 outcome.file, outcome.condition, outcome.items, recorded_items,
+            ));
+        }
+        let recorded_texts = pinned_texts(&outcome.file);
+        if outcome.items_text != recorded_texts {
+            failures.push(format!(
+                "{} ({}): the items' texts moved — a line joined or split one item for another\n  \
+                 recorded: {}\n  read:     {}",
+                outcome.file, outcome.condition, recorded_texts, outcome.items_text,
             ));
         }
         rows.push((
@@ -1411,4 +1511,258 @@ fn the_score_counts_characters_and_words_as_documented() {
 
     let ((characters, _, _), (words, _, _)) = score("abc", "");
     assert_eq!((characters, words), (0.0, 0.0));
+}
+
+/// Convert one page through the real binary and return its JSON.
+fn convert_path(scratch: &Scratch, source: &Path, tag: &str) -> Value {
+    let output = scratch.path.join(format!("{tag}.json"));
+    let run = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
+        .args(["-i", source.to_str().expect("a UTF-8 path")])
+        .args(["-o", output.to_str().expect("a UTF-8 path")])
+        .args(["--ocr", "always"])
+        .env("RUST_LOG", "warn")
+        .env("OMP_THREAD_LIMIT", "1")
+        .output()
+        .expect("spawn the CLI binary");
+    assert!(
+        run.status.success(),
+        "{tag}: the CLI failed\nstdout={}\nstderr={}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let text = std::fs::read_to_string(&output)
+        .unwrap_or_else(|e| panic!("{tag}: missing {}: {e}", output.display()));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{tag}: output is not JSON: {e}"))
+}
+
+/// A page that is noisy **and** skewed (`make_damaged_fax_pages.py`).
+///
+/// The two passes were measured one at a time: the noisy page is straight, the
+/// skewed page is clean. A fax is both, and the reader's order is fixed — turn, then
+/// remove specks, then turn flat — so the saved page is the one where a speck the
+/// turn softened is the second pass's problem and a line the turn moved is the
+/// third's.
+///
+/// **The gain is the two passes together.** Read as stored, the page carries a
+/// stray `ee` beside `FAX` and a `.` after `Supplies`; either pass alone leaves one
+/// of the two, and both together read the page's eight lines exactly.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_page_that_is_noisy_and_skewed_is_cleaned_by_both_passes() {
+    let manifest_path =
+        repository_root().join("test-data/manifests/fax_200dpi_g3_noisy_skewed.json");
+    let manifest: Value = serde_json::from_str(
+        &std::fs::read_to_string(&manifest_path)
+            .unwrap_or_else(|e| panic!("missing {}: {e}", manifest_path.display())),
+    )
+    .unwrap_or_else(|e| panic!("{} is not JSON: {e}", manifest_path.display()));
+    assert_eq!(manifest["dpi"], 200, "the fax resolution");
+    let turn = manifest["skew_degrees"].as_f64().expect("the page's turn");
+    assert!(
+        (turn - 1.5).abs() < 1e-9,
+        "the page is the turn the skewed page uses, not {turn} degrees"
+    );
+    let noise = manifest["noise"].as_f64().expect("the page's noise");
+    assert!(
+        noise > 0.0 && noise < 0.01,
+        "the page's speck density: {noise}"
+    );
+    let lines: Vec<String> = manifest["lines"]
+        .as_array()
+        .expect("the page's own lines")
+        .iter()
+        .map(|line| line.as_str().expect("a line").to_string())
+        .collect();
+    assert_eq!(lines.len(), 8, "the fax page's eight lines");
+
+    let source = repository_root().join("test-data/fax_200dpi_g3_noisy_skewed.pdf");
+    let scratch = Scratch::new("noisy-skewed");
+    let stored = fax_reading(&scratch, &source, false, false, &lines);
+    let despeckled = fax_reading(&scratch, &source, true, false, &lines);
+    let deskewed = fax_reading(&scratch, &source, false, true, &lines);
+    let both = fax_reading(&scratch, &source, true, true, &lines);
+
+    println!(
+        "\nnoisy, skewed fax page (200 dpi, Group 3) — {} lines",
+        lines.len()
+    );
+    for (tag, reading) in [
+        ("as stored", &stored),
+        ("despeckled", &despeckled),
+        ("deskewed", &deskewed),
+        ("both", &both),
+    ] {
+        println!(
+            "  {tag:<11} {:>2}/{:<2} {:>6.1}%c {:>6.1}%w  {}",
+            reading.exact,
+            lines.len(),
+            reading.characters * 100.0,
+            reading.words * 100.0,
+            normalized(&reading.text)
+        );
+    }
+
+    assert!(
+        both.exact == lines.len(),
+        "both passes: {} of {} lines read exactly — {}",
+        both.exact,
+        lines.len(),
+        normalized(&both.text)
+    );
+    assert!(
+        both.characters >= FAX_FLOOR.0 && both.words >= FAX_FLOOR.1,
+        "both passes: {:.1}% characters, {:.1}% words — floor {:.1}% / {:.1}%\n  \
+         expected: {}\n  read:     {}",
+        both.characters * 100.0,
+        both.words * 100.0,
+        FAX_FLOOR.0 * 100.0,
+        FAX_FLOOR.1 * 100.0,
+        normalized(&lines.join(" ")),
+        normalized(&both.text),
+    );
+    assert!(
+        both.exact > stored.exact,
+        "the passes gained no line: as stored {}/{} ({:.1}%), both {}/{} — a page that \
+         needs the passes is the fixture's point\n  as stored: {}",
+        stored.exact,
+        lines.len(),
+        stored.characters * 100.0,
+        both.exact,
+        lines.len(),
+        normalized(&stored.text),
+    );
+    assert!(
+        both.angle.is_some(),
+        "the deskew pass read no angle on a page turned {turn} degrees"
+    );
+}
+
+/// The clean page with 2.05% of its scanlines cut out
+/// (`make_damaged_fax_pages.py`): what a fax line does when it falters.
+///
+/// A lost row is not a lost pixel, and no pass can recover it: the page still reads
+/// as eight lines, one of them short a character (`Invoice 12345` → `Invoice
+/// 123245`), and the despeckle pass — which removes isolated blobs — changes
+/// nothing about that. The test holds the reading where the damage leaves it and
+/// pins that the pass neither repairs nor worsens it, so a later rule that does
+/// change this page has to say so here.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_lost_scanline_costs_a_character_and_no_pass_brings_it_back() {
+    let manifest_path =
+        repository_root().join("test-data/manifests/fax_200dpi_g3_dropped_rows.json");
+    let manifest: Value = serde_json::from_str(
+        &std::fs::read_to_string(&manifest_path)
+            .unwrap_or_else(|e| panic!("missing {}: {e}", manifest_path.display())),
+    )
+    .unwrap_or_else(|e| panic!("{} is not JSON: {e}", manifest_path.display()));
+    assert_eq!(manifest["dpi"], 200, "the fax resolution");
+    let dropped = manifest["dropped_row_pairs"]
+        .as_u64()
+        .expect("the page's damage");
+    assert!(dropped > 0, "a page with no lost row tests nothing");
+    let lines: Vec<String> = manifest["lines"]
+        .as_array()
+        .expect("the page's own lines")
+        .iter()
+        .map(|line| line.as_str().expect("a line").to_string())
+        .collect();
+
+    let source = repository_root().join("test-data/fax_200dpi_g3_dropped_rows.pdf");
+    let scratch = Scratch::new("dropped-rows");
+    let stored = fax_reading(&scratch, &source, false, false, &lines);
+    let despeckled = fax_reading(&scratch, &source, true, false, &lines);
+
+    println!("\ndropped-row fax page (200 dpi, Group 3, {dropped} pairs of rows cut out)");
+    for (tag, reading) in [("as stored", &stored), ("despeckled", &despeckled)] {
+        println!(
+            "  {tag:<11} {:>2}/{:<2} {:>6.1}%c {:>6.1}%w  {}",
+            reading.exact,
+            lines.len(),
+            reading.characters * 100.0,
+            reading.words * 100.0,
+            normalized(&reading.text)
+        );
+    }
+
+    assert!(
+        stored.exact + 1 == lines.len(),
+        "the damage costs one line, not {}: {}",
+        lines.len() - stored.exact,
+        normalized(&stored.text)
+    );
+    // One character and one word: the digit the lost row cut out of `12345`.
+    assert!(
+        stored.characters >= 0.98 && stored.words >= 0.95,
+        "a lost scanline is a character, not a lost page: {:.1}% / {:.1}%",
+        stored.characters * 100.0,
+        stored.words * 100.0
+    );
+    assert_eq!(
+        normalized(&despeckled.text),
+        normalized(&stored.text),
+        "the despeckle pass changed a page whose damage is a lost row, not a speck"
+    );
+}
+
+/// A scanned page in two columns (`make_photo_corpus.py`'s `10_columns.png`).
+///
+/// This is C17a's column model measured on OCR for the first time, and the reading
+/// is what that model would replace: the four lines a column shares a baseline with
+/// the other column's are read as one item each, so eight column lines are five
+/// items — the heading, two spliced pairs and two whole lines. The note is C125's
+/// shape, a defect pinned so a column model changes it deliberately and by name;
+/// the ground truth is nine lines, and the test says where each one went.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_scanned_two_column_page_splices_its_columns() {
+    let source = repository_root().join("test-data/photos/10_columns.png");
+    let scratch = Scratch::new("columns");
+    let doc = convert_path(&scratch, &source, "columns");
+    let items: Vec<String> = doc["texts"]
+        .as_array()
+        .expect("a text list")
+        .iter()
+        .map(|item| normalized(item["text"].as_str().unwrap_or_default()))
+        .collect();
+
+    let expected = [
+        "harbour logistics",
+        "the north gate opens at six and closes at room twelve, and attendance is recorded.",
+        "ten. drivers sign in at the gatehouse and loads over twenty tonnes use the west",
+        "collect a badge before entering the yard. entrance, where the weighbridge stands.",
+        "a safety briefing runs every monday in report damage to the duty manager.",
+    ];
+    println!(
+        "\ntwo-column scanned page — {} item(s) for nine lines",
+        items.len()
+    );
+    for item in &items {
+        println!("    {item}");
+    }
+
+    assert_eq!(
+        items, expected,
+        "the two-column page's reading moved: a column model would read the lines \
+         column by column, and this pin is the splice it replaces"
+    );
+    // The splice, stated as the fact it is: two items each hold one line of the
+    // left column and the line beside it in the right. A column model makes this
+    // zero, which fails the pin above and says what changed.
+    let spliced = items
+        .iter()
+        .filter(|item| {
+            item.contains("closes at room twelve") || item.contains("gatehouse and loads")
+        })
+        .count();
+    assert_eq!(spliced, 2, "the two spliced items: {items:?}");
 }

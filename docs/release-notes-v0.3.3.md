@@ -29,9 +29,16 @@ joined them into one item. They now read as two. Every turned fax page reads
 gained two lines each. This rule reads OCR text only, so a PDF's paragraphs are
 unchanged.
 
+### The scan corpus measures itemisation, and the ratchet holds every scan
+
+The OCR corpus gained a dense page: a three-line paragraph read as **one item**,
+not one per line. The same paragraph set on a 1.3 leading splits, so the page is
+the guard at the rule's edge. The ratchet now holds the corpus's nine scanned
+pages as rows of their own: **71 document rows**, each at agreement 1.0.
+
 ## The numbers
 
-- Suite: **1,541** tests; the local full gate is the release check.
+- Suite: **1,547** tests; the local full gate is the release check.
 - Turn: 285.2 → **233.9 ms** and 391.5 → **261.1 ms** (interleaved pairs).
 - Whole deskew pass: decode 15.0 ms, estimate 50.6 ms, turn 233.4 ms, encode
   5.3 ms, pass 331.5–371.7 ms (nine runs, median, release build).
@@ -41,10 +48,13 @@ unchanged.
 - Turns of 0.8, 1.2 and 1.5 degrees are pinned at 8 lines of 8 both ways, with the
   pass reading each turn within half a degree of the page's own.
 - The scanned page stays in the OCR corpus at 100.0% / 100.0%, and the corpus
-  aggregate is 99.5% / 98.5% over 9 pages.
-- The ratchet now holds **62** document rows, the fax scan's own reading among
-  them: 9 rows, all agreeing, 1 page. Its baseline was regenerated on purpose —
-  one new entry, and no other document's numbers moved. 16 tests green.
+  aggregate is **99.6% / 98.7% over 10 pages**.
+- A page that is both noisy and skewed reads **8 of 8 lines at 100.0%** only
+  when both passes run: each pass alone leaves a stray glyph (96.2% stored,
+  97.7% despeckled, 98.5% deskewed).
+- The ratchet holds **71** document rows: 62 as before, plus the nine scanned
+  pages, all agreeing, one page each. The baseline gained nine entries and no
+  other document's numbers moved. 18 tests green.
 
 ## What each package needs
 
@@ -62,6 +72,14 @@ None of the binaries are code-signed, so Gatekeeper and SmartScreen will ask
 for confirmation at the first launch.
 
 ## What is not in this release
+
+- A scanned page whose heading stands apart from its body loses that heading.
+  Tesseract's default mode reads one block, and the API's default is that mode;
+  `--psm 3` reads the heading (7 lines instead of 6). Changing the default would
+  change every OCR reading, so it is recorded and not yet decided.
+- A scanned page in two columns is read line by line across the gutter: eight
+  column lines come out as five items, two of them spliced. That is the column
+  model the plan still has open.
 
 - The seven `.doc` pictures that are metafiles or drawn shapes: no renderer is
   in the build, so they are still empty.

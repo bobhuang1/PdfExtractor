@@ -18,16 +18,22 @@ Prepared 2026-12-11 for tag `v0.3.3`, not published yet. The full notes are
 - Two OCR labels at one edge read as two items: every turned fax page now reads
   8 of 8 lines stored and deskewed (the 0.8°, 1.2°, 1.5° and 2.0° pages gained two
   lines each). PDF paragraphs are unchanged.
+- The OCR corpus holds a dense page: a three-line paragraph reads as one item,
+  and the ratchet holds all nine scanned pages as rows of its own.
+- A scanned page with no English OCR data now fails by name instead of passing;
+  `PDFE_OCR_SKIP_SCAN=1` leaves the rows out on purpose.
 
 ### The numbers
 
-- Suite: **1,541** tests.
+- Suite: **1,547** tests.
 - Deskew pass: decode 15.0 ms, estimate 50.6 ms, turn 233.4 ms, encode 5.3 ms,
   pass 331.5–371.7 ms (nine runs, median, release).
 - Turned fax pages: 8/8 lines at every turn, stored and deskewed; the 2.0 degree
   page reads 97.7% stored and 100.0% deskewed.
-- Corpus ratchet: **62** rows, 16 tests green. The baseline gained the fax scan's
-  own reading (9 rows, all agreeing) as one new entry; no other document moved.
+- Corpus ratchet: **71** rows, 18 tests green. The baseline gained the nine
+  scanned pages (all agreeing, one page each) and no other document moved.
+- OCR corpus: **99.6% / 98.7%** over 10 pages; a page that is both noisy and
+  skewed reads 8 of 8 lines only when both passes run.
 
 ## 0.3.2
 
