@@ -12683,3 +12683,11 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   phrase as stored, so a 4% `fax_scan_heavy.png` was added for
   `despeckle_recovers_words_a_faxed_scan_loses`; the 2% page stays (embedded in
   `legacy.doc`). 13 quality, 18 corpus, 84 layout, 2 fixture tests pass.
+
+- **C279, a column model, refused.** Two line-stage rules (two OCR runs on one
+  baseline a whole em apart are two lines; lines either side of a blank band are
+  read column by column) left `10_columns.png` at the same **5 items**. The cause
+  is the engine: it returns one box per row with the columns already joined,
+  `[120, 295, 1160, 318]`. Cropping the page at the band and recognising each
+  half reads **5 + 4 whole items**, but that split must happen in the pixels
+  before recognition. Reverted; layout 84 and the splice pin pass.

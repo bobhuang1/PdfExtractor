@@ -1506,3 +1506,39 @@ re-recorded above), `corpus_report_test` **18 passed** (71 of 72 rows held),
 `layout` **84 passed**, doc gates **4** and **1**, fmt clean. The OCR corpus
 aggregate is **100.0% / 100.0% over 10 pages** (from 99.6% / 98.7%). Full gate:
 **exit 0, 108 targets, 1,545 passed, 0 failed, 2 ignored**.
+
+## C279 — a column model for a scanned page, measured and refused (2026-12-12)
+
+**Why.** The two-column scanned page is pinned as a splice: nine lines read as
+five items, two of them holding one column's line beside the other's (C271).
+
+**The first model built, and what it did.** Two rules, both at the line stage:
+two OCR runs on one baseline with a whole em between them are two lines, not
+one; and a page whose lines fall on two sides of a blank band is read left
+column then right. `10_columns.png` read **the same 5 items, the same texts**.
+
+**The cause, measured.** The engine returns **one line per row**, the columns
+already spliced: `The north gate opens at six and closes at room twelve, and
+attendance is recorded.` is one box, `[120, 295, 1160, 318]`. Tesseract's page
+mode joins the two columns' lines, so no rule below it can take them apart.
+
+**The model that would work, measured on the page's pixels.** Cut the page at
+the band (x = 648 of 1240 px) and recognise each half: the left half reads its
+heading and four lines, the right half reads its four lines, every line whole:
+
+- left, 5 items: `HARBOUR LOGISTICS`, `The north gate opens at six and closes
+  at`, `ten. Drivers sign in at the gatehouse and`, `collect a badge before
+  entering the yard.`, `A safety briefing runs every Monday in`
+- right, 4 items: `room twelve, and attendance is recorded.`, `Loads over twenty
+  tonnes use the west`, `entrance, where the weighbridge stands.`, `Report
+  damage to the duty manager.`
+
+Nine items, none spliced. But that split has to happen **before** recognition,
+in the page's pixels, and every box must then be moved back by its half's
+offset — a new stage in the page path, not a rule in the layout.
+
+**Exit check failed, so nothing is kept.** The line-stage rules do not make the
+spliced pairs whole, so the change does not reach the question the ratchet
+asks; both rules were reverted and the page is pinned as it was. The next cycle
+starts at the pixels: detect the band, decide which pages have one, and carry
+the offset through the recogniser's boxes.
