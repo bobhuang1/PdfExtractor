@@ -1589,3 +1589,45 @@ the column model priced.
 **What it leaves.** The owner's four items (*What is left*): the push, the
 v0.3.3 tag, the Windows leg with signing, and the `.doc` metafiles. The
 two-column splice is the one defect recorded and not built.
+
+## C281 — the size rule replaced by the page's pitch, refused (2026-12-12)
+
+**Why.** C276 and C277 measured the size rule cutting a scanned paragraph on a
+box 1.92 pt shorter than its neighbours. The replacement named: the page's line
+pitch, which does not move with a box.
+
+**Measured, three ways.** In each, `size_changed` answers "no" between two OCR
+lines and a pitch rule takes its place: a pair whose line tops stand further
+apart than `OCR_PITCH_EM` times an em is two items.
+
+- **The pair's box height as the em, line tops for the pitch.** The six-line
+  page splits back into six items, and `03_backlit.png` reads **5**: `The
+  warehouse closes at 17:30 today.` and `Safety briefing in room 12 at 14:00.`
+  join. Their tops are 30.24 pt apart; their boxes are 34.08 and 29.76 pt tall,
+  so the pair measures **0.95 em** and the rule calls it one paragraph.
+- **`font_size` as the em (0.8 of the box height).** `03_backlit.png` reads
+  **5** again, joining the same pair, and `09_prose.png` reads **6**: its
+  three-line paragraph splits, because 14.88 pt of pitch over a 9.6 pt estimate
+  is **1.55 em**.
+- **The pair's box height with no pitch at all** — the rule on `font_size`
+  alone was measured in C277 and merged `03_backlit` 6 → 3.
+
+**Why no threshold works.** The two pages ask for opposite answers from one
+number. `09_prose`'s paragraph is **1.19 em** of true type (14.88 pt on 12.48 pt)
+and `03_backlit`'s body lines are **2.4 em** (30.24 pt on 12.48 pt). The only em
+the layout has is the recogniser's box, and those boxes are 20–34 px tall for
+the same 12.48 pt type: `03_backlit`'s tightest pair measures 0.95 em of its own
+box. The box height *is* the noise the rule was meant to escape, so a ratio of it
+cannot separate the two pages.
+
+**Exit check failed, so nothing is kept.** The tree is back at `c30444c`;
+`03_backlit` reads 6 items, `05_photo` 6, `09_prose` 4 and the fax 8. The ratchet
+was not run: the pinned pages fail before it, and the question it would answer —
+whether some other document reads worse — cannot be reached by a rule that
+already reads two of them worse.
+
+**What is left.** The paragraph that a box-height jitter cuts needs a size the
+recogniser cannot supply, or a join that is safe for both pages. The second is
+the cheaper candidate to measure: join a pair only when its boxes *overlap*
+vertically, which `03_backlit`'s pair does not (30 pt apart) and the paragraph's
+pair does (2.88 pt of gap between boxes 25 px tall).

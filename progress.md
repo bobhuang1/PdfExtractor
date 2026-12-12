@@ -12699,3 +12699,10 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   The size-rule skip (C277) and a line-stage column model (C279) were measured
   and refused; the column model's next step is a cut in the pixels. See the
   plan's round block and *What is left*.
+
+- **C281, the pitch rule, refused.** Replacing the size rule between OCR lines
+  with the page's pitch was measured three ways: pair-height em joins
+  `03_backlit`'s body lines (5 items, pair at 0.95 em of its own box), 09's
+  paragraph splits (6 items); `font_size` em splits 09 and joins 03. The pitch
+  separates them (1.19 em against 2.4 em of true type) but the only em the
+  layout has is the box, which is the noise. Reverted; 6/6/4/8 items, layout 84.
