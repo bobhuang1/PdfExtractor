@@ -1631,3 +1631,37 @@ recogniser cannot supply, or a join that is safe for both pages. The second is
 the cheaper candidate to measure: join a pair only when its boxes *overlap*
 vertically, which `03_backlit`'s pair does not (30 pt apart) and the paragraph's
 pair does (2.88 pt of gap between boxes 25 px tall).
+
+## C282 — deskew and despeckle by default, refused (2026-12-12)
+
+**Why.** A caller who does not pass `--ocr-deskew` gets the page as stored. The
+damaged fax page reads 7 of 8 items that way and 8 of 8 with the pass, so the
+two passes were measured as the reader's default.
+
+**Measured on every corpus page, both passes.** Each page was read as stored and
+with `--ocr-deskew --ocr-despeckle`:
+
+- eight pages read **the same items and the same texts**: `01_flat`, `02_skew`,
+  `03_backlit`, `04_shadow`, `06_rotated`, `07_sideways`, `08_upside_down` and
+  `09_prose`. The straight page is left alone: `01_flat`'s reading is unchanged,
+  so the estimator did not turn it.
+- `05_photo.jpg` reads **5 items instead of 6**.
+
+**Which pass did it.** Read apart:
+
+- `--ocr-despeckle`: **6 items, the same texts**.
+- `--ocr-deskew`: **5 items** — `Saturday 10:00 to 16:00 Closed on public
+  holidays` becomes one item, two printed lines spliced.
+
+So the despeckle pass is safe as a default and the deskew pass is not: it turns
+a page that is already upright, its boxes move, and two lines join.
+
+**Exit check failed, so nothing is kept.** The defaults are unchanged. With the
+deskew on, `05_photo`'s 6-item pin and its ratchet row would both fail, so the
+ratchet was not run: the reading is already worse on a page whose ground truth
+has six lines.
+
+**What this leaves.** `--ocr-despeckle` alone reads every page as before and
+costs one decode per page; it is the half of this request that passes. The
+deskew needs to ask a straight page for a turn it does not make, or to keep the
+line boxes of the page it turned; that is a measurement of its own.

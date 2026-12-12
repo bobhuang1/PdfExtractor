@@ -12706,3 +12706,9 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   paragraph splits (6 items); `font_size` em splits 09 and joins 03. The pitch
   separates them (1.19 em against 2.4 em of true type) but the only em the
   layout has is the box, which is the noise. Reverted; 6/6/4/8 items, layout 84.
+
+- **C282, both passes by default, refused.** Eight of nine pages read the same
+  items and texts with `--ocr-deskew --ocr-despeckle`; the straight page is left
+  alone. `05_photo.jpg` reads **5 instead of 6**: deskew alone splices
+  `Saturday 10:00 to 16:00` and `Closed on public holidays`. Despeckle alone
+  changes nothing on any page. Nothing kept; no ratchet run.
