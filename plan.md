@@ -1004,6 +1004,15 @@ The 1.2 and 1.5 degree pages keep a joined pair when deskewed because `Date` and
 under 0.4 em apart there — C252's measurement, unchanged. The stored readings now separate the
 labels, so the 2.0 degree gain is still the character gain C253 pins: 97.7% → 100.0%.
 
+**The plumbing's price, measured with the rule off.** The flag alone is four fields (`Span`,
+`Cell`, `Run`, `LogicalLine`), three setters in `crates/pipeline/src/lib.rs` — line 1230 and line
+3355 mark the two OCR lanes, line 1025 clears a text layer's own spans — one line in a test's span
+builder, and the one propagation line: **about 20 lines in four files**, no dependency, one byte
+per span. With `stacked_labels` disabled and nothing else changed, `corpus_report_test` is **16
+passed** in 26.9 s and prints the numbers it printed before the flag: **1,726 pairs, 341 contained,
+485 only the reference's, 85 placed**, headings **227 of 234**. The flag costs the corpus nothing;
+what it enables is the only thing that can.
+
 **The corpus does not move.** `corpus_report_test` **16 passed** with the baseline unchanged: no
 document the ratchet converts is read through OCR's layout, so the rule is only the scan's. Every
 count the run prints is the one it printed before C255 (1,726 pairs, 341 contained, 485 only the

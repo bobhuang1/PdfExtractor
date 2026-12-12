@@ -12549,3 +12549,10 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   (`FAX_FLOOR`) and no worse than the stored page in characters and words; the 1-point gain is no
   longer asserted, so a stored reading that loses its `ee` passes. `ocr_quality_test` **10
   passed** (111.8 s).
+
+- **C255's plumbing priced.** The flag alone is four fields (`Span`, `Cell`, `Run`, `LogicalLine`),
+  three setters in `crates/pipeline/src/lib.rs` (1230 and 3355 for the OCR lanes, 1025 clears a
+  text layer's spans), one test constructor line and the propagation line: about 20 lines in four
+  files, no dependency, one byte per span. With `stacked_labels` disabled, `corpus_report_test` is
+  **16 passed** in 26.9 s and prints the pre-flag numbers (1,726 pairs, 341 contained, 485 only the
+  reference's, 85 placed, headings 227 of 234). The flag itself costs the corpus nothing.
