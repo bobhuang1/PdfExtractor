@@ -12652,3 +12652,10 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   **99.6% / 98.7% over 10 pages**; `corpus_report_test` **18** (95 s);
   `documentation_test` **4**; `suite_facts_test` **1**; clippy and fmt clean.
   Suite **1,547**.
+
+- **C276, a six-line paragraph, refused.** A page with a six-line paragraph at
+  1.2 leading and three amounts reads **5 items with the label rule and 5
+  without**, the same texts: the paragraph is cut between lines 5 and 6. The
+  cut is `size_changed`'s, not the label rule's — the sixth line's OCR box is
+  20 px (7.68 pt) against 25 px (9.60 pt), 1.92 pt apart. The page is not kept;
+  the candidate is to skip `size_changed` between two OCR lines.

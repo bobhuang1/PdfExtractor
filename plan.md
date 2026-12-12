@@ -1377,3 +1377,27 @@ targets, 1,545 passed, 0 failed, 2 ignored** — the 1,547 the suite facts state
 with the Docling oracle from the machine's venv, the pinned `deu` model in
 `TESSDATA_PREFIX`, and the ratchet's 71 rows all read. Formatting and lints are
 part of the script and were clean. Nothing failed on the way.
+
+## C276 — a scanned paragraph of six lines, refused (2026-12-12)
+
+**Why.** The label rule had only been measured on pages of short lines, so a
+scanned paragraph was untested.
+
+**First measurement.** A page drawn at 150 dpi: a six-line paragraph at 1.2
+leading (box gaps 0.30 em, inside the rule's 0.40) and a right-aligned column of
+three amounts. Read with the rule and with it switched off in the same tree.
+
+**Result — the paragraph does not stay one item.** Both readings are **5 items
+with identical texts**: the paragraph as **two** items, cut between its fifth and
+sixth lines, and the three amounts. The cut is not the label rule's, because it
+is there with the rule off. The geometry names the rule that made it: Tesseract's
+box for the sixth line is **20 px (7.68 pt)** against its neighbours' **25 px
+(9.60 pt)**, a **1.92 pt** difference that `size_changed`'s half-point tolerance
+reads as two sizes. C249's finding — the size is the recogniser's reading of the
+box — is true of a paragraph, not only of a label.
+
+**Exit check failed, so the page is not kept.** No fixture, no test, no manifest
+entry; the generator and the image were written to `/tmp` and removed. The
+candidate this names is to skip `size_changed` between two OCR lines, as C264 did
+for the label gap, and measure it on the corpus's OCR rows: those rows are what
+would say whether it merges two lines that should stay apart.
