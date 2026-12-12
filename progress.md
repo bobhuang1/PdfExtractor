@@ -12691,3 +12691,11 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   `[120, 295, 1160, 318]`. Cropping the page at the band and recognising each
   half reads **5 + 4 whole items**, but that split must happen in the pixels
   before recognition. Reverted; layout 84 and the splice pin pass.
+
+- **Round 14 (C276–C279) closed.** Two kept, two refused. Page mode is the
+  default now (C278): nine pages unchanged, `05_photo` 8 → 6 items with its
+  reference, pin and baseline entry regenerated, two noise fixtures re-chosen
+  (fax 0.15% → 0.30%, new 4% `fax_scan_heavy.png`), corpus **100.0% / 100.0**.
+  The size-rule skip (C277) and a line-stage column model (C279) were measured
+  and refused; the column model's next step is a cut in the pixels. See the
+  plan's round block and *What is left*.

@@ -1381,9 +1381,11 @@ Four things, and none of them is code:
    identities.
 4. **The `.doc` metafiles.** No EMF/WMF renderer is in the build or in CI.
 
-Two defects are recorded with their numbers and not built: the page-segmentation
-default that loses a heading set apart from its body (C265), and the two-column
-splice (C271). Both are priced in the cycles above.
+One defect is recorded with its numbers and not built: a scanned page in two
+columns is spliced, because the recogniser itself returns one line per row with
+the columns already joined (C279). The cause is measured and the working model
+is priced: the page must be cut at the band in its pixels before recognition,
+and every box moved back by its half's offset.
 
 ## C275 — the closing gate (2026-12-12)
 
@@ -1542,3 +1544,48 @@ spliced pairs whole, so the change does not reach the question the ratchet
 asks; both rules were reverted and the page is pinned as it was. The next cycle
 starts at the pixels: detect the band, decide which pages have one, and carry
 the offset through the recogniser's boxes.
+
+## Round 14 closed (C276–C279)
+
+Two changes kept, two refused, and the corpus reads cleaner than it did.
+
+- **C276, a six-line paragraph, refused.** The page reads 5 items with the label
+  rule and 5 without: the cut is the size rule's, on a box 1.92 pt shorter than
+  its neighbours at one type size.
+- **C277, the size rule skipped between two OCR lines, refused.** The paragraph
+  came out whole (4 items), but `03_backlit.png` fell 6 → 3 and `05_photo.jpg`
+  8 → 6: those lines sit under 0.4 em apart, so the size rule was their only cut.
+  Re-measured under page mode: 6 → 3 and 6 → 4. The ratchet stayed green both
+  times, because a merge is a `contained` row; the pinned counts are what fail.
+- **C278, page mode kept.** Nine of the ten pages read exactly as before;
+  `05_photo.jpg` reads 6 items instead of 8, its lines whole and its junk gone.
+  Its reference, pin and baseline entry were regenerated (rows 8 → 6). Page mode
+  also made two noise fixtures too easy, and both were re-chosen by measurement:
+  the fax density 0.15% → 0.30%, and a 4% `fax_scan_heavy.png` for the despeckle
+  test. The corpus aggregate is **100.0% / 100.0 over 10 pages**.
+- **C279, a column model, refused.** Line-stage rules leave the reading unchanged,
+  because the recogniser returns one line per row with the columns already joined.
+  Cropping the page at the band reads 5 + 4 whole items; that cut must happen in
+  the pixels before recognition.
+
+The suite holds **1,547** tests. The OCR corpus is ten pages, the ratchet holds
+71 of 72 rows (the 72nd, `invoice_scan`, is a plain image the report never reads),
+and one defect is recorded and not built: the two-column splice. The closing gate
+is C280, below.
+
+## C280 — the closing gate (2026-12-12)
+
+`./scripts/test.sh --full --no-fail-fast` on the closed round: **exit 0, 108
+targets, 1,545 passed, 0 failed, 2 ignored** — the 1,547 the suite facts state —
+with the Docling oracle from the machine's venv, the pinned `deu` model in
+`TESSDATA_PREFIX`, and the ratchet's 71 of 72 rows held. Formatting and lints are
+part of the script and were clean. The OCR corpus reads **100.0% / 100.0 over
+ten pages**.
+
+**What it closes.** Round 14 (C276–C279) and the requests behind it: the size
+rule measured twice and refused, page mode kept with its fixtures re-chosen, and
+the column model priced.
+
+**What it leaves.** The owner's four items (*What is left*): the push, the
+v0.3.3 tag, the Windows leg with signing, and the `.doc` metafiles. The
+two-column splice is the one defect recorded and not built.
