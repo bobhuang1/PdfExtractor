@@ -29,6 +29,16 @@ joined them into one item. They now read as two. Every turned fax page reads
 gained two lines each. This rule reads OCR text only, so a PDF's paragraphs are
 unchanged.
 
+### A scanned page is read as a page
+
+The reader used Tesseract's API starting mode, one block, so a scanned heading
+set apart from its body was folded into the line below it. The reader now asks
+for page mode (3) unless `--psm` names another mode. Measured over the OCR
+corpus and the ratchet's rows: nine of the ten pages read exactly as before, and
+the softest one stopped reading two junk glyphs and a stray colon (8 items → 6),
+with its reference and baseline entry regenerated on purpose. The ratchet held
+71 of 72 rows, with no document worse.
+
 ### The scan corpus measures itemisation, and the ratchet holds every scan
 
 The OCR corpus gained a dense page: a three-line paragraph read as **one item**,
@@ -48,10 +58,11 @@ pages as rows of their own: **71 document rows**, each at agreement 1.0.
 - Turns of 0.8, 1.2 and 1.5 degrees are pinned at 8 lines of 8 both ways, with the
   pass reading each turn within half a degree of the page's own.
 - The scanned page stays in the OCR corpus at 100.0% / 100.0%, and the corpus
-  aggregate is **99.6% / 98.7% over 10 pages**.
+  aggregate is **100.0% / 100.0% over 10 pages**.
 - A page that is both noisy and skewed reads **8 of 8 lines at 100.0%** only
-  when both passes run: each pass alone leaves a stray glyph (96.2% stored,
-  97.7% despeckled, 98.5% deskewed).
+  when both passes run: each pass alone loses lines (97.7% stored, 100.0%
+  despeckled, 97.7% deskewed). Its noise was raised from 0.15% to 0.30% because
+  page mode reads the lighter page whole, which left the fixture proving nothing.
 - The ratchet holds **71** document rows: 62 as before, plus the nine scanned
   pages, all agreeing, one page each. The baseline gained nine entries and no
   other document's numbers moved. 18 tests green.
@@ -73,10 +84,6 @@ for confirmation at the first launch.
 
 ## What is not in this release
 
-- A scanned page whose heading stands apart from its body loses that heading.
-  Tesseract's default mode reads one block, and the API's default is that mode;
-  `--psm 3` reads the heading (7 lines instead of 6). Changing the default would
-  change every OCR reading, so it is recorded and not yet decided.
 - A scanned page in two columns is read line by line across the gutter: eight
   column lines come out as five items, two of them spliced. That is the column
   model the plan still has open.

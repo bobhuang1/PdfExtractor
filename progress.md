@@ -12672,3 +12672,14 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   size rule was the only cut. The ratchet stayed green (71 of 72 rows) because
   those references are our own reading; the quality floors caught it. Reverted;
   layout 84, ocr_quality 13, corpus 18 pass.
+
+- **C278, page mode, kept.** `DEFAULT_PSM = 3`: nine of ten OCR pages read
+  exactly as before, `05_photo.jpg` **8 → 6 items** (the two junk glyphs and the
+  stray colon gone; six lines unchanged). Its reference and pin were regenerated
+  and its baseline entry moved in one field (rows 8 → 6). The noisy fax page then
+  read 8/8 as stored, so its fixture proved nothing: density **0.15% → 0.30%**,
+  stored **5/8 at 97.7% / 82.6%**, despeckled **8/8 at 100.0% / 100.0%**; the
+  noisy+skewed page keeps its two-pass guard. `fax_scan.png` at 2% also read the
+  phrase as stored, so a 4% `fax_scan_heavy.png` was added for
+  `despeckle_recovers_words_a_faxed_scan_loses`; the 2% page stays (embedded in
+  `legacy.doc`). 13 quality, 18 corpus, 84 layout, 2 fixture tests pass.

@@ -1445,9 +1445,64 @@ ratchet stayed green over 71 of 72 rows: those two references are our own
 reading, so a merge of this shape does not move a number the baseline keeps —
 the quality floors are what caught it.
 
+**Re-measured under page mode (C278), and refused again.** With page mode 3 as
+the default the line boxes move, so the same change was measured a second time.
+The six-line page reads **4 items** (whole), and the corpus merges as before and
+further: `03_backlit.png` **6 → 3**, `05_photo.jpg` **6 → 4**. The ratchet
+reports the merges as `contained` rows and **passes**, 71 of 72 rows, so it does
+not see them; the pinned item counts are what would fail. Reverted again; the
+page-mode work was kept.
+
 **Exit check failed, so nothing is kept.** The constant and the rule are
 unchanged; layout 84, `ocr_quality_test` 13 and the corpus report 18 pass on the
 reverted tree. What this leaves: the size rule cannot be dropped for OCR text
 alone. A rule that separates those pages' body lines by leading would have to
 know their leading, which is under the 0.4 em the label rule uses — the next
 measurement, if one is wanted, is that leading, not the size.
+
+## C278 — the page's own segmentation, kept (2026-12-12)
+
+**Why.** Tesseract's C API starts in one block (6), so a heading set apart from
+its body is folded into the line below it (C265). C276 and C277 could not fix
+the paragraph without breaking other pages; this fixes the page's reading
+instead.
+
+**The change.** `DEFAULT_PSM = 3` in the pipeline: the reader asks for page
+segmentation unless `--psm` names another mode. The CLI's help and the README
+say the new default.
+
+**Measured over the whole OCR corpus and the ratchet's rows.** Nine of the ten
+pages read exactly as before. `05_photo.jpg` reads **6 items instead of 8**: the
+page's six lines are unchanged, the stray colon in `CITY LIBRARY :` goes, and
+the two junk items (`|`, `!`) go. The page's reference was regenerated from that
+reading, its pin moved 8 → 6, and the baseline's entry for it changed in one
+field (**rows 8 → 6**, agreement and order unchanged at 1.0). No other document
+moved: 71 of 72 rows held, no document worse.
+
+**The fixture it made too easy.** With page mode the noisy fax page read
+**8/8 at 100.0% as stored**, so the noise cost it nothing and
+`a_noisy_200_dpi_g3_page_is_cleaned_by_the_pass` failed its own premise: the
+fixture no longer proved the pass. The density was raised **0.15% → 0.30%**,
+which the test's own measurement chose: stored **5/8 at 97.7% / 82.6%**,
+despeckled **8/8 at 100.0% / 100.0%**. The noisy *and* skewed page at the same
+density: stored **5/8 at 97.7% / 87.0%**, deskewed **5/8 at 97.7% / 91.3%**, both
+**8/8 at 100.0% / 100.0%** — each pass alone leaves a lost line, so the two-pass
+guard still stands. Both manifests and the generator docstrings state 0.30%.
+
+**A second fixture made too easy, and its own page.** The 2% `fax_scan.png` read
+`Invoice 12345` as stored too, so `despeckle_recovers_words_a_faxed_scan_loses`
+failed its premise in `cli_test`. `fax_scan.png` stays as it is, because
+`legacy.doc` embeds it; a 4% page, `fax_scan_heavy.png`, was added from the same
+source, where the stored reading loses both phrases and the pass recovers both,
+and the test reads that page. The generator writes both, and the fixture is
+owned in `scripts/fixture-owners.tsv`.
+
+**What was not measured.** No page in the corpus has a heading set apart from
+its body, so the gain that motivated the change is C265's page, not a corpus
+row. What the corpus says is the other half: no page reads worse.
+
+**Checks.** `ocr_quality_test` **13 passed** (the noisy and noisy+skewed floors
+re-recorded above), `corpus_report_test` **18 passed** (71 of 72 rows held),
+`layout` **84 passed**, doc gates **4** and **1**, fmt clean. The OCR corpus
+aggregate is **100.0% / 100.0% over 10 pages** (from 99.6% / 98.7%). Full gate:
+**exit 0, 108 targets, 1,545 passed, 0 failed, 2 ignored**.

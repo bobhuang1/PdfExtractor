@@ -25,21 +25,21 @@
       "children": [],
       "content_layer": "body",
       "label": "title",
-      "orig": "CITY LIBRARY :",
-      "text": "CITY LIBRARY :",
+      "orig": "CITY LIBRARY",
+      "text": "CITY LIBRARY",
       "prov": [
         {
           "page_no": 1,
           "bbox": {
             "l": 36.0,
-            "t": 69.12,
-            "r": 556.8000000000001,
+            "t": 91.2,
+            "r": 203.04000000000002,
             "b": 119.52,
             "coord_origin": "TOPLEFT"
           },
           "charspan": [
             0,
-            14
+            12
           ]
         }
       ]
@@ -178,60 +178,6 @@
           ]
         }
       ]
-    },
-    {
-      "self_ref": "#/texts/6",
-      "parent": {
-        "$ref": "#/body"
-      },
-      "children": [],
-      "content_layer": "body",
-      "label": "paragraph",
-      "orig": "|",
-      "text": "|",
-      "prov": [
-        {
-          "page_no": 1,
-          "bbox": {
-            "l": 521.76,
-            "t": 360.96,
-            "r": 522.24,
-            "b": 384.0,
-            "coord_origin": "TOPLEFT"
-          },
-          "charspan": [
-            0,
-            1
-          ]
-        }
-      ]
-    },
-    {
-      "self_ref": "#/texts/7",
-      "parent": {
-        "$ref": "#/body"
-      },
-      "children": [],
-      "content_layer": "body",
-      "label": "paragraph",
-      "orig": "!",
-      "text": "!",
-      "prov": [
-        {
-          "page_no": 1,
-          "bbox": {
-            "l": 218.4,
-            "t": 833.28,
-            "r": 218.88000000000002,
-            "b": 841.92,
-            "coord_origin": "TOPLEFT"
-          },
-          "charspan": [
-            0,
-            1
-          ]
-        }
-      ]
     }
   ],
   "tables": [],
@@ -258,12 +204,6 @@
       },
       {
         "$ref": "#/texts/5"
-      },
-      {
-        "$ref": "#/texts/6"
-      },
-      {
-        "$ref": "#/texts/7"
       }
     ],
     "content_layer": "body",

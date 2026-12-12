@@ -183,8 +183,8 @@
       ]
     },
     "05_photo": {
-      "rows": 8,
-      "same": 8,
+      "rows": 6,
+      "same": 6,
       "notation": 0,
       "differs": 0,
       "contained": 0,
@@ -198,7 +198,7 @@
       "joined": 0,
       "agreement": 1.0,
       "order": 1.0,
-      "orderPairs": 8,
+      "orderPairs": 6,
       "pagesOurs": 1,
       "pagesTheirs": 1,
       "widgetsOurs": 0,
@@ -210,12 +210,12 @@
       "labels": [
         {
           "label": "text",
-          "ours": 7,
-          "oursAnswered": 7,
-          "oursAgreed": 7,
-          "theirs": 7,
-          "theirsAnswered": 7,
-          "theirsAgreed": 7
+          "ours": 5,
+          "oursAnswered": 5,
+          "oursAgreed": 5,
+          "theirs": 5,
+          "theirsAnswered": 5,
+          "theirsAgreed": 5
         },
         {
           "label": "title",

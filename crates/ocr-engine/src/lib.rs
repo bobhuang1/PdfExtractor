@@ -281,8 +281,8 @@ impl OcrEngine {
     }
 
     /// Choose Tesseract's page segmentation mode, 0–13 — the `PageSegMode` of
-    /// `publictypes.h` (3 is the engine's own default; 6 is one block, 7 one
-    /// line, 11 sparse text). `leptess` has no typed setter for the mode, but
+    /// `publictypes.h` (3 is page mode and 6 one block, which is what the C API
+    /// starts in; 7 is one line, 11 sparse text). `leptess` has no typed setter for the mode, but
     /// Tesseract exposes it as a variable and the bindings do.
     pub fn set_psm(&mut self, psm: u8) -> Result<()> {
         #[cfg(feature = "tesseract")]

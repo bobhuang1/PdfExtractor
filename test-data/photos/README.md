@@ -79,13 +79,13 @@ Measured with the corpus as committed:
 02_skew.png        100.0%   100.0%
 03_backlit.png     100.0%   100.0%
 04_shadow.png      100.0%   100.0%
-05_photo.jpg        95.6%    87.0%
+05_photo.jpg       100.0%   100.0%
 06_rotated.jpg     100.0%   100.0%
 07_sideways.jpg    100.0%   100.0%
 08_upside_down.png 100.0%   100.0%
 09_prose.png       100.0%   100.0%
 fax_200dpi_g3_skewed_2.pdf 100.0%   100.0%
-aggregate           99.6%    98.7%
+aggregate          100.0%   100.0%
 ```
 
 The test's floors sit a margin below those numbers (98/98 on the clean pages,

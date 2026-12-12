@@ -2,7 +2,7 @@
   "file": "fax_200dpi_g3_noisy.pdf",
   "dpi": 200,
   "encoding": "CCITTFaxDecode Group 3 one-dimensional (/K 0)",
-  "noise": 0.0015,
+  "noise": 0.003,
   "seed": 20261210,
   "lines": [
     "FAX",

@@ -257,14 +257,16 @@ fn floor_of(file: &str) -> (f64, f64) {
 /// `Saturday 10:00 to 16:00` | `Closed on public holidays` and `04_shadow`'s
 /// `Date: 18 October 2026` | `Bill to: Northwind Traders`, both between whole
 /// lines of the page; the other six read the same with the rule and without it
-/// (56 → 58 items over the nine pages). A threshold that split prose would raise
+/// (56 → 58 items over the nine pages, as measured on the single-block default
+// page mode; C278 changed `05_photo`'s reading afterwards). A threshold that
+// split prose would raise
 /// one of these counts and fail here by name.
 const PINNED_ITEMS: [(&str, usize); 10] = [
     ("01_flat.png", 6),
     ("02_skew.png", 6),
     ("03_backlit.png", 6),
     ("04_shadow.png", 6),
-    ("05_photo.jpg", 8),
+    ("05_photo.jpg", 6),
     ("06_rotated.jpg", 6),
     ("07_sideways.jpg", 6),
     ("08_upside_down.png", 6),
@@ -289,9 +291,10 @@ fn pinned_items(file: &str) -> usize {
 ///
 /// A count alone cannot see a boundary move: two lines can join one way and split
 /// another and leave six items either way. These are the texts, so a re-split
-/// fails by name and prints what it read. `05_photo.jpg`'s last two items are the
-/// junk the softest page leaves (`|`, `!`), held here as they are — the page's
-/// floor is what says they are not a lost line.
+/// fails by name and prints what it read. `05_photo.jpg` reads the page's six lines
+/// and nothing else: with page mode (C278) the softest page's two junk glyphs
+/// (`|`, `!`) and the stray colon in `CITY LIBRARY :` stopped being read, and the
+/// page's floor says the six lines are not a lost line.
 const PINNED_TEXTS: [(&str, &str); 10] = [
     (
         "01_flat.png",
@@ -316,8 +319,8 @@ const PINNED_TEXTS: [(&str, &str); 10] = [
     ),
     (
         "05_photo.jpg",
-        "city library : / opening hours / monday to friday 9:00 to 18:00 / saturday 10:00 to 16:00 \
-         / closed on public holidays / please return books on time. / | / !",
+        "city library / opening hours / monday to friday 9:00 to 18:00 / saturday 10:00 to 16:00 \
+         / closed on public holidays / please return books on time.",
     ),
     (
         "06_rotated.jpg",
@@ -835,7 +838,7 @@ fn a_200_dpi_g3_fax_page_reads_to_its_floor() {
     );
 }
 
-/// The fax page with the pixels a line drops: 0.15% of the page's pixels are
+/// The fax page with the pixels a line drops: 0.30% of the page's pixels are
 /// flipped, one bit each, by a fixed generator (`make_noisy_fax_page.py`).
 ///
 /// The noise costs the stored reading two lines: Tesseract finds a `;` after
@@ -889,7 +892,7 @@ fn a_noisy_200_dpi_g3_page_is_cleaned_by_the_pass() {
         despeckled.words,
     );
     println!(
-        "\nnoisy fax page (200 dpi, Group 3, 0.15% flipped) — {} lines",
+        "\nnoisy fax page (200 dpi, Group 3, 0.30% flipped) — {} lines",
         lines.len()
     );
     for (tag, exact, characters, words, text) in [

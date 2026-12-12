@@ -3,9 +3,9 @@
   "dpi": 200,
   "encoding": "CCITTFaxDecode Group 3 one-dimensional (/K 0)",
   "skew_degrees": 1.5,
-  "noise": 0.0015,
+  "noise": 0.003,
   "seed": 20261210,
-  "damage": "a 1.5 degree turn, then 0.15% of pixels flipped",
+  "damage": "a 1.5 degree turn, then 0.30% of pixels flipped",
   "lines": [
     "FAX",
     "To: City Library",

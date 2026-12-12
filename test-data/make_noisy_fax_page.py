@@ -5,11 +5,12 @@
 stream, and clean. A fax line is not clean. It drops pixels where the line
 faltered, and what arrives is the page with isolated black dots on the paper and
 white holes in the ink. This fixture is that page: the same A4 grid, same text,
-same encoding, with 0.15% of its pixels flipped by a fixed generator.
+same encoding, with 0.30% of its pixels flipped by a fixed generator.
 
-The density is chosen by measurement, as `fax_scan.png`'s was: at 0.05% the page
-reads perfectly either way, and at 0.15% the stored reading loses two lines to
-the specks. The test that reads this page
+The density is chosen by measurement, as `fax_scan.png`'s was: at 0.15% the page
+read perfectly as stored once the reader took the page's own blocks (page mode,
+C278), and at 0.30% the stored reading loses three of its eight lines to the
+specks while the pass recovers the page whole. The test that reads this page
 (`a_noisy_200_dpi_g3_page_is_cleaned_by_the_pass`) states what the stored reading
 loses and what the pass recovers.
 
@@ -33,8 +34,8 @@ PDF = HERE / "fax_200dpi_g3_noisy.pdf"
 LINES = HERE / "manifests" / "fax_200dpi_g3_noisy.json"
 
 #: The share of the pixels the line flips: the share at which the stored
-#: reading first loses two lines (C242's table).
-DENSITY = 0.0015
+#: reading still loses lines under the page's own segmentation (C278).
+DENSITY = 0.003
 #: The noise's seed, fixed so the fixture is reproducible.
 SEED = 20261210
 

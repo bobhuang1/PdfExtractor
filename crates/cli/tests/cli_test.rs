@@ -13334,7 +13334,9 @@ fn a_missing_language_is_refused_by_name_and_writes_no_document() {
 )]
 fn despeckle_recovers_words_a_faxed_scan_loses() {
     let ws = Workspace::new("fax");
-    let fixture = repository_root().join("test-data/fax_scan.png");
+    // The 4% page: the 2% one now reads `Invoice 12345` as stored under page
+    // mode, so it no longer costs the phrase this test measures (C278).
+    let fixture = repository_root().join("test-data/fax_scan_heavy.png");
     let bytes =
         std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
     let input = ws.write("fax_scan.png", &bytes);

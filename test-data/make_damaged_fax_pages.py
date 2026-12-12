@@ -9,7 +9,7 @@ flat — so a speck the turn softened and a line the turn moved are both the
 second and third pass's problem.
 
 * `fax_200dpi_g3_noisy_skewed` — the fax page turned 1.5 degrees, thresholded to
-  one bit, then 0.15% of its pixels flipped by a fixed generator: the density
+  one bit, then 0.30% of its pixels flipped by a fixed generator: the density
   `fax_200dpi_g3_noisy.pdf` was chosen at.
 * `fax_200dpi_g3_dropped_rows` — the clean page with 2.05% of its scanlines
   removed in pairs, which is what a fax line does when it falters: whole rows of
@@ -118,7 +118,7 @@ def main() -> None:
             "skew_degrees": NOISY_SKEW,
             "noise": DENSITY,
             "seed": 20261210,
-            "damage": "a 1.5 degree turn, then 0.15% of pixels flipped",
+            "damage": "a 1.5 degree turn, then 0.30% of pixels flipped",
         },
     )
     write(

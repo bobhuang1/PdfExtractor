@@ -399,8 +399,8 @@ struct Args {
     #[arg(long, default_value = "eng", value_name = "LANGS")]
     ocr_lang: String,
 
-    /// Tesseract page segmentation mode, 0–13 (the engine's own default when
-    /// absent; 6 is one block, 7 one line, 11 sparse text)
+    /// Tesseract page segmentation mode, 0–13 (3, the page mode, when absent;
+    /// 6 is one block, 7 one line, 11 sparse text)
     #[arg(long, value_parser = clap::value_parser!(u8).range(0..=13), value_name = "N")]
     psm: Option<u8>,
 

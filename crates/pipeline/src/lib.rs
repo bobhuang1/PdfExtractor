@@ -42,7 +42,7 @@ pub struct ConvertOptions<'a> {
     pub ocr: OcrMode,
     /// Tesseract language codes, already joined with `+` (`eng+deu`).
     pub ocr_lang: &'a str,
-    /// Tesseract page segmentation mode, 0–13.
+    /// Tesseract page segmentation mode, 0–13; `None` uses [`DEFAULT_PSM`].
     pub psm: Option<u8>,
     /// Replace the isolated pixels a fax leaves before recognising a page.
     ///
@@ -673,6 +673,18 @@ impl PagePicture<'_> {
 
 /// Start an OCR engine for one document.
 ///
+/// The page segmentation mode the reader gives Tesseract when the caller names
+/// none.
+///
+/// Tesseract's C API starts in one block (6), which reads a page as a single
+/// column of text: a heading set apart from its body is folded into the line
+/// below it, and the page's own blocks are never looked for (C265). Page mode
+/// (3) is the mode the engine's own command line uses, and it finds them. It
+/// was measured over the OCR corpus before it was made the default: nine pages
+/// read exactly as before, and the softest one stopped reading two junk glyphs
+/// and a stray colon (C278).
+pub const DEFAULT_PSM: u8 = 3;
+
 /// A mode Tesseract will not take leaves the engine on its own default; it is
 /// not a reason to lose the text. A language Tesseract cannot load is: the
 /// error names the `<lang>.traineddata` file and the install routes, and the
@@ -680,12 +692,11 @@ impl PagePicture<'_> {
 /// reading.
 fn new_ocr_engine(lang: &str, psm: Option<u8>) -> anyhow::Result<OcrEngine> {
     let mut engine = OcrEngine::new(lang)?;
-    if let Some(psm) = psm {
-        if let Err(err) = engine.set_psm(psm) {
-            tracing::warn!(
-                "page segmentation mode {psm} refused ({err}); keeping the engine's default"
-            );
-        }
+    let psm = psm.unwrap_or(DEFAULT_PSM);
+    if let Err(err) = engine.set_psm(psm) {
+        tracing::warn!(
+            "page segmentation mode {psm} refused ({err}); keeping the engine's default"
+        );
     }
     Ok(engine)
 }
