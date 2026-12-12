@@ -12663,3 +12663,12 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   cut is `size_changed`'s, not the label rule's — the sixth line's OCR box is
   20 px (7.68 pt) against 25 px (9.60 pt), 1.92 pt apart. The page is not kept;
   the candidate is to skip `size_changed` between two OCR lines.
+
+- **C277, the size rule skipped between two OCR lines, refused.** The six-line
+  page reads **4 items instead of 5** (the paragraph whole), but the corpus
+  breaks: `03_backlit.png` **6 → 3** (four body lines joined into one) and
+  `05_photo.jpg` **8 → 6**. Their lines are under 0.4 em apart, so the label rule
+  does not cut them, and their box heights differ by over half a point, so the
+  size rule was the only cut. The ratchet stayed green (71 of 72 rows) because
+  those references are our own reading; the quality floors caught it. Reverted;
+  layout 84, ocr_quality 13, corpus 18 pass.

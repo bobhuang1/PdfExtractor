@@ -1416,3 +1416,38 @@ entry; the generator and the image were written to `/tmp` and removed. The
 candidate this names is to skip `size_changed` between two OCR lines, as C264 did
 for the label gap, and measure it on the corpus's OCR rows: those rows are what
 would say whether it merges two lines that should stay apart.
+
+## C277 — the size rule skipped between two OCR lines, refused (2026-12-12)
+
+**Why.** C276 named this candidate: a scanned paragraph is cut by `size_changed`
+on the recogniser's box heights, so the paragaph rule could skip the size test
+between two OCR lines, as the label rule already does.
+
+**The change measured.** `size_changed` answered "no" when both lines carry
+`Span.ocr`, and the tree was rebuilt and read the same way as every other cycle.
+
+**The page it was built for.** The six-line page reads **4 items instead of 5**:
+the paragraph is whole and the three amounts stand apart. The goal was met there.
+
+**The pages it broke.** The corpus's OCR rows say the size rule is doing real
+work on two photographed pages:
+
+- `03_backlit.png`: **6 items → 3**. The four body lines join into one item:
+  `the warehouse closes at 17:30 today. safety briefing in room 12 at 14:00. wear
+  your badge in the yard. sign in at the gate before entry.`
+- `05_photo.jpg`: **8 items → 6**.
+
+Both fall through their recorded item counts, and `ocr_quality_test` fails by
+name on the first of them. Their lines sit under 0.4 em apart on the page's
+leading, so the label rule does not separate them, and their box heights differ
+by more than half a point, so the size rule was the only cut left. The corpus
+ratchet stayed green over 71 of 72 rows: those two references are our own
+reading, so a merge of this shape does not move a number the baseline keeps —
+the quality floors are what caught it.
+
+**Exit check failed, so nothing is kept.** The constant and the rule are
+unchanged; layout 84, `ocr_quality_test` 13 and the corpus report 18 pass on the
+reverted tree. What this leaves: the size rule cannot be dropped for OCR text
+alone. A rule that separates those pages' body lines by leading would have to
+know their leading, which is under the 0.4 em the label rule uses — the next
+measurement, if one is wanted, is that leading, not the size.
