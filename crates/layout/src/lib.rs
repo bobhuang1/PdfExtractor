@@ -70,8 +70,7 @@ pub struct Span {
     pub bold: bool,
     /// The run's text was read by OCR from the page's pixels, not taken from its
     /// own glyphs. A recogniser measures a line's size from the box it drew, and
-    /// that box moves with the page, so a rule that reads the size has to know
-    /// which lines it may not trust for one (see [`SHORT_LINE_GAP`]).
+    /// that box moves with the page, so its estimate is not the page's type.
     pub ocr: bool,
 }
 
@@ -146,17 +145,17 @@ pub enum Element {
 /// neighbouring column becomes its own run. Prose never approaches it.
 const RUN_GAP_EM: f64 = 1.5;
 
-/// Two short OCR lines at one edge with this much leading between them are two
-/// labels, not one paragraph.
+/// Two OCR lines at one edge with this much leading between them are two items,
+/// not one paragraph.
 ///
 /// A recogniser measures a line's size from the box it drew, and a deskew moves
-/// that box by a fraction of a point; the paragraph rule then breaks the pair at
-/// a half-point size change, which is the box's noise rather than the page's type
-/// (C249). The leading is the page's own and does not move with the turn. Only
-/// OCR lines take this rule: a form's caption rows are short lines on the same
-/// leading, and C252 measured the rule splitting `irs_f1040`'s form when it read
-/// every page instead of the ones OCR read.
-const SHORT_LINE_GAP: f64 = 0.4;
+/// that box by a fraction of a point; the paragraph rule then keeps the pair
+/// together on a half-point size change, which is the box's noise rather than the
+/// page's type (C249). The leading is the page's own and does not move with the
+/// turn. Only OCR lines take this rule: a form's caption rows are lines on the
+/// same leading, and C252 measured the rule splitting `irs_f1040`'s form when it
+/// read every page instead of the ones OCR read.
+const OCR_LABEL_GAP: f64 = 0.4;
 
 /// A longer cell than this makes a row prose: tables hold short entries, prose
 /// columns hold sentences, and the two are otherwise geometrically identical.
@@ -226,8 +225,6 @@ struct Cell {
     /// heading set beside another column's body text shares its baseline with
     /// non-bold cells, and the run it forms is still bold.
     bold: bool,
-    /// The cell's text came from OCR.
-    ocr: bool,
 }
 
 /// A baseline band: every span that shares a line on the page.
@@ -238,6 +235,8 @@ struct Row {
     /// Every span in the row was drawn rotated or sheared. Such a row is
     /// furniture — a margin stamp, a watermark — and never the document title.
     rotated: bool,
+    /// Every span in the row was read by OCR.
+    ocr: bool,
     /// The row's spans, left to right, so cell x positions are real geometry
     /// rather than a guess from character counts.
     cells: Vec<Cell>,
@@ -407,14 +406,15 @@ fn to_rows(spans: &[Span]) -> Vec<Row> {
                     text: s.text.trim().to_string(),
                     size: s.font_size,
                     bold: s.bold,
-                    ocr: s.ocr,
                 })
                 .collect();
             let rotated = row.iter().all(|s| s.rotated);
+            let ocr = row.iter().all(|s| s.ocr);
             Row {
                 bbox,
                 font_size,
                 rotated,
+                ocr,
                 cells,
             }
         })
@@ -788,7 +788,7 @@ fn finish_run(cells: &[&Cell], row: &Row, row_index: usize, cut: bool) -> Run {
         text: join_cells(cells, row.font_size),
         rotated: row.rotated,
         bold: cells.iter().all(|cell| cell.bold),
-        ocr: cells.iter().all(|cell| cell.ocr),
+        ocr: row.ocr,
         row: row_index,
         cut,
     }
@@ -2194,15 +2194,15 @@ fn paragraphs_in(
             && (next.bbox[0] - prev.bbox[0]).abs() <= COLUMN_TOLERANCE
             // Set on the title's own leading, not a heading below it.
             && next.bbox[1] - prev.bbox[3] <= 0.75 * prev.font_size;
-        // Two short OCR labels stacked at one edge are two items however close
-        // their estimated sizes are: the size is the recogniser's reading of the
-        // box, not the page's type, and the leading is the page's (C249).
+        // Two OCR lines stacked at one edge on the page's own leading are two
+        // items however close their estimated sizes are: the size is the
+        // recogniser's reading of the box, not the page's type (C249). No width
+        // test: the longest line of an OCR group is that group's full width, and
+        // on the fax page it is the `Date:` label itself.
         let stacked_labels = prev.ocr
             && next.ocr
-            && !full_width(prev)
-            && !full_width(next)
             && (next.bbox[0] - prev.bbox[0]).abs() <= COLUMN_TOLERANCE
-            && next.bbox[1] - prev.bbox[3] >= SHORT_LINE_GAP * prev.font_size;
+            && next.bbox[1] - prev.bbox[3] >= OCR_LABEL_GAP * prev.font_size;
         let line_break = ends_paragraph || indented || size_changed || stacked_labels;
         if (line_break && !title_continuation && !bold_continuation)
             || (bold_break && !bold_continuation)
@@ -2814,13 +2814,6 @@ mod tests {
         }
     }
 
-    fn ocr_span(text: &str, l: f64, t: f64, r: f64, b: f64, size: f64) -> Span {
-        Span {
-            ocr: true,
-            ..span(text, l, t, r, b, size)
-        }
-    }
-
     fn bold_span(text: &str, l: f64, t: f64, r: f64, b: f64, size: f64) -> Span {
         Span {
             bold: true,
@@ -2837,6 +2830,44 @@ mod tests {
             bold: false,
             ocr: false,
         }
+    }
+
+    /// A span whose text came from OCR.
+    fn ocr_span(text: &str, l: f64, t: f64, r: f64, b: f64, size: f64) -> Span {
+        Span {
+            ocr: true,
+            ..span(text, l, t, r, b, size)
+        }
+    }
+
+    /// The fax page's `Date:` and `Pages:` labels, as Tesseract gave them on the
+    /// 1.2-degree deskewed page: 8.64 pt apart, 0.83 em of leading on the
+    /// estimated 10.368 pt line. The sizes are 0.288 pt apart, so `size_changed`
+    /// keeps them together; only the OCR flag separates them (C264).
+    ///
+    /// The `Date:` line is the widest in its OCR group, so it is the group's own
+    /// full width; the rule must not ask it to be narrower.
+    #[test]
+    fn two_stacked_ocr_labels_are_two_items() {
+        let spans = vec![
+            ocr_span(
+                "Date: 10 December 2026",
+                56.52,
+                148.32,
+                210.60,
+                161.28,
+                10.368,
+            ),
+            ocr_span("Pages: 1", 56.16, 169.92, 106.92, 183.24, 10.656),
+        ];
+        assert_eq!(
+            texts(&analyze(&spans, [595.28, 841.89], &[]))
+                .into_iter()
+                .map(|(text, _)| text)
+                .collect::<Vec<String>>(),
+            vec!["Date: 10 December 2026".to_string(), "Pages: 1".to_string(),],
+            "two stacked OCR labels at one edge are two items"
+        );
     }
 
     /// A page of two columns 9 pt apart: `body` lines on each side, and then `crossing`
@@ -3266,14 +3297,11 @@ mod tests {
     /// two when deskewed, where it reported 12.384 and 13.536 pt for the same
     /// 12.24 pt type; `size_changed` breaks at half a point.
     ///
-    /// **This is the non-OCR case, and the rule keeps it.** Splitting any two
-    /// short lines at one edge costs the corpus seven documents when it reads
-    /// every page (`tracemonkey` rows only ours 97 → 536, 105 of them inside one
-    /// item of the reference's; `math_gan` `list_item` agreement 40 → 9), so the
-    /// rule landed for OCR lines only: see
-    /// [`two_stacked_ocr_labels_are_two_items`]. A line the page's own glyphs set
-    /// keeps the estimate's answer, and this test fails by name if the rule
-    /// reaches it.
+    /// **PDF lines keep this reading.** Splitting any two short lines at one edge
+    /// costs the corpus seven documents when it reads every page (`tracemonkey`
+    /// rows only ours 97 → 536, 105 of them inside one item of the reference's;
+    /// `math_gan` `list_item` agreement 40 → 9), so the estimate keeps its answer
+    /// at every size (C249, C252). OCR lines take the label rule instead (C264).
     #[test]
     fn a_size_estimated_from_a_box_splits_two_short_lines() {
         // The labels are not the point here — on a page of four lines the taller
@@ -3311,38 +3339,6 @@ mod tests {
             ],
             "the deskewed page's two labels are two items, on no more than their \
              size estimate"
-        );
-    }
-
-    /// Two short labels an OCR read stacked at one edge are two items, on their
-    /// leading rather than on the size the recogniser estimated from their boxes.
-    ///
-    /// The geometry is the stored 2-degree fax page's: `To:` and `From:` are
-    /// 0.53 em apart and reported at 11.520 and 11.808 pt — a fifth of a point,
-    /// which `size_changed` reads as one paragraph. The leading says they are
-    /// two. A line that runs to the leaf's edge is a wrapped line and not a
-    /// label, so the rule leaves it cut where the page wrapped it.
-    #[test]
-    fn two_stacked_ocr_labels_are_two_items() {
-        let spans = vec![
-            ocr_span("To: City Library", 60.5, 101.5, 152.6, 117.0, 11.520),
-            ocr_span("From: ACME Supplies", 61.2, 123.1, 189.7, 140.0, 11.808),
-            ocr_span("Date: 10 December 2026", 60.5, 144.7, 214.9, 160.2, 11.232),
-            ocr_span("Pages: 1", 59.8, 166.7, 110.2, 180.4, 9.504),
-        ];
-        let got: Vec<String> = texts(&analyze(&spans, [595.28, 841.89], &[]))
-            .into_iter()
-            .map(|(text, _)| text)
-            .collect();
-        assert_eq!(
-            got,
-            vec![
-                "To: City Library".to_string(),
-                "From: ACME Supplies".to_string(),
-                "Date: 10 December 2026".to_string(),
-                "Pages: 1".to_string(),
-            ],
-            "two stacked OCR labels followed the estimate instead of their leading"
         );
     }
 

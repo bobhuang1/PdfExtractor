@@ -90,7 +90,10 @@ const BASELINE_UPDATE: &str = "CORPUS_BASELINE";
 
 /// What a reader who opens the baseline file should know before changing it.
 const BASELINE_NOTE: &str = "The Compare mode's numbers per document, as measured by crates/cli/tests/\
-     corpus_report_test.rs over test-data/real with --ocr never. No document may get worse than this file: \
+     corpus_report_test.rs over test-data/real with --ocr never — except one row: \
+     `fax_200dpi_g3_skewed_2` has no text layer, so it is read with --ocr always --ocr-deskew and held \
+     to our own reading of it in test-data/golden/ours. A machine without English OCR data leaves \
+     that row out and keeps its entry. No document may get worse than this file: \
      more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, a lower reading order over ten \
      or more block pairs, a page count that moves either way, a form-widget count that moves either way, a styled-item count that moves either way, a furniture count that moves either way, fewer of the reference's placed items, or a form line placed as more rows (or \
      drawn as more page pictures) for the same items, or a lower answered or agreed count for a label \
@@ -434,7 +437,7 @@ fn ratchet(
     lines: &[Line],
     baseline: Option<&diff::Memory>,
     update: bool,
-    unbridged: &[String],
+    unread: &[String],
 ) -> Vec<String> {
     let path = baseline_path();
     let now: BTreeMap<String, diff::Numbers> = lines
@@ -447,12 +450,12 @@ fn ratchet(
         // A document this machine could not measure keeps what the file already
         // remembers: rewriting the baseline without LibreOffice must not forget
         // the readings the bridge produced somewhere else.
-        if !unbridged.is_empty() {
+        if !unread.is_empty() {
             if let Some(previous) = std::fs::read_to_string(&path)
                 .ok()
                 .and_then(|text| serde_json::from_str::<diff::Memory>(&text).ok())
             {
-                for name in unbridged {
+                for name in unread {
                     if let Some(numbers) = previous.documents.get(name) {
                         documents
                             .entry(name.clone())
@@ -517,17 +520,18 @@ fn ratchet(
         // is not a gap in the file: its numbers are remembered from the run that
         // had the bridge, and this run has no reading of the same kind to hold
         // them to.
-        if !now.contains_key(name) && !unbridged.contains(name) {
+        if !now.contains_key(name) && !unread.contains(name) {
             complaints.push(format!(
                 "{name}: in the baseline, but this run compared no such document"
             ));
         }
     }
-    if !unbridged.is_empty() {
+    if !unread.is_empty() {
         println!(
-            "{} document(s) left out for lack of LibreOffice, their baseline entries kept: {}",
-            unbridged.len(),
-            unbridged.join(", ")
+            "{} document(s) left out because this machine cannot read them as the baseline was \
+             measured, their entries kept: {}",
+            unread.len(),
+            unread.join(", ")
         );
     }
 
@@ -832,20 +836,27 @@ fn corpus_inputs() -> BTreeMap<String, PathBuf> {
     found
 }
 
-/// Every reference the corpus can be compared against, by stem, in a stable
-/// order.
+/// Every reading the corpus can be compared against, by stem, in a stable order.
+///
+/// Two folders: `docling/` holds Docling's conversions, and `ours/` holds our own
+/// reading of a document Docling has none for — the fax scan, whose page has no text
+/// layer.
 fn references() -> Vec<(String, PathBuf)> {
-    let directory = repository_root().join("test-data/golden/docling");
-    let mut found: Vec<(String, PathBuf)> = std::fs::read_dir(&directory)
-        .unwrap_or_else(|e| panic!("read {}: {e}", directory.display()))
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().and_then(|e| e.to_str()) == Some("json"))
-        .filter_map(|path| {
-            let stem = path.file_stem()?.to_string_lossy().into_owned();
-            Some((stem, path))
-        })
-        .collect();
+    let mut found = Vec::new();
+    for folder in ["docling", "ours"] {
+        let directory = repository_root().join("test-data/golden").join(folder);
+        found.extend(
+            std::fs::read_dir(&directory)
+                .unwrap_or_else(|e| panic!("read {}: {e}", directory.display()))
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| path.extension().and_then(|e| e.to_str()) == Some("json"))
+                .filter_map(|path| {
+                    let stem = path.file_stem()?.to_string_lossy().into_owned();
+                    Some((stem, path))
+                }),
+        );
+    }
     found.sort();
     found
 }
@@ -966,6 +977,30 @@ fn convert_corpus(cli: &Path, out: &Path, documents: &[(String, PathBuf)]) {
         "the conversion failed: {status} ({:?})",
         documents.iter().map(|(stem, _)| stem).collect::<Vec<_>>()
     );
+}
+
+/// The one corpus document whose page has no text layer: the fax scan.
+///
+/// Docling has no conversion of it, so its reference is our own reading, in
+/// `test-data/golden/ours`. Its text exists only through OCR, and the corpus run is
+/// `--ocr never`, so it is converted apart from that run.
+const OCR_ROW: &str = "fax_200dpi_g3_skewed_2";
+
+/// Convert the fax scan the way the OCR corpus reads it: `--ocr always --ocr-deskew`.
+///
+/// Returns false when this machine cannot read it — no English data for Tesseract.
+/// The row is then left out and its baseline entry kept, exactly as a document only
+/// the missing bridge can read keeps its entry.
+fn convert_scan(cli: &Path, out: &Path, input: &Path) -> bool {
+    let stem = input.file_stem().expect("a document with a name");
+    let output = out.join(format!("{}.json", stem.to_string_lossy()));
+    Command::new(cli)
+        .args(["-i", input.to_str().expect("a UTF-8 path")])
+        .args(["-o", output.to_str().expect("a UTF-8 path")])
+        .args(["--ocr", "always", "--ocr-deskew"])
+        .env("PDFE_CACHE_DIR", out.join("cache"))
+        .output()
+        .is_ok_and(|run| run.status.success())
 }
 
 /// A document only the bridge can read is left out of the conversion, not after
@@ -1147,8 +1182,22 @@ fn the_whole_corpus_compared_worst_first() {
     let inputs = corpus_inputs();
     let (documents, unbridged) = planned(&inputs);
     convert_corpus(&cli, &scratch.0, &documents);
+    // The fax scan is read apart: its page has no text layer, so the corpus's
+    // `--ocr never` run reads nothing from it. The OCR corpus reads it with
+    // `--ocr always --ocr-deskew`, and its row holds that reading.
+    let mut unread = unbridged.clone();
+    let scan_read = inputs
+        .get(OCR_ROW)
+        .is_some_and(|input| convert_scan(&cli, &scratch.0, input));
+    if !scan_read {
+        println!(
+            "skipping {OCR_ROW}: its page needs OCR, and this machine has no English data for it"
+        );
+        unread.push(OCR_ROW.to_string());
+    }
 
     let golden = repository_root().join("test-data/golden/docling");
+    let ours_dir = repository_root().join("test-data/golden/ours");
     // The gate, once, for the whole run: the memory beside those references and this
     // run's measurement (`--ocr never`, the same flag the conversion ran with). The
     // baseline is read here rather than inside the ratchet below because the session
@@ -1156,7 +1205,10 @@ fn the_whole_corpus_compared_worst_first() {
     // deliberately no memory to hold against: the run is what the file becomes.
     let update = matches!(std::env::var(BASELINE_UPDATE).as_deref(), Ok("update"));
     let baseline = (!update).then(|| read_baseline(&baseline_path()));
-    let session = gate::Session::with_memory(&golden, baseline.clone(), measurement());
+    let docling = gate::Session::with_memory(&golden, baseline.clone(), measurement());
+    // Our own readings are a folder of their own, so they need a gate of their own:
+    // the session finds a reference by the input's stem inside the folder it was given.
+    let own = gate::Session::with_memory(&ours_dir, baseline.clone(), measurement());
     let mut lines = Vec::new();
     let mut counted: BTreeMap<String, Headings> = BTreeMap::new();
     let mut missing = Vec::new();
@@ -1181,11 +1233,20 @@ fn the_whole_corpus_compared_worst_first() {
             skipped.push(stem.clone());
             continue;
         }
+        if stem == OCR_ROW && !scan_read {
+            skipped.push(stem.clone());
+            continue;
+        }
         let ours = scratch.0.join(format!("{stem}.json"));
         if !ours.exists() {
             missing.push(format!("{stem}: the conversion wrote no output"));
             continue;
         }
+        let session = if reference.starts_with(&ours_dir) {
+            &own
+        } else {
+            &docling
+        };
         let report = session.compare(&input.to_string_lossy(), &ours);
         assert_eq!(
             report.reference,
@@ -1692,7 +1753,7 @@ fn the_whole_corpus_compared_worst_first() {
         HEADING_BASELINE_FILE,
         lost.len()
     );
-    let regressions = ratchet(&lines, baseline.as_ref(), update, &unbridged);
+    let regressions = ratchet(&lines, baseline.as_ref(), update, &unread);
     assert!(
         regressions.is_empty(),
         "the corpus report is worse than the baseline in {} place(s), listed above.\n\

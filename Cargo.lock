@@ -3430,6 +3430,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "pdfextractor-doc-gate"
+version = "0.3.3"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "pdfextractor-doc-parser"
 version = "0.3.3"
 dependencies = [

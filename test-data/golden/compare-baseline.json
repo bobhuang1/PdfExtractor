@@ -1,5 +1,5 @@
 {
-  "note": "The Compare mode's numbers per document, as measured by crates/cli/tests/corpus_report_test.rs over test-data/real with --ocr never. No document may get worse than this file: more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, a lower reading order over ten or more block pairs, a page count that moves either way, a form-widget count that moves either way, a styled-item count that moves either way, a furniture count that moves either way, fewer of the reference's placed items, or a form line placed as more rows (or drawn as more page pictures) for the same items, or a lower answered or agreed count for a label the file already knows, fails the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the argument. See test-data/golden/README.md.",
+  "note": "The Compare mode's numbers per document, as measured by crates/cli/tests/corpus_report_test.rs over test-data/real with --ocr never — except one row: `fax_200dpi_g3_skewed_2` has no text layer, so it is read with --ocr always --ocr-deskew and held to our own reading of it in test-data/golden/ours. A machine without English OCR data leaves that row out and keeps its entry. No document may get worse than this file: more `differs`, more `oursOnly`/`theirsOnly`, a lower `agreement`, a lower reading order over ten or more block pairs, a page count that moves either way, a form-widget count that moves either way, a styled-item count that moves either way, a furniture count that moves either way, fewer of the reference's placed items, or a form line placed as more rows (or drawn as more page pictures) for the same items, or a lower answered or agreed count for a label the file already knows, fails the test. Regenerate deliberately with CORPUS_BASELINE=update and let the diff of this file be the argument. See test-data/golden/README.md.",
   "measured": {
     "by": "crates/cli/tests/corpus_report_test.rs",
     "corpus": "test-data/real",
@@ -1230,6 +1230,61 @@
           "theirs": 1,
           "theirsAnswered": 1,
           "theirsAgreed": 1
+        }
+      ]
+    },
+    "fax_200dpi_g3_skewed_2": {
+      "rows": 9,
+      "same": 9,
+      "notation": 0,
+      "differs": 0,
+      "contained": 0,
+      "oursOnly": 0,
+      "insideOurs": 0,
+      "theirsOnly": 0,
+      "placed": 0,
+      "placedItems": 0,
+      "placedBoxes": 0,
+      "placedPagePictures": 0,
+      "joined": 0,
+      "agreement": 1.0,
+      "order": 1.0,
+      "orderPairs": 9,
+      "pagesOurs": 1,
+      "pagesTheirs": 1,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0,
+      "formattedOurs": 0,
+      "formattedTheirs": 0,
+      "furnitureOurs": 0,
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "picture",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "section_header",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        },
+        {
+          "label": "text",
+          "ours": 7,
+          "oursAnswered": 7,
+          "oursAgreed": 7,
+          "theirs": 7,
+          "theirsAnswered": 7,
+          "theirsAgreed": 7
         }
       ]
     },

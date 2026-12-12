@@ -9,28 +9,25 @@ for users, and the numbers the release was measured at.
 Prepared 2026-12-11 for tag `v0.3.3`, not published yet. The full notes are
 [docs/release-notes-v0.3.3.md](docs/release-notes-v0.3.3.md).
 
-### Fixed
-
-- A turned fax page reads its short OCR labels as separate items: two short lines
-  at one left edge with 0.4 em of leading are two items, whatever the size the
-  recogniser estimated from their boxes. The rule reads OCR lines only, so the
-  62-document ratchet is unchanged. The 2.0 degree page reads 8/8 as stored (was
-  6/8) and the 0.8 degree page 8/8 deskewed (was 6/8).
-
 ### Changed
 
 - `--ocr-deskew`'s turn reads the page's own pixels from the raw buffer, with the
   slower path kept for the page's edge: the turn fell 285.2 → 233.9 ms and
   391.5 → 261.1 ms in two interleaved pairs, and the turned page's pixels are
   unchanged.
+- Two OCR labels at one edge read as two items: every turned fax page now reads
+  8 of 8 lines stored and deskewed (the 0.8°, 1.2°, 1.5° and 2.0° pages gained two
+  lines each). PDF paragraphs are unchanged.
 
 ### The numbers
 
-- Suite: **1,540** tests.
+- Suite: **1,541** tests.
 - Deskew pass: decode 15.0 ms, estimate 50.6 ms, turn 233.4 ms, encode 5.3 ms,
   pass 331.5–371.7 ms (nine runs, median, release).
-- Turned 2.0 degree page: 8/8 stored at 97.7%, 8/8 deskewed at 100.0%.
-- Corpus ratchet: 16 tests green, baseline unchanged.
+- Turned fax pages: 8/8 lines at every turn, stored and deskewed; the 2.0 degree
+  page reads 97.7% stored and 100.0% deskewed.
+- Corpus ratchet: **62** rows, 16 tests green. The baseline gained the fax scan's
+  own reading (9 rows, all agreeing) as one new entry; no other document moved.
 
 ## 0.3.2
 

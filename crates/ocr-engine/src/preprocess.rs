@@ -257,12 +257,7 @@ fn sample(image: &GrayImage, x: f64, y: f64) -> u8 {
         return value.round().clamp(0.0, 255.0) as u8;
     }
     let mut value = 0.0;
-    for (dx, dy, weight) in [
-        (0, 0, (1.0 - fx) * (1.0 - fy)),
-        (1, 0, fx * (1.0 - fy)),
-        (0, 1, (1.0 - fx) * fy),
-        (1, 1, fx * fy),
-    ] {
+    for (dx, dy, weight) in [(0, 0, w00), (1, 0, w10), (0, 1, w01), (1, 1, w11)] {
         let px = x0 + dx;
         let py = y0 + dy;
         let pixel = if px < 0 || py < 0 || px >= width as i64 || py >= height as i64 {

@@ -247,11 +247,42 @@ fn floor_of(file: &str) -> (f64, f64) {
         .unwrap_or_else(|| panic!("no floor recorded for {file}"))
 }
 
+/// The items each OCR page reads as today, pinned by name.
+///
+/// A joined pair lowers a count and a split raises it, and either is a change to
+/// the page's reading. The OCR label rule (C264) split `02_skew`'s
+/// `Saturday 10:00 to 16:00` | `Closed on public holidays` and `04_shadow`'s
+/// `Date: 18 October 2026` | `Bill to: Northwind Traders`, both between whole
+/// lines of the page; the other six read the same with the rule and without it
+/// (56 → 58 items over the nine pages). A threshold that split prose would raise
+/// one of these counts and fail here by name.
+const PINNED_ITEMS: [(&str, usize); 9] = [
+    ("01_flat.png", 6),
+    ("02_skew.png", 6),
+    ("03_backlit.png", 6),
+    ("04_shadow.png", 6),
+    ("05_photo.jpg", 8),
+    ("06_rotated.jpg", 6),
+    ("07_sideways.jpg", 6),
+    ("08_upside_down.png", 6),
+    ("fax_200dpi_g3_skewed_2.pdf", 8),
+];
+
+fn pinned_items(file: &str) -> usize {
+    PINNED_ITEMS
+        .iter()
+        .find(|(name, _)| *name == file)
+        .map(|(_, items)| *items)
+        .unwrap_or_else(|| panic!("no item count recorded for {file}"))
+}
+
 /// One page of the corpus, read and scored, before the report is assembled in
 /// the manifest's order.
 struct PageOutcome {
     file: String,
     condition: String,
+    /// How many text items the reading is made of.
+    items: usize,
     characters: f64,
     words: f64,
     char_floor: f64,
@@ -317,6 +348,7 @@ fn read_page(scratch: &Scratch, document: &Document) -> PageOutcome {
         doc["origin"]["mimetype"]
     );
 
+    let items = doc["texts"].as_array().map_or(0, |texts| texts.len());
     let recognized = doc["texts"]
         .as_array()
         .map(|texts| {
@@ -353,6 +385,7 @@ fn read_page(scratch: &Scratch, document: &Document) -> PageOutcome {
     PageOutcome {
         file: document.file.clone(),
         condition: document.condition.clone(),
+        items,
         characters,
         words,
         char_floor,
@@ -402,20 +435,26 @@ fn the_photographed_corpus_is_read_to_its_recorded_quality() {
     let mut rows = Vec::new();
     let (mut reference_chars, mut char_errors) = (0usize, 0usize);
     let (mut reference_words, mut word_errors) = (0usize, 0usize);
-    let mut total_words = 0usize;
     for outcome in outcomes.into_inner().expect("the outcome list") {
         let outcome = outcome.expect("every page was read");
         reference_chars += outcome.reference_length;
         char_errors += outcome.char_misses;
         reference_words += outcome.word_count;
         word_errors += outcome.word_misses;
-        total_words += outcome.word_count;
         if let Some(failure) = outcome.failure {
             failures.push(failure);
+        }
+        let recorded_items = pinned_items(&outcome.file);
+        if outcome.items != recorded_items {
+            failures.push(format!(
+                "{} ({}): {} item(s), recorded {} — the reading split or joined a line",
+                outcome.file, outcome.condition, outcome.items, recorded_items,
+            ));
         }
         rows.push((
             outcome.file,
             outcome.condition,
+            outcome.items,
             outcome.characters,
             outcome.words,
             outcome.char_floor,
@@ -429,15 +468,15 @@ fn the_photographed_corpus_is_read_to_its_recorded_quality() {
     println!(
         "\nOCRed page quality — {} page(s), {} reference words",
         rows.len(),
-        total_words
+        reference_words
     );
     println!(
-        "{:<30} {:>8} {:>8}  {:<46} {:>7}",
-        "document", "chars", "words", "condition", "floor"
+        "{:<30} {:>5} {:>8} {:>8}  {:<40} {:>7}",
+        "document", "items", "chars", "words", "condition", "floor"
     );
-    for (file, condition, characters, words, char_floor, word_floor) in &rows {
+    for (file, condition, items, characters, words, char_floor, word_floor) in &rows {
         println!(
-            "{file:<30} {:>7.1}% {:>7.1}%  {condition:<46} {:>3.0}/{:<3.0}",
+            "{file:<30} {items:>5} {:>7.1}% {:>7.1}%  {condition:<40} {:>3.0}/{:<3.0}",
             characters * 100.0,
             words * 100.0,
             char_floor * 100.0,
@@ -936,21 +975,22 @@ fn a_slightly_turned_fax_page_is_read_and_turned_flat() {
 
 /// The fax page turned 2.0 degrees (`make_skewed_fax_page.py`).
 ///
-/// The deskewed page must be clean, and no worse than the page as stored.
+/// The deskewed page must be clean, and no worse than the page as stored. No line
+/// count is held: the pass may read the page as stored or better, and a reading that
+/// improves the stored page still passes.
 ///
 /// As stored the reading invents an `ee` beside `fax` and holds 97.7% of the page's
 /// characters; turning the page flat removes it and holds 100.0%, with 8 of 8 lines both
 /// ways. Neither number is held as a gain: a later reading that removes the `ee` from the
 /// stored page improves that page, and this test still passes. C249 measured why the pair
 /// was unstable — the recogniser reports the same type at two sizes because the deskew
-/// moves the box it measured — and C255 read the leading instead, for OCR lines, so both
-/// readings now separate the labels.
+/// moves the box it measured — and the OCR label rule (C264) now separates it.
 #[test]
 #[cfg_attr(
     not(feature = "ocr"),
     ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
 )]
-fn a_two_degree_fax_page_gains_its_lines_back() {
+fn a_two_degree_fax_page_is_clean_and_no_worse_when_deskewed() {
     let manifest_path = repository_root().join("test-data/manifests/fax_200dpi_g3_skewed_2.json");
     let manifest: Value = serde_json::from_str(
         &std::fs::read_to_string(&manifest_path)
@@ -963,7 +1003,7 @@ fn a_two_degree_fax_page_gains_its_lines_back() {
         .expect("the page's own turn");
     assert!(
         (turned - 2.0).abs() < 1e-9,
-        "the fixture is the turn the pass earns its gain at, not {turned} degrees"
+        "the fixture is the 2.0 degree turn, not {turned} degrees"
     );
     let lines: Vec<String> = manifest["lines"]
         .as_array()
@@ -1060,12 +1100,11 @@ fn fax_manifest(path: &str) -> (f64, Vec<String>) {
 /// The fax page at the turns below the gain: 0.8, 1.2 and 1.5 degrees, pinned at
 /// what they read today.
 ///
-/// C248 measured these and found no line gain. The 0.8 degree page reads 8 of 8 both
-/// ways. The 1.2 and 1.5 degree pages read 8 of 8 as stored and **6 of 8** deskewed:
-/// `Date:` and `Pages:` stand under 0.4 em apart there, so the pass still joins them
-/// when it turns the page flat. That 6 is the number a paragraph rule has to move, and
-/// this test fails by name when it does, so the gain is recorded rather than passing
-/// silently. The pass also may not cost a word or a character at any of the three.
+/// C248 measured these six readings as 8/8, 6/8, 6/8, 6/8, 6/8, 6/8: a joined pair is
+/// one item, so the line count fell while every character was still read. The OCR label
+/// rule (C264) separates the `Date:` and `Pages:` pair, and every reading is now 8 of 8.
+/// This test fails by name when a reading changes. The pass also may not cost a word or
+/// a character at any of the three.
 #[test]
 #[cfg_attr(
     not(feature = "ocr"),
@@ -1074,9 +1113,9 @@ fn fax_manifest(path: &str) -> (f64, Vec<String>) {
 fn the_smaller_turns_read_their_recorded_lines() {
     let scratch = Scratch::new("small-turns");
     let mut failures = Vec::new();
-    // `(manifest, page, lines as stored, lines deskewed)`. The deskewed counts are the
-    // recorded 6 of 8 at 1.2 and 1.5 degrees: two lines `Date:` and `Pages:` stand
-    // under 0.4 em apart on those pages, and the pass joins them.
+    // `(manifest, page, lines as stored, lines deskewed)`. Every turn reads all eight
+    // lines both ways: the OCR label rule separates the `Date:` and `Pages:` pair, and
+    // a count below 8 is a join that came back.
     for (manifest, stem, stored_lines, deskewed_lines) in [
         (
             "test-data/manifests/fax_200dpi_g3_skewed_08.json",
@@ -1088,13 +1127,13 @@ fn the_smaller_turns_read_their_recorded_lines() {
             "test-data/manifests/fax_200dpi_g3_skewed_12.json",
             "fax_200dpi_g3_skewed_12.pdf",
             8,
-            6,
+            8,
         ),
         (
             "test-data/manifests/fax_200dpi_g3_skewed_15.json",
             "fax_200dpi_g3_skewed_15.pdf",
             8,
-            6,
+            8,
         ),
     ] {
         let (turned, lines) = fax_manifest(manifest);

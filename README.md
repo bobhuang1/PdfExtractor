@@ -1088,7 +1088,7 @@ document and what fell, so a fallen panel fails a build and not only a window:
 ```bash
 cargo run -p pdfextractor-cli -- -i test-data/real -o /tmp/out --ocr never \
   --compare test-data/golden/docling
-#   compare: test-data/golden/docling · memory: 61 document(s), measured with --ocr never
+#   compare: test-data/golden/docling · memory: 62 document(s), measured with --ocr never
 #   compare: test-data/real/EquationAsScientificNumbering.docx: 2 row(s), agreement 100.0% · at or above the whole ratchet
 #   … one line per document …
 #   compare: test-data/real/tracemonkey.pdf: 449 row(s), agreement 99.1%, order 85.2% of 183 pair(s) · at or above the whole ratchet

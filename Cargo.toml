@@ -28,6 +28,7 @@ members = [
   "crates/pipeline",
   "crates/cli",
   "crates/ui",
+  "crates/doc-gate",
 ]
 
 [workspace.package]

@@ -12439,7 +12439,8 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   against 12.384/13.536 pt; see C249 below. The widths stay as measured.)*
 - **The gain pinned where it happens.** `fax_200dpi_g3_skewed_2.pdf` (2.0 degrees, Group 3,
   `/Decode [1 0]`) reads 6/8 at 97.7% / 95.7% stored and **8/8 at 100.0% / 100.0%** deskewed, logged
-  2.00 degrees. `a_two_degree_fax_page_gains_its_lines_back` holds the gain and the angle.
+  2.00 degrees. The test then named `a_two_degree_fax_page_gains_its_lines_back` holds the gain and
+  the angle.
 - **The Tesseract-free guard.** The generator also writes each page's bilevel PNG.
   `a_bilevel_fax_turned_one_degree_is_read_as_one` reads it through `skew_angle` and requires
   1.0 ± 0.5 degrees without a recogniser, a CLI or a PDF; it also asserts the page is large enough
@@ -12494,8 +12495,8 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   23.7), the turn and encode at 289.7 (286.9) and the pass at **371.7 ms** (338.4): the 33.3 ms the
   coarse search saved was the estimate's whole share, and the turn did not move. Angles unchanged
   (1.00° on the page, bars `0, 2, −4.25, 5.75, 10`); `ocr_quality_test` **9 passed**.
-- **C253 — the 2-degree gain re-pinned on characters.** `a_two_degree_fax_page_gains_its_lines_back`
-  now holds `deskewed.characters > stored.characters + 0.01` instead of a line count: stored 97.7% /
+- **C253 — the 2-degree gain re-pinned on characters.** The test holds
+  `deskewed.characters > stored.characters + 0.01` instead of a line count: stored 97.7% /
   95.7% (the spurious `ee`), deskewed 100.0% / 100.0%, 2.3 points of margin. The 6/8 and 8/8 stay
   in the printed table. A paragraph rule that separates the pair on the stored page no longer fails
   it; losing the character gain does. `ocr_quality_test` **9 passed** (112 s).
@@ -12545,9 +12546,9 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
 - **C260 — the suite's pages read together, and the 2-degree pin made stable.** The
   photographed-corpus test reads up to four pages at a time and reports in manifest order:
   59.5 → **30.3 s** for that test, 111.4 → **104.5 s** for the suite, every number identical.
-  `a_two_degree_fax_page_gains_its_lines_back` now holds that the deskewed page is clean
-  (`FAX_FLOOR`) and no worse than the stored page in characters and words; the 1-point gain is no
-  longer asserted, so a stored reading that loses its `ee` passes. `ocr_quality_test` **10
+  `a_two_degree_fax_page_is_clean_and_no_worse_when_deskewed` now holds that the deskewed page is
+  clean (`FAX_FLOOR`) and no worse than the stored page in characters and words; the 1-point gain
+  is no longer asserted, so a stored reading that loses its `ee` passes. `ocr_quality_test` **10
   passed** (111.8 s).
 
 - **C255's plumbing priced.** The flag alone is four fields (`Span`, `Cell`, `Run`, `LogicalLine`),
@@ -12556,3 +12557,55 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   files, no dependency, one byte per span. With `stacked_labels` disabled, `corpus_report_test` is
   **16 passed** in 26.9 s and prints the pre-flag numbers (1,726 pairs, 341 contained, 485 only the
   reference's, 85 placed, headings 227 of 234). The flag itself costs the corpus nothing.
+
+### 2026-12-12 — C261: the leading rule removed, the flag kept
+
+- **The rule is out.** C255 landed `stacked_labels` with the OCR flag, but the request was
+  the flag only. `SHORT_LINE_GAP`, the rule's term in the paragraph break and its unit test
+  are removed. The flag is `Span.ocr` alone: set at the two OCR lanes, cleared for a text
+  layer's spans. The `Cell`, `Run` and `LogicalLine` copies are cut — nothing reads them.
+- **Review cuts on the unpushed commits.** `sample` now builds its four weights once and uses
+  them on both paths; the corpus test no longer counts the reference words twice; the split
+  history's pointer to C238 names `plan.md` rather than "below".
+- **The readings without it.** 0.8° stored 8/8, deskewed 6/8. 1.0° 8/8 both ways. 1.2° and
+  1.5° 6/8 both ways. 2.0° stored 6/8 at 97.7% / 95.7%, deskewed 8/8 at 100.0% / 100.0%.
+  `the_smaller_turns_read_their_recorded_lines` is re-pinned to these counts.
+- **Checks.** layout **82 passed**; `ocr_quality_test` **10 passed**; `corpus_report_test`
+  **16 passed** (26.7 s), baseline unchanged; fmt clean. Suite **1,539**.
+- **C262 — the fax scan in the Docling ratchet.** Our own reading of
+  `fax_200dpi_g3_skewed_2.pdf` (`--ocr always --ocr-deskew`: 1 page, 8 texts, 1 picture) is
+  committed in `test-data/golden/ours/` as the row's reference. The ratchet reads both folders
+  and converts the fax apart from the corpus's `--ocr never` run; without English OCR data it
+  leaves the row out and keeps the entry. The row holds 9 rows, all same, agreement 1.000,
+  order 1.000, 1 page. The baseline gained one entry and no other document moved; the heading
+  baseline gained the fax's 1 of 1. The run compares **62** documents, order over **1,735**
+  blocks, 341 contained, 485 only the reference's, 85 placed with 424 items, headings **228 of
+  235**; `corpus_report_test` **16 passed** (65.8 s), and 16 passed again with the row skipped
+  (28.1 s).
+- **C263 — the documentation gate made cheap.** A fresh clone's `documentation_test` was ~488 s:
+  it listed the workspace's tests (building every target, the desktop shell among them) and lived
+  in the CLI's package, whose dev-dependencies built 1.4 GB / 744 files first. The suite counts
+  moved to `suite_facts_test`, and both gates moved to `crates/doc-gate`, whose only dependency is
+  `serde_json`. Fresh clone: **12 s** total (0.09 s of test); warm: **0.10 s**. `suite_facts_test`
+  is **14.2 s** on the built tree and runs in the full gate. Suite **1,540**, crates **28**.
+- **C264 — two OCR labels at one edge are two items.** The fax's `Date:` and `Pages:` pair read
+  as one item at 1.2° and 1.5° (sizes 0.288 pt apart, 0.83 em of leading). A rule for OCR lines
+  only — one left edge, 0.4 em of leading — splits them; PDF lines keep their size rule (C252's
+  refusal). All five turns now read **8/8** stored and deskewed: 0.8° 8/8 / 8/8 (was 8/8 / 6/8),
+  1.2° and 1.5° 8/8 / 8/8 (was 6/8 both), 2.0° 8/8 / 8/8 (was 6/8 stored), the last at 97.7% /
+  100.0%. The ratchet is unchanged: its one OCR row reads the deskewed page, whose eight items it
+  already held — **16 passed** (74.1 s). layout **83 passed**; `ocr_quality_test` **10 passed**
+  (111.9 s); clippy and fmt clean. Suite **1,541**.
+- **C264 review.** The flag rides on the row, not on each cell, so it takes the steps `rotated`
+  takes; the constant is `OCR_LABEL_GAP` (the lines need not be short). Docs corrected: the 2.0°
+  and small-turn test docs said 6/8 where the page now reads 8/8, two cycle references named
+  C262, and the release notes and changelog counted one gained line where each page gained two.
+  Re-ran: layout **83**, `ocr_quality_test` **10** (111.0 s), ratchet **16** (70.5 s).
+- **C264 on the nine scans.** Read as the quality test reads them, with the rule and with it
+  switched off: **56 → 58 items**. Seven pages identical; `02_skew` split `Saturday 10:00 to
+  16:00` | `Closed on public holidays`, and `04_shadow` split `Date: 18 October 2026` | `Bill to:
+  Northwind Traders`. Both parts are whole lines, so the rule split labels and list lines, not
+  prose.
+- **C264 item pins.** The photographed-corpus test now holds each page's item count by name (6, 6,
+  6, 6, 8, 6, 6, 6; the fax 8) and prints it. A mutated pin (`02_skew` 6 → 7) failed by name; the
+  count was restored byte-identical (`cmp`).

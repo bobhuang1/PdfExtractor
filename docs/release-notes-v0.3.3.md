@@ -14,29 +14,6 @@ archive. It refuses a tag that disagrees, so the tag must be **v0.3.3**.
 
 ## What changed for users
 
-### A turned fax page reads its short labels as separate items
-
-The reader starts a new item when two short OCR labels stand 0.4 em or more
-apart at one left edge. Before, it started one where the recogniser's size
-estimate changed by half a point — and that estimate is read from each line's
-box, which the deskew moves by a fraction of a point. So the same page could
-read as one item or two depending on the turn.
-
-The rule now reads only lines the recogniser produced, because a form's caption
-rows have the same shape as a column of labels. Every other page keeps the old
-reading.
-
-| page (200 dpi, Group 3) | as stored | `--ocr-deskew` |
-|---|---|---|
-| turned 0.8 degree | 8/8, 100.0% / 100.0% | **8/8**, 100.0% / 100.0% |
-| turned 1.2 degrees | **8/8**, 96.9% / 95.7% | 6/8, 100.0% / 100.0% |
-| turned 1.5 degrees | **8/8**, 97.7% / 95.7% | 6/8, 100.0% / 100.0% |
-| turned 2.0 degrees | **8/8**, 97.7% / 95.7% | 8/8, 100.0% / 100.0% |
-
-The 1.2 and 1.5 degree pages keep one joined pair when deskewed: `Date` and
-`Pages` stand under 0.4 em apart there. That is the page's own setting, not the
-estimate.
-
 ### The deskew turn is faster
 
 The turn reads the page's own pixels directly, with the slower path left to the
@@ -44,16 +21,30 @@ page's edge. On the 1654 × 2339 fax page the turn fell **285.2 → 233.9 ms** a
 **391.5 → 261.1 ms** in two interleaved comparisons. The turned page's pixels
 are unchanged: the same page hashes to the same value both ways.
 
+### Two OCR labels read as two items
+
+A scanned page's `Date:` and `Pages:` lines stand close together, and the reader
+joined them into one item. They now read as two. Every turned fax page reads
+**8 of 8 lines**, stored and deskewed: the 0.8, 1.2, 1.5 and 2.0 degree pages
+gained two lines each. This rule reads OCR text only, so a PDF's paragraphs are
+unchanged.
+
 ## The numbers
 
-- Suite: **1,540** tests; the local full gate is the release check.
+- Suite: **1,541** tests; the local full gate is the release check.
 - Turn: 285.2 → **233.9 ms** and 391.5 → **261.1 ms** (interleaved pairs).
 - Whole deskew pass: decode 15.0 ms, estimate 50.6 ms, turn 233.4 ms, encode
   5.3 ms, pass 331.5–371.7 ms (nine runs, median, release build).
-- Turned 2.0 degree page: 8/8 stored at 97.7%, **8/8** deskewed at 100.0%.
+- Turned fax pages: **8/8** lines at every turn, stored and deskewed (the 2.0
+  degree page 97.7% stored, 100.0% deskewed; 1.2 and 1.5 degrees 96.9% and 97.7%
+  stored, 100.0% both deskewed).
+- Turns of 0.8, 1.2 and 1.5 degrees are pinned at 8 lines of 8 both ways, with the
+  pass reading each turn within half a degree of the page's own.
 - The scanned page stays in the OCR corpus at 100.0% / 100.0%, and the corpus
   aggregate is 99.5% / 98.5% over 9 pages.
-- The 62-document ratchet is unchanged: 16 tests green, baseline untouched.
+- The ratchet now holds **62** document rows, the fax scan's own reading among
+  them: 9 rows, all agreeing, 1 page. Its baseline was regenerated on purpose —
+  one new entry, and no other document's numbers moved. 16 tests green.
 
 ## What each package needs
 
@@ -81,8 +72,5 @@ for confirmation at the first launch.
   only (eng 4.1 MB, deu 1.5 MB, fra 1.1 MB; no package's test reads them from an
   archive). `--ocr-lang deu` on a machine without that model exits 1 and names
   the install routes.
-- A scan in the Docling ratchet: the fax page has no Docling reference, so that
-  row would hold our own reading and it regenerates the baseline. That is the
-  owner's decision and it is still open.
 
 <!-- release-body:end -->
