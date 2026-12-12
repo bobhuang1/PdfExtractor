@@ -1282,7 +1282,11 @@ are exactly the page's eight lines, and a reference edited to `Pages: 2` fails b
 name (`the fax's reference is not the page's own lines`), then is restored
 byte-identical (sha256 `21207bfd…`). Every OCR row gained the weaker referee
 `every_ocr_rows_reference_holds_its_pages_lines`: each manifest line's words must
-be in its reference.
+be in its reference. The OCR corpus's manifest is a second copy of the fax's
+eight lines, and it is what the quality test scores the page against, so it is
+held to the fixture manifest too: a `Pages: 1` edited to `Pages: 2` there fails
+by name (`the OCR corpus manifest and the fixture manifest disagree about the
+page's lines`), and the file was restored byte-identical.
 
 **C268 — a skip that must be asked for.** *First measurement:* the ratchet with
 an empty `TESSDATA_PREFIX`. *Result:* the row used to be skipped silently and the

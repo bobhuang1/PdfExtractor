@@ -12625,7 +12625,9 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   fails by name on the four pages that carry the line; restored byte-identical.
 - **C267, the referee.** The fax reference must be the manifest's eight lines, and
   `every_ocr_rows_reference_holds_its_pages_lines` holds each OCR row's reference
-  to its page's lines. A reference edited to `Pages: 2` fails by name.
+  to its page's lines. A reference edited to `Pages: 2` fails by name. The OCR
+  corpus manifest's copy of the eight lines is held to the fixture manifest, so
+  editing either side fails by name.
 - **C268, the skip.** Without English data the row now fails with the install
   routes and `PDFE_OCR_SKIP_SCAN=1`; the opt-out and `--no-default-features` keep
   the row out on purpose. 16/17 and 17 passing runs.

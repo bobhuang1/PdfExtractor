@@ -1243,6 +1243,11 @@ fn a_document_whose_name_lies_about_its_format_is_held() {
 /// reading: the gate would compare that reading with itself and pass. The
 /// fixture's manifest is the outside statement — the eight lines the page was
 /// drawn from — and the reference has to be exactly them, in order.
+///
+/// The OCR corpus's manifest carries the same eight lines, and it is what the
+/// quality test scores the page against. It is a second copy, so it is held to
+/// the first here: a line edited in either place — to make a worse reading look
+/// clean — fails by name, whichever side it was edited on.
 #[test]
 fn the_fax_rows_reference_is_the_pages_own_lines() {
     let manifest_path = repository_root().join(format!("test-data/manifests/{OCR_ROW}.json"));
@@ -1277,6 +1282,36 @@ fn the_fax_rows_reference_is_the_pages_own_lines() {
         read, expected,
         "{OCR_ROW}: the committed reference is not the page's own lines — the row would \
          compare a worse reading with itself and pass"
+    );
+
+    // The same lines again, in the manifest the quality test scores against.
+    let corpus_path = repository_root().join("test-data/photos/corpus.json");
+    let corpus = read_json(&corpus_path);
+    let scored: Vec<String> = corpus["documents"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{} names no documents", corpus_path.display()))
+        .iter()
+        .find(|document| {
+            document["file"]
+                .as_str()
+                .is_some_and(|file| Path::new(file).file_stem().is_some_and(|s| s == OCR_ROW))
+        })
+        .unwrap_or_else(|| panic!("{} names no {OCR_ROW}", corpus_path.display()))["lines"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{corpus_path:?} names no lines for {OCR_ROW}"))
+        .iter()
+        .map(|line| line.as_str().expect("a line").to_string())
+        .collect();
+    let expected_raw: Vec<String> = manifest["lines"]
+        .as_array()
+        .expect("the fixture's lines")
+        .iter()
+        .map(|line| line.as_str().expect("a line").to_string())
+        .collect();
+    assert_eq!(
+        scored, expected_raw,
+        "{OCR_ROW}: the OCR corpus manifest and the fixture manifest disagree about the \
+         page's lines — one of them would score or hold a worse reading as clean"
     );
 }
 
