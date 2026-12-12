@@ -936,13 +936,15 @@ fn a_slightly_turned_fax_page_is_read_and_turned_flat() {
 
 /// The fax page turned 2.0 degrees (`make_skewed_fax_page.py`).
 ///
-/// The pass earns **characters** on this page: as stored the reading invents an `ee`
-/// beside `fax` and holds 97.7% of the page's characters; turning the page flat removes
-/// it and holds 100.0%. The exact-line counts are printed beside that — 6/8 stored and
-/// 8/8 deskewed today — but they are not what this test holds. C249 measured the gap as
-/// two different size estimates for the same type, and only characters survive a rule
-/// that reads the leading instead: such a rule separates the same two lines on the
-/// stored page, so the line gap goes with the defect, and the character gain stays.
+/// The deskewed page must be clean, and no worse than the page as stored.
+///
+/// As stored the reading invents an `ee` beside `fax` and holds 97.7% of the page's
+/// characters; turning the page flat removes it and holds 100.0%, with 8 of 8 lines both
+/// ways. Neither number is held as a gain: a later reading that removes the `ee` from the
+/// stored page improves that page, and this test still passes. C249 measured why the pair
+/// was unstable — the recogniser reports the same type at two sizes because the deskew
+/// moves the box it measured — and C255 read the leading instead, for OCR lines, so both
+/// readings now separate the labels.
 #[test]
 #[cfg_attr(
     not(feature = "ocr"),
@@ -1001,27 +1003,27 @@ fn a_two_degree_fax_page_gains_its_lines_back() {
         (angle - turned).abs() <= 0.5,
         "a {turned} degree page was read as {angle:.2} degrees and turned by it"
     );
-    // The gain is the reading's, not its item count: a paragraph rule that removes the
-    // size estimate's instability removes the 6/8 against 8/8 with it, and what it
-    // leaves is the stored reading's spurious `ee` — 97.7% of the characters against
-    // 100.0%. This margin is what a stability rule may not cost.
-    //
     // Both readings have a floor of their own, because a difference alone is blind to
     // a page that falls on both sides: the stored reading at 90% still leaves the
-    // deskewed one a point ahead. The recorded pair is 97.7% against 100.0%, and the
-    // stored floor is the one C248 measured.
+    // deskewed one a point ahead. The stored floor is the one C248 measured — 97.7%
+    // today — and the deskewed page also holds the fax floor below.
     assert!(
         stored.characters >= 0.96 && deskewed.characters >= 0.99,
         "the readings' own floors: as stored {:.1}%, deskewed {:.1}%",
         stored.characters * 100.0,
         deskewed.characters * 100.0,
     );
+    // The pass may not lose a character or a word, whatever it gains. A later reading
+    // that removes the stored page's spurious `ee` improves the stored page rather than
+    // failing this test.
     assert!(
-        deskewed.characters > stored.characters + 0.01,
-        "the turn gained no character: as stored {:.1}%, deskewed {:.1}%\n  as stored: {}\n  \
-         deskewed:  {}",
+        deskewed.characters >= stored.characters && deskewed.words >= stored.words,
+        "the turn read less than the page as stored: as stored {:.1}%c / {:.1}%w, deskewed \
+         {:.1}%c / {:.1}%w\n  as stored: {}\n  deskewed:  {}",
         stored.characters * 100.0,
+        stored.words * 100.0,
         deskewed.characters * 100.0,
+        deskewed.words * 100.0,
         normalized(&stored.text),
         normalized(&deskewed.text),
     );

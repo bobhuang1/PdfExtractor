@@ -12539,3 +12539,11 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   59.5 s to **30.3 s** (two readers: 39.7 s) and the whole suite from 111.4 s to **104.5 s**, with
   every printed number identical; the test builds its report in manifest order.
 - **Checks.** fmt and clippy clean; suite **1,540**.
+
+- **C260 — the suite's pages read together, and the 2-degree pin made stable.** The
+  photographed-corpus test reads up to four pages at a time and reports in manifest order:
+  59.5 → **30.3 s** for that test, 111.4 → **104.5 s** for the suite, every number identical.
+  `a_two_degree_fax_page_gains_its_lines_back` now holds that the deskewed page is clean
+  (`FAX_FLOOR`) and no worse than the stored page in characters and words; the 1-point gain is no
+  longer asserted, so a stored reading that loses its `ee` passes. `ocr_quality_test` **10
+  passed** (111.8 s).

@@ -937,6 +937,11 @@ does.
 **Checks.** `ocr_quality_test` **9 passed** (112 s): the 1.0° page reads 8/8 both ways, the 2.0° page
 6/8 at 97.7% stored and 8/8 at 100.0% deskewed, aggregate **99.5% / 98.5%** over 9 pages.
 
+**Re-pinned again (C260).** The one-point gain is no longer held. The test asks the deskewed page
+to be clean (it holds `FAX_FLOOR`) and no worse than the stored page in characters and words. A
+later reading that removes the stored page's `ee` improves the stored reading and still passes;
+losing a character or a word to the turn fails.
+
 ## C254 — the search cut back to one sweep (2026-12-11)
 
 **Why.** C250's coarse-then-fine search saved the estimate, but the pass kept the turn's 290 ms; the
@@ -1064,3 +1069,21 @@ silently unturned page. No build.
 must hold our own reading (its eight items, labels and order) in the baseline. That regenerates
 `compare-baseline.json`, which the repository's own rule leaves to the owner. **Open, waiting for
 that decision.**
+
+## C260 — the suite's pages read together, and the 2-degree pin made stable (2026-12-11)
+
+**Why.** Two loose ends from C255 and C257: the photographed-corpus test ran its nine pages one
+after another, and the 2-degree test still held a one-point gain, which a reading that improves the
+stored page would fail.
+
+**The suite.** The test reads up to four pages at a time and builds its report in manifest order.
+Its own wall time fell **59.5 → 30.3 s** (two readers: 39.7 s) and the whole suite **111.4 →
+104.5 s**, with every printed number identical.
+
+**The pin.** `a_two_degree_fax_page_gains_its_lines_back` now holds two things: the deskewed page
+is clean (`FAX_FLOOR`) and it is not below the stored page by a character or a word. The recorded
+readings are unchanged — stored 97.7% / 95.7% with the `ee`, deskewed 100.0% / 100.0%, 8/8 both
+ways — but the 1-point gain is no longer the test's subject. A stored reading that loses its `ee`
+passes; a turn that loses a character or a word fails.
+
+**Checks.** `ocr_quality_test` **10 passed** (111.8 s); fmt and clippy clean.
