@@ -12630,7 +12630,9 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   editing either side fails by name.
 - **C268, the skip.** Without English data the row now fails with the install
   routes and `PDFE_OCR_SKIP_SCAN=1`; the opt-out and `--no-default-features` keep
-  the row out on purpose. 16/17 and 17 passing runs.
+  the row out on purpose. 16/17 and 17 passing runs. Each row left out says so by
+  name, and the report ends `the ratchet held 61 of 72 row(s): 61 compared, 11
+  skipped` — 71 of 72 with the data.
 - **C269, noisy and skewed.** Stored **7/8 at 96.2% / 91.3%** (`ee`, `.`);
   despeckled **8/8 at 97.7%** (the `ee` left); deskewed **8/8 at 98.5%** (the `.`
   left); **both 8/8 at 100.0% / 100.0%**.

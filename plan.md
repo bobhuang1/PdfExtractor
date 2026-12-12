@@ -1295,6 +1295,17 @@ variable**; `PDFE_OCR_SKIP_SCAN=1` skips on purpose and keeps the entry, like
 `DOCLING_SKIP_ORACLE`. Without English data: **16 passed, 1 failed** by the new
 sentence; with the opt-out and with `--no-default-features`: **17 passed**.
 
+**The skip is now said, and the run counts what it held.** Each row the opt-out
+leaves out prints `skipping 01_flat: its page was left out on purpose
+(PDFE_OCR_SKIP_SCAN=1) — the row is not held, and its baseline entry is kept`, and
+the report ends `the ratchet held 61 of 72 row(s): 61 compared, 11 skipped`. The
+count is the corpus's references, not the baseline's 71 entries: `invoice_scan`, a
+plain image the report has never read, is the seventy-second. Measured both ways:
+with English data **71 of 72, 1 skipped**; with an empty `TESSDATA_PREFIX` and the
+opt-out **61 of 72, 11 skipped**. The compare gate runs the report with
+`--nocapture`, so the CI log carries the number; a plain `cargo test` hides it with
+the rest of the report.
+
 **C269 — a page that is noisy and skewed.** *First measurement:* a fax page
 turned 1.5 degrees and then given 0.15% flipped pixels, read four ways. *Result:*
 as stored **7/8 at 96.2% / 91.3%** with a stray `ee` and a `.`; despeckled alone

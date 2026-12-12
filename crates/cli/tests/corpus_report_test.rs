@@ -88,8 +88,10 @@ const MAX_LISTED_ROWS: usize = 2000;
 /// The environment variable that rewrites the baseline instead of checking it.
 const BASELINE_UPDATE: &str = "CORPUS_BASELINE";
 
-/// The environment variable that leaves the fax row out instead of failing when
-/// this machine has no English OCR data.
+/// The environment variable that leaves the OCR rows out instead of failing when
+/// this machine has no English OCR data. A row it leaves out is said so by name,
+/// and the run ends by counting what it held, so a run that read 61 of 72 rows
+/// cannot read as green.
 const SCAN_SKIP: &str = "PDFE_OCR_SKIP_SCAN";
 
 /// What a reader who opens the baseline file should know before changing it.
@@ -1482,6 +1484,20 @@ fn the_whole_corpus_compared_worst_first() {
             continue;
         }
         if scan_read.get(&stem).is_some_and(|read| !*read) {
+            // The rows above already said why the page was not read; this line says
+            // what it costs — the row is not held — and which switch asked for it, so a
+            // run that leaves a row out cannot look like one that held it.
+            let why = if matches!(
+                std::env::var(SCAN_SKIP).unwrap_or_default().trim(),
+                "1" | "true" | "yes"
+            ) {
+                format!("its page was left out on purpose ({SCAN_SKIP}=1)")
+            } else {
+                "this build has no `ocr` feature, so its page cannot be read".to_string()
+            };
+            println!(
+                "skipping {stem}: {why} — the row is not held, and its baseline entry is kept"
+            );
             skipped.push(stem.clone());
             continue;
         }
@@ -1888,6 +1904,16 @@ fn the_whole_corpus_compared_worst_first() {
         references().len()
     );
     assert!(lines.len() >= 30, "the corpus is bigger than this");
+    // How much of the ratchet this run actually held, said in one line: a run that
+    // held 61 of 71 rows must read as 61 of 71, not as green.
+    println!();
+    println!(
+        "the ratchet held {} of {} row(s): {} compared, {} skipped",
+        lines.len(),
+        references().len(),
+        lines.len(),
+        skipped.len()
+    );
     for line in &lines {
         assert_eq!(
             line.rows,
