@@ -1057,33 +1057,44 @@ fn fax_manifest(path: &str) -> (f64, Vec<String>) {
     (turned, lines)
 }
 
-/// The fax page at the turns below the gain: 0.8, 1.2 and 1.5 degrees.
+/// The fax page at the turns below the gain: 0.8, 1.2 and 1.5 degrees, pinned at
+/// what they read today.
 ///
-/// C248 measured these and found no line gain — the pass either reads the page as
-/// stored or joins two lines into one item, with every word still there. That is the
-/// behaviour to keep: the pass may not cost a word at a turn where it earns no line.
-/// (The 1.2 and 1.5 degree pages join `Date:` and `Pages:` at 0.4 em of leading, which
-/// is why they are not expected to gain.)
+/// C248 measured these and found no line gain. The 0.8 degree page reads 8 of 8 both
+/// ways. The 1.2 and 1.5 degree pages read 8 of 8 as stored and **6 of 8** deskewed:
+/// `Date:` and `Pages:` stand under 0.4 em apart there, so the pass still joins them
+/// when it turns the page flat. That 6 is the number a paragraph rule has to move, and
+/// this test fails by name when it does, so the gain is recorded rather than passing
+/// silently. The pass also may not cost a word or a character at any of the three.
 #[test]
 #[cfg_attr(
     not(feature = "ocr"),
     ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
 )]
-fn the_smaller_turns_lose_nothing_to_the_pass() {
+fn the_smaller_turns_read_their_recorded_lines() {
     let scratch = Scratch::new("small-turns");
     let mut failures = Vec::new();
-    for (manifest, stem) in [
+    // `(manifest, page, lines as stored, lines deskewed)`. The deskewed counts are the
+    // recorded 6 of 8 at 1.2 and 1.5 degrees: two lines `Date:` and `Pages:` stand
+    // under 0.4 em apart on those pages, and the pass joins them.
+    for (manifest, stem, stored_lines, deskewed_lines) in [
         (
             "test-data/manifests/fax_200dpi_g3_skewed_08.json",
             "fax_200dpi_g3_skewed_08.pdf",
+            8,
+            8,
         ),
         (
             "test-data/manifests/fax_200dpi_g3_skewed_12.json",
             "fax_200dpi_g3_skewed_12.pdf",
+            8,
+            6,
         ),
         (
             "test-data/manifests/fax_200dpi_g3_skewed_15.json",
             "fax_200dpi_g3_skewed_15.pdf",
+            8,
+            6,
         ),
     ] {
         let (turned, lines) = fax_manifest(manifest);
@@ -1110,6 +1121,18 @@ fn the_smaller_turns_lose_nothing_to_the_pass() {
                 "{turned} degrees: the pass read {angle:.2} and turned by it"
             ));
         }
+        if stored.exact != stored_lines || deskewed.exact != deskewed_lines {
+            failures.push(format!(
+                "{turned} degrees: stored {}/{}, deskewed {}/{} — recorded {stored_lines}/{n} \
+                 and {deskewed_lines}/{n}; the reading changed, so re-pin this row if it is \
+                 better",
+                stored.exact,
+                lines.len(),
+                deskewed.exact,
+                lines.len(),
+                n = lines.len(),
+            ));
+        }
         if deskewed.words + 1e-9 < stored.words || deskewed.characters + 1e-9 < stored.characters {
             failures.push(format!(
                 "{turned} degrees: the pass lost a word or a character: as stored \
@@ -1123,7 +1146,7 @@ fn the_smaller_turns_lose_nothing_to_the_pass() {
     }
     assert!(
         failures.is_empty(),
-        "the deskew pass cost a reading at a small turn:\n\n{}",
+        "the deskew pass did not read the small turns as recorded:\n\n{}",
         failures.join("\n\n")
     );
 }

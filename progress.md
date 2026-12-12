@@ -12522,10 +12522,12 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   passed**, ratchet **16 passed with the baseline unchanged**, `ocr_quality_test` **10 passed**.
 - **C256 — the three smaller turns pinned.** `_08`, `_12` and `_15` fixtures with manifests; the
   1.0/2.0 pages and the guard's PNG regenerate byte-identical.
-  `the_smaller_turns_lose_nothing_to_the_pass` holds the angle (±0.5°) and that the pass costs no
-  character or word. Readings: 0.8° 8/8 both ways at 100.0% / 100.0%; 1.2° stored 8/8 at 96.9% /
-  95.7%, deskewed 6/8 at 100.0% / 100.0%; 1.5° stored 8/8 at 97.7% / 95.7%, deskewed 6/8 at 100.0%
-  / 100.0%.
+  `the_smaller_turns_read_their_recorded_lines` holds the angle (±0.5°), the exact-line counts as
+  recorded (8/8 and 8/8 at 0.8°; 8/8 and **6/8** at 1.2° and 1.5°, where `Date:`/`Pages:` stand
+  under 0.4 em apart), and that the pass costs no character or word. Readings: 0.8° 8/8 both ways
+  at 100.0% / 100.0%; 1.2° stored 8/8 at 96.9% / 95.7%, deskewed 6/8 at 100.0% / 100.0%; 1.5°
+  stored 8/8 at 97.7% / 95.7%, deskewed 6/8 at 100.0% / 100.0%. A paragraph rule that separates the
+  pair moves the 6 and fails by name, so the gain is recorded.
 - **C257 — the turn priced and cheaper.** Nine-run medians: decode 15.0 ms, estimate 50.6, turn
   **233.4**, encode 5.3, pass 331.5–371.7 ms; the turn is 70–78% of the pass. `sample` now reads
   the page's own pixels from the raw buffer, with the old path only at the edge. Interleaved pairs:

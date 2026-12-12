@@ -1019,9 +1019,12 @@ later change could lose a word there silently.
 
 **What changed.** `make_skewed_fax_page.py` writes `fax_200dpi_g3_skewed_08`, `_12` and `_15` with
 their manifests; the 1.0 and 2.0 degree pages and the guard's PNG regenerate byte-identical.
-`the_smaller_turns_lose_nothing_to_the_pass` reads each as stored and deskewed and holds three
-things: the logged angle is within half a degree of the page's turn, the deskewed reading is not
-below the stored one by a character or a word, and it prints both rows.
+`the_smaller_turns_read_their_recorded_lines` reads each as stored and deskewed and holds three
+things: the logged angle is within half a degree of the page's turn; the exact-line counts are the
+recorded ones — 8/8 and 8/8 at 0.8 degrees, 8/8 and **6/8** at 1.2 and 1.5, where `Date:` and
+`Pages:` stand under 0.4 em apart; and the deskewed reading is not below the stored one by a
+character or a word. A paragraph rule that separates that pair moves the 6, so the test fails by
+name and the gain is recorded rather than passing silently.
 
 **The readings.** 0.8°: 8/8 at 100.0% / 100.0% both ways. 1.2°: stored 8/8 at 96.9% / 95.7%,
 deskewed 6/8 at 100.0% / 100.0%. 1.5°: stored 8/8 at 97.7% / 95.7%, deskewed 6/8 at 100.0% /
