@@ -16,10 +16,11 @@ it guards the rule's edge. `11_flat_300dpi.png` is the `01_flat.png` page drawn 
 **300 dpi** — twice the pixels, the same points — because every other drawn page
 is 150 dpi and the layout reads box heights and gaps in points.
 
-`10_columns.png` is a **two-column** page, and it is
-not in the quality corpus: its reading splices the lines the two columns share a
-baseline with, and a floor would record that defect as quality. Its own test
-pins the splice instead.
+`10_columns.png` is a **two-column** page. It is not in the quality corpus — its
+nine lines are pinned by their own test rather than a floor — and it reads as
+nine whole lines since C290: the page is cut at the band between its columns
+before recognition, because the recogniser returns one line per row with both
+columns already joined.
 
 | File | Page | Condition |
 |---|---|---|

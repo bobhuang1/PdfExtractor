@@ -90,9 +90,9 @@ for confirmation at the first launch.
 
 ## What is not in this release
 
-- A scanned page in two columns is read line by line across the gutter: eight
-  column lines come out as five items, two of them spliced. That is the column
-  model the plan still has open.
+- A scanned page in **three or more columns** is read across the gutters: the
+  cut finds one band down the middle, so a page of three columns is still joined
+  where it crosses the others.
 
 - The seven `.doc` pictures that are metafiles or drawn shapes: no renderer is
   in the build, so they are still empty.

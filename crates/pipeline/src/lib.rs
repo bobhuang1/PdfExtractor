@@ -1239,7 +1239,7 @@ fn convert_pdf(
                     }
                 }
                 let bytes = straightened.as_deref().unwrap_or(bytes);
-                match engine.recognize(bytes) {
+                match engine.recognize_page(bytes) {
                     Ok(result) => {
                         if result.lines.is_empty() {
                             tracing::debug!("OCR found no text on page {}", page.page_no);
@@ -3358,7 +3358,7 @@ fn convert_image(
             }
         }
         let pixels = straightened.as_deref().unwrap_or(pixels);
-        let result = match engine.recognize(pixels) {
+        let result = match engine.recognize_page(pixels) {
             Ok(result) => result,
             Err(err) => {
                 // A page that cannot be read is a page with no text, not a

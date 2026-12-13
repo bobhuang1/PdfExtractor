@@ -12760,3 +12760,10 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   turns a page that far without the flag; the flag keeps 0.5, and
   `--ocr-no-deskew` removes the turn. No row turns (4.00° is the most turned),
   floors 13 passed, ratchet 73 of 73.
+
+- **C290, the two-column cut, kept.** A 25 px band at x = 636–661 separates the
+  columns of `10_columns.png`; cropped there, the halves read 5 + 4 whole lines.
+  The engine finds such a band (middle half, 1% ink, a fiftieth wide, ink on both
+  sides) and cuts before recognition. The page now reads nine whole lines in
+  column order; `09_prose` is the only corpus page cut, with the same four items;
+  floors 13 passed, ratchet 73 of 73.

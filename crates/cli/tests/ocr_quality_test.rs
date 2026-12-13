@@ -1743,14 +1743,12 @@ fn a_lost_scanline_costs_a_character_and_no_pass_brings_it_back() {
 /// is what that model would replace: the four lines a column shares a baseline with
 /// the other column's are read as one item each, so eight column lines are five
 /// items — the heading, two spliced pairs and two whole lines. The note is C125's
-/// shape, a defect pinned so a column model changes it deliberately and by name;
-/// the ground truth is nine lines, and the test says where each one went.
+/// A page set in two columns is cut at the band between them before
+/// recognition, so each printed line is one item (C290). Tesseract returns one
+/// line per row, which used to give five items for nine lines, two of them
+/// holding a left line and the right line beside it.
 #[test]
-#[cfg_attr(
-    not(feature = "ocr"),
-    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
-)]
-fn a_scanned_two_column_page_splices_its_columns() {
+fn a_scanned_two_column_page_is_read_as_whole_lines() {
     let source = repository_root().join("test-data/photos/10_columns.png");
     let scratch = Scratch::new("columns");
     let doc = convert_path(&scratch, &source, "columns");
@@ -1763,10 +1761,14 @@ fn a_scanned_two_column_page_splices_its_columns() {
 
     let expected = [
         "harbour logistics",
-        "the north gate opens at six and closes at room twelve, and attendance is recorded.",
-        "ten. drivers sign in at the gatehouse and loads over twenty tonnes use the west",
-        "collect a badge before entering the yard. entrance, where the weighbridge stands.",
-        "a safety briefing runs every monday in report damage to the duty manager.",
+        "the north gate opens at six and closes at",
+        "ten. drivers sign in at the gatehouse and",
+        "collect a badge before entering the yard.",
+        "a safety briefing runs every monday in",
+        "room twelve, and attendance is recorded.",
+        "loads over twenty tonnes use the west",
+        "entrance, where the weighbridge stands.",
+        "report damage to the duty manager.",
     ];
     println!(
         "\ntwo-column scanned page — {} item(s) for nine lines",
@@ -1778,17 +1780,14 @@ fn a_scanned_two_column_page_splices_its_columns() {
 
     assert_eq!(
         items, expected,
-        "the two-column page's reading moved: a column model would read the lines \
-         column by column, and this pin is the splice it replaces"
+        "the two-column page's reading moved: the nine printed lines, column by \n         column"
     );
-    // The splice, stated as the fact it is: two items each hold one line of the
-    // left column and the line beside it in the right. A column model makes this
-    // zero, which fails the pin above and says what changed.
+    // No item may hold a line of each column: that is the splice the cut removes.
     let spliced = items
         .iter()
         .filter(|item| {
             item.contains("closes at room twelve") || item.contains("gatehouse and loads")
         })
         .count();
-    assert_eq!(spliced, 2, "the two spliced items: {items:?}");
+    assert_eq!(spliced, 0, "a spliced item is back: {items:?}");
 }

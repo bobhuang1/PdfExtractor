@@ -420,6 +420,126 @@ impl OcrEngine {
     }
 }
 
+impl OcrEngine {
+    /// Recognise a page, cutting it at a column band first when it has one.
+    ///
+    /// Tesseract returns one line per row, so a page set in two columns comes
+    /// back with each line holding a line of the left column and the line beside
+    /// it (C279). A near-empty vertical band down the middle with ink on both
+    /// sides is a column gap: the page is cut there, each half is read on its
+    /// own, and the right half's boxes move back by the cut. A page with no such
+    /// band is read as one, unchanged.
+    pub fn recognize_page(&mut self, image_bytes: &[u8]) -> Result<OcrResult> {
+        #[cfg(feature = "tesseract")]
+        {
+            if let Some((cut, left, right)) = split_at_column_band(image_bytes) {
+                let mut result = self.recognize(&left)?;
+                let right = self.recognize(&right)?;
+                result.lines.extend(right.lines.into_iter().map(|mut line| {
+                    line.bbox = offset_bbox(line.bbox, cut);
+                    line
+                }));
+                result.words.extend(right.words.into_iter().map(|mut word| {
+                    word.bbox = offset_bbox(word.bbox, cut);
+                    word
+                }));
+                result.text = result
+                    .lines
+                    .iter()
+                    .map(|line| line.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                return Ok(result);
+            }
+            self.recognize(image_bytes)
+        }
+        #[cfg(not(feature = "tesseract"))]
+        {
+            self.recognize(image_bytes)
+        }
+    }
+}
+
+/// A box moved right by the width of the half before it.
+#[cfg(feature = "tesseract")]
+fn offset_bbox(bbox: [i32; 4], dx: u32) -> [i32; 4] {
+    [bbox[0] + dx as i32, bbox[1], bbox[2] + dx as i32, bbox[3]]
+}
+
+/// The two halves of a page set in two columns, and the x it is cut at.
+#[cfg(feature = "tesseract")]
+fn split_at_column_band(image_bytes: &[u8]) -> Option<(u32, Vec<u8>, Vec<u8>)> {
+    let image = image::load_from_memory(image_bytes).ok()?.to_luma8();
+    let cut = column_band(&image)?;
+    let (width, height) = image.dimensions();
+    let left = image::imageops::crop_imm(&image, 0, 0, cut, height).to_image();
+    let right = image::imageops::crop_imm(&image, cut, 0, width - cut, height).to_image();
+    Some((cut, to_png(left)?, to_png(right)?))
+}
+
+/// A grey half-page as the PNG the engine takes.
+#[cfg(feature = "tesseract")]
+fn to_png(image: image::GrayImage) -> Option<Vec<u8>> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageLuma8(image)
+        .write_to(&mut out, image::ImageFormat::Png)
+        .ok()?;
+    Some(out.into_inner())
+}
+
+/// The x a two-column page is cut at, when it has a column band.
+///
+/// The band is a run of columns across the middle of the page with almost no
+/// ink, and it must have ink on both sides: a short line of text leaves white
+/// space to its right, but that is not a column. The run must be at least a
+/// fiftieth of the page wide, and each side must hold at least a twentieth of
+/// the ink.
+#[cfg(feature = "tesseract")]
+fn column_band(image: &image::GrayImage) -> Option<u32> {
+    let (width, height) = image.dimensions();
+    if width < 40 || height < 20 {
+        return None;
+    }
+    let step = 4u32;
+    let mut ink = vec![0u32; width as usize];
+    let mut rows = 0u32;
+    for y in (0..height).step_by(step as usize) {
+        rows += 1;
+        for x in 0..width {
+            if image.get_pixel(x, y)[0] < 128 {
+                ink[x as usize] += 1;
+            }
+        }
+    }
+    let low = (rows / 100).max(1);
+    let (mut best, mut from, mut to) = (0u32, 0u32, 0u32);
+    let mut run: Option<u32> = None;
+    for x in (width / 4)..(width * 3 / 4) {
+        if ink[x as usize] <= low {
+            run.get_or_insert(x);
+        } else if let Some(start) = run.take() {
+            if x - start > best {
+                (best, from, to) = (x - start, start, x);
+            }
+        }
+    }
+    if let Some(start) = run {
+        if width * 3 / 4 - start > best {
+            (best, from, to) = (width * 3 / 4 - start, start, width * 3 / 4);
+        }
+    }
+    if best < (width / 50).max(4) {
+        return None;
+    }
+    let left: u32 = ink[..from as usize].iter().sum();
+    let right: u32 = ink[to as usize..].iter().sum();
+    let total = left + right;
+    if total == 0 || left * 20 < total || right * 20 < total {
+        return None;
+    }
+    Some((from + to) / 2)
+}
+
 /// The page reduced to the size the orientation detector reads, decoded under
 /// the run's image budgets: the detector's decode is one more decode of the
 /// page, so it is held to the same ceilings as every other.

@@ -1381,11 +1381,10 @@ Four things, and none of them is code:
    identities.
 4. **The `.doc` metafiles.** No EMF/WMF renderer is in the build or in CI.
 
-One defect is recorded with its numbers and not built: a scanned page in two
-columns is spliced, because the recogniser itself returns one line per row with
-the columns already joined (C279). The cause is measured and the working model
-is priced: the page must be cut at the band in its pixels before recognition,
-and every box moved back by its half's offset.
+The two-column splice is fixed (C290): a page with a column band is cut there
+before recognition, and its nine lines read whole. A page of **three or more**
+columns still joins across the gutters it crosses, because the cut finds one
+band down the middle.
 
 ## C275 — the closing gate (2026-12-12)
 
@@ -1896,3 +1895,43 @@ the new test makes 158. That was corrected, and this run is clean.
 
 **Kept.** The exit check was "no OCR row and no ratchet row reads worse", and none
 did.
+
+## C290 — the two-column cut, kept (2026-12-13)
+
+**Why.** C279 measured the splice and priced the fix: the recogniser returns one
+line per row with both columns joined, so the page must be cut in its pixels
+before recognition. `10_columns.png` read five items for nine printed lines, two
+of them holding a left line and the right line beside it.
+
+**The measurement before the build.** The page's ink profile has a 25 px near-empty
+band at x = 636–661, in the middle of the page, with ink on both sides. Cropping
+there and reading each half gives **5 + 4 = 9 whole items** — the heading and the
+left column in the left half, the four right lines in the right.
+
+**The rule.** `column_band` in the OCR engine: a run of columns in the middle half
+of the page with at most 1% ink, at least a fiftieth of the page wide, and at
+least a twentieth of the ink on each side. `recognize_page` cuts there, reads each
+half, moves the right half's boxes back by the cut, and joins the lines left then
+right. Without a band the page is read as one, unchanged.
+
+**Result.**
+- `10_columns.png` reads **9 items, the nine printed lines whole, in column
+  order**; no item holds a line of each column.
+- The corpus's own pages are unchanged: the detector cuts only `09_prose.png` (a
+  paragraph on the left, amounts on the right), and its reading is the same four
+  items with the same texts.
+- `ocr_quality_test` **13 passed** (aggregate 100.0% / 100.0% over twelve pages),
+  `corpus_report_test` **18 passed**, `the ratchet held 73 of 73 row(s): 73
+  compared, 0 skipped`.
+
+**The test.** `a_scanned_two_column_page_splices_its_columns` pinned the old
+splice; it is `a_scanned_two_column_page_is_read_as_whole_lines` now, holding the
+nine whole lines and asserting zero spliced items.
+
+**The cost.** One decode of the page to find the band, on every recognised page.
+
+**Gate.** `./scripts/test.sh --full --no-fail-fast`: **108 targets, 1,546 passed,
+0 failed, 2 ignored** — the 1,548 the suite facts state.
+
+**Kept.** The exit check was "the spliced pairs come out whole and no document
+reads worse", and both hold.
