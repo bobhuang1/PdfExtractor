@@ -59,6 +59,12 @@ pub struct ConvertOptions<'a> {
     /// noise. `--ocr-deskew` is the command line's word for
     /// the same decision.
     pub deskew: bool,
+    /// Leave every page as stored, whatever its turn.
+    ///
+    /// The off switch `--ocr-no-deskew` sets: the flag above lowers the turn's
+    /// threshold to half a degree, this one removes the turn altogether. It
+    /// exists so a reading measured as stored can still be asked for.
+    pub no_deskew: bool,
     /// Rasterise a page whose text exists only as vector art.
     ///
     /// A page with no text layer and no raster picture has nothing to recognise:
@@ -105,6 +111,7 @@ impl Default for ConvertOptions<'_> {
             psm: None,
             despeckle: false,
             deskew: false,
+            no_deskew: false,
             vector_pages: false,
             limits: Limits::default(),
             page_range: None,
@@ -414,6 +421,7 @@ fn build_with_engine(
                 password: options.pdf_password,
                 despeckle: options.despeckle,
                 deskew: options.deskew,
+                no_deskew: options.no_deskew,
                 vector_pages: options.vector_pages,
             },
             image_base,
@@ -489,6 +497,7 @@ fn build_with_engine(
                 options.page_range,
                 options.despeckle,
                 options.deskew,
+                options.no_deskew,
                 &options.limits,
                 engine,
             )?
@@ -803,6 +812,8 @@ struct PdfReading<'a> {
     despeckle: bool,
     /// Turn a page its scanning put at an angle flat before recognising it.
     deskew: bool,
+    /// Leave every page as stored, whatever its turn.
+    no_deskew: bool,
     /// Render a page whose text exists only as vector art, and recognise it.
     vector_pages: bool,
 }
@@ -1201,9 +1212,17 @@ fn convert_pdf(
                 // under half a degree is noise and the page is left as it is.
                 let mut straightened = None;
                 let mut skew = 0.0f64;
-                if reading.deskew {
+                // The flag turns any reading from half a degree; without it a
+                // page the estimator finds badly turned is turned all the same,
+                // because page mode finds no block on one at ten degrees.
+                let threshold = if reading.deskew {
+                    MIN_SKEW
+                } else {
+                    AUTO_DESKEW
+                };
+                if !reading.no_deskew {
                     match pdfextractor_ocr_engine::preprocess::skew_and_deskew(
-                        bytes, limits, MIN_SKEW,
+                        bytes, limits, threshold,
                     ) {
                         Ok((angle, Some(png))) => {
                             tracing::debug!(
@@ -3037,6 +3056,7 @@ fn convert_image(
     page_range: Option<&page_range::PageRange>,
     despeckle: bool,
     deskew: bool,
+    no_deskew: bool,
     limits: &Limits,
     engine: &mut LazyOcr<'_>,
 ) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
@@ -3317,8 +3337,12 @@ fn convert_image(
         // mapped back through the same turn before they are scaled.
         let mut straightened = None;
         let mut skew = 0.0f64;
-        if deskew {
-            match pdfextractor_ocr_engine::preprocess::skew_and_deskew(pixels, limits, MIN_SKEW) {
+        // The same rule as a PDF page: the flag turns any reading from half a
+        // degree, and a page turned further than [`AUTO_DESKEW`] is turned
+        // without it, because page mode finds no block on one at ten degrees.
+        let threshold = if deskew { MIN_SKEW } else { AUTO_DESKEW };
+        if !no_deskew {
+            match pdfextractor_ocr_engine::preprocess::skew_and_deskew(pixels, limits, threshold) {
                 Ok((angle, Some(png))) => {
                     tracing::debug!(
                         "{} (page {page}) is {angle:.2} degrees askew; turned flat",
@@ -4890,6 +4914,15 @@ pub fn rotate_for_ocr_checked(
 /// nothing.
 const MIN_SKEW: f64 = 0.5;
 
+/// The turn a page is straightened by without `--ocr-deskew`, in degrees.
+///
+/// Measured against the corpus: the most turned photographed page is 4.00° and
+/// the most turned fax 2.00°, and both read worse straightened (C285). A page
+/// turned 10° is different in kind: page mode finds no block on it, so the
+/// reading is empty or garbled until the page is turned flat. Five degrees
+/// separates the two, and no measured page sits between them.
+const AUTO_DESKEW: f64 = 5.0;
+
 /// Rotate a box on a deskewed page back to the pixels recognition's caller
 /// scales onto the page.
 ///
@@ -5502,6 +5535,7 @@ mod tests {
             password: None,
             despeckle: false,
             deskew: false,
+            no_deskew: false,
             vector_pages: false,
         };
         let document = convert_pdf(
@@ -5561,6 +5595,7 @@ mod tests {
             password: None,
             despeckle: false,
             deskew: false,
+            no_deskew: false,
             vector_pages: false,
         };
         let read = |wide_widgets: bool| {

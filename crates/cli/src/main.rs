@@ -415,10 +415,15 @@ struct Args {
     ocr_no_despeckle: bool,
 
     /// Turn a page that was scanned at an angle flat before recognising it.
-    /// Off by default: a born-digital page has no skew, and the pass costs a
-    /// decode per page. A page under half a degree askew is left untouched
+    /// A page turned 5 degrees or more is turned without this flag; the flag
+    /// turns one from half a degree. A page under half a degree is left as it is
     #[arg(long)]
     ocr_deskew: bool,
+
+    /// Leave every page as stored, without the deskew pass: not even a page
+    /// turned five degrees is straightened
+    #[arg(long)]
+    ocr_no_deskew: bool,
 
     /// Render PDF pages whose text is only vector art — no text layer and no
     /// picture — with `pdftoppm` and recognise the render. Off by default,
@@ -1745,6 +1750,7 @@ fn build_document(
         psm: args.psm,
         despeckle: !args.ocr_no_despeckle,
         deskew: args.ocr_deskew,
+        no_deskew: args.ocr_no_deskew,
         vector_pages: args.ocr_vector_pages,
         page_range: args.page_range.as_ref(),
         pdf_password: args.pdf_password.as_deref(),

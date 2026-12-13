@@ -50,7 +50,7 @@ and the plain `invoice_scan.png` — for **73 document rows**, each at agreement
 
 ## The numbers
 
-- Suite: **1,547** tests; the local full gate is the release check.
+- Suite: **1,548** tests; the local full gate is the release check.
 - Turn: 285.2 → **233.9 ms** and 391.5 → **261.1 ms** (interleaved pairs).
 - Whole deskew pass: decode 15.0 ms, estimate 50.6 ms, turn 233.4 ms, encode
   5.3 ms, pass 331.5–371.7 ms (nine runs, median, release build).
@@ -61,6 +61,9 @@ and the plain `invoice_scan.png` — for **73 document rows**, each at agreement
   pass reading each turn within half a degree of the page's own.
 - The scanned page stays in the OCR corpus at 100.0% / 100.0%, and the corpus
   aggregate is **100.0% / 100.0% over 12 pages**.
+- A page turned **5° or more is straightened without a flag**: page mode finds no
+  block on a page at 10°, and the turned reading is the four clean lines. No
+  corpus or ratchet row turns (the most turned is 4.00°).
 - A page that is both noisy and skewed reads **8 of 8 lines at 100.0%** only
   when both passes run: each pass alone loses lines (97.7% stored, 100.0%
   despeckled, 97.7% deskewed). Its noise was raised from 0.15% to 0.30% because

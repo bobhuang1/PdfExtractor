@@ -12753,3 +12753,10 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   The two stored-reading comparisons now ask for the page as stored. Floors:
   `ocr_quality_test` 13 passed, aggregate 100.0% / 100.0% over twelve pages.
   Ratchet **73 of 73, 0 skipped**, no document worse.
+
+- **C289, a badly turned page straightens itself.** `invoice_scan_skewed.png` is
+  10.00° askew: page mode reads 0 items stored (and 0 after a 2x upscale), 4
+  garbled items despeckled, and 4 clean items turned flat. `AUTO_DESKEW = 5.0`
+  turns a page that far without the flag; the flag keeps 0.5, and
+  `--ocr-no-deskew` removes the turn. No row turns (4.00° is the most turned),
+  floors 13 passed, ratchet 73 of 73.

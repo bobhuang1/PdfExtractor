@@ -168,7 +168,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,547 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only). The count is held by `suite_facts_test`, beside `documentation_test`: listing the tests builds every target they are in, so that check runs in the full gate where the build is already paid, and the documentation gate alone reads only the files.
+The workspace builds with zero warnings, and the suite holds 1,548 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only). The count is held by `suite_facts_test`, beside `documentation_test`: listing the tests builds every target they are in, so that check runs in the full gate where the build is already paid, and the documentation gate alone reads only the files.
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -178,7 +178,7 @@ interpreter exists, and otherwise stops before compiling with the same two optio
 never opts out on the caller's behalf, so a gate that stops here reads as setup and not
 as a regression.
 
-There are 157 end-to-end tests in `cli_test` that run the built binary as a child process.
+There are 158 end-to-end tests in `cli_test` that run the built binary as a child process.
 The golden binary `docling_golden_test` has forty-four tests in the binary: the corpus-wide conformance check, nineteen fixture checks, a version check, twenty-one comparison units and two acceptance tests.
 62 real Docling conversions are committed under `test-data/golden/docling/`.
 
@@ -1568,7 +1568,7 @@ Two changes kept, two refused, and the corpus reads cleaner than it did.
   Cropping the page at the band reads 5 + 4 whole items; that cut must happen in
   the pixels before recognition.
 
-The suite holds **1,547** tests. The OCR corpus is twelve pages, and the ratchet
+The suite holds **1,548** tests. The OCR corpus is twelve pages, and the ratchet
 holds **73 of 73** rows: every reference is now read and compared (C283 gave
 `invoice_scan` a row, C286 the 300 dpi page). One defect is recorded and not
 built: the two-column splice. The closing gate is C280, below.
@@ -1845,3 +1845,54 @@ on: every pin and every floor held, the aggregate stayed **100.0% / 100.0%**.
 compared, 0 skipped` — no document read worse.
 
 **Kept.** The exit check was "no document reads worse", and none did.
+
+## C289 — a badly turned page is straightened without the flag (2026-12-13)
+
+**The measurement.** `test-data/invoice_scan_skewed.png` is the 620 × 350 invoice
+scan shrunk into a margin and turned. The estimator reads it **10.00°** askew.
+
+| reading | items | texts |
+|---|---|---|
+| page mode, as stored | **0** | — |
+| page mode, despeckled (the C288 default) | 4 | `ACME SUPPLigg`, `IMvoice 12345`, `42 50`, `TPMK You` |
+| 2× upscale at 300 dpi, as stored | 0 | — |
+| page mode, turned flat | 4 | the four lines, clean |
+
+So the block is not lost to resolution — the 2× upscale still reads nothing — and
+not to the speckle: despeckle finds the block but misreads the slanted glyphs.
+At ten degrees Tesseract's page mode finds no block at all, and its recognition
+of a slanted line substitutes letters.
+
+**The rule.** `AUTO_DESKEW = 5.0`: a page the estimator reads as turned by five
+degrees or more is turned flat without `--ocr-deskew`; the flag keeps its own
+threshold of half a degree for a page turned less than that. The threshold is
+measured, not chosen: the most turned photographed page is **4.00°**
+(`05_photo.jpg`) and the most turned fax **2.00°**, both of which read worse
+straightened (C285), and this page is **10.00°**. Nothing measured sits between
+4 and 5 degrees.
+
+**Result.** The skewed page reads **4 items, the four clean lines, with no flag**.
+Every OCR row read the same items and texts with the rule on, and no row was
+turned: `ocr_quality_test` **13 passed** (aggregate 100.0% / 100.0% over twelve
+pages), `corpus_report_test` **18 passed**, `the ratchet held 73 of 73 row(s): 73
+compared, 0 skipped`. The cost is the estimator on every recognised page: a
+reading it already takes for the deskew flag, now taken always, about 50 ms a
+page.
+
+**The off switch.** `--ocr-no-deskew` (`ConvertOptions::no_deskew`) leaves every
+page as stored, so the reading the two skew measurements compare against is still
+reachable: `a_skewed_scan_is_turned_flat_and_read` and
+`a_skewed_scan_pdf_is_turned_flat_and_read` read their "as stored" half with it,
+and keep the assertion that the turn is what recovers the footer.
+
+**A test.** `a_page_turned_ten_degrees_is_straightened_without_the_flag` reads
+`invoice_scan_skewed.png` with no deskew flag and holds it to the four clean
+lines; it passes. The suite is **1,548** tests.
+
+**Gate.** `./scripts/test.sh --full --no-fail-fast`: **108 targets, 1,546 passed,
+0 failed, 2 ignored** — the 1,548 the suite facts state. The first run of this
+gate failed the documentation check only: the plan's `cli_test` count was 157 and
+the new test makes 158. That was corrected, and this run is clean.
+
+**Kept.** The exit check was "no OCR row and no ratchet row reads worse", and none
+did.

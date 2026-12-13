@@ -2398,9 +2398,13 @@ fn a_skewed_scan_is_turned_flat_and_read() {
             "--ocr",
             "always",
         ];
-        if deskew {
-            args.push("--ocr-deskew");
-        }
+        // The default turns a page ten degrees round flat; the stored reading
+        // is the one that asks it not to (C289).
+        args.push(if deskew {
+            "--ocr-deskew"
+        } else {
+            "--ocr-no-deskew"
+        });
         run_ok(&args);
         let doc = json_of(&output);
         let text = doc["texts"]
@@ -2486,9 +2490,13 @@ fn a_straight_page_is_left_alone_by_deskew() {
             "--ocr",
             "always",
         ];
-        if deskew {
-            args.push("--ocr-deskew");
-        }
+        // The default turns a page ten degrees round flat; the stored reading
+        // is the one that asks it not to (C289).
+        args.push(if deskew {
+            "--ocr-deskew"
+        } else {
+            "--ocr-no-deskew"
+        });
         run_ok(&args);
         let doc = json_of(&output);
         let texts = doc["texts"]
@@ -2589,9 +2597,13 @@ fn a_skewed_scan_pdf_is_turned_flat_and_read() {
             "--ocr",
             "always",
         ];
-        if deskew {
-            args.push("--ocr-deskew");
-        }
+        // The default turns a page ten degrees round flat; the stored reading
+        // is the one that asks it not to (C289).
+        args.push(if deskew {
+            "--ocr-deskew"
+        } else {
+            "--ocr-no-deskew"
+        });
         run_ok(&args);
         let doc = json_of(&output);
         let texts = doc["texts"]
@@ -13077,6 +13089,51 @@ fn a_clean_scan_reads_the_same_with_despeckle() {
             "box outside the page: {bbox}"
         );
     }
+}
+
+/// A page turned ten degrees is straightened without `--ocr-deskew`. Page mode
+/// finds no block on a page that far round — the stored reading is empty, or
+/// garbled by the slanted glyphs — so the default turns such a page flat before
+/// recognition and reads its four lines (C289).
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_page_turned_ten_degrees_is_straightened_without_the_flag() {
+    let ws = Workspace::new("ten-degrees");
+    let fixture = repository_root().join("test-data/invoice_scan_skewed.png");
+    let bytes =
+        std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
+    let input = ws.write("invoice_scan_skewed.png", &bytes);
+    let output = ws.join("invoice_scan_skewed.json");
+
+    run_ok(&[
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--ocr",
+        "always",
+    ]);
+
+    let doc = json_of(&output);
+    let texts: Vec<&str> = doc["texts"]
+        .as_array()
+        .expect("a text list")
+        .iter()
+        .map(|text| text["text"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            "ACME SUPPLIES",
+            "Invoice 12345",
+            "Total Due 42.50",
+            "Thank you for your business.",
+        ],
+        "the ten-degree page read without --ocr-deskew"
+    );
 }
 
 /// A German scan is read with the German model. `german_scan.png` is the
