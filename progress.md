@@ -12721,3 +12721,10 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   reference per stem (`ours` over `docling`), because the page was in both and
   the report read it twice. Ratchet **72 of 72, 0 skipped**; quality 13 over
   **11 pages** at 100.0% / 100.0%; fixtures 2.
+
+- **C284, page segmentation as the default: already the default.** `DEFAULT_PSM`
+  has been 3 since C278, so `--psm 3` and no flag are the same reading. Measured
+  eleven rows at four modes: default = `--psm 3` = `--psm 4` everywhere (JSON
+  byte-identical on `05_photo`); `--psm 6` worse on `05_photo` (8 items, junk).
+  The 6-against-7 came from `target/release`, built before C278. Nothing kept.
+  Noted: `invoice_scan_skewed.png` reads 0 under page mode, 4 with `--ocr-deskew`.

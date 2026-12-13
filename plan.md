@@ -1703,3 +1703,33 @@ against it (`assert_fixture_conforms`, and the fixture/reference pair list); the
 image is the image parser's fixture. Deleting the reference would have cost that
 comparison, and the page's four lines are read whole, so a row was the cheaper
 answer.
+
+## C284 — page segmentation as default: already the default, nothing to keep (2026-12-13)
+
+**Why.** The request said a heading set apart from its body merges into the body
+line today: the default reads 6 lines, `--psm 3` reads 7. `DEFAULT_PSM` is 3
+since C278, and `--psm 3` sets the same mode, so the two readings must be one.
+
+**How it was measured.** Every row of the OCR corpus (`test-data/photos/corpus.json`
+plus `../invoice_scan.png`, eleven pages) read four ways: no flag, `--psm 3`,
+`--psm 4`, `--psm 6`.
+
+- **No flag and `--psm 3` are the same reading on all eleven rows**, item for item
+  and text for text; on `05_photo.jpg` the two JSON files are byte-identical.
+- `--psm 4` also reads every row the same as the default.
+- `--psm 6` reads the same as the default on ten rows and **worse on
+  `05_photo.jpg`**: 8 items, `CITY LIBRARY :` split, and the junk `|`, `|`, `!`.
+
+**Where the 6-against-7 came from.** `target/release/pdfextractor-cli` is from
+2026-12-11 14:19, before C278, so its default is Tesseract's own 6. On the fax
+row that build reads **8 items by default** (`ee` junk, `To:` and `From:` joined)
+and **7 with `--psm 3`**; the current build reads 8 with `To:` and `From:`
+separate in both. On `05_photo.jpg` the same build reads **8 by default and 6
+with `--psm 3`**. The difference is the two builds, not two modes.
+
+**Exit check.** Nothing was changed, so the floors and the ratchet cannot move;
+they were last measured at C283 (quality 13 over eleven pages, ratchet 72 of 72).
+
+**A page outside the rows.** `test-data/invoice_scan_skewed.png` reads **0 items**
+under page mode and **4 with `--ocr-deskew`** (4 with `--psm 6` alone): the turn
+shrinks the block page mode needs. It is not an OCR row; recorded, not built.
