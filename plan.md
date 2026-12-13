@@ -1806,3 +1806,17 @@ same items, same texts, same score. The pin (`6`), text pin, floor (0.98/0.98)
 and both baselines gained the page; the baseline went 72 → 73 entries with no
 other entry changed, and the ratchet reads **73 of 73**. The heading baseline
 reads 2 headings kept of 2 on it.
+
+## C287 — release rebuilt, the page-mode readings agree with the tree (2026-12-13)
+
+`cargo build --release -p pdfextractor-cli` rebuilt the stale binary (14:19,
+before C278) against the current tree. Reading the two pages C284 named:
+
+| page | default | `--psm 3` | `--psm 6` |
+|---|---|---|---|
+| `05_photo.jpg` | **6** | **6** | 8 (junk `:`, `|`, `|`, `!`) |
+| `fax_200dpi_g3_skewed_2.pdf` | **8** | **8** | 9 (junk `ee`) |
+
+The release build now reads what the debug build reads: page mode is the
+default, and `--psm 6` is the worse reading, not the other way round. C284's
+6-against-7 came from the old binary, and this run closes it.
