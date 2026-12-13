@@ -1567,9 +1567,10 @@ Two changes kept, two refused, and the corpus reads cleaner than it did.
   Cropping the page at the band reads 5 + 4 whole items; that cut must happen in
   the pixels before recognition.
 
-The suite holds **1,548** tests. The OCR corpus is twelve pages, and the ratchet
-holds **73 of 73** rows: every reference is now read and compared (C283 gave
-`invoice_scan` a row, C286 the 300 dpi page). One defect is recorded and not
+The suite holds **1,548** tests. The OCR corpus is thirteen pages, and the ratchet
+holds **74 of 74** rows: every reference is now read and compared (C283 gave
+`invoice_scan` a row, C286 the 300 dpi page, C291 the page with its heading set
+apart). One defect is recorded and not
 built: the two-column splice. The closing gate is C280, below.
 
 ## C280 — the closing gate (2026-12-12)
@@ -1935,3 +1936,48 @@ nine whole lines and asserting zero spliced items.
 
 **Kept.** The exit check was "the spliced pairs come out whole and no document
 reads worse", and both hold.
+
+## C291 — a scanned page whose heading stands apart (2026-12-13)
+
+**Why.** Page mode is the reader's default (C278), and the gain that motivated it
+was measured on C265's scratch page: a heading set apart from its body that the
+single-block mode folded into the line below. No corpus page had that shape, so
+the gain was not held by a row.
+
+**What was added.** `test-data/photos/12_heading.png`: a heading (`RIVER PORT
+AUTHORITY`) followed by a gap wider than the body's leading (46 px heading, a
+130 px gap, 61 px body leading), then five body lines. It is drawn at 150 dpi,
+upright and evenly lit, and `make_photo_corpus.py` writes it and its manifest
+entry.
+
+**Reading.** **6 items, the heading its own**, with the default mode:
+
+```
+RIVER PORT AUTHORITY
+Berth 4 is closed for dredging until 20 December.
+Vessels may use berths 6 and 7 without a booking.
+Waste oil must be left at the north compound.
+Contact the harbour office for a gate key.
+All movements are logged at the weighbridge.
+```
+
+It scores **100.0% / 100.0%**, and the corpus aggregate is **100.0% / 100.0% over
+13 pages**.
+
+**One fact this page does not show.** Read with `--psm 6`, this page also gives
+six items — the heading apart. The merge C265 measured does not reproduce on a
+clean drawn page at this gap, with the heading in bold and a size of its own (the
+layout's size rule splits it whatever the block), nor with the heading in the
+body's size at gaps from 0 to 90 px, nor above a wrapped paragraph at 1.2
+leading. So the page pins the default's answer — the heading is its own item —
+but it is not the reproduction of C265's loss; that needs a page where the
+recogniser itself returns the heading inside the body line.
+
+**Gate.** `./scripts/test.sh --full --no-fail-fast`: **108 targets, 1,546 passed,
+0 failed, 2 ignored** — the 1,548 the suite facts state. `ocr_quality_test` 13
+passed over thirteen pages.
+
+**Wiring.** The `ours` reference (6 items), a pin of 6, a pin of the six texts, a
+floor of 0.98/0.98, and one entry in each baseline: the rows went 73 → 74 with no
+other entry changed, the heading baseline keeps 1 of 1, and the ratchet reads
+**74 of 74**.

@@ -476,6 +476,52 @@
         }
       ]
     },
+    "12_heading": {
+      "rows": 6,
+      "same": 6,
+      "notation": 0,
+      "differs": 0,
+      "contained": 0,
+      "oursOnly": 0,
+      "insideOurs": 0,
+      "theirsOnly": 0,
+      "placed": 0,
+      "placedItems": 0,
+      "placedBoxes": 0,
+      "placedPagePictures": 0,
+      "joined": 0,
+      "agreement": 1.0,
+      "order": 1.0,
+      "orderPairs": 6,
+      "pagesOurs": 1,
+      "pagesTheirs": 1,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0,
+      "formattedOurs": 0,
+      "formattedTheirs": 0,
+      "furnitureOurs": 0,
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "text",
+          "ours": 5,
+          "oursAnswered": 5,
+          "oursAgreed": 5,
+          "theirs": 5,
+          "theirsAnswered": 5,
+          "theirsAgreed": 5
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
+    },
     "EquationAsScientificNumbering": {
       "rows": 2,
       "same": 0,

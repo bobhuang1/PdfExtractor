@@ -147,6 +147,22 @@
       ]
     },
     {
+      "file": "12_heading.png",
+      "source": "headed",
+      "condition": "+0\u00b0 \u00b7 even",
+      "skew_degrees": 0.0,
+      "lighting": "even",
+      "exif_orientation": 1,
+      "lines": [
+        "RIVER PORT AUTHORITY",
+        "Berth 4 is closed for dredging until 20 December.",
+        "Vessels may use berths 6 and 7 without a booking.",
+        "Waste oil must be left at the north compound.",
+        "Contact the harbour office for a gate key.",
+        "All movements are logged at the weighbridge."
+      ]
+    },
+    {
       "file": "fax_200dpi_g3_skewed_2.pdf",
       "source": "fax",
       "condition": "+2\u00b0 \u00b7 200 dpi Group 3 fax \u00b7 --ocr-deskew",

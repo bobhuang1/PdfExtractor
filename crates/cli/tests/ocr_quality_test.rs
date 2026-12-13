@@ -74,6 +74,8 @@ const FLOORS: &[(&str, f64, f64)] = &[
     ("../invoice_scan.png", 0.98, 0.98),
     // The 300 dpi control (C286): 100.0% / 100.0%, like its 150 dpi twin.
     ("11_flat_300dpi.png", 0.98, 0.98),
+    // The page with its heading standing apart (C291).
+    ("12_heading.png", 0.98, 0.98),
 ];
 
 /// The whole corpus has to hold at least this much of the reference, weighted by
@@ -265,7 +267,7 @@ fn floor_of(file: &str) -> (f64, f64) {
 // page mode; C278 changed `05_photo`'s reading afterwards). A threshold that
 // split prose would raise
 /// one of these counts and fail here by name.
-const PINNED_ITEMS: [(&str, usize); 12] = [
+const PINNED_ITEMS: [(&str, usize); 13] = [
     ("01_flat.png", 6),
     ("02_skew.png", 6),
     ("03_backlit.png", 6),
@@ -287,6 +289,9 @@ const PINNED_ITEMS: [(&str, usize); 12] = [
     // The control page drawn at 300 dpi (C286): the same six lines at
     // twice the pixels.
     ("11_flat_300dpi.png", 6),
+    // A heading standing apart (C291): two blocks, six items, the
+    // heading its own.
+    ("12_heading.png", 6),
 ];
 
 fn pinned_items(file: &str) -> usize {
@@ -305,7 +310,7 @@ fn pinned_items(file: &str) -> usize {
 /// and nothing else: with page mode (C278) the softest page's two junk glyphs
 /// (`|`, `!`) and the stray colon in `CITY LIBRARY :` stopped being read, and the
 /// page's floor says the six lines are not a lost line.
-const PINNED_TEXTS: [(&str, &str); 12] = [
+const PINNED_TEXTS: [(&str, &str); 13] = [
     (
         "01_flat.png",
         "acme supplies / invoice 12345 / date: 18 october 2026 / bill to: northwind traders / \
@@ -366,6 +371,13 @@ const PINNED_TEXTS: [(&str, &str); 12] = [
         "11_flat_300dpi.png",
         "acme supplies / invoice 12345 / date: 18 october 2026 / bill to: northwind traders / \
          total due 42.50 / thank you for your business.",
+    ),
+    (
+        "12_heading.png",
+        "river port authority / berth 4 is closed for dredging until 20 december. / \
+         vessels may use berths 6 and 7 without a booking. / waste oil must be left at the \
+         north compound. / contact the harbour office for a gate key. / all movements are \
+         logged at the weighbridge.",
     ),
 ];
 

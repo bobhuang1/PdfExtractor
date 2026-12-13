@@ -128,6 +128,17 @@ DOCUMENTS = {
         "Total Due 42.50",
         "Thank you for your business.",
     ],
+    # A heading that stands apart from its body: the gap under it is wider than
+    # the body's leading, so the page is two blocks and not one. It is the page
+    # page mode is for (C265, C291).
+    "headed": [
+        "RIVER PORT AUTHORITY",
+        "Berth 4 is closed for dredging until 20 December.",
+        "Vessels may use berths 6 and 7 without a booking.",
+        "Waste oil must be left at the north compound.",
+        "Contact the harbour office for a gate key.",
+        "All movements are logged at the weighbridge.",
+    ],
     "columns": [
         "HARBOUR LOGISTICS",
         "The north gate opens at six and closes at",
@@ -216,6 +227,26 @@ def page_300(lines: list[str]) -> Image.Image:
     return image
 
 
+def headed_page(body: int = 28) -> Image.Image:
+    """A page whose heading stands apart from its body.
+
+    The heading is followed by a gap wider than the body's own leading, so the
+    page is two blocks. One-block recognition joins the heading and the first
+    body line; page mode finds them apart.
+
+    """
+    image = Image.new("RGB", PAGE, "white")
+    draw = ImageDraw.Draw(image)
+    heading = ImageFont.truetype(SANS_BOLD, 46)
+    draw.text((120, 170), DOCUMENTS["headed"][0], font=heading, fill=(25, 25, 25))
+    font = ImageFont.truetype(SANS, body)
+    y = 170 + 46 + 130
+    for text in DOCUMENTS["headed"][1:]:
+        draw.text((120, y), text, font=font, fill=(25, 25, 25))
+        y += int(body * 2.2)
+    return image
+
+
 def lighting_mask(size: tuple[int, int], kind: str) -> Image.Image:
     """A grey mask to multiply the page by: 255 is fully lit, lower is dim.
 
@@ -290,6 +321,7 @@ CASES = [
     ("07_sideways.jpg", "invoice", 30, 0.0, "even", 0.0, "JPEG", "sideways"),
     ("08_upside_down.png", "library", 30, 0.0, "even", 0.0, "PNG", "upside-down"),
     ("09_prose.png", "prose", 26, 0.0, "even", 0.0, "PNG", "upright"),
+    ("12_heading.png", "headed", 28, 0.0, "even", 0.0, "PNG", "upright"),
 ]
 
 
@@ -326,6 +358,7 @@ def main() -> None:
         drawn = {
             "prose": prose_page,
             "columns": columns_page,
+            "headed": headed_page,
         }.get(source, lambda size: page(lines, size))(body)
         picture = photograph(
             drawn,

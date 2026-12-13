@@ -12767,3 +12767,9 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   sides) and cuts before recognition. The page now reads nine whole lines in
   column order; `09_prose` is the only corpus page cut, with the same four items;
   floors 13 passed, ratchet 73 of 73.
+
+- **C291, a heading standing apart.** `12_heading.png` (150 dpi, upright,
+  heading + a 130 px gap + five body lines) reads six items, the heading its own,
+  at 100.0% / 100.0%; pinned at 6 items and its six texts, floor 0.98/0.98, both
+  baselines 73 → 74, ratchet 74 of 74. Note: `--psm 6` reads the same six here,
+  so this page pins the default's answer, not C265's merge.

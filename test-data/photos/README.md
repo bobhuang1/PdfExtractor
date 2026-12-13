@@ -12,7 +12,11 @@ Two more pages answer questions the eight cannot. `09_prose.png` is a **dense**
 page — a paragraph that wraps over three lines at ordinary leading, and a column
 of amounts — so itemisation has a page where a split would be visible; the
 paragraph reads as one item, and the same paragraph on a 1.3 leading splits, so
-it guards the rule's edge. `11_flat_300dpi.png` is the `01_flat.png` page drawn at
+it guards the rule's edge. `12_heading.png` is the page **page mode is for**: a heading standing apart from
+its body by a gap wider than the body's own leading, so the page is two blocks.
+The heading is read as its own item, and its six items are pinned.
+
+`11_flat_300dpi.png` is the `01_flat.png` page drawn at
 **300 dpi** — twice the pixels, the same points — because every other drawn page
 is 150 dpi and the layout reads box heights and gaps in points.
 
@@ -34,6 +38,7 @@ columns already joined.
 | `08_upside_down.png` | City Library hours | pixels stored upside down, **no EXIF tag**: the half turn has to be found from the page |
 | `09_prose.png` | ACME consulting memo | a wrapped paragraph at ordinary leading, and a column of amounts |
 | `11_flat_300dpi.png` | ACME invoice | the `01_flat` page at 300 dpi: twice the pixels, the same points |
+| `12_heading.png` | River port notice | a heading standing apart from its body: two blocks, six items |
 | `10_columns.png` | Harbour Logistics notice | two columns of four lines under a heading |
 
 The eight photographs are A4 pages at 150 dpi, so the page size the reader reports is the
@@ -93,7 +98,8 @@ Measured with the corpus as committed:
 fax_200dpi_g3_skewed_2.pdf 100.0%   100.0%
 ../invoice_scan.png 100.0%   100.0%
 11_flat_300dpi.png 100.0%   100.0%
-aggregate          100.0%   100.0%   (twelve pages)
+12_heading.png     100.0%   100.0%
+aggregate          100.0%   100.0%   (thirteen pages)
 ```
 
 The test's floors sit a margin below those numbers (98/98 on the clean pages,
