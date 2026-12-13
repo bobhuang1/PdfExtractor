@@ -1568,10 +1568,10 @@ Two changes kept, two refused, and the corpus reads cleaner than it did.
   Cropping the page at the band reads 5 + 4 whole items; that cut must happen in
   the pixels before recognition.
 
-The suite holds **1,547** tests. The OCR corpus is ten pages, the ratchet holds
-71 of 72 rows (the 72nd, `invoice_scan`, is a plain image the report never reads),
-and one defect is recorded and not built: the two-column splice. The closing gate
-is C280, below.
+The suite holds **1,547** tests. The OCR corpus is eleven pages, and the ratchet
+holds **72 of 72** rows: every reference is now read and compared (C283 gave
+`invoice_scan` a row). One defect is recorded and not built: the two-column
+splice. The closing gate is C280, below.
 
 ## C280 — the closing gate (2026-12-12)
 
@@ -1665,3 +1665,41 @@ has six lines.
 costs one decode per page; it is the half of this request that passes. The
 deskew needs to ask a straight page for a turn it does not make, or to keep the
 line boxes of the page it turned; that is a measurement of its own.
+
+## C283 — `invoice_scan` gets a row: the ratchet holds 72 of 72 (2026-12-12)
+
+**Why.** The report counted 72 references and held 71: `invoice_scan` is a plain
+image, the run uses `--ocr never`, and a row read that way would record an empty
+page. The 72nd number was the report's, not the project's.
+
+**What changed.**
+- `test-data/photos/corpus.json` gained the page: `"file": "../invoice_scan.png"`,
+  four lines, written by `make_photo_corpus.py` so a regeneration keeps it.
+  `DOCUMENTS["scan"]` holds the 620 × 350 scan's four lines, which are not the
+  `invoice` page's six.
+- `test-data/golden/ours/invoice_scan.json`: our reading of the page, four items,
+  the same four texts.
+- `PINNED_ITEMS` 10 → 11 and `PINNED_TEXTS` 10 → 11 gained the page at 4 items;
+  `FLOORS` gained 0.98/0.98. The measured reading is **100.0% / 100.0%**, and the
+  aggregate is **100.0% / 100.0% over 11 pages**.
+- `references()` now keeps one reference per stem, `ours` over `docling`. The
+  corpus held a Docling reading of the same page, so the report read it twice:
+  once as 4 same against ours and once as 3 same, 1 differ against Docling. The
+  Docling suite still compares that page with its own reference.
+- `HEADING_BASELINE` and `CORPUS_BASELINE` gained one entry each
+  (`invoice_scan`: 1 heading kept of 1; 4 rows, 4 same). No other entry moved
+  (71 → 72 entries, nothing changed).
+
+**Result.** `corpus_report_test` **18 passed**, `the ratchet held 72 of 72
+row(s): 72 compared, 0 skipped`. `ocr_quality_test` **13 passed** over eleven
+pages. `tracked_fixtures_test` 2 passed after the new reference was staged.
+
+**Gate.** `./scripts/test.sh --full --no-fail-fast`: **108 targets, 1,545
+passed, 0 failed, 2 ignored** — the 1,547 the suite facts state — with the
+ratchet at 72 of 72 and the OCR corpus at 100.0% / 100.0% over eleven pages.
+
+**Why not remove the reference.** `docling_golden_test` compares `invoice_scan`
+against it (`assert_fixture_conforms`, and the fixture/reference pair list); the
+image is the image parser's fixture. Deleting the reference would have cost that
+comparison, and the page's four lines are read whole, so a row was the cheaper
+answer.

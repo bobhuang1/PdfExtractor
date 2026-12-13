@@ -120,6 +120,14 @@ DOCUMENTS = {
     ],
     # The two-column page: the shape C17a's column model is for, read by OCR
     # here for the first time.
+    # The 620 x 350 scan the image parser's fixture is: four printed lines, no
+    # date and no bill-to, which is why it is not the `invoice` page above.
+    "scan": [
+        "ACME SUPPLIES",
+        "Invoice 12345",
+        "Total Due 42.50",
+        "Thank you for your business.",
+    ],
     "columns": [
         "HARBOUR LOGISTICS",
         "The north gate opens at six and closes at",
@@ -378,6 +386,19 @@ def main() -> None:
     columns = photograph(columns_page(24), angle=0.0, lighting="even")
     columns.save(OUT / "10_columns.png", format="PNG", dpi=(DPI, DPI))
     print(f"wrote {OUT / '10_columns.png'}")
+
+    # The page the corpus already had a Docling reference for. `invoice_scan.png` is
+    # a plain image in `test-data/`, so the report skipped it as an image it never
+    # read; it is a row now, with its own reference, and its count of four is the
+    # page's four printed lines (C283).
+    documents.append(
+        {
+            "file": "../invoice_scan.png",
+            "source": "invoice",
+            "condition": "150 dpi scan \u00b7 even",
+            "lines": DOCUMENTS["scan"],
+        }
+    )
 
     manifest = OUT / "corpus.json"
     manifest.write_text(

@@ -155,6 +155,10 @@
       "kept": 0,
       "theirs": 0
     },
+    "invoice_scan": {
+      "kept": 1,
+      "theirs": 1
+    },
     "irs_f1040": {
       "kept": 6,
       "theirs": 6

@@ -168,6 +168,17 @@
         "Total Due 42.50",
         "Thank you for your business."
       ]
+    },
+    {
+      "file": "../invoice_scan.png",
+      "source": "invoice",
+      "condition": "150 dpi scan \u00b7 even",
+      "lines": [
+        "ACME SUPPLIES",
+        "Invoice 12345",
+        "Total Due 42.50",
+        "Thank you for your business."
+      ]
     }
   ]
 }

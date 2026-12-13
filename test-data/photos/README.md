@@ -85,7 +85,8 @@ Measured with the corpus as committed:
 08_upside_down.png 100.0%   100.0%
 09_prose.png       100.0%   100.0%
 fax_200dpi_g3_skewed_2.pdf 100.0%   100.0%
-aggregate          100.0%   100.0%
+../invoice_scan.png 100.0%   100.0%
+aggregate          100.0%   100.0%   (eleven pages)
 ```
 
 The test's floors sit a margin below those numbers (98/98 on the clean pages,

@@ -1988,6 +1988,52 @@
         }
       ]
     },
+    "invoice_scan": {
+      "rows": 4,
+      "same": 4,
+      "notation": 0,
+      "differs": 0,
+      "contained": 0,
+      "oursOnly": 0,
+      "insideOurs": 0,
+      "theirsOnly": 0,
+      "placed": 0,
+      "placedItems": 0,
+      "placedBoxes": 0,
+      "placedPagePictures": 0,
+      "joined": 0,
+      "agreement": 1.0,
+      "order": 1.0,
+      "orderPairs": 4,
+      "pagesOurs": 1,
+      "pagesTheirs": 1,
+      "widgetsOurs": 0,
+      "widgetsTheirs": 0,
+      "formattedOurs": 0,
+      "formattedTheirs": 0,
+      "furnitureOurs": 0,
+      "furnitureTheirs": 0,
+      "labels": [
+        {
+          "label": "text",
+          "ours": 3,
+          "oursAnswered": 3,
+          "oursAgreed": 3,
+          "theirs": 3,
+          "theirsAnswered": 3,
+          "theirsAgreed": 3
+        },
+        {
+          "label": "title",
+          "ours": 1,
+          "oursAnswered": 1,
+          "oursAgreed": 1,
+          "theirs": 1,
+          "theirsAnswered": 1,
+          "theirsAgreed": 1
+        }
+      ]
+    },
     "irs_f1040": {
       "rows": 210,
       "same": 30,

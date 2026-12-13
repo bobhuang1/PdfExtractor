@@ -1,0 +1,153 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "invoice_scan",
+  "origin": {
+    "mimetype": "image/png",
+    "binary_hash": 14396565257352061592,
+    "filename": "invoice_scan.png"
+  },
+  "pages": {
+    "1": {
+      "page_no": 1,
+      "size": {
+        "width": 297.5754004335642,
+        "height": 167.98611314797978
+      }
+    }
+  },
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "title",
+      "orig": "ACME SUPPLIES",
+      "text": "ACME SUPPLIES",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 16.79861131479798,
+            "t": 16.318650991518034,
+            "r": 127.66944599246465,
+            "b": 25.437897133836938,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            13
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Invoice 12345",
+      "text": "Invoice 12345",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 17.758531961357864,
+            "t": 44.15634974175468,
+            "r": 73.43392946183117,
+            "b": 49.91587362111399,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            13
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Total Due 42.50",
+      "text": "Total Due 42.50",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 16.79861131479798,
+            "t": 62.87480234967243,
+            "r": 80.6333343110303,
+            "b": 69.11428655231168,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            15
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/3",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Thank you for your business.",
+      "text": "Thank you for your business.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 16.79861131479798,
+            "t": 81.59325495759018,
+            "r": 113.27063629406638,
+            "b": 88.31269948350936,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            28
+          ]
+        }
+      ]
+    }
+  ],
+  "tables": [],
+  "pictures": [],
+  "key_value_items": [],
+  "groups": [],
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      },
+      {
+        "$ref": "#/texts/3"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  }
+}

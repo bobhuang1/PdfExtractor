@@ -851,23 +851,28 @@ fn corpus_inputs() -> BTreeMap<String, PathBuf> {
 /// reading of a document Docling has none for — the fax scan, whose page has no text
 /// layer.
 fn references() -> Vec<(String, PathBuf)> {
-    let mut found = Vec::new();
+    // One reference per document. A page the corpus holds in both folders — a
+    // Docling reading and our own of the same scan — is one row, and ours is the
+    // reference it is measured against: the scan rows are held to our reading
+    // (`test-data/golden/ours`), and the Docling suite keeps its own comparison.
+    let mut found: std::collections::BTreeMap<String, PathBuf> = std::collections::BTreeMap::new();
     for folder in ["docling", "ours"] {
         let directory = repository_root().join("test-data/golden").join(folder);
-        found.extend(
-            std::fs::read_dir(&directory)
-                .unwrap_or_else(|e| panic!("read {}: {e}", directory.display()))
-                .flatten()
-                .map(|entry| entry.path())
-                .filter(|path| path.extension().and_then(|e| e.to_str()) == Some("json"))
-                .filter_map(|path| {
-                    let stem = path.file_stem()?.to_string_lossy().into_owned();
-                    Some((stem, path))
-                }),
-        );
+        for path in std::fs::read_dir(&directory)
+            .unwrap_or_else(|e| panic!("read {}: {e}", directory.display()))
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().and_then(|e| e.to_str()) == Some("json"))
+        {
+            if let Some(stem) = path
+                .file_stem()
+                .map(|name| name.to_string_lossy().into_owned())
+            {
+                found.insert(stem, path);
+            }
+        }
     }
-    found.sort();
-    found
+    found.into_iter().collect()
 }
 
 /// Whether a document is a plain image, whose only text comes from OCR.

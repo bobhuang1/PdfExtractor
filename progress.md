@@ -12712,3 +12712,12 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   alone. `05_photo.jpg` reads **5 instead of 6**: deskew alone splices
   `Saturday 10:00 to 16:00` and `Closed on public holidays`. Despeckle alone
   changes nothing on any page. Nothing kept; no ratchet run.
+
+- **C283, `invoice_scan` gets a row.** The ratchet counted 72 references and held
+  71 because the page is a plain image and the report runs `--ocr never`. It has
+  a manifest entry now (`../invoice_scan.png`, four lines, written by the
+  generator), an `ours` reference of four items, a pin of 4, a text pin, a floor
+  of 0.98/0.98, and one entry in each baseline. `references()` keeps one
+  reference per stem (`ours` over `docling`), because the page was in both and
+  the report read it twice. Ratchet **72 of 72, 0 skipped**; quality 13 over
+  **11 pages** at 100.0% / 100.0%; fixtures 2.
