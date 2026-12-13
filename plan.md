@@ -1733,3 +1733,41 @@ they were last measured at C283 (quality 13 over eleven pages, ratchet 72 of 72)
 **A page outside the rows.** `test-data/invoice_scan_skewed.png` reads **0 items**
 under page mode and **4 with `--ocr-deskew`** (4 with `--psm 6` alone): the turn
 shrinks the block page mode needs. It is not an OCR row; recorded, not built.
+
+## C285 — deskew and despeckle by default, or a skew test first: refused (2026-12-13)
+
+**Why.** A reader who does not pass `--ocr-deskew` gets a worse reading with no
+warning. The request: make both passes the default, or deskew only the pages the
+estimator finds turned. Keep it only if no page reads worse.
+
+**How it was measured.** Every OCR row (eleven pages) and all nine fax fixtures,
+four ways: no flag, `--ocr-despeckle`, `--ocr-deskew`, both. The number is the
+count of items.
+
+| page | none | despeckle | deskew | both |
+|---|---|---|---|---|
+| the eight photographed pages, `09_prose`, `invoice_scan` | 6/6/6/4/4 | same | same | same |
+| `05_photo.jpg` | **6** | 6 | **5** | **5** |
+| `fax_200dpi_g3_noisy_skewed.pdf` | **8** | 8 | **7** | 8 |
+| the other eight fax files | 8 | 8 | 8 | 8 |
+
+- **Despeckle changed no page.** Items and texts are the same on all twenty pages.
+- **Deskew loses an item on two pages**: `05_photo.jpg` 6 → 5 (C282's splice), and
+  the noisy skewed fax 8 → 7 when it runs alone. The pair recovers the fax to 8
+  and leaves `05_photo` at 5.
+- **A skew test cannot separate them.** The estimator reads `05_photo.jpg` at
+  **−4.00°** and the 2° fax at **+2.00°**; both are turned flat. The page that
+  gains is the *less* turned one, so no threshold turns the fax and spares the
+  photograph.
+
+**The fax numbers.** All nine fax files read 8 items stored and 8 deskewed, so
+none of them reads 7 items as stored. What the stored reading loses on the 2°
+page is characters: **97.7% stored against 100.0% deskewed** (the plan's turn
+figures). The item count does not move.
+
+**Exit check.** "Make both default" fails on `05_photo.jpg` (6 → 5), and "deskew
+only when turned" fails on the same page, because it is turned 4°. Nothing is
+kept; the defaults are unchanged. Despeckle alone passes on every page and is
+still not the default: it costs a decode per page and changes no reading. The
+warning is not built either: it needs the estimator on every page, and the page it
+would name (the 2° fax) reads the same items as stored.

@@ -12728,3 +12728,11 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   byte-identical on `05_photo`); `--psm 6` worse on `05_photo` (8 items, junk).
   The 6-against-7 came from `target/release`, built before C278. Nothing kept.
   Noted: `invoice_scan_skewed.png` reads 0 under page mode, 4 with `--ocr-deskew`.
+
+- **C285, deskew and despeckle by default, refused.** Twenty pages read four ways:
+  despeckle changed nothing anywhere; deskew cost an item on `05_photo.jpg`
+  (6 → 5) and on `fax_200dpi_g3_noisy_skewed.pdf` (8 → 7 alone, 8 with both).
+  A skew test cannot help: the estimator reads `05_photo` at −4.00° and the 2°
+  fax at +2.00°, and the page that gains is the less turned one. All nine fax
+  files read 8 items stored; what the 2° page loses stored is characters
+  (97.7% against 100.0%), not items. Nothing kept.
