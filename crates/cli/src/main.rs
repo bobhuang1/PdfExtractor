@@ -405,10 +405,14 @@ struct Args {
     psm: Option<u8>,
 
     /// Remove the isolated pixels a fax leaves, before recognising each page.
-    /// Off by default, because a born-digital page has none and every page
-    /// pays for the pass
+    /// On for scanned pages unless `--ocr-no-despeckle` says otherwise: C282
+    /// measured every page reading the same items and texts with the pass
     #[arg(long)]
     ocr_despeckle: bool,
+
+    /// Leave a scanned page as stored, without the despeckle pass
+    #[arg(long)]
+    ocr_no_despeckle: bool,
 
     /// Turn a page that was scanned at an angle flat before recognising it.
     /// Off by default: a born-digital page has no skew, and the pass costs a
@@ -1739,7 +1743,7 @@ fn build_document(
         },
         ocr_lang: &args.ocr_lang,
         psm: args.psm,
-        despeckle: args.ocr_despeckle,
+        despeckle: !args.ocr_no_despeckle,
         deskew: args.ocr_deskew,
         vector_pages: args.ocr_vector_pages,
         page_range: args.page_range.as_ref(),

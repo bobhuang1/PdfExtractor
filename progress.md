@@ -12747,3 +12747,9 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
 - **C287, release rebuilt.** `cargo build --release` (6m24s) against the tree;
   default and `--psm 3` read `05_photo` at 6 and the fax at 8, `--psm 6` reads 8
   and 9 with junk. The release and debug builds now agree.
+
+- **C288, despeckle by default, kept.** A recognised page is despeckled unless
+  `--ocr-no-despeckle` says otherwise; `--ocr-despeckle` still names the pass.
+  The two stored-reading comparisons now ask for the page as stored. Floors:
+  `ocr_quality_test` 13 passed, aggregate 100.0% / 100.0% over twelve pages.
+  Ratchet **73 of 73, 0 skipped**, no document worse.

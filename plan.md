@@ -1820,3 +1820,28 @@ before C278) against the current tree. Reading the two pages C284 named:
 The release build now reads what the debug build reads: page mode is the
 default, and `--psm 6` is the worse reading, not the other way round. C284's
 6-against-7 came from the old binary, and this run closes it.
+
+## C288 — despeckle by default for scanned pages, kept (2026-12-13)
+
+**Why.** C282 measured every page reading the same items and texts with
+`--ocr-despeckle`, and C285 confirmed it on twenty pages. Only the deskew pass
+was worse. So the pass costs a decode on a page that is recognised and buys the
+noisy fax's lines back; the default was the only thing left off.
+
+**What changed.**
+- `crates/cli/src/main.rs`: `despeckle: !args.ocr_no_despeckle`, so a page that is
+  recognised is despeckled unless the new `--ocr-no-despeckle` says otherwise.
+  `--ocr-despeckle` still names the pass, and now names the default.
+- `crates/pipeline/src/lib.rs`: the option's doc says the pass is the command
+  line's default and only a recognised page pays for it.
+- Two comparisons that read a page "as stored" now ask for it:
+  `fax_reading` and the stored half of `despeckle_recovers_words_a_faxed_scan_loses`.
+  Without that, both halves of each comparison would despeckle and the tests
+  would have nothing to compare.
+
+**Measurement.** `ocr_quality_test` **13 passed** over twelve pages with the pass
+on: every pin and every floor held, the aggregate stayed **100.0% / 100.0%**.
+`corpus_report_test` **18 passed**, `the ratchet held 73 of 73 row(s): 73
+compared, 0 skipped` — no document read worse.
+
+**Kept.** The exit check was "no document reads worse", and none did.

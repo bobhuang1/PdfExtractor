@@ -684,9 +684,13 @@ fn fax_reading(
         // names the angle it read.
         .env("RUST_LOG", if deskew { "debug" } else { "warn" })
         .env("OMP_THREAD_LIMIT", "1");
-    if despeckle {
-        command.arg("--ocr-despeckle");
-    }
+    // The pass is the default for a scanned page now, so the reading without
+    // it asks for the page as stored.
+    command.arg(if despeckle {
+        "--ocr-despeckle"
+    } else {
+        "--ocr-no-despeckle"
+    });
     if deskew {
         command.arg("--ocr-deskew");
     }

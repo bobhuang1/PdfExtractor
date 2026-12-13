@@ -46,9 +46,10 @@ pub struct ConvertOptions<'a> {
     pub psm: Option<u8>,
     /// Replace the isolated pixels a fax leaves before recognising a page.
     ///
-    /// Off by default: a born-digital page has no specks, and the pass costs a
-    /// decode per page. A caller reading faxed or noisy scans turns it on;
-    /// `--ocr-despeckle` is the command line's word for the same decision.
+    /// Only a page that is recognised pays for the pass; a born-digital page
+    /// never reaches it. The command line turns it on for scanned pages and
+    /// `--ocr-no-despeckle` turns it off; C282 measured every page reading the
+    /// same items and texts with the pass.
     pub despeckle: bool,
     /// Turn a page its scanning put at an angle flat before recognising it.
     ///

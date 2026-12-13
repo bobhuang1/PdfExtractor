@@ -13323,8 +13323,8 @@ fn a_missing_language_is_refused_by_name_and_writes_no_document() {
 /// The fax defect, measured rather than asserted: `fax_scan.png` is
 /// `invoice_scan.png` with two percent of its pixels replaced — salt on paper,
 /// pepper inside ink (see `test-data/make_fax_scan.py`), which is what a fax
-/// line drops. Read as stored, the noise takes the letters out of the invoice
-/// and total lines; read with `--ocr-despeckle`, the pass replaces the pixels
+/// line drops. Read as stored (`--ocr-no-despeckle`), the noise takes the
+/// letters out of the invoice and total lines; with the pass the pixels
 /// no neighbour agrees with and both lines come back. The page is the same
 /// either way, because the pass keeps the pixel grid.
 #[test]
@@ -13351,9 +13351,13 @@ fn despeckle_recovers_words_a_faxed_scan_loses() {
             "--ocr",
             "always",
         ];
-        if despeckle {
-            args.push("--ocr-despeckle");
-        }
+        args.push(if despeckle {
+            "--ocr-despeckle"
+        } else {
+            // The pass is the default for a scanned page now, so the stored
+            // reading is the one that asks for it to be left alone.
+            "--ocr-no-despeckle"
+        });
         run_ok(&args);
         let doc = json_of(&output);
         let text = doc["texts"]
