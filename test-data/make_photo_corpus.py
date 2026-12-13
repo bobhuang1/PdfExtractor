@@ -199,6 +199,23 @@ def columns_page(body: int = 24) -> Image.Image:
     return image
 
 
+def page_300(lines: list[str]) -> Image.Image:
+    """The same page drawn at 300 dpi: twice the pixels, the same points.
+
+    A rule that reads box heights and gaps in points has to read this page as
+    it reads its 150 dpi twin; the pixels are doubled and nothing else is.
+    """
+    image = Image.new("RGB", (PAGE[0] * 2, PAGE[1] * 2), "white")
+    draw = ImageDraw.Draw(image)
+    y = 340
+    for index, text in enumerate(lines):
+        heading = index == 0
+        font = ImageFont.truetype(SANS_BOLD if heading else SANS, 92 if heading else 60)
+        draw.text((240, y), text, font=font, fill=(25, 25, 25))
+        y += 200 if heading else int(60 * 2.2)
+    return image
+
+
 def lighting_mask(size: tuple[int, int], kind: str) -> Image.Image:
     """A grey mask to multiply the page by: 255 is fully lit, lower is dim.
 
@@ -377,6 +394,24 @@ def main() -> None:
             "lines": fax["lines"],
         }
     )
+
+    # The 300 dpi twin of the control page. Every other drawn page is 150 dpi,
+    # and the layout reads box heights and gaps in points, so a rule that is
+    # right at one rate and wrong at another has no page that says so (C286).
+    four_hundred = page_300(DOCUMENTS["invoice"])
+    four_hundred.save(OUT / "11_flat_300dpi.png", format="PNG", dpi=(300, 300))
+    documents.append(
+        {
+            "file": "11_flat_300dpi.png",
+            "source": "invoice",
+            "condition": "0° · even · 300 dpi",
+            "dpi": 300,
+            "skew_degrees": 0.0,
+            "lighting": "even",
+            "lines": DOCUMENTS["invoice"],
+        }
+    )
+    print(f"wrote {OUT / '11_flat_300dpi.png'} ({four_hundred.width}x{four_hundred.height})")
 
     # The two-column page is written but is not a quality page: its reading
     # splices the four lines a column shares a baseline with the other column's

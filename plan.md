@@ -1568,10 +1568,10 @@ Two changes kept, two refused, and the corpus reads cleaner than it did.
   Cropping the page at the band reads 5 + 4 whole items; that cut must happen in
   the pixels before recognition.
 
-The suite holds **1,547** tests. The OCR corpus is eleven pages, and the ratchet
-holds **72 of 72** rows: every reference is now read and compared (C283 gave
-`invoice_scan` a row). One defect is recorded and not built: the two-column
-splice. The closing gate is C280, below.
+The suite holds **1,547** tests. The OCR corpus is twelve pages, and the ratchet
+holds **73 of 73** rows: every reference is now read and compared (C283 gave
+`invoice_scan` a row, C286 the 300 dpi page). One defect is recorded and not
+built: the two-column splice. The closing gate is C280, below.
 
 ## C280 — the closing gate (2026-12-12)
 
@@ -1771,3 +1771,38 @@ kept; the defaults are unchanged. Despeckle alone passes on every page and is
 still not the default: it costs a decode per page and changes no reading. The
 warning is not built either: it needs the estimator on every page, and the page it
 would name (the 2° fax) reads the same items as stored.
+
+## C286 — a drawn OCR page at 300 dpi (2026-12-13)
+
+**Why.** Every drawn page was 150 dpi (1240 × 1754 pixels for A4). The layout
+reads box heights and gaps in points, and the pixel-to-point rate is the only
+thing a 300 dpi page changes, so no page could say whether a rule holds at
+another rate.
+
+**What was added.** `test-data/photos/11_flat_300dpi.png`: the `01_flat.png`
+invoice page drawn at 2480 × 3508 pixels with every size, gap and offset
+doubled, so it is the same page in points at twice the rate. `make_photo_corpus.py`
+writes it (`page_300`) and its manifest entry, as for every other page.
+
+**Reading.** **6 items, the same six texts as `01_flat.png`**, at **100.0% /
+100.0%**; the page is A4 (595.2 × 841.92 pt), as the 150 dpi one is. The corpus
+aggregate is **100.0% / 100.0% over 12 pages**.
+
+| page | items | characters | words |
+|---|---|---|---|
+| `01_flat.png` (150 dpi) | 6 | 100.0% | 100.0% |
+| `11_flat_300dpi.png` (300 dpi) | 6 | 100.0% | 100.0% |
+
+**Gate.** `./scripts/test.sh --full --no-fail-fast`: **108 targets, 1,545
+passed, 0 failed, 2 ignored**, the ratchet at 73 of 73 and the corpus at
+100.0% / 100.0% over twelve pages. The first run of this gate hung in
+`libreoffice_opens_and_resaves_the_header_picture_fixture`: `soffice.bin` was a
+zombie and `oosplash` waited on it for 14 minutes. The run was stopped and the
+gate re-run; that test passed and every other test did. The hang is in the
+test's LibreOffice start, not in this change.
+
+**Kept.** The exit check was "reads as well as the 150 dpi pages", and it does:
+same items, same texts, same score. The pin (`6`), text pin, floor (0.98/0.98)
+and both baselines gained the page; the baseline went 72 → 73 entries with no
+other entry changed, and the ratchet reads **73 of 73**. The heading baseline
+reads 2 headings kept of 2 on it.

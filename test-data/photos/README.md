@@ -12,7 +12,11 @@ Two more pages answer questions the eight cannot. `09_prose.png` is a **dense**
 page — a paragraph that wraps over three lines at ordinary leading, and a column
 of amounts — so itemisation has a page where a split would be visible; the
 paragraph reads as one item, and the same paragraph on a 1.3 leading splits, so
-it guards the rule's edge. `10_columns.png` is a **two-column** page, and it is
+it guards the rule's edge. `11_flat_300dpi.png` is the `01_flat.png` page drawn at
+**300 dpi** — twice the pixels, the same points — because every other drawn page
+is 150 dpi and the layout reads box heights and gaps in points.
+
+`10_columns.png` is a **two-column** page, and it is
 not in the quality corpus: its reading splices the lines the two columns share a
 baseline with, and a floor would record that defect as quality. Its own test
 pins the splice instead.
@@ -28,6 +32,7 @@ pins the splice instead.
 | `07_sideways.jpg` | ACME invoice | pixels stored 90° counter-clockwise, **no EXIF tag**: the orientation has to be found from the page |
 | `08_upside_down.png` | City Library hours | pixels stored upside down, **no EXIF tag**: the half turn has to be found from the page |
 | `09_prose.png` | ACME consulting memo | a wrapped paragraph at ordinary leading, and a column of amounts |
+| `11_flat_300dpi.png` | ACME invoice | the `01_flat` page at 300 dpi: twice the pixels, the same points |
 | `10_columns.png` | Harbour Logistics notice | two columns of four lines under a heading |
 
 The eight photographs are A4 pages at 150 dpi, so the page size the reader reports is the
@@ -86,7 +91,8 @@ Measured with the corpus as committed:
 09_prose.png       100.0%   100.0%
 fax_200dpi_g3_skewed_2.pdf 100.0%   100.0%
 ../invoice_scan.png 100.0%   100.0%
-aggregate          100.0%   100.0%   (eleven pages)
+11_flat_300dpi.png 100.0%   100.0%
+aggregate          100.0%   100.0%   (twelve pages)
 ```
 
 The test's floors sit a margin below those numbers (98/98 on the clean pages,

@@ -170,6 +170,22 @@
       ]
     },
     {
+      "file": "11_flat_300dpi.png",
+      "source": "invoice",
+      "condition": "0\u00b0 \u00b7 even \u00b7 300 dpi",
+      "dpi": 300,
+      "skew_degrees": 0.0,
+      "lighting": "even",
+      "lines": [
+        "ACME SUPPLIES",
+        "Invoice 12345",
+        "Date: 18 October 2026",
+        "Bill to: Northwind Traders",
+        "Total Due 42.50",
+        "Thank you for your business."
+      ]
+    },
+    {
       "file": "../invoice_scan.png",
       "source": "invoice",
       "condition": "150 dpi scan \u00b7 even",

@@ -72,6 +72,8 @@ const FLOORS: &[(&str, f64, f64)] = &[
     ("fax_200dpi_g3_skewed_2.pdf", 0.98, 0.98),
     // The plain scan (C283): four of four lines at 100.0% / 100.0%.
     ("../invoice_scan.png", 0.98, 0.98),
+    // The 300 dpi control (C286): 100.0% / 100.0%, like its 150 dpi twin.
+    ("11_flat_300dpi.png", 0.98, 0.98),
 ];
 
 /// The whole corpus has to hold at least this much of the reference, weighted by
@@ -263,7 +265,7 @@ fn floor_of(file: &str) -> (f64, f64) {
 // page mode; C278 changed `05_photo`'s reading afterwards). A threshold that
 // split prose would raise
 /// one of these counts and fail here by name.
-const PINNED_ITEMS: [(&str, usize); 11] = [
+const PINNED_ITEMS: [(&str, usize); 12] = [
     ("01_flat.png", 6),
     ("02_skew.png", 6),
     ("03_backlit.png", 6),
@@ -282,6 +284,9 @@ const PINNED_ITEMS: [(&str, usize); 11] = [
     // The page the Docling corpus already held (C283): four printed lines,
     // read as four items.
     ("../invoice_scan.png", 4),
+    // The control page drawn at 300 dpi (C286): the same six lines at
+    // twice the pixels.
+    ("11_flat_300dpi.png", 6),
 ];
 
 fn pinned_items(file: &str) -> usize {
@@ -300,7 +305,7 @@ fn pinned_items(file: &str) -> usize {
 /// and nothing else: with page mode (C278) the softest page's two junk glyphs
 /// (`|`, `!`) and the stray colon in `CITY LIBRARY :` stopped being read, and the
 /// page's floor says the six lines are not a lost line.
-const PINNED_TEXTS: [(&str, &str); 11] = [
+const PINNED_TEXTS: [(&str, &str); 12] = [
     (
         "01_flat.png",
         "acme supplies / invoice 12345 / date: 18 october 2026 / bill to: northwind traders / \
@@ -356,6 +361,11 @@ const PINNED_TEXTS: [(&str, &str); 11] = [
     (
         "../invoice_scan.png",
         "acme supplies / invoice 12345 / total due 42.50 / thank you for your business.",
+    ),
+    (
+        "11_flat_300dpi.png",
+        "acme supplies / invoice 12345 / date: 18 october 2026 / bill to: northwind traders / \
+         total due 42.50 / thank you for your business.",
     ),
 ];
 

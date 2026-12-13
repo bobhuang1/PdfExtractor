@@ -12736,3 +12736,10 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   fax at +2.00°, and the page that gains is the less turned one. All nine fax
   files read 8 items stored; what the 2° page loses stored is characters
   (97.7% against 100.0%), not items. Nothing kept.
+
+- **C286, a drawn page at 300 dpi.** The corpus was all 150 dpi, so no page tested
+  the points a rule reads against another pixel rate. `11_flat_300dpi.png` is the
+  `01_flat` invoice at 2480 x 3508 (twice the pixels, the same points): 6 items,
+  the same six texts, 100.0% / 100.0%, A4 in points. Kept; pin 6, text pin,
+  floor 0.98/0.98, both baselines 72 → 73, ratchet **73 of 73**, aggregate
+  **100.0% / 100.0% over 12 pages**.

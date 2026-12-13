@@ -43,9 +43,10 @@ with its reference and baseline entry regenerated on purpose. The ratchet held
 
 The OCR corpus gained a dense page: a three-line paragraph read as **one item**,
 not one per line. The same paragraph set on a 1.3 leading splits, so the page is
-the guard at the rule's edge. The ratchet now holds the corpus's ten scanned
-pages as rows of their own — the nine photographed pages and the plain
-`invoice_scan.png` — for **72 document rows**, each at agreement 1.0.
+the guard at the rule's edge. The ratchet now holds the corpus's eleven scanned
+pages as rows of their own — the nine photographed pages, a drawn 300 dpi page
+and the plain `invoice_scan.png` — for **73 document rows**, each at agreement
+1.0.
 
 ## The numbers
 
@@ -59,14 +60,14 @@ pages as rows of their own — the nine photographed pages and the plain
 - Turns of 0.8, 1.2 and 1.5 degrees are pinned at 8 lines of 8 both ways, with the
   pass reading each turn within half a degree of the page's own.
 - The scanned page stays in the OCR corpus at 100.0% / 100.0%, and the corpus
-  aggregate is **100.0% / 100.0% over 11 pages**.
+  aggregate is **100.0% / 100.0% over 12 pages**.
 - A page that is both noisy and skewed reads **8 of 8 lines at 100.0%** only
   when both passes run: each pass alone loses lines (97.7% stored, 100.0%
   despeckled, 97.7% deskewed). Its noise was raised from 0.15% to 0.30% because
   page mode reads the lighter page whole, which left the fixture proving nothing.
-- The ratchet holds **72** document rows: 62 as before, plus the ten scanned
-  pages, all agreeing, one page each — 72 of 72 compared, none skipped. The
-  baseline gained ten entries and no other document's numbers moved. 18 tests
+- The ratchet holds **73** document rows: 62 as before, plus the eleven scanned
+  pages, all agreeing, one page each — 73 of 73 compared, none skipped. The
+  baseline gained eleven entries and no other document's numbers moved. 18 tests
   green.
 
 ## What each package needs
