@@ -71,6 +71,72 @@ pub fn despeckle_page(image_bytes: &[u8], limits: &Limits) -> Result<Vec<u8>> {
     Ok(png)
 }
 
+/// A page decoded once and prepared for recognition.
+///
+/// The despeckle pass, the skew estimate and the column cut each used to decode
+/// the page for themselves: three decodes of the same pixels. This holds the one
+/// decode and the grey page it gives, so the cut reads the pixels that are
+/// already there (C302).
+pub struct Prepared {
+    /// The page to recognise: the caller's own bytes when neither pass changed
+    /// the page, so a page nobody touched reads exactly as it did.
+    pub png: Vec<u8>,
+    /// The same page as grey pixels, after both passes.
+    pub gray: GrayImage,
+    /// The tilt the estimator read, in degrees. Zero when the page was not
+    /// measured, or was measured and left as it is.
+    pub skew: f64,
+    /// Whether the page was turned flat.
+    pub turned: bool,
+}
+
+/// Decode a page once and run the passes the run asks for.
+///
+/// The order is despeckle, then the turn: the estimator reads the page the
+/// recogniser will see. The result is the same pixels as decoding for each pass
+/// in turn, and one decode instead of two.
+pub fn prepare_page(
+    image_bytes: &[u8],
+    limits: &Limits,
+    despeckle_page: bool,
+    min_degrees: Option<f64>,
+) -> Result<Prepared> {
+    let bitmap = pdfextractor_image_parser::decode_checked(image_bytes, limits)
+        .context("failed to decode a page for preprocessing")?;
+    let mut gray = bitmap.to_luma8();
+    let mut changed = false;
+    if despeckle_page {
+        despeckle(&mut gray);
+        changed = true;
+    }
+    let mut skew = 0.0;
+    let mut turned = false;
+    if let Some(min) = min_degrees {
+        let measured = estimate_skew(&gray);
+        if measured.abs() >= min {
+            gray = rotate_about_centre(&gray, measured);
+            skew = measured;
+            turned = true;
+            changed = true;
+        }
+    }
+    let png = if changed {
+        let mut out = Vec::new();
+        image::DynamicImage::ImageLuma8(gray.clone())
+            .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+            .context("failed to encode a prepared page")?;
+        out
+    } else {
+        image_bytes.to_vec()
+    };
+    Ok(Prepared {
+        png,
+        gray,
+        skew,
+        turned,
+    })
+}
+
 /// The largest tilt this pass measures, in degrees.
 ///
 /// A page turned further is not searched: the sweep at 13, 14 and 15 degrees
@@ -88,8 +154,11 @@ const SKEW_STEP: f64 = 0.25;
 /// with deskew on can be turned by a few degrees it did not have.
 const INK: u8 = 128;
 /// The most ink points one estimate scores. A larger page keeps its ink and
-/// drops every n-th point: see [`estimate_skew`].
-const MAX_POINTS: usize = 400_000;
+/// drops every n-th point: see [`estimate_skew`]. The sweep scores every point
+/// at each of the 97 candidate directions, so this number is most of the
+/// estimate's cost; 40,000 points still leave a page's rows well sampled and
+/// read every drawn angle exactly (C296).
+const MAX_POINTS: usize = 40_000;
 
 /// The page's skew in degrees: positive when its lines descend to the right.
 ///

@@ -1,8 +1,8 @@
 //! OCR quality over photographed pages: a score per page, and a floor under it.
 //!
 //! The plain image fixture is a clean scan; a photograph is not. `test-data/photos/`
-//! holds five synthetic photographs of rendered pages — turned a few degrees, lit
-//! unevenly, one soft enough to be at the edge of what Tesseract reads — and
+//! holds drawn pages and photographs of rendered pages — turned a few degrees,
+//! lit unevenly, some soft enough to be at the edge of what Tesseract reads — and
 //! `corpus.json` beside them holds the exact lines each page was drawn from. This
 //! test converts every page through the real binary (`--ocr auto`), compares the
 //! recognised text with those lines, and prints the report:
@@ -26,11 +26,13 @@
 //! scored the same way, twice — as stored and after `--ocr-despeckle` — so the
 //! pass's gain on a page that needs no cleaning is a number and not a hope.
 //!
-//! The corpus's ninth page is not a photograph: `test-data/fax_200dpi_g3_skewed_2.pdf`
-//! is a scanned 200 dpi fax turned 2.0 degrees, read with `--ocr always --ocr-deskew`.
-//! It is scored in the same aggregate, so the corpus floor covers the deskew pass as
-//! well as the photographs, and the manifest's own `path`, `args` and `mimetype` say
-//! so rather than the test holding a second list.
+//! Not every page is a photograph. `test-data/fax_200dpi_g3_skewed_2.pdf` is a
+//! scanned 200 dpi fax turned 2.0 degrees, read with `--ocr always --ocr-deskew`;
+//! `three_page_scan.pdf` is three sheets of one scan, and `photo_scan.pdf` is a
+//! photograph inside a PDF with no text layer. Each is scored in the same
+//! aggregate, so the corpus floor covers the deskew pass as well as the
+//! photographs, and the manifest's own `path`, `args` and `mimetype` say so
+//! rather than the test holding a second list.
 //!
 //! The floors are the regression. They are recorded from a run that was read and
 //! accepted, with a margin: a change that costs a clean page a couple of characters,
@@ -76,6 +78,31 @@ const FLOORS: &[(&str, f64, f64)] = &[
     ("11_flat_300dpi.png", 0.98, 0.98),
     // The page with its heading standing apart (C291).
     ("12_heading.png", 0.98, 0.98),
+    // The 6° page (C295): six of six lines at 100.0% / 100.0%, turned or not.
+    ("13_skew6.png", 0.98, 0.98),
+    // The three-page scan (C299): twelve of twelve lines, every page its own.
+    ("three_page_scan.pdf", 0.98, 0.98),
+    // The title page (C303): four of four lines, the title first.
+    ("14_title.png", 0.98, 0.98),
+    // The six-line paragraph (C305): all six lines, read as two items.
+    ("15_paragraph.png", 0.98, 0.98),
+    // The same six lines at 1.3 leading (C309): all six lines, split in two
+    // more places than the 1.2 page.
+    ("16_paragraph_13.png", 0.98, 0.98),
+    // Two paragraphs at 1.2 leading (C310): all six lines, read as three items.
+    ("17_paragraph_pair.png", 0.98, 0.98),
+    // The 6.5° page (C310): six of six lines, whole with the automatic turn.
+    ("18_skew65.png", 0.98, 0.98),
+    // The page stored with EXIF orientation 8 (C310): six of six lines, the tag
+    // honoured and the page turned back from landscape.
+    ("19_exif8.jpg", 0.98, 0.98),
+    // Small print at 8.2 points (C310): six of six lines, at 100.0%.
+    ("20_small_print.png", 0.98, 0.98),
+    // The indented first line and the bold line (C310): four of four items.
+    ("21_indent_bold.png", 0.98, 0.98),
+    // The photograph as an image-only PDF (C310): six of six lines through the
+    // PDF path, which an image input never takes.
+    ("photo_scan.pdf", 0.98, 0.98),
 ];
 
 /// The whole corpus has to hold at least this much of the reference, weighted by
@@ -138,6 +165,8 @@ struct Document {
     /// The prefix the output's origin mimetype must have: `image/` for a page,
     /// `application/pdf` for the scanned fax.
     mimetype: String,
+    /// The pages the document holds, from the manifest: one unless it says more.
+    pages: usize,
     lines: Vec<String>,
 }
 
@@ -173,6 +202,7 @@ fn corpus() -> Vec<Document> {
                     .as_str()
                     .unwrap_or("image/")
                     .to_string(),
+                pages: document["pages"].as_u64().unwrap_or(1) as usize,
                 condition: document["condition"]
                     .as_str()
                     .expect("a condition")
@@ -267,7 +297,7 @@ fn floor_of(file: &str) -> (f64, f64) {
 // page mode; C278 changed `05_photo`'s reading afterwards). A threshold that
 // split prose would raise
 /// one of these counts and fail here by name.
-const PINNED_ITEMS: [(&str, usize); 13] = [
+const PINNED_ITEMS: [(&str, usize); 24] = [
     ("01_flat.png", 6),
     ("02_skew.png", 6),
     ("03_backlit.png", 6),
@@ -292,6 +322,38 @@ const PINNED_ITEMS: [(&str, usize); 13] = [
     // A heading standing apart (C291): two blocks, six items, the
     // heading its own.
     ("12_heading.png", 6),
+    // The page turned 6° (C295): the angle the corpus had none of. It reads its
+    // six lines whole with and without the turn, which is what sets the
+    // automatic turn's threshold.
+    ("13_skew6.png", 6),
+    // The one document longer than a page (C299): three sheets, the header and
+    // footer repeated on each, four items a page, and the third sheet turned
+    // 7° — straightened without a flag, while the 0° and 2.5° sheets are not.
+    ("three_page_scan.pdf", 12),
+    // The title page (C303): the large title and its paragraph, four items.
+    ("14_title.png", 4),
+    // The six-line paragraph (C305): two items where the page sets one
+    // paragraph — the cut before the last line. Pinned as it reads, so a change
+    // that makes it worse fails here and a change that fixes it asks first.
+    ("15_paragraph.png", 2),
+    // The same paragraph at 1.3 leading (C309): four items, the lines cut after
+    // the second and after the fourth. The other side of the same defect, pinned
+    // as it reads for the same reason.
+    ("16_paragraph_13.png", 4),
+    // Two paragraphs at 1.2 leading (C310): three items — the cut before the
+    // first paragraph's last line, and the wider gap between the paragraphs.
+    ("17_paragraph_pair.png", 3),
+    // The 6.5° page (C310): six items, its lines whole.
+    ("18_skew65.png", 6),
+    // The EXIF 8 page (C310): six items, read upright.
+    ("19_exif8.jpg", 6),
+    // Small print at 8.2 points (C310): six items.
+    ("20_small_print.png", 6),
+    // The indented first line and the bold line (C310): four items, the heading
+    // and the three lines of the paragraph.
+    ("21_indent_bold.png", 4),
+    // The photograph as an image-only PDF (C310): six items.
+    ("photo_scan.pdf", 6),
 ];
 
 fn pinned_items(file: &str) -> usize {
@@ -310,48 +372,30 @@ fn pinned_items(file: &str) -> usize {
 /// and nothing else: with page mode (C278) the softest page's two junk glyphs
 /// (`|`, `!`) and the stray colon in `CITY LIBRARY :` stopped being read, and the
 /// page's floor says the six lines are not a lost line.
-const PINNED_TEXTS: [(&str, &str); 13] = [
-    (
-        "01_flat.png",
-        "acme supplies / invoice 12345 / date: 18 october 2026 / bill to: northwind traders / \
-         total due 42.50 / thank you for your business.",
-    ),
-    (
-        "02_skew.png",
-        "city library / opening hours / monday to friday 9:00 to 18:00 / saturday 10:00 to 16:00 \
-         / closed on public holidays / please return books on time.",
-    ),
+///
+/// Most of the corpus is drawn from the same two pages, so their texts are
+/// written once here and named in the table below.
+const INVOICE_ITEMS: &str = "acme supplies / invoice 12345 / date: 18 october 2026 / bill to: \
+    northwind traders / total due 42.50 / thank you for your business.";
+
+/// The six items every page drawn from the library reads.
+const LIBRARY_ITEMS: &str = "city library / opening hours / monday to friday 9:00 to 18:00 / \
+    saturday 10:00 to 16:00 / closed on public holidays / please return books on time.";
+
+const PINNED_TEXTS: [(&str, &str); 24] = [
+    ("01_flat.png", INVOICE_ITEMS),
+    ("02_skew.png", LIBRARY_ITEMS),
     (
         "03_backlit.png",
         "harbour logistics / memo to all staff / the warehouse closes at 17:30 today. / safety \
          briefing in room 12 at 14:00. / wear your badge in the yard. / sign in at the gate before \
          entry.",
     ),
-    (
-        "04_shadow.png",
-        "acme supplies / invoice 12345 / date: 18 october 2026 / bill to: northwind traders / \
-         total due 42.50 / thank you for your business.",
-    ),
-    (
-        "05_photo.jpg",
-        "city library / opening hours / monday to friday 9:00 to 18:00 / saturday 10:00 to 16:00 \
-         / closed on public holidays / please return books on time.",
-    ),
-    (
-        "06_rotated.jpg",
-        "acme supplies / invoice 12345 / date: 18 october 2026 / bill to: northwind traders / \
-         total due 42.50 / thank you for your business.",
-    ),
-    (
-        "07_sideways.jpg",
-        "acme supplies / invoice 12345 / date: 18 october 2026 / bill to: northwind traders / \
-         total due 42.50 / thank you for your business.",
-    ),
-    (
-        "08_upside_down.png",
-        "city library / opening hours / monday to friday 9:00 to 18:00 / saturday 10:00 to 16:00 \
-         / closed on public holidays / please return books on time.",
-    ),
+    ("04_shadow.png", INVOICE_ITEMS),
+    ("05_photo.jpg", LIBRARY_ITEMS),
+    ("06_rotated.jpg", INVOICE_ITEMS),
+    ("07_sideways.jpg", INVOICE_ITEMS),
+    ("08_upside_down.png", LIBRARY_ITEMS),
     (
         "09_prose.png",
         "consulting services for the warehouse audit in october: twelve days on site at the leeds \
@@ -367,11 +411,7 @@ const PINNED_TEXTS: [(&str, &str); 13] = [
         "../invoice_scan.png",
         "acme supplies / invoice 12345 / total due 42.50 / thank you for your business.",
     ),
-    (
-        "11_flat_300dpi.png",
-        "acme supplies / invoice 12345 / date: 18 october 2026 / bill to: northwind traders / \
-         total due 42.50 / thank you for your business.",
-    ),
+    ("11_flat_300dpi.png", INVOICE_ITEMS),
     (
         "12_heading.png",
         "river port authority / berth 4 is closed for dredging until 20 december. / \
@@ -379,6 +419,51 @@ const PINNED_TEXTS: [(&str, &str); 13] = [
          north compound. / contact the harbour office for a gate key. / all movements are \
          logged at the weighbridge.",
     ),
+    ("13_skew6.png", LIBRARY_ITEMS),
+    (
+        "three_page_scan.pdf",
+        "northwind traders / order 4471 leaves the depot on monday. / two pallets travel by \
+         road. / page 1 of 3 / northwind traders / order 4472 waits for the friday van. / one \
+         pallet stays in store. / page 2 of 3 / northwind traders / order 4473 is short of one \
+         crate. / the supplier ships it direct. / page 3 of 3",
+    ),
+    (
+        "14_title.png",
+        "river port / berth 4 is closed for dredging until december. / \
+         vessels may use berths 6 and 7 without a booking. / \
+         waste oil must be left at the north compound.",
+    ),
+    (
+        "15_paragraph.png",
+        "the harbour office keeps the dredging record in two ledgers, one for the \
+         berths and one for the yard, and every entry is signed by the officer on duty \
+         when the vessel came in. a missing signature is held over to the next watch \
+         and / reported to the port authority in the morning.",
+    ),
+    (
+        "16_paragraph_13.png",
+        "the harbour office keeps the dredging record in two ledgers, one for the berths \
+         and one for the / yard, and every entry is signed by the officer on duty when the \
+         vessel came in. a missing / signature is held over to the next watch and / \
+         reported to the port authority in the morning.",
+    ),
+    (
+        "17_paragraph_pair.png",
+        "the dredging record is kept in two ledgers, one for the berths and one for the yard. \
+         every entry is signed by the officer on duty when / the vessel came in. / a missing \
+         signature is held over to the next watch and reported to the port authority in the \
+         morning. the office keeps a copy of the record for one year.",
+    ),
+    ("18_skew65.png", LIBRARY_ITEMS),
+    ("19_exif8.jpg", INVOICE_ITEMS),
+    ("20_small_print.png", LIBRARY_ITEMS),
+    (
+        "21_indent_bold.png",
+        "harbour office notice / the dredging record is kept in two ledgers, one for the berths \
+         and / one for the yard. every entry is signed by the officer on duty when / the vessel \
+         came in.",
+    ),
+    ("photo_scan.pdf", LIBRARY_ITEMS),
 ];
 
 fn pinned_texts(file: &str) -> &'static str {
@@ -387,6 +472,40 @@ fn pinned_texts(file: &str) -> &'static str {
         .find(|(name, _)| *name == file)
         .map(|(_, texts)| *texts)
         .unwrap_or_else(|| panic!("no item texts recorded for {file}"))
+}
+
+/// The boxes two pages read their items at, in points: `(l, t, r, b)`.
+///
+/// An item can keep its words and its count and still be placed on another
+/// line or at another size, and a count and a text do not see that. These two
+/// pages pin every box they read, to half a point: the control page at six
+/// items, and the paragraph page whose two items are the merged lines.
+const PINNED_BOXES: [(&str, &[(f64, f64, f64, f64)]); 2] = [
+    (
+        "01_flat.png",
+        &[
+            (57.60, 85.43, 253.42, 102.23),
+            (59.04, 131.99, 157.91, 143.03),
+            (59.04, 163.67, 222.22, 174.71),
+            (59.04, 195.34, 239.02, 206.38),
+            (57.60, 227.02, 169.91, 238.06),
+            (57.60, 258.70, 264.46, 272.62),
+        ],
+    ),
+    (
+        "15_paragraph.png",
+        &[
+            (57.60, 83.99, 354.69, 155.51),
+            (58.56, 158.39, 341.25, 170.39),
+        ],
+    ),
+];
+
+fn pinned_boxes(file: &str) -> Option<&'static [(f64, f64, f64, f64)]> {
+    PINNED_BOXES
+        .iter()
+        .find(|(name, _)| *name == file)
+        .map(|(_, boxes)| *boxes)
 }
 
 /// One page of the corpus, read and scored, before the report is assembled in
@@ -445,12 +564,13 @@ fn read_page(scratch: &Scratch, document: &Document) -> PageOutcome {
     let doc: Value = serde_json::from_str(&text)
         .unwrap_or_else(|e| panic!("{}: output is not JSON: {e}", document.file));
 
-    // One scored page is one page, whatever its text says; a page count here
-    // would make a text quality report silently accept a document cut in two.
+    // The pages a document holds are the pages it was drawn with, so a page
+    // count that moves is a cut or a duplicate. Every page of the corpus is one
+    // page except the three-page scan.
     assert_eq!(
         doc["pages"].as_object().map(|pages| pages.len()),
-        Some(1),
-        "{}: one page",
+        Some(document.pages),
+        "{}: page count",
         document.file
     );
     assert!(
@@ -489,6 +609,89 @@ fn read_page(scratch: &Scratch, document: &Document) -> PageOutcome {
         "{}: a page with no ground truth cannot be scored",
         document.file
     );
+    // A multi-page document is measured page by page: the document score is an
+    // average over every item, so one page losing a line can sit inside a
+    // document that still clears its floor (C300).
+    let pages = document.pages;
+    if pages > 1 {
+        let items_json = doc["texts"].as_array().cloned().unwrap_or_default();
+        let per_page = document.lines.len().div_ceil(pages);
+        for number in 1..=pages {
+            let on_page = items_json
+                .iter()
+                .filter(|item| item["prov"][0]["page_no"].as_u64() == Some(number as u64))
+                .map(|item| normalized(item["text"].as_str().unwrap_or_default()))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let expected = document
+                .lines
+                .chunks(per_page)
+                .nth(number - 1)
+                .unwrap_or(&[]);
+            for line in expected {
+                assert!(
+                    on_page.contains(&normalized(line)),
+                    "{}: page {number} lost {line:?}: {on_page}",
+                    document.file
+                );
+            }
+        }
+    }
+    // Every recognised box lands on its page. A reading that puts a line
+    // outside the sheet is not a reading of that sheet.
+    for item in doc["texts"].as_array().cloned().unwrap_or_default() {
+        let number = item["prov"][0]["page_no"].as_u64().unwrap_or(0).to_string();
+        let size = &doc["pages"][number.as_str()]["size"];
+        let (width, height) = (
+            size["width"].as_f64().unwrap_or(0.0),
+            size["height"].as_f64().unwrap_or(0.0),
+        );
+        let bbox = &item["prov"][0]["bbox"];
+        let (l, t, r, b) = (
+            bbox["l"].as_f64().unwrap_or(0.0),
+            bbox["t"].as_f64().unwrap_or(0.0),
+            bbox["r"].as_f64().unwrap_or(0.0),
+            bbox["b"].as_f64().unwrap_or(0.0),
+        );
+        assert!(
+            l >= -2.0 && t >= -2.0 && r <= width + 2.0 && b <= height + 2.0,
+            "{}: a box off page {number} ({width} x {height}): {bbox}",
+            document.file
+        );
+    }
+    // The boxes the page reads its items at, where the page pins them.
+    if let Some(pinned) = pinned_boxes(&document.file) {
+        let read = doc["texts"].as_array().cloned().unwrap_or_default();
+        assert_eq!(
+            read.len(),
+            pinned.len(),
+            "{}: {} item(s) for {} pinned boxes",
+            document.file,
+            read.len(),
+            pinned.len()
+        );
+        for (number, (item, (l, t, r, b))) in read.iter().zip(pinned).enumerate() {
+            let bbox = &item["prov"][0]["bbox"];
+            let (read_l, read_t, read_r, read_b) = (
+                bbox["l"].as_f64().unwrap_or(0.0),
+                bbox["t"].as_f64().unwrap_or(0.0),
+                bbox["r"].as_f64().unwrap_or(0.0),
+                bbox["b"].as_f64().unwrap_or(0.0),
+            );
+            let moved = (read_l - l)
+                .abs()
+                .max((read_t - t).abs())
+                .max((read_r - r).abs())
+                .max((read_b - b).abs());
+            assert!(
+                moved <= 0.5,
+                "{}: item {} moved {moved:.2} pt — read ({read_l:.2}, {read_t:.2}, \
+                 {read_r:.2}, {read_b:.2}), pinned ({l:.2}, {t:.2}, {r:.2}, {b:.2})",
+                document.file,
+                number + 1,
+            );
+        }
+    }
     let reference = document.lines.join(" ");
     let ((characters, char_misses, reference_length), (words, word_misses, word_count)) =
         score(&reference, &recognized);
@@ -1802,4 +2005,157 @@ fn a_scanned_two_column_page_is_read_as_whole_lines() {
         })
         .count();
     assert_eq!(spliced, 0, "a spliced item is back: {items:?}");
+}
+
+/// Convert one page with the flags given, and return its JSON and its bytes.
+fn convert(scratch: &Scratch, tag: &str, source: &str, args: &[&str]) -> (Value, Vec<u8>) {
+    let path = repository_root().join(source);
+    let output = scratch.path.join(format!("{tag}.json"));
+    let run = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
+        .args([
+            "-i",
+            path.to_str().expect("input path is utf-8"),
+            "-o",
+            output.to_str().expect("output path is utf-8"),
+        ])
+        .args(args)
+        .env("RUST_LOG", "warn")
+        .output()
+        .expect("spawn the CLI binary");
+    assert!(
+        run.status.success(),
+        "{source}: the CLI failed\nstdout={}\nstderr={}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let bytes = std::fs::read(&output)
+        .unwrap_or_else(|e| panic!("{source}: missing output {}: {e}", output.display()));
+    let doc: Value = serde_json::from_slice(&bytes)
+        .unwrap_or_else(|e| panic!("{source}: output is not JSON: {e}"));
+    (doc, bytes)
+}
+
+/// The recognised text items, in reading order, as the output holds them.
+fn items_of(doc: &Value) -> Vec<String> {
+    doc["texts"]
+        .as_array()
+        .map(|texts| {
+            texts
+                .iter()
+                .map(|item| item["text"].as_str().unwrap_or_default().to_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The turned photograph, read with `--ocr-deskew` (C310).
+///
+/// Without the flag the softest page reads six items and one of them joins
+/// `Saturday 10:00 to 16:00` to `Closed on public holidays`: a turn is what the
+/// page needs and the flag is what asks for it. With the flag the page reads
+/// five items, because the deskewed image makes those two lines stand apart.
+/// Nothing else in the corpus pins that reading, so a change to the pass shows
+/// here by name.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn the_turned_photo_reads_five_items_with_the_deskew_flag() {
+    let scratch = Scratch::new("turned-photo");
+    let (doc, _) = convert(
+        &scratch,
+        "05_photo",
+        "test-data/photos/05_photo.jpg",
+        &["--ocr", "auto", "--ocr-deskew"],
+    );
+    let items = items_of(&doc);
+    let joined = items
+        .iter()
+        .map(|item| normalized(item))
+        .collect::<Vec<_>>()
+        .join(" / ");
+    assert_eq!(
+        items.len(),
+        5,
+        "the deskewed photo read {} item(s): {joined}",
+        items.len()
+    );
+    assert_eq!(
+        joined,
+        "city library / opening hours / monday to friday 9:00 to 18:00 / saturday 10:00 \
+         to 16:00 closed on public holidays / please return books on time.",
+        "the deskewed photo's items moved"
+    );
+}
+
+/// Every file written beside the corpus is in its manifest, or named as a page
+/// written beside it on purpose (C310).
+///
+/// A page added to `photos/` without a manifest entry is a page no score, no
+/// floor and no pin sees: it would sit in the folder and read however it likes.
+/// The one excuse is the two-column page, which is held by its own test instead
+/// of a floor (C290).
+#[test]
+fn every_page_written_beside_the_corpus_is_in_its_manifest() {
+    /// The one page written beside the corpus and held by its own test (C290).
+    const BESIDE: &[&str] = &["10_columns.png"];
+    let directory = repository_root().join("test-data/photos");
+    let documents = corpus();
+    let listed: std::collections::BTreeSet<&str> = documents
+        .iter()
+        .map(|document| document.file.as_str())
+        .collect();
+    let unlisted: Vec<String> = std::fs::read_dir(&directory)
+        .unwrap_or_else(|e| panic!("read {}: {e}", directory.display()))
+        .flatten()
+        .filter(|entry| entry.path().is_file())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| !listed.contains(name.as_str()) && !BESIDE.contains(&name.as_str()))
+        .filter(|name| name != "corpus.json" && name != "README.md")
+        .collect();
+    assert!(
+        unlisted.is_empty(),
+        "written beside the corpus and in no manifest: {unlisted:?}"
+    );
+    for document in &documents {
+        assert!(
+            repository_root().join(&document.path).is_file(),
+            "the manifest names {} and {} does not exist",
+            document.file,
+            document.path
+        );
+    }
+}
+
+/// The same page read twice writes the same bytes (C310).
+///
+/// The reading is assembled on a pool, and the same page at two thread counts
+/// has to come back identical: a hash order or a thread's completion order
+/// would put the same words in a different sequence and change nothing else.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn one_page_read_twice_writes_the_same_bytes() {
+    let scratch = Scratch::new("twice");
+    let (_, one) = convert(
+        &scratch,
+        "one",
+        "test-data/photos/01_flat.png",
+        &["--ocr", "auto", "--parallel", "1"],
+    );
+    let (_, many) = convert(
+        &scratch,
+        "many",
+        "test-data/photos/01_flat.png",
+        &["--ocr", "auto", "--parallel", "4"],
+    );
+    assert!(
+        one == many,
+        "the same page read at two thread counts wrote {} and {} bytes",
+        one.len(),
+        many.len()
+    );
 }

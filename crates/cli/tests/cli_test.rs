@@ -2365,6 +2365,31 @@ fn a_rotated_scan_is_read_upright() {
     }
 }
 
+/// Read `input` with OCR, asking for the page turned flat (`turned`) or for
+/// the page as stored.
+///
+/// The default turns a page from six degrees; `--ocr-deskew` lowers that to half
+/// a degree and `--ocr-no-deskew` removes the turn, so a stored reading stays
+/// reachable (C289, C295).
+fn read_ocr(ws: &Workspace, input: &Path, name: &str, turned: bool) -> serde_json::Value {
+    let output = ws.join(&format!("{name}.json"));
+    let mut args = vec![
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--ocr",
+        "always",
+    ];
+    args.push(if turned {
+        "--ocr-deskew"
+    } else {
+        "--ocr-no-deskew"
+    });
+    run_ok(&args);
+    json_of(&output)
+}
+
 /// A page swept onto the platen at an angle: `invoice_scan_skewed.png` is the
 /// scan shrunk into a margin and turned ten degrees clockwise
 /// (`make_skewed_scan.py`), the angle at which Tesseract's lines stop lining
@@ -2388,25 +2413,8 @@ fn a_skewed_scan_is_turned_flat_and_read() {
         std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
     let input = ws.write("invoice_scan_skewed.png", &bytes);
 
-    let recognised = |name: &str, deskew: bool| {
-        let output = ws.join(&format!("{name}.json"));
-        let mut args = vec![
-            "-i",
-            input.to_str().unwrap(),
-            "-o",
-            output.to_str().unwrap(),
-            "--ocr",
-            "always",
-        ];
-        // The default turns a page ten degrees round flat; the stored reading
-        // is the one that asks it not to (C289).
-        args.push(if deskew {
-            "--ocr-deskew"
-        } else {
-            "--ocr-no-deskew"
-        });
-        run_ok(&args);
-        let doc = json_of(&output);
+    let recognised = |name: &str, turned: bool| {
+        let doc = read_ocr(&ws, &input, name, turned);
         let text = doc["texts"]
             .as_array()
             .expect("a text list")
@@ -2480,25 +2488,8 @@ fn a_straight_page_is_left_alone_by_deskew() {
         std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
     let input = ws.write("invoice_scan.png", &bytes);
 
-    let recognised = |name: &str, deskew: bool| {
-        let output = ws.join(&format!("{name}.json"));
-        let mut args = vec![
-            "-i",
-            input.to_str().unwrap(),
-            "-o",
-            output.to_str().unwrap(),
-            "--ocr",
-            "always",
-        ];
-        // The default turns a page ten degrees round flat; the stored reading
-        // is the one that asks it not to (C289).
-        args.push(if deskew {
-            "--ocr-deskew"
-        } else {
-            "--ocr-no-deskew"
-        });
-        run_ok(&args);
-        let doc = json_of(&output);
+    let recognised = |name: &str, turned: bool| {
+        let doc = read_ocr(&ws, &input, name, turned);
         let texts = doc["texts"]
             .as_array()
             .expect("a text list")
@@ -2587,25 +2578,8 @@ fn a_skewed_scan_pdf_is_turned_flat_and_read() {
         &fixture("invoice_scan_skewed.pdf"),
     );
 
-    let recognised = |input: &Path, name: &str, deskew: bool| {
-        let output = ws.join(&format!("{name}.json"));
-        let mut args = vec![
-            "-i",
-            input.to_str().unwrap(),
-            "-o",
-            output.to_str().unwrap(),
-            "--ocr",
-            "always",
-        ];
-        // The default turns a page ten degrees round flat; the stored reading
-        // is the one that asks it not to (C289).
-        args.push(if deskew {
-            "--ocr-deskew"
-        } else {
-            "--ocr-no-deskew"
-        });
-        run_ok(&args);
-        let doc = json_of(&output);
+    let recognised = |input: &Path, name: &str, turned: bool| {
+        let doc = read_ocr(&ws, input, name, turned);
         let texts = doc["texts"]
             .as_array()
             .expect("a text list")

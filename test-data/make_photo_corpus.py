@@ -128,6 +128,29 @@ DOCUMENTS = {
         "Total Due 42.50",
         "Thank you for your business.",
     ],
+    # A six-line paragraph at 1.2 leading (C305). The reader cuts it before its
+    # last line and reads two items where the page sets one paragraph. The page is
+    # here to hold that reading: the six lines are its ground truth, so the
+    # characters still score 100%, and its pin says two items, which a change that
+    # makes the reading worse cannot pass silently.
+    "wrapped": [
+        "The harbour office keeps the dredging record in",
+        "two ledgers, one for the berths and one for the",
+        "yard, and every entry is signed by the officer",
+        "on duty when the vessel came in. A missing",
+        "signature is held over to the next watch and",
+        "reported to the port authority in the morning.",
+    ],
+    # A large title set close above its paragraph (C303). Page mode reads the
+    # title as its own item and puts it first; the single-block mode loses it and
+    # reads the paragraph alone, which is the gain page mode was made the default
+    # for (C265, C278).
+    "title": [
+        "RIVER PORT",
+        "Berth 4 is closed for dredging until December.",
+        "Vessels may use berths 6 and 7 without a booking.",
+        "Waste oil must be left at the north compound.",
+    ],
     # A heading that stands apart from its body: the gap under it is wider than
     # the body's leading, so the page is two blocks and not one. It is the page
     # page mode is for (C265, C291).
@@ -138,6 +161,35 @@ DOCUMENTS = {
         "Waste oil must be left at the north compound.",
         "Contact the harbour office for a gate key.",
         "All movements are logged at the weighbridge.",
+    ],
+    # Two paragraphs on ordinary leading, set apart by a wider gap (C310). The
+    # dense page proves one paragraph stays whole; this page asks whether a
+    # second paragraph is found as a second item and not joined to the first.
+    "pair": [
+        "The dredging record is kept in two ledgers, one for the berths and",
+        "one for the yard. Every entry is signed by the officer on duty when",
+        "the vessel came in.",
+        "A missing signature is held over to the next watch and reported to",
+        "the port authority in the morning. The office keeps a copy of the",
+        "record for one year.",
+    ],
+    # Small print (C310): 17 px on a 150 dpi page, a little over 8 points, the
+    # size a form's terms are set in. Every other page is 24 px or more.
+    "small": [
+        "CITY LIBRARY",
+        "Opening hours",
+        "Monday to Friday 9:00 to 18:00",
+        "Saturday 10:00 to 16:00",
+        "Closed on public holidays",
+        "Please return books on time.",
+    ],
+    # An indented first line and a bold line (C310): the shape of a paragraph
+    # whose start is marked twice, by the indent and by the weight.
+    "indent": [
+        "HARBOUR OFFICE NOTICE",
+        "The dredging record is kept in two ledgers, one for the berths and",
+        "one for the yard. Every entry is signed by the officer on duty when",
+        "the vessel came in.",
     ],
     "columns": [
         "HARBOUR LOGISTICS",
@@ -191,6 +243,90 @@ def prose_page(body: int = 26) -> Image.Image:
         width = draw.textlength(text, font=font)
         draw.text((1120 - width, y), text, font=font, fill=(25, 25, 25))
         y += int(body * 1.9)
+    return image
+
+
+def wrapped_page(body: int = 26, leading: float = 1.2) -> Image.Image:
+    """A six-line paragraph at 1.2 leading, the page the paragraph defect needs.
+
+    At 1.2 leading the reader cuts one line off the paragraph (C276, C305); at
+    1.3 it reads every line as an item of its own. The page holds the 1.2 case,
+    and `16_paragraph_13.png` draws the same lines at 1.3 for the other side.
+    """
+    image = Image.new("RGB", PAGE, "white")
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.truetype(SANS, body)
+    y = 170
+    for text in DOCUMENTS["wrapped"]:
+        draw.text((120, y), text, font=font, fill=(25, 25, 25))
+        y += int(body * leading)
+    return image
+
+
+def title_page(body: int = 26) -> Image.Image:
+    """A large title close above a three-line paragraph.
+
+    The title is 70 px on a 150 dpi page, half again the body's size, and the
+    paragraph starts 10 px under it. Page mode finds the title as a block of its
+    own; the single-block mode reads past it.
+    """
+    image = Image.new("RGB", PAGE, "white")
+    draw = ImageDraw.Draw(image)
+    title = ImageFont.truetype(SANS_BOLD, 70)
+    font = ImageFont.truetype(SANS, body)
+    draw.text((120, 170), DOCUMENTS["title"][0], font=title, fill=(25, 25, 25))
+    y = 170 + int(70 * 1.2) + 10
+    for text in DOCUMENTS["title"][1:]:
+        draw.text((120, y), text, font=font, fill=(25, 25, 25))
+        y += int(body * 1.5)
+    return image
+
+
+def pair_page(body: int = 26) -> Image.Image:
+    """Two three-line paragraphs at 1.2 leading, a wider gap between them.
+
+    Each paragraph is set as the dense page's is, so each must stay whole; the
+    1.8 em gap between them is where a reader is meant to cut.
+    """
+    image = Image.new("RGB", PAGE, "white")
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.truetype(SANS, body)
+    y = 170
+    for paragraph in (DOCUMENTS["pair"][:3], DOCUMENTS["pair"][3:]):
+        for text in paragraph:
+            draw.text((120, y), text, font=font, fill=(25, 25, 25))
+            y += int(body * 1.2)
+        y += int(body * 0.6)
+    return image
+
+
+def small_page(body: int = 17) -> Image.Image:
+    """The library page at 8.2 points: small print on ordinary leading."""
+    image = Image.new("RGB", PAGE, "white")
+    draw = ImageDraw.Draw(image)
+    y = 170
+    for index, text in enumerate(DOCUMENTS["small"]):
+        heading = index == 0
+        font = ImageFont.truetype(SANS_BOLD if heading else SANS, 28 if heading else body)
+        draw.text((120, y), text, font=font, fill=(25, 25, 25))
+        y += 46 if heading else int(body * 1.4)
+    return image
+
+
+def indent_page(body: int = 26) -> Image.Image:
+    """A paragraph whose first line is indented and whose second is bold."""
+    image = Image.new("RGB", PAGE, "white")
+    draw = ImageDraw.Draw(image)
+    heading = ImageFont.truetype(SANS_BOLD, 44)
+    draw.text((120, 170), DOCUMENTS["indent"][0], font=heading, fill=(25, 25, 25))
+    regular = ImageFont.truetype(SANS, body)
+    bold = ImageFont.truetype(SANS_BOLD, body)
+    y = 320
+    for index, text in enumerate(DOCUMENTS["indent"][1:]):
+        font = bold if index == 1 else regular
+        x = 120 + (body * 2 if index == 0 else 0)
+        draw.text((x, y), text, font=font, fill=(25, 25, 25))
+        y += int(body * 1.2)
     return image
 
 
@@ -322,6 +458,31 @@ CASES = [
     ("08_upside_down.png", "library", 30, 0.0, "even", 0.0, "PNG", "upside-down"),
     ("09_prose.png", "prose", 26, 0.0, "even", 0.0, "PNG", "upright"),
     ("12_heading.png", "headed", 28, 0.0, "even", 0.0, "PNG", "upright"),
+    # The angle between the corpus's 4° page and its 10° one (C295): turning
+    # costs nothing here and the reading is whole both ways, so the automatic
+    # turn's threshold is set from what this page shows, not from the gap.
+    ("13_skew6.png", "library", 30, 6.0, "even", 0.0, "PNG", "upright"),
+    # The title page (C303): page mode reads the title and block mode does not.
+    ("14_title.png", "title", 26, 0.0, "even", 0.0, "PNG", "upright"),
+    # The six-line paragraph (C305): the page the paragraph defect is measured on.
+    ("15_paragraph.png", "wrapped", 26, 0.0, "even", 0.0, "PNG", "upright"),
+    # The same six lines at 1.3 leading (C309): the other side of the paragraph
+    # defect, where every line is read as an item of its own.
+    ("16_paragraph_13.png", "wrapped", 26, 0.0, "even", 0.0, "PNG", "upright"),
+    # Two paragraphs at 1.2 leading (C310): the gap between them is the one the
+    # reader is meant to cut at, and the lines inside each must stay whole.
+    ("17_paragraph_pair.png", "pair", 26, 0.0, "even", 0.0, "PNG", "upright"),
+    # The 6.5° page (C310): just past the 6° where leaving a page as stored first
+    # loses text. It is the angle the automatic turn is set from.
+    ("18_skew65.png", "library", 30, 6.5, "even", 0.0, "PNG", "upright"),
+    # Small print at 8.2 points (C310): the size a form's terms are set in.
+    ("20_small_print.png", "small", 17, 0.0, "even", 0.0, "PNG", "upright"),
+    # An indented first line and a bold line (C310).
+    (            "21_indent_bold.png", "indent", 26, 0.0, "even", 0.0, "PNG", "upright"),
+    # The other quarter turn the camera can be held at (C310): the pixels are
+    # stored a quarter turn clockwise, and EXIF orientation 8 says to turn them
+    # back counter-clockwise. Orientation 6 had a page; this one did not.
+    ("19_exif8.jpg", "invoice", 30, 0.0, "even", 0.0, "JPEG", "exif8"),
 ]
 
 
@@ -334,6 +495,20 @@ def store_sideways(picture: Image.Image) -> Image.Image:
     """
     return picture.rotate(
         90,
+        resample=Image.Resampling.BICUBIC,
+        expand=True,
+        fillcolor=(252, 252, 250),
+    )
+
+
+def store_clockwise(picture: Image.Image) -> Image.Image:
+    """Lay the pixels down a quarter turn clockwise, for EXIF orientation 8.
+
+    Orientation 8 says the viewer turns the picture a quarter turn
+    counter-clockwise to read it, so the file itself holds it the other way.
+    """
+    return picture.rotate(
+        -90,
         resample=Image.Resampling.BICUBIC,
         expand=True,
         fillcolor=(252, 252, 250),
@@ -355,11 +530,21 @@ def main() -> None:
     documents = []
     for name, source, body, angle, lighting, blur, encoding, storage in CASES:
         lines = DOCUMENTS[source]
-        drawn = {
+        # A drawer per source, and one named for a page that draws its source's
+        # lines a second way: `16_paragraph_13` is the paragraph at 1.3 leading.
+        drawers = {
             "prose": prose_page,
             "columns": columns_page,
             "headed": headed_page,
-        }.get(source, lambda size: page(lines, size))(body)
+            "title": title_page,
+            "wrapped": wrapped_page,
+            "16_paragraph_13.png": lambda size: wrapped_page(size, leading=1.3),
+            "pair": pair_page,
+            "small": small_page,
+            "indent": indent_page,
+        }
+        drawer = drawers.get(name) or drawers.get(source, lambda size: page(lines, size))
+        drawn = drawer(body)
         picture = photograph(
             drawn,
             angle=angle,
@@ -368,11 +553,17 @@ def main() -> None:
         )
         if storage in ("exif6", "sideways"):
             picture = store_sideways(picture)
+        elif storage == "exif8":
+            picture = store_clockwise(picture)
         elif storage == "upside-down":
             picture = store_upside_down(picture)
         elif storage != "upright":
             raise ValueError(f"{name}: unknown storage {storage!r}")
-        orientation = 6 if storage == "exif6" else (None if storage != "upright" else 1)
+        orientation = {
+            "exif6": 6,
+            "exif8": 8,
+            "upright": 1,
+        }.get(storage)
         path = OUT / name
         if encoding == "JPEG":
             options = {
@@ -380,7 +571,7 @@ def main() -> None:
                 "quality": 72 if storage == "upright" else 90,
                 "dpi": (DPI, DPI),
             }
-            if orientation == 6:
+            if orientation in (6, 8):
                 exif = Image.Exif()
                 exif[0x0112] = orientation
                 options["exif"] = exif
@@ -395,6 +586,7 @@ def main() -> None:
                 + (f" · blur {blur:g}" if blur else "")
                 + (" · JPEG 72" if encoding == "JPEG" and storage == "upright" else "")
                 + (" · stored sideways · EXIF 6" if storage == "exif6" else "")
+                + (" · stored sideways · EXIF 8" if storage == "exif8" else "")
                 + (" · stored sideways · no EXIF tag" if storage == "sideways" else "")
                 + (" · stored upside down · no EXIF tag" if storage == "upside-down" else ""),
                 "skew_degrees": angle,
@@ -425,6 +617,58 @@ def main() -> None:
             "args": ["--ocr", "always", "--ocr-deskew"],
             "mimetype": "application/pdf",
             "lines": fax["lines"],
+        }
+    )
+
+    # The photograph as a PDF page with no text layer (C310): the same pixels
+    # reaching the reader through the PDF path, which is how a scan-to-PDF
+    # arrives from a multi-function printer.
+    photo_pdf = HERE / "photo_scan.pdf"
+    if not photo_pdf.is_file():
+        raise SystemExit(f"{photo_pdf} is missing: run make_image_only_pdf.py first")
+    documents.append(
+        {
+            "file": photo_pdf.name,
+            "source": "photo",
+            "condition": "+4\u00b0 \u00b7 gradient-shadow \u00b7 blur 0.9 \u00b7 JPEG 72 \u00b7 image-only PDF",
+            "skew_degrees": 4.0,
+            "path": f"test-data/{photo_pdf.name}",
+            "args": ["--ocr", "always"],
+            "mimetype": "application/pdf",
+            "lines": DOCUMENTS["library"],
+        }
+    )
+
+    # The one document longer than a page (C299): three sheets of one scan, the
+    # same header and footer on each, body lines that differ, and a different
+    # angle per sheet (0°, 2.5°, 7°), so page splitting and a turn decided per
+    # page have a page to be measured on.
+    three = HERE / "three_page_scan.pdf"
+    if not three.is_file():
+        raise SystemExit(f"{three} is missing: run make_three_page_scan.py first")
+    documents.append(
+        {
+            "file": three.name,
+            "source": "three-page scan",
+            "condition": "3 pages · 0°, 2.5°, 7° · header and footer on each",
+            "skew_degrees": 7.0,
+            "path": f"test-data/{three.name}",
+            "pages": 3,
+            "mimetype": "application/pdf",
+            "lines": [
+                "NORTHWIND TRADERS",
+                "Order 4471 leaves the depot on Monday.",
+                "Two pallets travel by road.",
+                "Page 1 of 3",
+                "NORTHWIND TRADERS",
+                "Order 4472 waits for the Friday van.",
+                "One pallet stays in store.",
+                "Page 2 of 3",
+                "NORTHWIND TRADERS",
+                "Order 4473 is short of one crate.",
+                "The supplier ships it direct.",
+                "Page 3 of 3",
+            ],
         }
     )
 

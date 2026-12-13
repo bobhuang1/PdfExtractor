@@ -43,13 +43,22 @@ with its reference and baseline entry regenerated on purpose. The ratchet held
 
 The OCR corpus gained a dense page: a three-line paragraph read as **one item**,
 not one per line. The same paragraph set on a 1.3 leading splits, so the page is
-the guard at the rule's edge. The ratchet now holds the corpus's twelve scanned
-pages as rows of their own — the ten drawn pages, the plain `invoice_scan.png`
-and the fax — for **74 document rows**, each at agreement 1.0.
+the guard at the rule's edge. The ratchet now holds the corpus's scanned
+pages as rows of their own — the drawn pages, the plain `invoice_scan.png`, the
+fax and the three-sheet scan — for **85 document rows**, each at agreement 1.0.
+Among them is the page only page mode reads (C303): a large title set close
+above its paragraph, read as four items with the title first, where the
+single-block mode reads three and loses the title. Two rows hold the paragraph
+defect from both sides: the six-line paragraph at 1.2 leading read as two items
+(C305), and the same six lines at 1.3 leading read as four (C309). Six more rows
+hold the shapes a scan arrives in: two paragraphs at 1.2 leading (three items),
+a page turned 6.5°, a page stored with EXIF orientation 8, 8.2-point print, an
+indented first line under a bold one, and the softest photograph as an
+image-only PDF (C310).
 
 ## The numbers
 
-- Suite: **1,548** tests; the local full gate is the release check.
+- Suite: **1,552** tests; the local full gate is the release check.
 - Turn: 285.2 → **233.9 ms** and 391.5 → **261.1 ms** (interleaved pairs).
 - Whole deskew pass: decode 15.0 ms, estimate 50.6 ms, turn 233.4 ms, encode
   5.3 ms, pass 331.5–371.7 ms (nine runs, median, release build).
@@ -59,18 +68,18 @@ and the fax — for **74 document rows**, each at agreement 1.0.
 - Turns of 0.8, 1.2 and 1.5 degrees are pinned at 8 lines of 8 both ways, with the
   pass reading each turn within half a degree of the page's own.
 - The scanned page stays in the OCR corpus at 100.0% / 100.0%, and the corpus
-  aggregate is **100.0% / 100.0% over 13 pages**.
-- A page turned **5° or more is straightened without a flag**: page mode finds no
-  block on a page at 10°, and the turned reading is the four clean lines. No
-  corpus or ratchet row turns (the most turned is 4.00°).
+  aggregate is **100.0% / 100.0% over 24 pages**.
+- A page turned **6° or more is straightened without a flag**: the corpus's 4°
+  page reads worse turned, and its 6.5° page loses text until it is turned, so
+  the turn is taken where it first costs nothing. The 7° sheet of the three-sheet
+  scan is turned without a flag, and its 0° and 2.5° sheets are not.
 - A page that is both noisy and skewed reads **8 of 8 lines at 100.0%** only
   when both passes run: each pass alone loses lines (97.7% stored, 100.0%
   despeckled, 97.7% deskewed). Its noise was raised from 0.15% to 0.30% because
   page mode reads the lighter page whole, which left the fixture proving nothing.
-- The ratchet holds **74** document rows: 62 as before, plus the twelve scanned
-  pages, all agreeing, one page each — 74 of 74 compared, none skipped. The
-  baseline gained twelve entries and no other document's numbers moved. 18 tests
-  green.
+- The ratchet holds **85** document rows: 74 as before, plus the eleven added
+  since, all agreeing — 85 of 85 compared, none skipped. The baseline gained
+  eleven entries and no other document's numbers moved. 18 tests green.
 
 ## What each package needs
 

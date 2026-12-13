@@ -1,0 +1,213 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "13_skew6",
+  "origin": {
+    "mimetype": "image/png",
+    "binary_hash": 12710692037644992248,
+    "filename": "13_skew6.png"
+  },
+  "pages": {
+    "1": {
+      "page_no": 1,
+      "size": {
+        "width": 595.1508008671284,
+        "height": 841.8504070330187
+      }
+    }
+  },
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "CITY LIBRARY",
+      "text": "CITY LIBRARY",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 24.477976487277054,
+            "t": 94.55218368614861,
+            "r": 192.9440499585368,
+            "b": 129.10932696230446,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Opening hours",
+      "text": "Opening hours",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 29.277579720076478,
+            "t": 147.34781924694227,
+            "r": 134.86885084166377,
+            "b": 172.7857163807792,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            13
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Monday to Friday 9:00 to 18:00",
+      "text": "Monday to Friday 9:00 to 18:00",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 33.117262306316015,
+            "t": 166.54623217813995,
+            "r": 257.738693601329,
+            "b": 203.98313739397543,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/3",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Saturday 10:00 to 16:00",
+      "text": "Saturday 10:00 to 16:00",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 35.99702424599567,
+            "t": 203.02321674741555,
+            "r": 211.1825422431746,
+            "b": 235.66051873045163,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            23
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/4",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Closed on public holidays",
+      "text": "Closed on public holidays",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 39.35674650895527,
+            "t": 233.74067743733184,
+            "r": 221.74166935533333,
+            "b": 267.33790006692783,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            25
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/5",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Please return books on time.",
+      "text": "Please return books on time.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 43.1964290951948,
+            "t": 263.0182571574083,
+            "r": 247.17956648917027,
+            "b": 295.6555591404444,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            28
+          ]
+        }
+      ]
+    }
+  ],
+  "tables": [],
+  "pictures": [],
+  "key_value_items": [],
+  "groups": [],
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      },
+      {
+        "$ref": "#/texts/3"
+      },
+      {
+        "$ref": "#/texts/4"
+      },
+      {
+        "$ref": "#/texts/5"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  }
+}

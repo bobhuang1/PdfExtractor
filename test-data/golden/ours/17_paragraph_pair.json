@@ -1,0 +1,123 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "17_paragraph_pair",
+  "origin": {
+    "mimetype": "image/png",
+    "binary_hash": 5893171758650613257,
+    "filename": "17_paragraph_pair.png"
+  },
+  "pages": {
+    "1": {
+      "page_no": 1,
+      "size": {
+        "width": 595.1508008671284,
+        "height": 841.8504070330187
+      }
+    }
+  },
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "The dredging record is kept in two ledgers, one for the berths and one for the yard. Every entry is signed by the officer on duty when",
+      "text": "The dredging record is kept in two ledgers, one for the berths and one for the yard. Every entry is signed by the officer on duty when",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 57.59523879359307,
+            "t": 83.99305657398989,
+            "r": 473.2408787540231,
+            "b": 110.87083467766665,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            134
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "the vessel came in.",
+      "text": "the vessel came in.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 58.075199116873016,
+            "t": 113.7505966173463,
+            "r": 177.58531961357863,
+            "b": 123.34980308294514,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "A missing signature is held over to the next watch and reported to the port authority in the morning. The office keeps a copy of the record for one year.",
+      "text": "A missing signature is held over to the next watch and reported to the port authority in the morning. The office keeps a copy of the record for one year.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 57.59523879359307,
+            "t": 135.82877148822365,
+            "r": 472.7609184307431,
+            "b": 177.5853196135786,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            153
+          ]
+        }
+      ]
+    }
+  ],
+  "tables": [],
+  "pictures": [],
+  "key_value_items": [],
+  "groups": [],
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  }
+}

@@ -1015,12 +1015,12 @@ struct ScanRow {
 /// The rows whose text exists only through recognition, read from the OCR
 /// corpus's manifest.
 ///
-/// Every page of `test-data/photos/corpus.json` — the eight photographs, the dense
-/// page and the skewed fax — has no text layer, so the corpus's `--ocr never` run
-/// reads nothing from it. The manifest is the one statement of which pages those
-/// are and the flags each is read with, so the ratchet and the quality test cannot
-/// part company: a page added to the corpus is a row here, and one whose reading
-/// gets worse fails both.
+/// Every page of `test-data/photos/corpus.json` — the drawn pages, the plain
+/// scan, the fax, the three-sheet scan and the image-only PDF — has no text
+/// layer, so the corpus's `--ocr never` run reads nothing from it. The manifest
+/// is the one statement of which pages those are and the flags each is read
+/// with, so the ratchet and the quality test cannot part company: a page added
+/// to the corpus is a row here, and one whose reading gets worse fails both.
 ///
 /// Their reference is our own reading, in `test-data/golden/ours`, which is why a
 /// page reads with the flags the manifest names rather than the corpus's flag.

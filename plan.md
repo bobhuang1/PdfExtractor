@@ -168,7 +168,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,548 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only). The count is held by `suite_facts_test`, beside `documentation_test`: listing the tests builds every target they are in, so that check runs in the full gate where the build is already paid, and the documentation gate alone reads only the files.
+The workspace builds with zero warnings, and the suite holds 1,552 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only). The count is held by `suite_facts_test`, beside `documentation_test`: listing the tests builds every target they are in, so that check runs in the full gate where the build is already paid, and the documentation gate alone reads only the files.
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -1879,7 +1879,7 @@ compared, 0 skipped`. The cost is the estimator on every recognised page: a
 reading it already takes for the deskew flag, now taken always, about 50 ms a
 page.
 
-**The off switch.** `--ocr-no-deskew` (`ConvertOptions::no_deskew`) leaves every
+**The off switch.** `--ocr-no-deskew` (`ConvertOptions::deskew = Deskew::Never`) leaves every
 page as stored, so the reading the two skew measurements compare against is still
 reachable: `a_skewed_scan_is_turned_flat_and_read` and
 `a_skewed_scan_pdf_is_turned_flat_and_read` read their "as stored" half with it,
@@ -1981,3 +1981,744 @@ passed over thirteen pages.
 floor of 0.98/0.98, and one entry in each baseline: the rows went 73 → 74 with no
 other entry changed, the heading baseline keeps 1 of 1, and the ratchet reads
 **74 of 74**.
+
+## C292 — join OCR lines only when their boxes overlap, refused (2026-12-13)
+
+**Why.** C281 named this as the cheaper leftover: a join that is safe for
+`03_backlit`'s labels and for a scanned paragraph. The rule measured: two OCR
+lines join only when their boxes overlap vertically (`next.top < prev.bottom`);
+otherwise they are two items.
+
+**The geometry first.** The recogniser's boxes for consecutive lines, in pixels:
+
+| page | gaps between the boxes | boxes that overlap |
+|---|---|---|
+| a six-line paragraph at 1.2 leading (drawn for this cycle, 150 dpi) | 6, 0, 6, −6, 6 | 1 of 5 |
+| `03_backlit.png` | 26, 16, −8, 7, 12 | 1 of 5 |
+| `05_photo.jpg`, as stored | 47, 0, 16, 12, 15 | 0 of 5 |
+| `05_photo.jpg`, turned 4° flat | 60, 32, 32, 32, 32 | 0 of 5 |
+
+A wrapped line's boxes normally sit 0–6 px apart, so "no overlap" is the usual
+state of a paragraph's two lines, and a label's boxes can overlap.
+
+**Measured with the rule in the layout, then reverted.**
+
+| page | as it reads now | with the rule |
+|---|---|---|
+| six-line paragraph (drawn this cycle) | **2** | **6** |
+| `03_backlit.png` | 6 | 6 |
+| `05_photo.jpg`, as stored | 6 | 6 |
+| `05_photo.jpg`, turned | 5 | **6** |
+| `09_prose.png` | 4 | **6** |
+
+**Exit check failed.** `03_backlit` and `05_photo` keep their lines apart ✓, and
+the rule repairs the deskew splice (C285: turned 5 → 6) ✓, but the six-line
+paragraph does not stay one item (2 → 6, every line its own) and `09_prose`
+reads worse (4 → 6): its three-line paragraph splits three ways. The rule is not
+kept; the tree is unchanged.
+
+**Why the overlap test cannot decide.** `03_backlit`'s pair that must stay apart
+overlaps by 8 px, and the paragraph's pair that must join sits 6 px apart. It is
+the size cut (`size_changed`, half a point) that separates `03_backlit`'s pair
+and cuts the drawn paragraph, not the boxes' overlap. The paragraph needs the
+size cut gone between its lines; the labels need it kept. A test on the boxes'
+overlap crosses both.
+
+## Next steps, ranked (2026-12-13)
+
+1. **Fix the deskew splice at its cause.** Measured and refused in C293. The unskew mapping inflates the
+   boxes (45/48 px → 53/54 px), so `size_changed` stops cutting the pair on
+   `05_photo` and the turn costs an item. Candidate: take `font_size` from the
+   box as recognised, before the mapping.
+2. **Keep the six-line paragraph as a page.** C276 and C292 drew it in `/tmp`
+   and deleted it; the paragraph defect has no fixture and can regress unseen.
+3. **A stale-binary guard.** Done: `scripts/check-binary-fresh.sh` (C293). An older `target/release` gave three wrong
+   readings (C284, C294, C295). A check that refuses a reading from a binary
+   older than the sources makes every number trustworthy.
+4. **Test that the column cut stays off.** Measured in C293 on every corpus page. `column_band` runs on every page; a
+   false band splits a one-column page. Assert `None` on the twelve
+   single-column pages.
+5. **A page where page mode and one-block mode disagree.** `12_heading` reads
+   the same six under both, so the default is pinned by a page that does not
+   discriminate.
+6. **Provenance on every ratchet row.** Record the command and flags that made
+   each row, so any number can be reproduced.
+7. **An automatic before/after compare.** Diff every row on the previous commit
+   against the working tree, so a low row that drops further is seen.
+8. **Corpus pages the corpus lacks.** A real 8–12 line paragraph, three
+   columns, a table in a scan, a checkbox form, a watermark, 100 dpi, colour,
+   handwriting, a page turned 90° read with deskew.
+9. **Owner decisions.** Push (four gates), the v0.3.3 tag and publish, the
+   Windows leg. These wait on the owner.
+
+## C293 — the size of a turned line, refused; the column cut measured (2026-12-13)
+
+**Why.** Plan item 1: on a turned page the unskew mapping inflates the line
+boxes, so `size_changed` stops cutting two printed lines apart. The candidate:
+take `font_size` from the box as the recogniser read it, before the mapping.
+
+**Measured.** `05_photo` with `--ocr-deskew` still reads **5 items**. The splice
+moves: `Monday to Friday 9:00 to 18:00` and `Saturday 10:00 to 16:00` join, and
+`Saturday` with `Closed on public holidays` stay apart. On the turned page every
+box is 29 px, so no pair differs by the half point the size cut needs, and the
+pair that still joins is the one whose left edges agree within the column
+tolerance.
+
+Unchanged: `05_photo` as stored 6, `03_backlit` 6, `09_prose` 4, the fax 8.
+
+**Refused; nothing kept.** `crates/pipeline/src/lib.rs` is back at `b774039`.
+
+**The column cut, item 4, measured on all thirteen pages.** `column_band`
+returns a cut for `09_prose.png` (x = 816) and `10_columns.png` (x = 648), and
+`None` for the other eleven. So no single-column page is cut: the two pages it
+cuts are the two set in two columns.
+
+**Item 3, done.** `scripts/check-binary-fresh.sh` exits 1 when
+`target/release/pdfextractor-cli` is older than any source file, and names the
+newest one. Three readings were wrong for this reason (C284, C294, C295).
+
+## C294 — the three deskew states as one enum (2026-12-13)
+
+**Why.** C289 added `--ocr-no-deskew` beside `--ocr-deskew`, so `ConvertOptions`
+held two booleans for three states, one of their four combinations meant
+nothing, and each call site computed a threshold and then tested the second flag
+to skip the estimate.
+
+**Changed.** `ConvertOptions::deskew` is one `Deskew` value:
+`Auto` (turn from `AUTO_DESKEW`), `Always` (`--ocr-deskew`, from `MIN_SKEW`) and
+`Never` (`--ocr-no-deskew`, the page as stored). `Deskew::threshold()` returns
+the angle or `None`, so both call sites read
+`if let Some(threshold) = deskew.threshold() { … }` and no site looks at two
+flags. `--ocr-deskew` now conflicts with `--ocr-no-deskew` in the parser.
+Unused derives were dropped.
+
+**Measured.** The readings do not move: `invoice_scan_skewed.png` 4 items with
+no flag and 4 as stored, `05_photo` 6 with no flag and 5 with `--ocr-deskew`.
+The two deskew tests pass.
+
+**Gate.** `./scripts/test.sh --full --no-fail-fast`: 108 targets, **1,546
+passed, 0 failed**.
+
+## C295 — the page turned 6°, and the threshold set from it (2026-12-13)
+
+**Why.** The automatic turn's threshold was 5.0, chosen as the middle of a gap:
+4.00° was the most turned photograph, 10.00° the page page mode could not read,
+and nothing sat between them.
+
+**The page.** `13_skew6.png`: `CITY LIBRARY` and its five lines drawn at 150 dpi
+and turned 6.0°, even light. It is the 14th page of the OCR corpus, with a
+`ours` reference, a pin of 6 items and their six texts, a floor of 0.98/0.98 and
+one row in each baseline (74 → 75).
+
+**What the turn does at seven angles**, drawn the same way, read as stored
+against turned (`--ocr-no-deskew` against `--ocr-deskew`); the score is the
+share of the page's text matched to the known lines:
+
+| angle | as stored | turned |
+|---|---|---|
+| 4.0° | 6 items, 100.0% | 6 items, 100.0% |
+| 5.0° | 6, 100.0% | 6, 100.0% |
+| 5.5° | 6, 100.0% | 6, 100.0% |
+| **6.0°** | **6, 100.0%** | **6, 100.0%** |
+| 6.5° | 6, 99.3% | 6, 100.0% |
+| 7.0° | 6, 98.5% | 6, 100.0% |
+| 8.0° | **7 items**, 81.0% | 6, 100.0% |
+| 10.0° | **0 items**, 0.0% | 5, 99.6% |
+
+**The threshold, set from the table.** Turning costs nothing at 6.0° and gains
+from 6.5°; the photographed pages at 4.00° and the fax at 2.00° read worse when
+turned (C285). `AUTO_DESKEW` is therefore **6.0**, the first angle where the
+turn has no measured cost, one step under the first angle where it gains —
+instead of the midpoint of the gap. The 6° page reads its six lines whole with
+the turn and without it, so its pin holds either way.
+
+**Checks.** `ocr_quality_test` 13 passed over **fourteen pages**; the corpus row
+`13_skew6` reads 6 of 6, agreement 1.0; both baselines 74 → 75. Full gate:
+**108 targets, 1,546 passed, 0 failed, 2 ignored**.
+
+## C296 — what the skew estimate costs a batch, and the cap kept (2026-12-13)
+
+**Why.** The automatic turn reads the angle on every recognised page, so a long
+scan pays it once per page.
+
+**The batch.** A 20-page scanned PDF built from the corpus pages at 150 dpi
+(`/tmp/batch20.pdf`), read with `--ocr always`, twice each way:
+
+| run | default | `--ocr-no-deskew` |
+|---|---|---|
+| 1 | 29,701 ms | 29,020 ms |
+| 2 | 29,721 ms | 28,739 ms |
+
+The estimate adds **0.7–1.0 s per 20 pages**, about **35–50 ms per page**, or
+**2.4–3.3%** of the run. Both readings are 98 items: on a batch of upright pages
+the turn changes nothing, so nothing it reads was turned.
+
+The estimate alone — decode, ink scan, 97 candidates — is **61–96 ms per
+150 dpi page** (277 ms at 300 dpi). In a batch its marginal cost is lower because
+the page's own recognition overlaps it.
+
+**Cheaper, kept: the point cap.** `MAX_POINTS` 400,000 → 40,000. The sweep
+scores every ink point at each of the 97 candidate directions. The 150 dpi pages
+do not move (86.8 → 88.7 ms, inside the noise); the 300 dpi page's estimate
+falls **277 → 230 ms**; the batch falls about 0.2 s. Every drawn angle (4, 5, 6,
+6.5, 7, 8, 10°) is still read exactly, and `05_photo` −4.00°, the fax 2.00° and
+`invoice_scan_skewed` 10.00° are unchanged.
+
+**Cheaper, refused: a downscaled page.** Measuring at a 1,000 px long edge made
+the estimate **slower**: 160 ms per page against 88, and a batch of 31.4 s
+against 29.6. The resize of a 2.2 MP page costs more than the smaller sweep
+saves. Reverted.
+
+**Skip: no other place.** The estimate is already skipped for `Deskew::Never`
+and for pages read from a text layer. A page's turn cannot be known without
+reading it, so there is no page where the estimate "cannot matter".
+
+**Readings unchanged.** `invoice_scan_skewed` 4 items, `05_photo` 6, `13_skew6`
+6, `09_prose` 4, the fax 8, `10_columns` 9. Floors 13 tests over fourteen pages;
+ratchet 75 of 75. Full gate: **108 targets, 1,546 passed, 0 failed, 2 ignored**.
+
+## C297 — the auto-turn reviewed: the test closures as one helper (2026-12-13)
+
+**Why.** A fresh look at C289's pieces: the `no_deskew` field, the
+`AUTO_DESKEW` constant and the test closures that ask for the turn.
+
+**The field is already gone.** C294 replaced `deskew` + `no_deskew` with one
+`Deskew { Auto, Always, Never }`. Only the two command-line flag names remain,
+which is what a caller writes.
+
+**The constant stays.** `AUTO_DESKEW` is read in exactly one place,
+`Deskew::threshold`, and it carries the measurement that sets 6.0 (C295). Moving
+6.0 into the match arm would put that reasoning inside an expression and lose a
+name the code and the records cite. `MIN_SKEW` is the same case. Both are kept.
+
+**The closures were three, not two.** `a_skewed_scan_is_turned_flat_and_read`,
+`a_straight_page_is_left_alone_by_deskew` and
+`a_skewed_scan_pdf_is_turned_flat_and_read` each opened with the same eighteen
+lines: build the arguments, push `--ocr-deskew` or `--ocr-no-deskew`, run, parse.
+They now call one helper, `read_ocr(ws, input, name, turned)`, and keep only
+what each one measures. The flag's meaning is "turn the page", so the parameter
+is `turned` rather than `deskew`, which named the pass and not the request.
+
+**Checks.** The three tests pass. Full gate: **108 targets, 1,546 passed,
+0 failed, 2 ignored**.
+
+## C298 — the turn chosen from the reading, refused (2026-12-13)
+
+**Why.** The turn was a fixed angle. Candidate: read a page as stored, and when
+that reading has no words or a mean word confidence under 92, read it again
+turned and keep the better reading (more words, then higher confidence). The
+constant angle and `AUTO_DESKEW` would go.
+
+**What the confidence says.** Stored reading against the turned one, per page:
+
+| page | stored words / confidence | turned words / confidence |
+|---|---|---|
+| `05_photo` | 23 / 96.1 | 23 / 96.3 |
+| `03_backlit` | 32 / 94.4 | 32 / 96.2 |
+| `02_skew` | 23 / 96.5 | 23 / 96.3 |
+| `09_prose` | 30 / 96.4 | blank |
+| `13_skew6` | 26 / **90.5**, 9 lines | 23 / 96.0, 6 lines |
+| drawn 6.5° | 23 / 94.1 | 23 / 96.2 |
+| drawn 7.0° | 23 / **89.4** | 23 / 96.4 |
+| drawn 8.0° | 27 / **89.1**, 9 lines | 23 / 96.2 |
+| `invoice_scan_skewed` | **no words** | 12 / 94.1 |
+| drawn 10.0° | **no words** | 23 / 96.4 |
+
+92 sits between the pages that must turn (90.5 and below) and the pages that
+must not (94.1 and above).
+
+**The reading.** `13_skew6` was read twice in one engine: stored first, then
+turned. The turned reading's boxes came out taller by about 6 pt, and the layout
+labelled its first item **`title`** where the reference says **`paragraph`**.
+Texts matched, six items either way, so the row lost its label, not its words.
+
+**Exit check failed.** Floors held (13 tests over fourteen pages). The ratchet
+read **75 of 75 rows** and reported one document worse:
+
+```
+13_skew6: rows that differ 0 → 1, text recall: agreed 6 → 5 of the reference's 6
+```
+
+**Refused; nothing kept.** `crates/pipeline/src/lib.rs` is back to `Deskew`
+with `AUTO_DESKEW = 6.0`; `13_skew6` reads `paragraph` again and its six texts
+match the reference. The likely cause of the taller boxes is the stored read
+before the turned one in the same engine — a reading the candidate would have to
+reset, and a reason the constant-angle rule is the simpler one for now.
+
+## Follow-ups, ranked (2026-12-13)
+
+1. **A canary that proves the ratchet fails.** Hand it a reading with one line
+   cut and expect a complaint. Today every row passes, so nothing shows the
+   ratchet can fail at all.
+2. **Per-page floors and placement checks.** Done in C300 for the three-page
+   scan and for every box. The rest of this item — a floor per page with its own
+   margin — is C300's page checks, which assert the page's lines rather than a
+   score.
+3. **A cache key that includes the reading's version.** Measured: there is no
+   OCR cache. `PDFE_CACHE_DIR` holds the bridge's LibreOffice packages, keyed by
+   the input bytes, the target and the writer's version, so a stale reading
+   cannot come from it. Nothing to change; recorded and closed.
+4. **The paragraph page, then the paragraph fix.** Draw the six-line paragraph
+   as a real page; keep it out of the pinned rows until the size rule stops
+   cutting it.
+5. **Row provenance in the baseline.** Record the command and flags beside each
+   row's numbers, so any row can be reproduced.
+6. **A page turned 7°, as a fixture.** `13_skew6` reads the same either way, so
+   it pins neither side of the threshold; a 7° page pins the gain.
+7. **A page turned 4° with close lines.** The deskew splice only appears where
+   the mapping makes two boxes the same height; no row has that shape.
+8. **Corpus shapes the corpus lacks.** Handwriting, a faded receipt, a stamp
+   over text, a 90° page read with deskew, a perspective tilt, three columns, a
+   table in a scan, a checkbox form, a blank sheet.
+9. **A faster ratchet for iteration.** Measure what its 200 s spends time on,
+   and allow a named subset for a change under review.
+10. **A mixed-orientation multi-page scan.** One sheet of the three stored
+    sideways with no EXIF tag: page splitting and the quarter turn together.
+
+## C300 — the corpus measured page by page, and every box on its page (2026-12-13)
+
+**Why.** The three-page scan (C299) is scored as one document, so a page that
+loses a line can sit inside a document that still clears 0.98, and nothing
+checked that a recognised box lands on the sheet it belongs to.
+
+**Changed, in `crates/cli/tests/ocr_quality_test.rs`.** Two checks per document:
+
+- **Each page holds its own lines.** The manifest's lines are split by the
+  pinned page count, and every line must appear among the items whose
+  `prov.page_no` is that page. A page that loses a line now fails by name.
+- **Every box lies on its page.** Each item's box must sit within its page's
+  size, 2 points of tolerance. A reading that places a line off the sheet fails.
+
+**Measured.** `ocr_quality_test`: **13 passed** over fifteen pages, including
+the three-page scan's twelve items on three pages.
+
+**The cache, measured and closed.** `PDFE_CACHE_DIR` holds the bridge's
+LibreOffice packages (`crates/formats/src/lib.rs`), keyed by the input's bytes,
+the target format and the writer's version. No OCR reading is cached, so a
+stale cache cannot serve an old reading.
+
+**Remaining.** The canary (needs a doctored `Line`), the paragraph page and its
+fix, row provenance, the 7° and 4° pages, the missing page shapes, a faster
+ratchet for iteration, and the mixed-orientation scan.
+
+## C301 — the size cut on the line's own height, and deskew as the default (2026-12-13)
+
+**Why.** C292 and C293 both blamed the 05_photo join on the box the page turn
+grows back. The turn makes 45 and 48 px into 53 and 54, so the 0.5 pt size
+change cannot fire. If the cut read the line's own height instead, the join
+would go, and turning a page could become the default.
+
+**Built.** `Span`, `Cell`, `Row`, `Run` and `LogicalLine` carry `own_size`, the
+font size the run's own box gives before the turn. `size_changed` compares it.
+Every other rule keeps the grown box.
+
+**Measured, and worse.**
+
+| reading | before | after |
+|---|---|---|
+| `05_photo` stored | 6 items | 6 items |
+| `05_photo` turned | 5 items | **4 items** — three lines joined |
+| `13_skew6` stored (auto turn) | 6 items | **5 items** |
+| `13_skew6` turned | 6 items | 5 items |
+| fax turned | 8 items | 8 items |
+
+The item floors test failed on `13_skew6.png (+6° · even): 5 item(s), recorded
+6`. The cause is the opposite of the guess: on a turned page every line's own
+box is the same height — 29 px each — so the own height has no difference at
+all. The grown box's difference was the only cut firing there. Reverted.
+
+**Deskew as the default: no.** With the code as it stands, every corpus document
+was read twice, stored and with `--ocr-deskew` (a turn from half a degree):
+
+| | stored | turned |
+|---|---|---|
+| 14 of 15 documents | — | identical text and item count |
+| `05_photo.jpg` | 6 items | **5 items** — `Saturday 10:00 to 16:00` and `Closed on public holidays` join |
+
+One document reads worse, so the default stays at 6 degrees (`AUTO_DESKEW`).
+
+**What the join needs.** A cut that fires on the turned page without the grown
+box's size step: the two lines' own boxes are 29 px each with a 32 px gap, and
+the paragraph gap rule reads a 3.4 pt gap on the mapped boxes. The next attempt
+should decide the gap on the own boxes too, not the size alone.
+
+## C302 — the column cut reads a page that is already decoded (2026-12-13)
+
+**Why.** Every recognised page was decoded up to three times: once for the
+despeckle pass, once for the skew estimate, and once more inside the column cut
+so that it could find the band between two columns. The third decode bought
+nothing the first two had not already done.
+
+**Changed.**
+
+- `preprocess::prepare_page` decodes a page once and runs both passes on the
+  grey pixels it gives: despeckle, then the turn. It returns the page to
+  recognise (the caller's own bytes when neither pass changed it), the grey
+  page, the tilt and whether the page was turned.
+- `OcrEngine::recognize_page_with(bytes, Some(&gray))` hands the cut those
+  pixels; `split_at_column_band` now takes a grey page instead of the encoded
+  bytes. `recognize_page` keeps the old path and decodes once when given no page.
+- The pipeline calls `prepare_page` and `recognize_page_with` once per page;
+  a page the passes fail to prepare falls back to its own bytes and no grey.
+
+**Readings unchanged.** `10_columns.png` reads the same nine lines, column by
+column; `11_flat_300dpi.png` reads the same six items. The floors test: **13
+passed**. The ratchet: **1 passed**, all 76 rows. `pdfextractor-ocr-engine`
+tests: **23 passed, 1 ignored** and **5 passed**.
+
+**Not faster, and measured.** `11_flat_300dpi.png`, three runs each:
+
+| | runs |
+|---|---|
+| before | 2.92 s, 3.00 s, 3.05 s |
+| after | 2.87 s, 2.96 s, 3.00 s |
+
+The decode was not the bottleneck; Tesseract is. The change removes the work
+rather than the time, so the gain is not visible here.
+
+**Not done: skipping the cut.** The cut already returns at once for a page
+narrower than 40 px or shorter than 20, and its scan is one ink count per fourth
+row. With the decode gone there is nothing left for a "cannot be two columns"
+test to save that a measurement would show.
+
+## C303 — the title page, and the mode that loses it (2026-12-13)
+
+**Why.** Page mode became the default in C278 because a single-block reading lost
+a page's heading. That gain rested on C265's scratch page only; no document in
+the corpus failed when the mode was changed.
+
+**The search.** Seventy shapes were drawn and read twice, each with page mode and
+with `--psm 6`: a heading 26–100 px, bold and regular, tight and apart, left and
+centred, with and without a photograph's lighting, blur and a 2–4° turn. **No
+page folded a heading into the body line.** Tesseract's line finder keeps a
+heading on its own baseline; the single-block mode loses it or breaks it into a
+stray item instead.
+
+What every one of those pages does show is the loss. At a title 70 px and a
+10 px gap, page mode reads four items with the title first and `--psm 6` reads
+three, the title gone.
+
+**Added.** `14_title.png`, drawn by `title_page()` in
+`test-data/make_photo_corpus.py`: `RIVER PORT` at 70 px above a three-line
+paragraph. Pins: four items, their texts, a floor of 0.98/0.98, and the reference
+`test-data/golden/ours/14_title.json`.
+
+**Measured.** Page mode: 4 items, the title first. `--psm 6`: 3 items, the title
+gone. Both baselines gained the one row: **77 rows**, and the new one reads
+4 rows, 4 the same, agreement 1.0, its labels `title` 1 and `text` 2.
+
+**Note.** The user asked for a page where the heading is *folded into* the body
+line. No such page was found; the recorded page is the one that shows what page
+mode buys, which is the heading read at all.
+
+## C304 — the splice read from the page's own leading, refused (2026-12-13)
+
+**Why.** C301 tried the size cut on the line's own height and every turned box was
+29 px, so the cut never fired. The next signal was spacing: the gap between two
+lines' tops against the page's own leading, which the turn does not grow the way
+it grows a box.
+
+**Built.** `Span` carried `own_box`, the box the recogniser drew, through
+`Cell`, `Row`, `Run` and `LogicalLine`; the paragraph loop read the page's own
+leading as the middle top-to-top step, and a pair of OCR lines at one edge broke
+when their own tops stood 1.5 leadings apart.
+
+**Measured on the turned page, and refused.** A probe printed every pair of
+`05_photo`'s reading:
+
+```
+--ocr-deskew
+  Saturday -> Closed    own 190.08 -> 219.36 (gap 29.28)  grown gap 3.36  lefts 43.68 / 46.56
+  Monday   -> Saturday  own 160.80 -> 190.08 (gap 29.28)  grown gap 3.36  lefts 42.24 / 43.68
+  page leading 29.28
+stored
+  Monday   -> Saturday  own 164.16 -> 196.80 (gap 32.64)
+  Saturday -> Closed    own 196.80 -> 224.16 (gap 27.36)
+```
+
+On the turned page **every pair is exactly one leading apart, 29.28 pt**: the
+ratio the new rule tests is 1.00 for the spliced pair and for all the others.
+The even spacing is the recogniser's, not the page's. The stored page is uneven
+(22.08, 32.64, 27.36, 30.24) and that unevenness is what the C249 label gap
+reads.
+
+A second signal was tried in the same run — two OCR lines at one edge, neither
+running across its column, are two entries — and the pair still joined: the
+residual turn drifts the left edges by 1.44 to 2.88 pt a pair, so the spliced
+pair is 2.88 pt apart, outside the 2.0 pt the same-edge test allows.
+
+**Result.** `05_photo` turned **5 items**, not 6, both ways. Reverted; nothing
+was kept, the readings are as C303 left them, and the default turn stays at 6
+degrees.
+
+## C305 — the six-line paragraph page, pinned as it reads (2026-12-13)
+
+**Why.** C276, C281 and C292 all measured the paragraph defect on a page drawn to
+`/tmp` and thrown away: at a 1.2 leading the reader cuts one line off a paragraph
+and reads two items where the page sets one. Nothing in the corpus failed when a
+change made that worse.
+
+**Added.** `15_paragraph.png`, drawn by `wrapped_page()` in
+`test-data/make_photo_corpus.py`: six lines of one paragraph at 1.2 leading,
+body 26 px on the 150 dpi page. Its six lines are the manifest's ground truth, so
+the characters still score 100% while the itemisation is wrong.
+
+**The reading, pinned.**
+
+```
+1. The harbour office keeps the dredging record in two ledgers, one for the
+   berths and one for the yard, and every entry is signed by the officer on duty
+   when the vessel came in. A missing signature is held over to the next watch and
+2. reported to the port authority in the morning.
+```
+
+**Pins.** `PINNED_ITEMS` 2, `PINNED_TEXTS` the two items, a floor of 0.98/0.98,
+the reference `test-data/golden/ours/15_paragraph.json`, and the page count of
+one. Both baselines gained the row: **78 rows**, the new one reading 2 rows, 2 the
+same, agreement 1.0, its label `text` 2.
+
+**What the pin does.** The pin is the reading as it stands, so a change that
+splits the paragraph further, loses a line or reorders the two items fails by
+name. A change that *fixes* it — one item for the six lines — also fails, which
+is the point: the fix has to move this pin deliberately, with the measurement in
+hand.
+
+**Note.** At 1.3 leading the same page reads six items, one per line, which is
+the other side of the same defect. That case is left to a cycle that has the
+reading it should be; this page holds the 1.2 one.
+
+## C306 — the image path's passes share one decode (2026-12-13)
+
+**Why.** C302 gave a PDF page one decode for despeckle, the skew estimate, the
+turn and the column cut. A page that arrives as a picture file — every page of
+the photo corpus — still took its own path, and that path decoded the image for
+the despeckle pass, again for the estimate and once more inside the column cut.
+
+**Changed.** The image path in `crates/pipeline/src/lib.rs` now calls
+`preprocess::prepare_page` once and `recognize_page_with(png, Some(&gray))`, the
+same shape the PDF path has taken since C302. The pixels the passes see are the
+same bytes in the same order, so the readings are the same: `05_photo` and
+`13_skew6` read the six items they read before, item for item.
+
+**Cost, measured on this machine (release, five runs, median).**
+
+| page | one decode | despeckle + estimate + turn, before | after |
+|---|---|---|---|
+| `05_photo.jpg` | 18.7 ms | 358.4 ms | **343.4 ms** |
+| `13_skew6.png` | 11.3 ms | 352.2 ms | 366.1 ms (noise) |
+
+End to end through the binary, five runs each:
+
+| page | before | after |
+|---|---|---|
+| `05_photo.jpg` | 1.63–1.86 s | **1.53–1.77 s** |
+| `13_skew6.png` | 2.05–2.19 s | 2.04–2.16 s |
+
+**The premise, measured.** The decode is 11–19 ms here, not 33–46 ms, and the
+pass is about 350 ms rather than 60–88 ms: the turn is the cost (233 ms of the
+pass, C285), the decode is not. One decode is saved per page, about 5% of the
+pass, and the end-to-end saving is inside the run-to-run spread because
+Tesseract's recognition is ~1.2 s of the 1.6 s. The change is kept for the work
+it removes, not for a visible speed-up.
+
+**Checks.** Item floors: **13 passed** over seventeen pages. Ratchet: **1
+passed**, no row worse. Readings identical before and after.
+
+## C308 — the column band, held to the two pages it belongs on (2026-12-13)
+
+**Why.** The cut that splits a two-column scan at the band between the columns
+fires from `column_band`, and nothing tested where it fires. A band found on a
+single-column page cuts one of its lines in two; a band missed on the
+two-column page leaves the columns spliced. Neither shows in a reading test: the
+words survive either way, in the wrong items.
+
+**Added.** `the_column_band_fires_on_the_two_column_pages_only` in
+`crates/ocr-engine/src/lib.rs`, beside `column_band` so it reads the real
+function. It walks every page image in `test-data/photos` and asserts:
+
+- `09_prose.png` and `10_columns.png` have a band, and its cut lies between 0.3
+  and 0.7 of the page's width — between the columns, not at an edge;
+- every other page image in the folder has none.
+
+**Measured.** The fifteen drawn pages: a band on `09_prose.png` at x = 816 of
+1240 (0.66) and on `10_columns.png` at 648 (0.52), and on none of the other
+thirteen — `01` to `08`, `11` to `15`. The test: **1 passed**, 27 s.
+
+**Note.** The corpus's single-column drawn pages number thirteen today, not
+eleven: `12_heading`, `13_skew6`, `14_title` and `15_paragraph` joined the
+corpus after the count in the request was made. The test holds all of them.
+**The suite's own count.** The new test moves the workspace suite from 1,548 to
+**1,549**; `plan.md`'s suite-facts line and the release notes say so, and
+`documented_test_counts_match_the_test_list` passed after the change.
+
+## C309 — the paragraph page at 1.3 leading (2026-12-13)
+
+**Why.** C305's page holds the 1.2 leading case: the reader cuts one line off the
+paragraph and reads two items where the page sets one. The other side of the same
+defect — the paragraph cut apart — had a page only in `/tmp`, measured once
+(C276) and thrown away. Nothing in the corpus failed when a change split a
+paragraph further.
+
+**Added.** `16_paragraph_13.png`, drawn by the same `wrapped_page()` in
+`test-data/make_photo_corpus.py` with `leading=1.3`: the six lines of C305's
+paragraph at 1.3 leading, body 26 px, square to the frame, even light. The
+drawer is chosen by the page's own name, so the two pages share one list of
+lines. `corpus.json` gained the one entry; the other pages regenerate
+byte-identical.
+
+**The reading, pinned.**
+
+```
+1. The harbour office keeps the dredging record in two ledgers, one for the berths and one for the
+2. yard, and every entry is signed by the officer on duty when the vessel came in. A missing
+3. signature is held over to the next watch and
+4. reported to the port authority in the morning.
+```
+
+**Pins.** `PINNED_ITEMS` 4, `PINNED_TEXTS` the four items, a floor of 0.98/0.98,
+the reference `test-data/golden/ours/16_paragraph_13.json`, and the page count of
+one. Both baselines gained the row: **79 rows**, the new one reading 4 rows, 4 the
+same, agreement 1.0, its label `text` 4, and no heading kept or theirs.
+
+**Note.** At 1.3 leading the page reads **four** items, not one per line: the cut
+falls after the second line and after the fourth, and the pairs either side stay
+joined. The note under C305 said 1.3 gives six items; this page says otherwise at
+body 26 px, so the pin is the four-item reading and the older note stands as what
+a differently drawn page showed.
+
+**Checks.** Floors and pins: **13 passed**, 0 failed, 237 s. New page: 4 items,
+100.0% / 100.0%; aggregate 100.0% / 100.0% over eighteen pages.
+
+## Closed — the 05_photo deskew splice, and the two routes that cannot fix it (2026-12-13)
+
+**The defect, as it stands.** `05_photo.jpg` reads **6 items as stored** and **5
+turned by `--ocr-deskew`** (a turn from half a degree): `Saturday 10:00 to 16:00`
+and `Closed on public holidays` join into one item. No word is lost; the join is
+the paragraph rule's, and of the fifteen documents measured in C301 it is the
+only one that a gentle turn makes worse. So `AUTO_DESKEW` stays at 6 degrees, and the corpus reads the
+page as stored. The 6-item stored reading is pinned.
+
+**What closes it.** Two rules were built to cut that pair on the turned page, and
+both read pages worse. The pair is not distinguishable by its own size or its own
+spacing, so neither route should be tried a third time.
+
+### Refusal 1 — the size cut on the line's own height (C301)
+
+The turn grows the box the size was read in (45 and 48 px → 53 and 54), so the
+0.5 pt size step cannot fire. The fix carried `own_size` through `Span`, `Cell`,
+`Row`, `Run` and `LogicalLine` and compared it.
+
+| reading | before | after |
+|---|---|---|
+| `05_photo` stored | 6 | 6 |
+| `05_photo` turned | 5 | **4** — three lines joined |
+| `13_skew6` stored (auto turn) | 6 | **5** |
+| `13_skew6` turned | 6 | 5 |
+| fax turned | 8 | 8 |
+
+The item floors failed on `13_skew6.png (+6° · even): 5 item(s), recorded 6`.
+**Cause:** on a turned page every line's own box is the same height — **29 px
+each** — so the own height carries no difference to cut on. The grown box's step
+was the only cut firing there.
+
+The same cycle measured deskew-as-the-default over the whole corpus: 14 of 15
+documents identical, `05_photo` 6 → 5. Refused for the same reason.
+
+### Refusal 2 — the splice read from the page's own leading (C304)
+
+`Span` carried `own_box`; the paragraph loop read the page's own leading as the
+middle top-to-top step, and a pair of OCR lines at one edge broke when their own
+tops stood 1.5 leadings apart. A probe printed every pair of the turned reading:
+
+```
+--ocr-deskew
+  Saturday -> Closed    own 190.08 -> 219.36 (gap 29.28)  grown gap 3.36  lefts 43.68 / 46.56
+  Monday   -> Saturday  own 160.80 -> 190.08 (gap 29.28)  grown gap 3.36  lefts 42.24 / 43.68
+  page leading 29.28
+stored
+  Monday   -> Saturday  own 164.16 -> 196.80 (gap 32.64)
+  Saturday -> Closed    own 196.80 -> 224.16 (gap 27.36)
+```
+
+**Every pair on the turned page is exactly one leading apart, 29.28 pt**, so the
+ratio the rule tests is **1.00** for the spliced pair and for all the others. The
+even spacing is the recogniser's, not the page's: the stored page is uneven
+(22.08, 32.64, 27.36, 30.24), and that unevenness is what the label-gap rule
+reads. A real two-paragraph page would need a step the page does not show.
+
+The second signal in the same run — two OCR lines at one edge, neither running
+across its column, are two entries — also left the pair joined: the residual turn
+drifts the left edges by **1.44 to 2.88 pt** a pair, so the spliced pair is
+**2.88 pt** apart, outside the **2.0 pt** the same-edge test allows.
+
+**Result.** `05_photo` turned still reads 5 items. Reverted; nothing kept.
+
+### What would be needed
+
+A signal from outside the line's own box and the page's own leading: a different
+segmentation of the page (a block or column pass that sees the two lines as one
+text column), or a size the recogniser cannot supply. The size route and the
+leading route are closed on these numbers.
+
+**State after closing.** The tree is as C309 leaves it. `05_photo` reads 6 items
+stored and 5 turned; the corpus reads it stored, its floor and pin hold the 6, and
+`AUTO_DESKEW` is 6 degrees. Nothing here is a pending task.
+
+
+## C310 — the ten follow-ups, measured in one cycle (2026-12-13)
+
+**Why.** The C309 close left a ranked list of ten follow-ups for the corpus and
+the ratchet. This cycle does all ten: five pages and one image-only PDF join the
+corpus, four tests are added, and the two baselines move once, with additions
+only.
+
+**Added pages**, drawn by `test-data/make_photo_corpus.py`; each is scored like
+every other page and pinned as it reads:
+
+| page | drawing | reading |
+|---|---|---|
+| `17_paragraph_pair.png` | two three-line paragraphs at 1.2 leading, a 0.6 em gap | 3 items: the cut before the first paragraph's last line |
+| `18_skew65.png` | the library page at 6.5° | 6 items |
+| `19_exif8.jpg` | the invoice stored a quarter turn clockwise, EXIF 8 | 6 items, upright |
+| `20_small_print.png` | the library page at 8.2 points (17 px) | 6 items |
+| `21_indent_bold.png` | an indented first line and a bold second line | 4 items |
+| `photo_scan.pdf` | `05_photo`'s pixels as an image-only PDF | 6 items through the PDF path |
+
+`test-data/make_image_only_pdf.py` writes the PDF: one `/DeviceRGB` image,
+`/FlateDecode`d, no font and no text operator, page and picture the same size.
+`19_exif8.jpg` is the other quarter turn from `06_rotated.jpg`'s orientation 6.
+
+**The four tests.**
+
+- `the_turned_photo_reads_five_items_with_the_deskew_flag`: `05_photo.jpg` read
+  with `--ocr auto --ocr-deskew` reads **5** items and their texts are pinned.
+  Nothing pinned the turned side of the closed C304 item before this.
+- `every_page_written_beside_the_corpus_is_in_its_manifest`: every file in
+  `test-data/photos/` is in `corpus.json` or is `10_columns.png`, the page held
+  by its own test instead of a floor; and every manifest entry's file exists.
+- `one_page_read_twice_writes_the_same_bytes`: `01_flat.png` at `--parallel 1`
+  and at `--parallel 4` writes identical JSON.
+- `PINNED_BOXES`: `01_flat.png` (six boxes) and `15_paragraph.png` (two) pin
+  every item's box to half a point, so an item that keeps its words and moves on
+  the page fails by name.
+
+**Measured.** All 24 corpus pages at 100.0% characters and 100.0% words; the
+aggregate is **100.0% / 100.0%** over 24 pages. Both baselines gained the six
+new rows: **85 rows** each. The suite moves from 1,549 to **1,552** tests.
+
+**Note — the EXIF 8 page, and a fixture that was wrong.** The first drawing of
+`19_exif8.jpg` wrote no tag: the generator wrote an EXIF block for orientation 6
+only. That page read as one item, sideways, with its six lines joined in reverse,
+and the reading looked like a defect in the reader. With the tag written for
+orientation 8 as well, the page comes back portrait and reads six items: the
+reader honours both quarter turns. The fixture was corrected, and the page joined
+the corpus instead of being written beside it.
+
+**Note — the two-paragraph page.** The page is two paragraphs and reads three
+items, not two: the same cut that takes the last line off the 1.2 leading
+paragraph falls inside the first paragraph here, while the wider gap between the
+paragraphs is cut where it should be. The page therefore holds the defect and the
+gap in one reading, and a fix has to move this pin deliberately.
+
+**Checks.** Floors and pins: **16 passed**, 0 failed, 284 s (the file now holds
+24 scored pages). Baselines: 85 rows each, additions only.

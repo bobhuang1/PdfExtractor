@@ -12773,3 +12773,69 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   at 100.0% / 100.0%; pinned at 6 items and its six texts, floor 0.98/0.98, both
   baselines 73 → 74, ratchet 74 of 74. Note: `--psm 6` reads the same six here,
   so this page pins the default's answer, not C265's merge.
+- **C292, the overlap join, refused.** A rule that joins two OCR lines only
+  when their boxes overlap leaves `03_backlit` and `05_photo` at 6 items and
+  repairs the deskew splice (turned 5 → 6), but splits the drawn six-line
+  paragraph 2 → 6 and reads `09_prose` worse (4 → 6). Nothing kept.
+- **C293, the turned size and the column cut.** Taking `font_size` from the
+  box as recognised leaves `05_photo` turned at 5 items and moves the splice;
+  refused. The column cut fires on the two column pages only, and a stale
+  binary now fails `scripts/check-binary-fresh.sh`.
+- **C294, one enum for three states.** `Deskew { Auto, Always, Never }`
+  replaces the `deskew`/`no_deskew` pair; readings unchanged, gate 1,546
+  passed.
+- **C295, the 6° page and the threshold.** `13_skew6.png` is the 14th page;
+  the turn costs nothing at 6° and gains from 6.5°, so `AUTO_DESKEW` is 6.0
+  from the table, not the gap. Baselines 74 → 75; gate 1,546 passed.
+- **C296, the estimate in a batch.** It adds 35–50 ms per page (2.4–3.3% of
+  a 20-page run); the point cap 400k → 40k cuts the 300 dpi page 277 → 230 ms
+  with every angle still exact, and a downscaled estimate was refused as
+  slower. Gate 1,546 passed.
+- **C297, the auto-turn reviewed.** `no_deskew` was already one enum value
+  (C294); `AUTO_DESKEW` stays as the single named place the measured 6.0 is
+  read; the three duplicated test closures became one `read_ocr` helper.
+  Gate 1,546 passed.
+- **C298, the turn from the reading, refused.** A retry on a weak stored
+  reading (no words or mean confidence under 92) moved `13_skew6`'s first
+  item from `paragraph` to `title` after the double read; the ratchet read
+  one document worse, so nothing was kept.
+- **C300, page by page.** The quality test now holds each page of a
+  multi-page scan to its own lines and every box to its page; the OCR cache
+  question was measured and closed (the cache is the bridge's packages).
+- **C301, refused.** The size cut on the line's own height reads 05_photo
+  turned as 4 items and 13_skew6 as 5 (pinned 6); reverted. Deskew as the
+  default was measured over the corpus: 14 documents identical, 05_photo
+  6 → 5, so the 6-degree default stays.
+- **C302, one decode per page.** The despeckle pass, the skew estimate and
+  the column cut now share one decode; readings, floors and ratchet
+  unchanged. Wall clock unchanged too — the decode was not the cost.
+- **C303, the title page.** `14_title.png` reads four items with the title
+  first; `--psm 6` reads three and loses it. Pinned, referenced, both
+  baselines 77 rows. No page was found that folds a heading into the body
+  line: the single-block mode drops it instead.
+- **C304, refused.** The splice read from the page's own leading: every
+  pair on the turned page is exactly 29.28 pt apart, so the ratio is 1.00
+  for the spliced pair too. A short-lines rule also left it joined (left
+  edges drift 2.88 pt). 05_photo turned still reads 5 items; reverted.
+- **C305, the paragraph page.** `15_paragraph.png` holds the six-line
+  paragraph at 1.2 leading, read as two items with the cut before the last
+  line. Pinned as it reads, referenced, both baselines 78 rows.
+- **C306, the image path decodes once.** Despeckle, the skew estimate, the
+  turn and the column cut share one decode for a picture page, as C302 did
+  for a PDF page. Readings identical; the decode is 11-19 ms of a ~350 ms
+  pass here, so the end-to-end gain is inside the spread.
+- **C308, the column band.** A unit test holds the band to `09_prose` and
+  `10_columns` (cut at 0.66 and 0.52 of the width) and to none of the other
+  thirteen drawn pages.
+- **C309, the paragraph page at 1.3.** `16_paragraph_13.png` draws C305's six
+  lines at 1.3 leading, where the reader cuts the paragraph apart instead of
+  leaving it whole. It reads four items, not six: the cut falls after line two
+  and after line four. Pinned as it reads and referenced, both baselines 79 rows.
+
+- **C310, the ten follow-ups.** `17_paragraph_pair`, `18_skew65`,
+  `19_exif8`, `20_small_print`, `21_indent_bold` and `photo_scan.pdf` joined
+  the OCR corpus (24 scored pages, all at 100.0% / 100.0%, aggregate 100.0% /
+  100.0%); `05_photo` turned is pinned at five items; the manifest, the boxes of
+  two pages and a repeated reading are held by their own tests. Both baselines
+  85 rows; suite 1,552. The EXIF 8 page first read sideways because the
+  generator wrote no tag for it; with the tag, the reader turns it back.

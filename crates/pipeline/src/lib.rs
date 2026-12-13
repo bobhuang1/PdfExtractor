@@ -37,6 +37,61 @@ pub enum OcrMode {
     Never,
 }
 
+/// How a scanned page's turn is handled.
+#[derive(Clone, Copy, Debug, Default)]
+pub enum Deskew {
+    /// Turn a page from [`AUTO_DESKEW`]; a page under it is left as stored.
+    #[default]
+    Auto,
+    /// Turn a page from [`MIN_SKEW`]: the command line's `--ocr-deskew`.
+    Always,
+    /// Leave every page as stored: `--ocr-no-deskew`.
+    Never,
+}
+
+impl Deskew {
+    /// The angle a page is turned by, and `None` when it is left as stored.
+    fn threshold(self) -> Option<f64> {
+        match self {
+            Self::Auto => Some(AUTO_DESKEW),
+            Self::Always => Some(MIN_SKEW),
+            Self::Never => None,
+        }
+    }
+}
+
+/// The page the recogniser sees: decoded once, with the passes the run asks for.
+///
+/// `label` names the page in the log, as each path names it: a page number on a
+/// PDF, the file and the page on an image. A page the passes cannot prepare is
+/// `None`, read as stored, which is the page it was: a failed pass costs the
+/// page its cleaning, not the document its reading.
+fn prepared_page(
+    label: &str,
+    bytes: &[u8],
+    limits: &Limits,
+    despeckle: bool,
+    deskew: Deskew,
+) -> Option<pdfextractor_ocr_engine::preprocess::Prepared> {
+    match pdfextractor_ocr_engine::preprocess::prepare_page(
+        bytes,
+        limits,
+        despeckle,
+        deskew.threshold(),
+    ) {
+        Ok(prepared) => {
+            if prepared.turned {
+                tracing::debug!("{label} is {:.2} degrees askew; turned flat", prepared.skew);
+            }
+            Some(prepared)
+        }
+        Err(err) => {
+            tracing::debug!("could not preprocess {label}: {err}");
+            None
+        }
+    }
+}
+
 /// The reader's choices for one conversion.
 pub struct ConvertOptions<'a> {
     pub ocr: OcrMode,
@@ -53,18 +108,11 @@ pub struct ConvertOptions<'a> {
     pub despeckle: bool,
     /// Turn a page its scanning put at an angle flat before recognising it.
     ///
-    /// Off by default: a born-digital page has no skew, and the pass costs a
-    /// decode per page. A page whose reading is under half a degree is left
-    /// untouched, so a straight page is not resampled for a reading that is
-    /// noise. `--ocr-deskew` is the command line's word for
-    /// the same decision.
-    pub deskew: bool,
-    /// Leave every page as stored, whatever its turn.
-    ///
-    /// The off switch `--ocr-no-deskew` sets: the flag above lowers the turn's
-    /// threshold to half a degree, this one removes the turn altogether. It
-    /// exists so a reading measured as stored can still be asked for.
-    pub no_deskew: bool,
+    /// [`Deskew::Auto`] turns a page from [`AUTO_DESKEW`] and leaves the rest
+    /// as stored, so a straight page is not resampled for a reading that is
+    /// noise. `--ocr-deskew` asks for [`Deskew::Always`] and
+    /// `--ocr-no-deskew` for [`Deskew::Never`], the reading measured as stored.
+    pub deskew: Deskew,
     /// Rasterise a page whose text exists only as vector art.
     ///
     /// A page with no text layer and no raster picture has nothing to recognise:
@@ -110,8 +158,7 @@ impl Default for ConvertOptions<'_> {
             ocr_lang: "eng",
             psm: None,
             despeckle: false,
-            deskew: false,
-            no_deskew: false,
+            deskew: Deskew::Auto,
             vector_pages: false,
             limits: Limits::default(),
             page_range: None,
@@ -421,7 +468,6 @@ fn build_with_engine(
                 password: options.pdf_password,
                 despeckle: options.despeckle,
                 deskew: options.deskew,
-                no_deskew: options.no_deskew,
                 vector_pages: options.vector_pages,
             },
             image_base,
@@ -497,7 +543,6 @@ fn build_with_engine(
                 options.page_range,
                 options.despeckle,
                 options.deskew,
-                options.no_deskew,
                 &options.limits,
                 engine,
             )?
@@ -811,9 +856,7 @@ struct PdfReading<'a> {
     /// Replace the isolated pixels a fax leaves before recognising a page.
     despeckle: bool,
     /// Turn a page its scanning put at an angle flat before recognising it.
-    deskew: bool,
-    /// Leave every page as stored, whatever its turn.
-    no_deskew: bool,
+    deskew: Deskew,
     /// Render a page whose text exists only as vector art, and recognise it.
     vector_pages: bool,
 }
@@ -1191,55 +1234,26 @@ fn convert_pdf(
                     Some((png, w, h)) => (png.as_slice(), *w, *h),
                     None => (data, width, height),
                 };
-                // The page is upright now; a faxed one also loses its isolated
-                // pixels. The pass keeps the grid, so the boxes scale onto the
-                // target exactly as they do without it.
-                let prepared = if reading.despeckle {
-                    match pdfextractor_ocr_engine::preprocess::despeckle_page(bytes, limits) {
-                        Ok(png) => Some(png),
-                        Err(err) => {
-                            tracing::debug!("could not preprocess page {}: {err}", page.page_no);
-                            None
-                        }
-                    }
-                } else {
-                    None
+                // A faxed page loses its isolated pixels, and one swept onto the
+                // platen at an angle is turned flat; both read the page the
+                // recogniser will see. The page is decoded once here, and the
+                // column cut reads that same page rather than decoding it again
+                // (C302).
+                let prepared = prepared_page(
+                    &format!("page {}", page.page_no),
+                    bytes,
+                    limits,
+                    reading.despeckle,
+                    reading.deskew,
+                );
+                // The turn the page was given, which its boxes are mapped back
+                // through; zero for a page left as stored.
+                let skew = prepared.as_ref().map_or(0.0, |prepared| prepared.skew);
+                let (bytes, gray) = match &prepared {
+                    Some(prepared) => (prepared.png.as_slice(), Some(&prepared.gray)),
+                    None => (bytes, None),
                 };
-                let bytes = prepared.as_deref().unwrap_or(bytes);
-                // A page swept onto the platen at an angle has its lines at
-                // that angle. The estimator reads the direction the lines run,
-                // and the page is turned flat before recognition; a reading
-                // under half a degree is noise and the page is left as it is.
-                let mut straightened = None;
-                let mut skew = 0.0f64;
-                // The flag turns any reading from half a degree; without it a
-                // page the estimator finds badly turned is turned all the same,
-                // because page mode finds no block on one at ten degrees.
-                let threshold = if reading.deskew {
-                    MIN_SKEW
-                } else {
-                    AUTO_DESKEW
-                };
-                if !reading.no_deskew {
-                    match pdfextractor_ocr_engine::preprocess::skew_and_deskew(
-                        bytes, limits, threshold,
-                    ) {
-                        Ok((angle, Some(png))) => {
-                            tracing::debug!(
-                                "page {} is {angle:.2} degrees askew; turned flat",
-                                page.page_no
-                            );
-                            skew = angle;
-                            straightened = Some(png);
-                        }
-                        Ok(_) => {}
-                        Err(err) => {
-                            tracing::debug!("could not deskew page {}: {err}", page.page_no)
-                        }
-                    }
-                }
-                let bytes = straightened.as_deref().unwrap_or(bytes);
-                match engine.recognize_page(bytes) {
+                match engine.recognize_page_with(bytes, gray) {
                     Ok(result) => {
                         if result.lines.is_empty() {
                             tracing::debug!("OCR found no text on page {}", page.page_no);
@@ -3055,8 +3069,7 @@ fn convert_image(
     path: &Path,
     page_range: Option<&page_range::PageRange>,
     despeckle: bool,
-    deskew: bool,
-    no_deskew: bool,
+    deskew: Deskew,
     limits: &Limits,
     engine: &mut LazyOcr<'_>,
 ) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
@@ -3314,51 +3327,28 @@ fn convert_image(
         let page = *page_no;
         let (pixel_width, pixel_height) = (*pixel_width, *pixel_height);
         let (width, height) = (*width, *height);
-        // A faxed scan loses its isolated pixels before recognition. The pass
-        // keeps the grid, so the line boxes scale onto the page exactly as they
-        // would have without it.
-        let prepared = if despeckle {
-            match pdfextractor_ocr_engine::preprocess::despeckle_page(pixels.as_slice(), limits) {
-                Ok(png) => Some(png),
-                Err(err) => {
-                    tracing::debug!(
-                        "could not preprocess {} (page {page}): {err}",
-                        path.display()
-                    );
-                    None
-                }
-            }
-        } else {
-            None
+        // A faxed scan loses its isolated pixels, and a picture of a page on a
+        // desk is as crooked as the page was, so the same estimate turns it
+        // flat. Both passes read the page the recogniser will see, the page is
+        // decoded once for the two, and the column cut reads that same page
+        // rather than decoding it again (C302, C306). The grid is kept, so the
+        // line boxes are mapped back through the same turn before they are
+        // scaled.
+        let prepared = prepared_page(
+            &format!("{} (page {page})", path.display()),
+            pixels.as_slice(),
+            limits,
+            despeckle,
+            deskew,
+        );
+        // The turn the page was given, which its boxes are mapped back through;
+        // zero for a page left as stored.
+        let skew = prepared.as_ref().map_or(0.0, |prepared| prepared.skew);
+        let (pixels, gray) = match &prepared {
+            Some(prepared) => (prepared.png.as_slice(), Some(&prepared.gray)),
+            None => (pixels.as_slice(), None),
         };
-        let pixels = prepared.as_deref().unwrap_or(pixels.as_slice());
-        // A picture of a page on a desk is as crooked as the page was, and the
-        // same estimate turns it flat. The grid is kept, so the line boxes are
-        // mapped back through the same turn before they are scaled.
-        let mut straightened = None;
-        let mut skew = 0.0f64;
-        // The same rule as a PDF page: the flag turns any reading from half a
-        // degree, and a page turned further than [`AUTO_DESKEW`] is turned
-        // without it, because page mode finds no block on one at ten degrees.
-        let threshold = if deskew { MIN_SKEW } else { AUTO_DESKEW };
-        if !no_deskew {
-            match pdfextractor_ocr_engine::preprocess::skew_and_deskew(pixels, limits, threshold) {
-                Ok((angle, Some(png))) => {
-                    tracing::debug!(
-                        "{} (page {page}) is {angle:.2} degrees askew; turned flat",
-                        path.display()
-                    );
-                    skew = angle;
-                    straightened = Some(png);
-                }
-                Ok(_) => {}
-                Err(err) => {
-                    tracing::debug!("could not deskew {} (page {page}): {err}", path.display())
-                }
-            }
-        }
-        let pixels = straightened.as_deref().unwrap_or(pixels);
-        let result = match engine.recognize_page(pixels) {
+        let result = match engine.recognize_page_with(pixels, gray) {
             Ok(result) => result,
             Err(err) => {
                 // A page that cannot be read is a page with no text, not a
@@ -4917,11 +4907,14 @@ const MIN_SKEW: f64 = 0.5;
 /// The turn a page is straightened by without `--ocr-deskew`, in degrees.
 ///
 /// Measured against the corpus: the most turned photographed page is 4.00° and
-/// the most turned fax 2.00°, and both read worse straightened (C285). A page
-/// turned 10° is different in kind: page mode finds no block on it, so the
-/// reading is empty or garbled until the page is turned flat. Five degrees
-/// separates the two, and no measured page sits between them.
-const AUTO_DESKEW: f64 = 5.0;
+/// the most turned fax 2.00°, and both read worse straightened (C285). A drawn
+/// page turned 6° reads its six lines whole either way, and the pages above it
+/// lose text until they are turned flat: at 6.5° without the turn the reading
+/// is 99.3% of the page's text, at 7° 98.5%, at 8° it reads seven items at
+/// 81.0%, and at 10° nothing at all (C295). So the turn is taken where it first
+/// costs nothing and just under where it first gains, rather than at the middle
+/// of the gap between 4° and 10°.
+const AUTO_DESKEW: f64 = 6.0;
 
 /// Rotate a box on a deskewed page back to the pixels recognition's caller
 /// scales onto the page.
@@ -5534,8 +5527,7 @@ mod tests {
             range: None,
             password: None,
             despeckle: false,
-            deskew: false,
-            no_deskew: false,
+            deskew: Deskew::Auto,
             vector_pages: false,
         };
         let document = convert_pdf(
@@ -5594,8 +5586,7 @@ mod tests {
             range: None,
             password: None,
             despeckle: false,
-            deskew: false,
-            no_deskew: false,
+            deskew: Deskew::Auto,
             vector_pages: false,
         };
         let read = |wide_widgets: bool| {

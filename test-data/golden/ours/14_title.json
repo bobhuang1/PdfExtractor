@@ -1,0 +1,154 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "14_title",
+  "origin": {
+    "mimetype": "image/png",
+    "binary_hash": 11172691026814086317,
+    "filename": "14_title.png"
+  },
+  "pages": {
+    "1": {
+      "page_no": 1,
+      "size": {
+        "width": 595.1508008671284,
+        "height": 841.8504070330187
+      }
+    }
+  },
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "title",
+      "orig": "RIVER PORT",
+      "text": "RIVER PORT",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 60.47500073327272,
+            "t": 87.83273916022942,
+            "r": 282.69663041188596,
+            "b": 113.27063629406636,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            10
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "section_header",
+      "orig": "Berth 4 is closed for dredging until December.",
+      "text": "Berth 4 is closed for dredging until December.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 59.035119763432895,
+            "t": 127.18948566918468,
+            "r": 343.65159146843865,
+            "b": 143.02817633742276,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            46
+          ]
+        }
+      ],
+      "level": 1
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Vessels may use berths 6 and 7 without a booking.",
+      "text": "Vessels may use berths 6 and 7 without a booking.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 57.59523879359307,
+            "t": 147.8277795702222,
+            "r": 374.369052158355,
+            "b": 159.82678765222076,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            49
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/3",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Waste oil must be left at the north compound.",
+      "text": "Waste oil must be left at the north compound.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 58.075199116873016,
+            "t": 166.54623217813995,
+            "r": 344.1315517917186,
+            "b": 178.5452402601385,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            45
+          ]
+        }
+      ]
+    }
+  ],
+  "tables": [],
+  "pictures": [],
+  "key_value_items": [],
+  "groups": [],
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      },
+      {
+        "$ref": "#/texts/3"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  }
+}

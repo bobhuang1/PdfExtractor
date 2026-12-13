@@ -417,7 +417,7 @@ struct Args {
     /// Turn a page that was scanned at an angle flat before recognising it.
     /// A page turned 5 degrees or more is turned without this flag; the flag
     /// turns one from half a degree. A page under half a degree is left as it is
-    #[arg(long)]
+    #[arg(long, conflicts_with = "ocr_no_deskew")]
     ocr_deskew: bool,
 
     /// Leave every page as stored, without the deskew pass: not even a page
@@ -1749,8 +1749,13 @@ fn build_document(
         ocr_lang: &args.ocr_lang,
         psm: args.psm,
         despeckle: !args.ocr_no_despeckle,
-        deskew: args.ocr_deskew,
-        no_deskew: args.ocr_no_deskew,
+        deskew: if args.ocr_no_deskew {
+            pdfextractor_pipeline::Deskew::Never
+        } else if args.ocr_deskew {
+            pdfextractor_pipeline::Deskew::Always
+        } else {
+            pdfextractor_pipeline::Deskew::Auto
+        },
         vector_pages: args.ocr_vector_pages,
         page_range: args.page_range.as_ref(),
         pdf_password: args.pdf_password.as_deref(),

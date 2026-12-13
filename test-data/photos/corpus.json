@@ -163,6 +163,146 @@
       ]
     },
     {
+      "file": "13_skew6.png",
+      "source": "library",
+      "condition": "+6\u00b0 \u00b7 even",
+      "skew_degrees": 6.0,
+      "lighting": "even",
+      "exif_orientation": 1,
+      "lines": [
+        "CITY LIBRARY",
+        "Opening hours",
+        "Monday to Friday 9:00 to 18:00",
+        "Saturday 10:00 to 16:00",
+        "Closed on public holidays",
+        "Please return books on time."
+      ]
+    },
+    {
+      "file": "14_title.png",
+      "source": "title",
+      "condition": "+0\u00b0 \u00b7 even",
+      "skew_degrees": 0.0,
+      "lighting": "even",
+      "exif_orientation": 1,
+      "lines": [
+        "RIVER PORT",
+        "Berth 4 is closed for dredging until December.",
+        "Vessels may use berths 6 and 7 without a booking.",
+        "Waste oil must be left at the north compound."
+      ]
+    },
+    {
+      "file": "15_paragraph.png",
+      "source": "wrapped",
+      "condition": "+0\u00b0 \u00b7 even",
+      "skew_degrees": 0.0,
+      "lighting": "even",
+      "exif_orientation": 1,
+      "lines": [
+        "The harbour office keeps the dredging record in",
+        "two ledgers, one for the berths and one for the",
+        "yard, and every entry is signed by the officer",
+        "on duty when the vessel came in. A missing",
+        "signature is held over to the next watch and",
+        "reported to the port authority in the morning."
+      ]
+    },
+    {
+      "file": "16_paragraph_13.png",
+      "source": "wrapped",
+      "condition": "+0\u00b0 \u00b7 even",
+      "skew_degrees": 0.0,
+      "lighting": "even",
+      "exif_orientation": 1,
+      "lines": [
+        "The harbour office keeps the dredging record in",
+        "two ledgers, one for the berths and one for the",
+        "yard, and every entry is signed by the officer",
+        "on duty when the vessel came in. A missing",
+        "signature is held over to the next watch and",
+        "reported to the port authority in the morning."
+      ]
+    },
+    {
+      "file": "17_paragraph_pair.png",
+      "source": "pair",
+      "condition": "+0\u00b0 \u00b7 even",
+      "skew_degrees": 0.0,
+      "lighting": "even",
+      "exif_orientation": 1,
+      "lines": [
+        "The dredging record is kept in two ledgers, one for the berths and",
+        "one for the yard. Every entry is signed by the officer on duty when",
+        "the vessel came in.",
+        "A missing signature is held over to the next watch and reported to",
+        "the port authority in the morning. The office keeps a copy of the",
+        "record for one year."
+      ]
+    },
+    {
+      "file": "18_skew65.png",
+      "source": "library",
+      "condition": "+6.5\u00b0 \u00b7 even",
+      "skew_degrees": 6.5,
+      "lighting": "even",
+      "exif_orientation": 1,
+      "lines": [
+        "CITY LIBRARY",
+        "Opening hours",
+        "Monday to Friday 9:00 to 18:00",
+        "Saturday 10:00 to 16:00",
+        "Closed on public holidays",
+        "Please return books on time."
+      ]
+    },
+    {
+      "file": "20_small_print.png",
+      "source": "small",
+      "condition": "+0\u00b0 \u00b7 even",
+      "skew_degrees": 0.0,
+      "lighting": "even",
+      "exif_orientation": 1,
+      "lines": [
+        "CITY LIBRARY",
+        "Opening hours",
+        "Monday to Friday 9:00 to 18:00",
+        "Saturday 10:00 to 16:00",
+        "Closed on public holidays",
+        "Please return books on time."
+      ]
+    },
+    {
+      "file": "21_indent_bold.png",
+      "source": "indent",
+      "condition": "+0\u00b0 \u00b7 even",
+      "skew_degrees": 0.0,
+      "lighting": "even",
+      "exif_orientation": 1,
+      "lines": [
+        "HARBOUR OFFICE NOTICE",
+        "The dredging record is kept in two ledgers, one for the berths and",
+        "one for the yard. Every entry is signed by the officer on duty when",
+        "the vessel came in."
+      ]
+    },
+    {
+      "file": "19_exif8.jpg",
+      "source": "invoice",
+      "condition": "+0\u00b0 \u00b7 even \u00b7 stored sideways \u00b7 EXIF 8",
+      "skew_degrees": 0.0,
+      "lighting": "even",
+      "exif_orientation": 8,
+      "lines": [
+        "ACME SUPPLIES",
+        "Invoice 12345",
+        "Date: 18 October 2026",
+        "Bill to: Northwind Traders",
+        "Total Due 42.50",
+        "Thank you for your business."
+      ]
+    },
+    {
       "file": "fax_200dpi_g3_skewed_2.pdf",
       "source": "fax",
       "condition": "+2\u00b0 \u00b7 200 dpi Group 3 fax \u00b7 --ocr-deskew",
@@ -183,6 +323,49 @@
         "Invoice 12345",
         "Total Due 42.50",
         "Thank you for your business."
+      ]
+    },
+    {
+      "file": "photo_scan.pdf",
+      "source": "photo",
+      "condition": "+4\u00b0 \u00b7 gradient-shadow \u00b7 blur 0.9 \u00b7 JPEG 72 \u00b7 image-only PDF",
+      "skew_degrees": 4.0,
+      "path": "test-data/photo_scan.pdf",
+      "args": [
+        "--ocr",
+        "always"
+      ],
+      "mimetype": "application/pdf",
+      "lines": [
+        "CITY LIBRARY",
+        "Opening hours",
+        "Monday to Friday 9:00 to 18:00",
+        "Saturday 10:00 to 16:00",
+        "Closed on public holidays",
+        "Please return books on time."
+      ]
+    },
+    {
+      "file": "three_page_scan.pdf",
+      "source": "three-page scan",
+      "condition": "3 pages \u00b7 0\u00b0, 2.5\u00b0, 7\u00b0 \u00b7 header and footer on each",
+      "skew_degrees": 7.0,
+      "path": "test-data/three_page_scan.pdf",
+      "pages": 3,
+      "mimetype": "application/pdf",
+      "lines": [
+        "NORTHWIND TRADERS",
+        "Order 4471 leaves the depot on Monday.",
+        "Two pallets travel by road.",
+        "Page 1 of 3",
+        "NORTHWIND TRADERS",
+        "Order 4472 waits for the Friday van.",
+        "One pallet stays in store.",
+        "Page 2 of 3",
+        "NORTHWIND TRADERS",
+        "Order 4473 is short of one crate.",
+        "The supplier ships it direct.",
+        "Page 3 of 3"
       ]
     },
     {

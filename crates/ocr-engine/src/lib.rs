@@ -432,7 +432,40 @@ impl OcrEngine {
     pub fn recognize_page(&mut self, image_bytes: &[u8]) -> Result<OcrResult> {
         #[cfg(feature = "tesseract")]
         {
-            if let Some((cut, left, right)) = split_at_column_band(image_bytes) {
+            self.recognize_page_with(image_bytes, None)
+        }
+        #[cfg(not(feature = "tesseract"))]
+        {
+            self.recognize(image_bytes)
+        }
+    }
+
+    /// Recognise a page whose grey pixels the caller already has.
+    ///
+    /// The column cut reads the pixels in `page` rather than decoding the bytes
+    /// again, which is the decode it used to cost on every page. `None` keeps
+    /// the old path: the page is decoded here, once.
+    pub fn recognize_page_with(
+        &mut self,
+        image_bytes: &[u8],
+        page: Option<&image::GrayImage>,
+    ) -> Result<OcrResult> {
+        #[cfg(feature = "tesseract")]
+        {
+            let decoded;
+            let page = match page {
+                Some(page) => page,
+                None => match image::load_from_memory(image_bytes) {
+                    Ok(image) => {
+                        decoded = image.to_luma8();
+                        &decoded
+                    }
+                    // A page this build cannot decode is handed to the
+                    // recogniser as it is, which fails with its own message.
+                    Err(_) => return self.recognize(image_bytes),
+                },
+            };
+            if let Some((cut, left, right)) = split_at_column_band(page) {
                 let mut result = self.recognize(&left)?;
                 let right = self.recognize(&right)?;
                 result.lines.extend(right.lines.into_iter().map(|mut line| {
@@ -455,6 +488,7 @@ impl OcrEngine {
         }
         #[cfg(not(feature = "tesseract"))]
         {
+            let _ = page;
             self.recognize(image_bytes)
         }
     }
@@ -468,12 +502,11 @@ fn offset_bbox(bbox: [i32; 4], dx: u32) -> [i32; 4] {
 
 /// The two halves of a page set in two columns, and the x it is cut at.
 #[cfg(feature = "tesseract")]
-fn split_at_column_band(image_bytes: &[u8]) -> Option<(u32, Vec<u8>, Vec<u8>)> {
-    let image = image::load_from_memory(image_bytes).ok()?.to_luma8();
-    let cut = column_band(&image)?;
+fn split_at_column_band(image: &image::GrayImage) -> Option<(u32, Vec<u8>, Vec<u8>)> {
+    let cut = column_band(image)?;
     let (width, height) = image.dimensions();
-    let left = image::imageops::crop_imm(&image, 0, 0, cut, height).to_image();
-    let right = image::imageops::crop_imm(&image, cut, 0, width - cut, height).to_image();
+    let left = image::imageops::crop_imm(image, 0, 0, cut, height).to_image();
+    let right = image::imageops::crop_imm(image, cut, 0, width - cut, height).to_image();
     Some((cut, to_png(left)?, to_png(right)?))
 }
 
@@ -797,6 +830,65 @@ fn union(a: [i32; 4], b: [i32; 4]) -> [i32; 4] {
 
 #[cfg(all(test, feature = "tesseract"))]
 mod tests {
+    /// The band fires on the two pages that are set in two columns, and on no
+    /// other drawn page of the corpus.
+    ///
+    /// The cut is what keeps a left column's line and the right column's line
+    /// beside it apart; a band found on a single-column page would cut a line of
+    /// it in two, and a band missed on `10_columns` reads two lines as one item
+    /// (C290). The reading tests cannot see this: a cut that fires where it
+    /// should not still leaves the words, and one that does not fire still reads
+    /// them, in the wrong items.
+    #[test]
+    fn the_column_band_fires_on_the_two_column_pages_only() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        let folder = root.join("test-data/photos");
+        let mut names: Vec<String> = std::fs::read_dir(&folder)
+            .unwrap_or_else(|err| panic!("{}: {err}", folder.display()))
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .filter(|name| name.ends_with(".png") || name.ends_with(".jpg"))
+            .collect();
+        names.sort();
+        assert!(
+            names.len() >= 15,
+            "the corpus is the point: {} page(s) in {}",
+            names.len(),
+            folder.display()
+        );
+        for name in &names {
+            let bytes = std::fs::read(folder.join(name)).unwrap();
+            let image = pdfextractor_image_parser::decode_checked(
+                &bytes,
+                &pdfextractor_limits::Limits::default(),
+            )
+            .unwrap()
+            .to_luma8();
+            let band = column_band(&image);
+            if matches!(name.as_str(), "09_prose.png" | "10_columns.png") {
+                let cut = band.unwrap_or_else(|| {
+                    panic!("{name}: the two-column page found no band, so its lines are spliced")
+                });
+                let share = cut as f64 / image.width() as f64;
+                assert!(
+                    (0.3..=0.7).contains(&share),
+                    "{name}: the band sits at {:.2} of the page's width, not between the columns",
+                    share
+                );
+            } else {
+                assert!(
+                    band.is_none(),
+                    "{name}: a single-column page found a band at {band:?}, so the cut would fire on it"
+                );
+            }
+        }
+    }
+
     use super::*;
 
     const TSV: &str = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n\

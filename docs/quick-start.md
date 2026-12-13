@@ -29,6 +29,10 @@ cargo build --release -p pdfextractor-cli
 Without those libraries, build with `--no-default-features`. OCR then reports a
 clear error.
 
+Before you take a reading from that binary, check it is newer than the sources:
+`scripts/check-binary-fresh.sh` exits 1 and names the file when it is not. A
+reading from a stale build has been wrong three times (C284, C294, C295).
+
 ## Convert a PDF
 
 ```bash

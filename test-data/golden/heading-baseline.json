@@ -51,6 +51,42 @@
       "kept": 1,
       "theirs": 1
     },
+    "13_skew6": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "14_title": {
+      "kept": 2,
+      "theirs": 2
+    },
+    "15_paragraph": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "16_paragraph_13": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "17_paragraph_pair": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "18_skew65": {
+      "kept": 1,
+      "theirs": 1
+    },
+    "19_exif8": {
+      "kept": 2,
+      "theirs": 2
+    },
+    "20_small_print": {
+      "kept": 1,
+      "theirs": 1
+    },
+    "21_indent_bold": {
+      "kept": 1,
+      "theirs": 1
+    },
     "EquationAsScientificNumbering": {
       "kept": 0,
       "theirs": 0
@@ -267,6 +303,10 @@
       "kept": 1,
       "theirs": 1
     },
+    "photo_scan": {
+      "kept": 1,
+      "theirs": 1
+    },
     "q3_review": {
       "kept": 3,
       "theirs": 3
@@ -288,6 +328,10 @@
       "theirs": 0
     },
     "testPictures": {
+      "kept": 0,
+      "theirs": 0
+    },
+    "three_page_scan": {
       "kept": 0,
       "theirs": 0
     },
