@@ -2847,3 +2847,28 @@ at the page's 1 heading kept of 1. The corpus now holds **26 scored pages**.
 targets, 1,551 passed, 0 failed, 2 ignored**; `cargo clippy --workspace
 --all-targets -- -D warnings` and rustfmt clean. The suite stays at **1,553**
 tests: the page adds no test, only a row.
+
+## C314 — the preprocess and PDF-writer changes, reviewed (2026-12-14)
+
+**What was cut.** C302 left one decode and one entry point, `prepare_page`, but
+two older entry points survived it: `skew_angle` and `deskew_page`. No caller
+uses them — the pipeline calls `prepare_page` — and only their own tests did, so
+both are gone with their docs. Their coverage is not:
+`one_decode_measures_and_turns` now holds the turn, the unchanged grid, a
+straight page returned as its own bytes, and a page under the caller's threshold
+left untouched; the fax budget test reads `prepare_page` too. The module note and
+the pipeline's `unskew_bbox` doc point at `prepare_page`. The suite is one test
+shorter: **1,552**.
+
+**What was simplified.** The two image-only PDF fixtures each carried the same
+20-line xref writer; it is now `test-data/pdf_bytes.py`, which both import, and
+the one-use `stream()` in `make_three_page_scan.py` is inline. Regenerating both
+PDFs writes the committed bytes back, so `git status` stays clean: the refactor
+changed nothing in the fixtures.
+
+**Checks.** `cargo test -p pdfextractor-ocr-engine --lib` **23 passed**, 1 ignored
+(the cost bench); `cargo clippy --workspace --all-targets -- -D warnings` and
+rustfmt clean; both PDF fixtures regenerate byte for byte; the doc gate **4
+passed** and the suite count **1 passed** at the new total; the full gate
+**exit 0, 108 targets, 1,550 passed, 0 failed, 2 ignored**. The suite holds
+**1,552** tests, one fewer than before the cut.

@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 from make_photo_corpus import photograph  # noqa: E402
+from pdf_bytes import pdf  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 TARGET = HERE / "three_page_scan.pdf"
@@ -61,10 +62,6 @@ def page(number: int, body: list[str]) -> Image.Image:
     return image
 
 
-def stream(data: bytes) -> bytes:
-    return f"<< /Length {len(data)} >>\nstream\n".encode() + data + b"\nendstream"
-
-
 def main() -> None:
     grey_pages = []
     for index, body in enumerate(BODY, start=1):
@@ -91,8 +88,11 @@ def main() -> None:
             " /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode"
             f" /Length {len(picture)} >>\nstream\n"
         ).encode() + picture + b"\nendstream"
-        content = stream(
-            f"q {page_width} 0 0 {page_height} 0 0 cm /Im0 Do Q\n".encode()
+        drawing = f"q {page_width} 0 0 {page_height} 0 0 cm /Im0 Do Q\n".encode()
+        content = (
+            f"<< /Length {len(drawing)} >>\nstream\n".encode()
+            + drawing
+            + b"\nendstream"
         )
         objects.append(
             (
@@ -105,23 +105,7 @@ def main() -> None:
         objects.append(content)
         objects.append(image)
 
-    out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
-    offsets = []
-    for number, body in enumerate(objects, start=1):
-        offsets.append(len(out))
-        out += f"{number} 0 obj\n".encode()
-        out += body
-        out += b"\nendobj\n"
-    xref = len(out)
-    out += f"xref\n0 {len(objects) + 1}\n".encode()
-    out += b"0000000000 65535 f \n"
-    for offset in offsets:
-        out += f"{offset:010d} 00000 n \n".encode()
-    out += (
-        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
-        f"startxref\n{xref}\n%%EOF\n"
-    ).encode()
-    TARGET.write_bytes(bytes(out))
+    TARGET.write_bytes(pdf(objects))
     print(f"wrote {TARGET} ({TARGET.stat().st_size} bytes, {len(grey_pages)} pages)")
 
 

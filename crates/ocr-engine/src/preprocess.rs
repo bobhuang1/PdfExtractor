@@ -12,7 +12,7 @@
 //! that is isolated from every neighbour, so a page without the defect comes
 //! through it unchanged.
 //!
-//! **Deskew.** [`skew_angle`] reads the page's tilt from the sharpness of its
+//! **Deskew.** [`prepare_page`] reads the page's tilt from the sharpness of its
 //! row projection: for each candidate angle the ink is binned into rows along
 //! that direction, and the angle whose rows separate the text lines most is
 //! the page's. The first attempt at this measured the *vertical* projection —
@@ -20,9 +20,8 @@
 //! text lines — and so peaked at zero on a page turned four degrees. Measuring
 //! the direction the text actually runs fixed it: on a real scan turned by
 //! 2, 4 and 6 degrees and back, the estimator returned exactly those angles,
-//! and zero on the upright page. [`deskew_page`] turns the page by that angle
-//! about its centre, keeping the grid so the caller maps boxes back through
-//! the same turn.
+//! and zero on the upright page. The turn is about the page's centre and keeps
+//! its grid, so the caller maps boxes back through the same turn.
 //!
 //! **The ink budget.** A large page is scored from every n-th *ink* pixel, not
 //! from every n-th pixel of the grid. A regular step across a 200 dpi fax page
@@ -47,29 +46,6 @@ const SPECK_DARK: u8 = 55;
 /// A light speck: lighter than this, with every neighbour darker than
 /// [`SPECK_DARK`].
 const SPECK_LIGHT: u8 = 200;
-
-/// Replace the specks on an encoded page, returning PNG bytes for
-/// [`crate::OcrEngine::recognize`].
-///
-/// The page keeps its pixel grid — the same width, height and orientation — so
-/// a caller scales the boxes that come back exactly as it scaled the ones from
-/// the untouched image.
-///
-/// `limits` are the run's image budgets: the page is decoded under them, so a
-/// page they refuse is refused here with the budget's own
-/// [`pdfextractor_limits::LimitError`] rather than half-processed.
-pub fn despeckle_page(image_bytes: &[u8], limits: &Limits) -> Result<Vec<u8>> {
-    let bitmap = pdfextractor_image_parser::decode_checked(image_bytes, limits)
-        .context("failed to decode a page for despeckling")?;
-    let mut gray = bitmap.to_luma8();
-    despeckle(&mut gray);
-
-    let mut png = Vec::new();
-    image::DynamicImage::ImageLuma8(gray)
-        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-        .context("failed to encode a despeckled page")?;
-    Ok(png)
-}
 
 /// A page decoded once and prepared for recognition.
 ///
@@ -171,12 +147,6 @@ const MAX_POINTS: usize = 40_000;
 /// A page with too little ink to measure — a blank page — comes back as zero
 /// rather than a guess; a photograph has ink but no line structure, so its
 /// reading is noise and the caller has no way to tell.
-pub fn skew_angle(image_bytes: &[u8], limits: &Limits) -> Result<f64> {
-    let bitmap = pdfextractor_image_parser::decode_checked(image_bytes, limits)
-        .context("failed to decode a page for the skew estimate")?;
-    Ok(estimate_skew(&bitmap.to_luma8()))
-}
-
 fn estimate_skew(image: &GrayImage) -> f64 {
     let (width, height) = image.dimensions();
     if width == 0 || height == 0 {
@@ -233,55 +203,13 @@ fn estimate_skew(image: &GrayImage) -> f64 {
     best.0
 }
 
-/// The page turned by `degrees` — [`skew_angle`]'s reading — about its centre.
-///
-/// The grid does not change: the page keeps its width and height and the
-/// corners the turn uncovers are paper. That keeps the caller's arithmetic
-/// simple — the boxes this page yields are in its pixels, and the caller maps
-/// them back through the same rotation — and it costs nothing when the angle
-/// is zero.
-pub fn deskew_page(image_bytes: &[u8], degrees: f64, limits: &Limits) -> Result<Vec<u8>> {
-    let bitmap = pdfextractor_image_parser::decode_checked(image_bytes, limits)
-        .context("failed to decode a page for deskewing")?;
-    let straightened = rotate_about_centre(&bitmap.to_luma8(), degrees);
-    let mut png = Vec::new();
-    image::DynamicImage::ImageLuma8(straightened)
-        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-        .context("failed to encode a deskewed page")?;
-    Ok(png)
-}
-
-/// The page's tilt and the page turned flat, from one decode.
-///
-/// This is what a caller with both jobs wants: [`skew_angle`] and
-/// [`deskew_page`] each decode the page, so calling them in turn decodes it
-/// twice. A reading under `min_degrees` returns `None` for the page — the
-/// caller recognises the bytes it already holds — so a straight page is not
-/// resampled for a reading that is noise.
-pub fn skew_and_deskew(
-    image_bytes: &[u8],
-    limits: &Limits,
-    min_degrees: f64,
-) -> Result<(f64, Option<Vec<u8>>)> {
-    let bitmap = pdfextractor_image_parser::decode_checked(image_bytes, limits)
-        .context("failed to decode a page for deskewing")?;
-    let gray = bitmap.to_luma8();
-    let angle = estimate_skew(&gray);
-    if angle.abs() < min_degrees {
-        return Ok((angle, None));
-    }
-    let mut png = Vec::new();
-    image::DynamicImage::ImageLuma8(rotate_about_centre(&gray, angle))
-        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-        .context("failed to encode a deskewed page")?;
-    Ok((angle, Some(png)))
-}
-
 /// Rotate `image` by `degrees` about its centre, sampling bilinearly.
 ///
 /// The sampling matrix is the one the caller must invert to map a box back: an
 /// output row corresponds to the input line of slope `tan(degrees)`, which is
-/// what makes [`skew_angle`]'s reading the argument to pass here.
+/// what makes [`estimate_skew`]'s reading the argument to pass here. The grid
+/// does not change: the page keeps its width and height and the corners the
+/// turn uncovers are paper, so the caller's boxes still fit.
 fn rotate_about_centre(image: &GrayImage, degrees: f64) -> GrayImage {
     let (width, height) = image.dimensions();
     let (cx, cy) = (width as f64 / 2.0, height as f64 / 2.0);
@@ -523,11 +451,19 @@ mod tests {
         }
     }
 
-    /// Turning the page by its own reading flattens it, on the same grid.
+    /// One decode measures and turns: a page over the threshold comes back flat
+    /// on its own grid, and one under it comes back as the bytes it was.
     #[test]
-    fn deskewing_a_page_leaves_it_flat() {
-        let prepared = deskew_page(&encode(&bars(4.0)), 4.0, &Limits::default()).expect("deskew");
-        let straightened = decode(&prepared);
+    fn one_decode_measures_and_turns() {
+        let turned = prepare_page(&encode(&bars(6.0)), &Limits::default(), false, Some(0.5))
+            .expect("the passes");
+        assert!(
+            (turned.skew - 6.0).abs() <= 0.5,
+            "read {} degrees instead of 6",
+            turned.skew
+        );
+        assert!(turned.turned, "a 6 degree page was left as stored");
+        let straightened = decode(&turned.png);
         assert_eq!(
             (straightened.width(), straightened.height()),
             (240, 160),
@@ -536,30 +472,27 @@ mod tests {
         let measured = estimate_skew(&straightened);
         assert!(
             measured.abs() <= 0.5,
-            "the page is {measured} degrees off flat"
-        );
-    }
-
-    /// One decode both measures and turns: the reading comes back with the
-    /// flattened page, and a straight page comes back with no page at all.
-    #[test]
-    fn one_decode_measures_and_turns() {
-        let (angle, png) =
-            skew_and_deskew(&encode(&bars(6.0)), &Limits::default(), 0.5).expect("deskew");
-        assert!(
-            (angle - 6.0).abs() <= 0.5,
-            "read {angle} degrees instead of 6"
-        );
-        let straightened = decode(png.as_deref().expect("a turned page"));
-        assert!(
-            estimate_skew(&straightened).abs() <= 0.5,
-            "the returned page is not flat"
+            "the returned page is {measured} degrees off flat"
         );
 
-        let (angle, png) =
-            skew_and_deskew(&encode(&bars(0.0)), &Limits::default(), 0.5).expect("deskew");
-        assert!(angle.abs() < 0.5, "a straight page read {angle}");
-        assert!(png.is_none(), "a straight page was resampled");
+        let bytes = encode(&bars(0.0));
+        let straight =
+            prepare_page(&bytes, &Limits::default(), false, Some(0.5)).expect("the passes");
+        assert!(
+            straight.skew.abs() < 0.5,
+            "a straight page read {}",
+            straight.skew
+        );
+        assert!(!straight.turned, "a straight page was turned");
+        assert_eq!(straight.png, bytes, "a straight page was resampled");
+
+        // A page turned under the caller's threshold is left as it is: the
+        // threshold keeps a photograph from being resampled for a reading that
+        // is noise, and a page left as it is reads exactly as it did.
+        let bytes = encode(&bars(4.0));
+        let near = prepare_page(&bytes, &Limits::default(), false, Some(5.0)).expect("the passes");
+        assert!(!near.turned, "a page under the threshold was turned");
+        assert_eq!(near.png, bytes, "a page under the threshold was resampled");
     }
 
     /// The 200 dpi fax page turned 1.0 degree, as the fixture's own bilevel
@@ -573,10 +506,11 @@ mod tests {
     #[test]
     fn a_bilevel_fax_turned_one_degree_is_read_as_one() {
         let png = include_bytes!("../../../test-data/fax_200dpi_g3_skewed.png");
-        let measured = skew_angle(png, &Limits::default()).expect("measure the page");
+        let prepared = prepare_page(png, &Limits::default(), false, Some(0.5)).expect("the passes");
         assert!(
-            (measured - 1.0).abs() <= 0.5,
-            "the 1.0 degree page read as {measured:.2} degrees"
+            (prepared.skew - 1.0).abs() <= 0.5,
+            "the 1.0 degree page read as {:.2} degrees",
+            prepared.skew
         );
     }
 
@@ -612,9 +546,9 @@ mod tests {
                 .expect("encode");
             run[3] = started.elapsed().as_micros();
             let started = std::time::Instant::now();
-            let (angle, page) = skew_and_deskew(png, &limits, 0.5).expect("the whole pass");
+            let prepared = prepare_page(png, &limits, false, Some(0.5)).expect("the whole pass");
             run[4] = started.elapsed().as_micros();
-            assert!(page.is_some() && angle.abs() > 0.5);
+            assert!(prepared.turned && prepared.skew.abs() > 0.5);
         }
         println!("1654 x 2339 fax page, {measured:.2} degrees, nine runs (median):");
         for (name, index) in [
@@ -739,8 +673,9 @@ mod tests {
             image.put_pixel(x, y, Luma([0]));
         }
 
-        let prepared = despeckle_page(&encode(&image), &Limits::default()).expect("despeckle");
-        let decoded = decode(&prepared);
+        let prepared = prepare_page(&encode(&image), &Limits::default(), true, None)
+            .expect("the despeckle pass");
+        let decoded = decode(&prepared.png);
 
         assert_eq!(
             (decoded.width(), decoded.height()),

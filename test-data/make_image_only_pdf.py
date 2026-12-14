@@ -27,6 +27,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from pdf_bytes import pdf
+
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "photos" / "05_photo.jpg"
 TARGET = HERE / "photo_scan.pdf"
@@ -34,27 +36,6 @@ TARGET = HERE / "photo_scan.pdf"
 #: The photograph's declared resolution, which is what turns its pixels into
 #: points on the page: 1240 x 1754 at 150 dpi is 595.2 x 841.92 points (A4).
 DPI = 150
-
-
-def pdf(objects: list[bytes]) -> bytes:
-    """Assemble the objects into a file with a classic xref table."""
-    out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
-    offsets = []
-    for number, body in enumerate(objects, start=1):
-        offsets.append(len(out))
-        out += f"{number} 0 obj\n".encode()
-        out += body
-        out += b"\nendobj\n"
-    xref = len(out)
-    out += f"xref\n0 {len(objects) + 1}\n".encode()
-    out += b"0000000000 65535 f \n"
-    for offset in offsets:
-        out += f"{offset:010d} 00000 n \n".encode()
-    out += (
-        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
-        f"startxref\n{xref}\n%%EOF\n"
-    ).encode()
-    return bytes(out)
 
 
 def main() -> None:

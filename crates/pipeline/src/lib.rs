@@ -4919,7 +4919,7 @@ const AUTO_DESKEW: f64 = 6.0;
 /// Rotate a box on a deskewed page back to the pixels recognition's caller
 /// scales onto the page.
 ///
-/// `degrees` is the turn [`pdfextractor_ocr_engine::preprocess::deskew_page`]
+/// `degrees` is the turn [`pdfextractor_ocr_engine::preprocess::prepare_page`]
 /// applied; its sampling matrix maps an output row to the input line of slope
 /// `tan(degrees)`, so the box's corners are mapped through the same matrix,
 /// pixel centres included, and the axis-aligned bounds of the result is the

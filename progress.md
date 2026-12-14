@@ -12870,3 +12870,12 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   the aggregate at 100.0% / 100.0% over 26 pages; `corpus_report_test` 18 passed
   after both baselines were regenerated; the full gate exit 0, 108 targets,
   1,551 passed, 0 failed, 2 ignored; clippy and rustfmt clean; suite 1,553.
+- **C314, the uncommitted preprocess and PDF-writer changes, reviewed.**
+  `preprocess::skew_angle` and `deskew_page` had no caller but their own tests
+  after C302, so both are gone; their coverage sits in
+  `one_decode_measures_and_turns` and the fax budget test, and the suite is
+  1,552. The two image-only PDF fixtures share `test-data/pdf_bytes.py`, and a
+  one-use `stream()` is inline; both PDFs regenerate byte for byte.
+  Checks: ocr-engine lib 23 passed, 1 ignored; clippy and rustfmt clean; both
+  PDFs regenerate byte for byte; doc gate 4 + suite count 1; full gate exit 0,
+  108 targets, 1,550 passed, 0 failed, 2 ignored; suite 1,552.
