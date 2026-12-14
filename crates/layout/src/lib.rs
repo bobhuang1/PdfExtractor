@@ -145,8 +145,8 @@ pub enum Element {
 /// neighbouring column becomes its own run. Prose never approaches it.
 const RUN_GAP_EM: f64 = 1.5;
 
-/// Two OCR lines at one edge with this much leading between them are two items,
-/// not one paragraph.
+/// Two short OCR lines at one edge with this much leading between them are two
+/// items, not one paragraph.
 ///
 /// A recogniser measures a line's size from the box it drew, and a deskew moves
 /// that box by a fraction of a point; the paragraph rule then keeps the pair
@@ -155,7 +155,30 @@ const RUN_GAP_EM: f64 = 1.5;
 /// turn. Only OCR lines take this rule: a form's caption rows are lines on the
 /// same leading, and C252 measured the rule splitting `irs_f1040`'s form when it
 /// read every page instead of the ones OCR read.
+///
+/// A label's box is trimmed to the words it holds, so the page's ordinary leading
+/// reads wide against it: the corpus's one-line pages measure 0.44 em (`20_small_print`)
+/// and its `Date:`/`Pages:` pair 0.52 em, while a paragraph on a 1.2 leading
+/// measures 0.30. The 1.3-leading paragraph page sits at 0.40, which is why a line
+/// that fills its column takes [`OCR_WRAPPED_GAP`] instead: its box covers an
+/// ascender and a descender, and the same leading reads narrower against it.
 const OCR_LABEL_GAP: f64 = 0.4;
+
+/// The same leading rule for two OCR lines where either one fills its column.
+///
+/// A line of many words draws the tallest box its type can draw, so the page's own
+/// leading reads lower against it than against a short label; the 1.3-leading
+/// paragraph page measures 0.40 em against these boxes and `14_title`'s three
+/// separate sentences 0.50, so the cut sits between them (C311).
+const OCR_WRAPPED_GAP: f64 = 0.45;
+
+/// How much of the page's width a line has to run across to be a line of a column.
+///
+/// A wrapped line of a paragraph reaches the column's edge; a label or a form's
+/// caption stops where its words do. The corpus's labels are all under 0.38 of the
+/// page's width and its wrapped lines all over 0.46, so the two kinds are told
+/// apart by shape and not by the reading (C311).
+const COLUMN_LINE_SHARE: f64 = 0.45;
 
 /// A longer cell than this makes a row prose: tables hold short entries, prose
 /// columns hold sentences, and the two are otherwise geometrically identical.
@@ -2103,6 +2126,20 @@ fn paragraphs_in(
     for pair in lines.windows(2) {
         let (prev, next) = (&pair[0], &pair[1]);
         let indent = next.bbox[0] - leaf_left;
+        // Two OCR lines stacked at one edge: the pair a page of scanned text has to
+        // read from the leading alone, because every other measure is the box the
+        // recogniser drew (C311).
+        let ocr_at_one_edge =
+            prev.ocr && next.ocr && (next.bbox[0] - prev.bbox[0]).abs() <= COLUMN_TOLERANCE;
+        // A line that runs across its page is a line of a column, not a label.
+        let columnal =
+            |line: &LogicalLine| line.bbox[2] - line.bbox[0] >= page_size[0] * COLUMN_LINE_SHARE;
+        // The last line of a wrapped paragraph is short, and the recogniser draws a
+        // box trimmed to the words it holds: the size step there is the box's, not
+        // the page's type (C311).
+        let wrapped_last_line = ocr_at_one_edge
+            && full_width(prev)
+            && (next.bbox[2] - next.bbox[0]) * 2.0 < prev.bbox[2] - prev.bbox[0];
         // A hanging indent's continuation line is set in from the entry's first
         // line, so that indent is the entry going on rather than a paragraph
         // break; the next entry begins at the edge the first line stands on, and
@@ -2129,13 +2166,18 @@ fn paragraphs_in(
         // full* — that is the only reliable signal in both justified and ragged
         // text. A short line followed by another short line is just the end of
         // the leaf, and an entry's continuation is not an end at all: see above.
-        let ends_paragraph = !continues_an_entry && !full_width(prev) && full_width(next);
+        //
+        // A scanned page's right edge is ragged, so a line that starts "full" there
+        // proves nothing: two OCR lines stacked at one edge are read from their
+        // leading, which is why they are left out here (C311).
+        let ends_paragraph =
+            !continues_an_entry && !ocr_at_one_edge && !full_width(prev) && full_width(next);
         // A first-line indent is small and deliberate. A large shift in the left
         // edge is a centred line or a different column, and those must not be
         // read as a paragraph of their own.
         let indented =
             !continues_an_entry && indent > 0.5 * prev.font_size && indent < 4.0 * prev.font_size;
-        let size_changed = (next.font_size - prev.font_size).abs() > 0.5;
+        let size_changed = (next.font_size - prev.font_size).abs() > 0.5 && !wrapped_last_line;
         // Every bullet or number is its own item, and so is every display
         // equation: a formula stands on its own, and the prose on either side of
         // it is two paragraphs rather than one that swallowed it.
@@ -2196,13 +2238,17 @@ fn paragraphs_in(
             && next.bbox[1] - prev.bbox[3] <= 0.75 * prev.font_size;
         // Two OCR lines stacked at one edge on the page's own leading are two
         // items however close their estimated sizes are: the size is the
-        // recogniser's reading of the box, not the page's type (C249). No width
-        // test: the longest line of an OCR group is that group's full width, and
-        // on the fax page it is the `Date:` label itself.
-        let stacked_labels = prev.ocr
-            && next.ocr
-            && (next.bbox[0] - prev.bbox[0]).abs() <= COLUMN_TOLERANCE
-            && next.bbox[1] - prev.bbox[3] >= OCR_LABEL_GAP * prev.font_size;
+        // recogniser's reading of the box, not the page's type (C249). A line that
+        // fills its column is a wrapped line rather than a label, and its taller
+        // box makes the same leading read narrower against it, so the two kinds of
+        // line take two thresholds (C311).
+        let label_gap = if columnal(prev) || columnal(next) {
+            OCR_WRAPPED_GAP
+        } else {
+            OCR_LABEL_GAP
+        };
+        let stacked_labels =
+            ocr_at_one_edge && next.bbox[1] - prev.bbox[3] >= label_gap * prev.font_size;
         let line_break = ends_paragraph || indented || size_changed || stacked_labels;
         if (line_break && !title_continuation && !bold_continuation)
             || (bold_break && !bold_continuation)
@@ -2898,6 +2944,85 @@ mod tests {
         assert_eq!(count(8.1, 0.0), 2, "0.405 em of leading is two items");
         assert_eq!(count(8.1, 5.9), 2, "5.9 pt in from the edge is one column");
         assert_eq!(count(8.1, 6.1), 1, "6.1 pt in from the edge is another");
+    }
+
+    /// A scanned paragraph stays one item: its lines fill the column, stand at one
+    /// edge on the page's own leading, and its last line's shorter box is not a
+    /// size step (C311).
+    ///
+    /// The page is C305's at a 1.3 leading: 297 pt lines on a 15.84 pt pitch, so
+    /// the gap between boxes is 3.84 pt — exactly 0.40 em of the estimated 9.6 pt
+    /// line, which is the label rule's knife edge. A line that fills its column
+    /// takes `OCR_WRAPPED_GAP`, so the paragraph is one item; two column lines on
+    /// a wider leading are still two.
+    #[test]
+    fn a_wrapped_ocr_paragraph_stays_one_item() {
+        let column = |lines: usize| {
+            (0..lines)
+                .map(|row| {
+                    let top = 84.0 + row as f64 * 15.84;
+                    ocr_span(
+                        "a line of the paragraph that fills the column",
+                        58.0,
+                        top,
+                        355.0,
+                        top + 12.0,
+                        9.6,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let got = texts(&analyze(&column(6), [595.28, 841.89], &[]));
+        assert_eq!(got.len(), 1, "a wrapped paragraph is one item: {got:?}");
+
+        // The paragraph's last line is short and its box a step smaller: the box
+        // is the recogniser's reading, not the page's type.
+        let mut spans = column(5);
+        let top = 84.0 + 5.0 * 15.84;
+        spans.push(ocr_span(
+            "and its last line.",
+            58.0,
+            top,
+            180.0,
+            top + 9.6,
+            7.68,
+        ));
+        let got = texts(&analyze(&spans, [595.28, 841.89], &[]));
+        assert_eq!(
+            got.len(),
+            1,
+            "the short last line stays with its paragraph: {got:?}"
+        );
+
+        // Two lines of a column on a wider leading are two items: `14_title`'s
+        // three sentences measure 0.50 em apart.
+        let pair = |gap: f64| {
+            vec![
+                ocr_span(
+                    "a long line of a column standing alone",
+                    60.0,
+                    100.0,
+                    380.0,
+                    112.0,
+                    9.6,
+                ),
+                ocr_span(
+                    "another long line under the first",
+                    60.0,
+                    112.0 + gap,
+                    380.0,
+                    124.0 + gap,
+                    9.6,
+                ),
+            ]
+        };
+        let got = texts(&analyze(&pair(0.0), [595.28, 841.89], &[]));
+        assert_eq!(got.len(), 1, "two column lines on one leading: {got:?}");
+        assert_eq!(
+            texts(&analyze(&pair(4.8), [595.28, 841.89], &[])).len(),
+            2,
+            "0.5 em between two column lines is a cut"
+        );
     }
 
     /// A page of two columns 9 pt apart: `body` lines on each side, and then `crossing`

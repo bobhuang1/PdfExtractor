@@ -2722,3 +2722,58 @@ gap in one reading, and a fix has to move this pin deliberately.
 
 **Checks.** Floors and pins: **16 passed**, 0 failed, 284 s (the file now holds
 24 scored pages). Baselines: 85 rows each, additions only.
+
+## C311 — the paragraph rule reads a scanned paragraph whole (2026-12-14)
+
+**Why.** C305, C309 and C310 pinned the same defect from three sides and each pin
+was the reading as it stood: `15_paragraph` at two items, `16_paragraph_13` at
+four, `17_paragraph_pair` at three. The three pages say one thing between them:
+the paragraph rule was reading the recogniser's boxes where the page states its
+leading.
+
+**The measurements that named the cause.** Every line box was read through the
+real pipeline first, so the fix was chosen from numbers and not from the drawing:
+
+| page | box gap / estimated size | what cut the paragraph |
+|---|---|---|
+| `15_paragraph` (1.2) | 0.30 em on every pair | `ends_paragraph`: the ragged last line came within 1.5 em of the leaf's right edge |
+| `16_paragraph_13` (1.3) | 0.40 em on every pair | the label rule's own knife edge: 3.84 pt against `0.4 × 9.6`, so rounding chose the cuts |
+| `17_paragraph_pair` (1.2) | 0.30 em inside, 1.30 between | the last line's box is 20 px not 25, a 1.92 pt "size step" |
+
+The same sweep measured the labels that must stay apart: `01_flat` 2.34 em,
+`20_small_print` 0.44, `14_title` 0.50, `12_heading` 1.57, and the fax's
+`Date:`/`Pages:` pair 0.52.
+
+**What changed**, in `crates/layout/src/lib.rs`, OCR lines only:
+
+- `stacked_labels` takes `OCR_WRAPPED_GAP` (0.45 em) when either line runs across
+  `COLUMN_LINE_SHARE` (0.45) of the page's width, and `OCR_LABEL_GAP` (0.4)
+  otherwise. A line of many words draws the tallest box its type can draw, so the
+  page's leading reads narrower against it; the corpus's labels stop under 0.38 of
+  the width and its wrapped lines run past 0.46.
+- `ends_paragraph` does not cut two OCR lines at one left edge: a scanned page's
+  right edge is ragged, so a line that "starts full" there proves nothing.
+- `size_changed` does not cut a wrapped line from a short line under half its
+  width (`wrapped_last_line`): that short line is the paragraph's own last line,
+  and its smaller box is the shorter word run.
+
+**What it reads.** `15` **two → one item**, `16` **four → one**, `17`
+**three → two**, and `21_indent_bold` **four → three** (its last line joins the
+bold line; the bold line still stands on its own, because it is heading-shaped).
+Every other page of the corpus is unchanged, item for item, including the five
+fax turns' 8 of 8 and the two-column page's 9 items.
+
+**Pins moved on purpose.** `PINNED_ITEMS`, `PINNED_TEXTS` (one `PARAGRAPH_ITEMS`
+const shared by the two six-line pages), `PINNED_BOXES` (`15` at one box), the
+four references in `test-data/golden/ours`, and `compare-baseline.json`, whose
+four rows lose items and no characters. A new layout test,
+`a_wrapped_ocr_paragraph_stays_one_item`, holds the 0.40 em page at one item, the
+short last line with its paragraph, and two column lines 0.50 em apart at two.
+
+**Checks.** layout **85 passed** and `real_corpus_test` **6**; `ocr_quality_test`
+**16 passed**, 284 s, all 24 pages at 100.0% / 100.0% and the aggregate at
+100.0% / 100.0%; `corpus_report_test` **17 passed, 1 failed** on the four rows the
+merge moves, then green after `CORPUS_BASELINE=update`; the full local gate
+(`scripts/test.sh --full --no-fail-fast`) **exit 0, 108 targets, 1,551 passed, 0
+failed, 2 ignored**; `cargo clippy --workspace --all-targets -- -D warnings` and
+rustfmt clean. The suite holds **1,553** tests.

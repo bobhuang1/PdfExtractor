@@ -79,8 +79,8 @@
       "children": [],
       "content_layer": "body",
       "label": "paragraph",
-      "orig": "one for the yard. Every entry is signed by the officer on duty when",
-      "text": "one for the yard. Every entry is signed by the officer on duty when",
+      "orig": "one for the yard. Every entry is signed by the officer on duty when the vessel came in.",
+      "text": "one for the yard. Every entry is signed by the officer on duty when the vessel came in.",
       "prov": [
         {
           "page_no": 1,
@@ -88,39 +88,12 @@
             "l": 58.075199116873016,
             "t": 170.86587508765942,
             "r": 526.9964349613766,
-            "b": 182.864883169658,
-            "coord_origin": "TOPLEFT"
-          },
-          "charspan": [
-            0,
-            67
-          ]
-        }
-      ]
-    },
-    {
-      "self_ref": "#/texts/3",
-      "parent": {
-        "$ref": "#/body"
-      },
-      "children": [],
-      "content_layer": "body",
-      "label": "paragraph",
-      "orig": "the vessel came in.",
-      "text": "the vessel came in.",
-      "prov": [
-        {
-          "page_no": 1,
-          "bbox": {
-            "l": 58.075199116873016,
-            "t": 185.74464510933763,
-            "r": 177.10535929029868,
             "b": 195.34385157493648,
             "coord_origin": "TOPLEFT"
           },
           "charspan": [
             0,
-            19
+            87
           ]
         }
       ]
@@ -141,9 +114,6 @@
       },
       {
         "$ref": "#/texts/2"
-      },
-      {
-        "$ref": "#/texts/3"
       }
     ],
     "content_layer": "body",

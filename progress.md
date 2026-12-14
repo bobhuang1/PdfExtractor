@@ -12839,3 +12839,15 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   two pages and a repeated reading are held by their own tests. Both baselines
   85 rows; suite 1,552. The EXIF 8 page first read sideways because the
   generator wrote no tag for it; with the tag, the reader turns it back.
+- **C311, the paragraph rule reads a scan whole.** `stacked_labels` takes 0.45 em
+  for a line that fills its column and 0.4 em for a label; `ends_paragraph` does
+  not cut two OCR lines at one edge; `size_changed` does not cut a wrapped line
+  from a short last line. `15_paragraph` 2 → **1 item**, `16_paragraph_13` 4 → **1**,
+  `17_paragraph_pair` 3 → **2**, `21_indent_bold` 4 → **3**; every other page
+  unchanged, the fax turns still 8/8. Pins, four references and the baseline moved
+  with the reading; `ocr_quality_test` 16 passed at 24 pages 100.0% / 100.0%.
+  Checks: layout 85 + real_corpus 6; `ocr_quality_test` 16 passed in 284 s at 24
+  pages 100.0% / 100.0%; `corpus_report_test` moved to green by
+  `CORPUS_BASELINE=update` (18 passed, four rows fewer items, no characters
+  lost); the full gate `exit 0, 108 targets, 1,551 passed, 0 failed, 2 ignored`;
+  clippy and rustfmt clean; suite 1,553.

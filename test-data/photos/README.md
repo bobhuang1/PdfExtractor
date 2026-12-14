@@ -28,23 +28,18 @@ on each, body lines that differ, and a different angle per sheet — 0°, 2.5° 
 three pages. Only the 7° sheet is turned, and it is turned without a flag (C299).
 
 `15_paragraph.png` is the **six-line paragraph at 1.2 leading**: the page the
-paragraph defect is measured on. The reader cuts it before its last line and
-reads two items where the page sets one paragraph, while all six lines are read.
-It is pinned as it reads (two items) and its six lines are its ground truth, so a
-change that makes it worse fails here and a change that fixes it asks first
-(C305).
+paragraph defect was measured on. It reads **one item** now — the whole
+paragraph, its six lines joined — where it read two before C311. It is pinned at
+that one item, with its six lines as its ground truth.
 
-`16_paragraph_13.png` is **the same six lines at 1.3 leading**: the other side of
-the paragraph defect, where the reader cuts the paragraph apart instead of
-leaving it whole. The page reads four items today — the cut after the second line
-and after the fourth — while all six lines are read. It is pinned as it reads
-(four items), with the same six lines as its ground truth (C309).
+`16_paragraph_13.png` is **the same six lines at 1.3 leading**: the page whose
+box gap sits exactly on the label rule's edge. It reads **one item** now (C311);
+it read four before, one per cut of a rule that could not tell the leading from a
+label gap.
 
-`17_paragraph_pair.png` is **two paragraphs at 1.2 leading**, set apart by a
-gap of 0.6 em. The dense page proves one paragraph stays whole; this page asks
-whether a second paragraph is found as a second item. It reads three items today
-— the cut before the first paragraph's last line, then the second paragraph — and
-all six lines are read, so the characters still score 100% (C310).
+`17_paragraph_pair.png` is **two paragraphs at 1.2 leading**, set apart by a gap
+of 0.6 em. It reads **two items**, one per paragraph: the wider gap is the only
+cut, and neither paragraph loses its last line (C311).
 
 `18_skew65.png` is the clean page turned **6.5°**, just past the 6° above which
 the automatic pass turns a page. It reads its six lines whole (C310).
@@ -59,7 +54,9 @@ under 24 px. It reads six items (C310).
 
 `21_indent_bold.png` is a paragraph whose **first line is indented** and whose
 **second line is bold**: the start of the paragraph is marked twice. It reads
-four items — the heading and the three lines (C310).
+three items — the heading, the indented first line, and the bold line with the
+paragraph's last line (C311). The bold line still stands apart: it is
+heading-shaped, and that rule is its own.
 
 `photo_scan.pdf` is the softest photograph as an **image-only PDF**: one
 picture, no text layer, the shape a scan-to-PDF makes. It reads six items

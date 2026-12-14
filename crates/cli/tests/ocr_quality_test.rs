@@ -84,12 +84,12 @@ const FLOORS: &[(&str, f64, f64)] = &[
     ("three_page_scan.pdf", 0.98, 0.98),
     // The title page (C303): four of four lines, the title first.
     ("14_title.png", 0.98, 0.98),
-    // The six-line paragraph (C305): all six lines, read as two items.
+    // The six-line paragraph (C305): all six lines, read as one item (C311).
     ("15_paragraph.png", 0.98, 0.98),
-    // The same six lines at 1.3 leading (C309): all six lines, split in two
-    // more places than the 1.2 page.
+    // The same six lines at 1.3 leading (C309): all six lines, one item too (C311).
     ("16_paragraph_13.png", 0.98, 0.98),
-    // Two paragraphs at 1.2 leading (C310): all six lines, read as three items.
+    // Two paragraphs at 1.2 leading (C310): all six lines, read as their two
+    // paragraphs (C311).
     ("17_paragraph_pair.png", 0.98, 0.98),
     // The 6.5° page (C310): six of six lines, whole with the automatic turn.
     ("18_skew65.png", 0.98, 0.98),
@@ -98,11 +98,21 @@ const FLOORS: &[(&str, f64, f64)] = &[
     ("19_exif8.jpg", 0.98, 0.98),
     // Small print at 8.2 points (C310): six of six lines, at 100.0%.
     ("20_small_print.png", 0.98, 0.98),
-    // The indented first line and the bold line (C310): four of four items.
+    // The indented first line and the bold line (C310): four of four items, and
+    // three now that the paragraph's last line stays with the bold line (C311).
     ("21_indent_bold.png", 0.98, 0.98),
     // The photograph as an image-only PDF (C310): six of six lines through the
     // PDF path, which an image input never takes.
     ("photo_scan.pdf", 0.98, 0.98),
+    // The ruled table (C312): a heading and three ruled rows, read at 100.0% /
+    // 100.0%. The rules are the page's one new thing, so a reader that took a
+    // rule for text would fall below this floor and say so.
+    ("22_ruled_table.png", 0.98, 0.98),
+    // The perspective page (C313): the camera above the sheet, not square to it,
+    // so the page is a trapezoid. It reads six of six lines at 100.0% / 100.0%,
+    // and the type at one edge is nearly half the other's height, so the floor
+    // holds a reading a turn about the centre could not have made.
+    ("23_perspective.png", 0.98, 0.98),
 ];
 
 /// The whole corpus has to hold at least this much of the reference, weighted by
@@ -297,7 +307,7 @@ fn floor_of(file: &str) -> (f64, f64) {
 // page mode; C278 changed `05_photo`'s reading afterwards). A threshold that
 // split prose would raise
 /// one of these counts and fail here by name.
-const PINNED_ITEMS: [(&str, usize); 24] = [
+const PINNED_ITEMS: [(&str, usize); 26] = [
     ("01_flat.png", 6),
     ("02_skew.png", 6),
     ("03_backlit.png", 6),
@@ -332,28 +342,34 @@ const PINNED_ITEMS: [(&str, usize); 24] = [
     ("three_page_scan.pdf", 12),
     // The title page (C303): the large title and its paragraph, four items.
     ("14_title.png", 4),
-    // The six-line paragraph (C305): two items where the page sets one
-    // paragraph — the cut before the last line. Pinned as it reads, so a change
-    // that makes it worse fails here and a change that fixes it asks first.
-    ("15_paragraph.png", 2),
-    // The same paragraph at 1.3 leading (C309): four items, the lines cut after
-    // the second and after the fourth. The other side of the same defect, pinned
-    // as it reads for the same reason.
-    ("16_paragraph_13.png", 4),
-    // Two paragraphs at 1.2 leading (C310): three items — the cut before the
-    // first paragraph's last line, and the wider gap between the paragraphs.
-    ("17_paragraph_pair.png", 3),
+    // The six-line paragraph (C305): ONE item, the paragraph whole (C311). This
+    // page pinned the defect at two; the rule now reads the page the way it is set.
+    ("15_paragraph.png", 1),
+    // The same paragraph at 1.3 leading (C309): ONE item. It read four from the
+    // label rule's own knife edge, a box gap of exactly 0.40 em.
+    ("16_paragraph_13.png", 1),
+    // Two paragraphs at 1.2 leading (C310): TWO items, each paragraph whole and
+    // the wider gap between them the only cut.
+    ("17_paragraph_pair.png", 2),
     // The 6.5° page (C310): six items, its lines whole.
     ("18_skew65.png", 6),
     // The EXIF 8 page (C310): six items, read upright.
     ("19_exif8.jpg", 6),
     // Small print at 8.2 points (C310): six items.
     ("20_small_print.png", 6),
-    // The indented first line and the bold line (C310): four items, the heading
-    // and the three lines of the paragraph.
-    ("21_indent_bold.png", 4),
+    // The indented first line and the bold line (C310): THREE items, the heading,
+    // the indented first line, and the bold line with the paragraph's last line
+    // (C311). The bold line still stands on its own: it is heading-shaped.
+    ("21_indent_bold.png", 3),
     // The photograph as an image-only PDF (C310): six items.
     ("photo_scan.pdf", 6),
+    // The ruled table (C312): five items — the heading, the header row and the
+    // three body rows — and the rules are read as nothing, so no item holds a
+    // bar or a rule's run of dashes as characters of its own.
+    ("22_ruled_table.png", 5),
+    // The perspective page (C313): six items, its six lines, each one whole
+    // although the boxes lean and the type shrinks down the page.
+    ("23_perspective.png", 6),
 ];
 
 fn pinned_items(file: &str) -> usize {
@@ -382,7 +398,13 @@ const INVOICE_ITEMS: &str = "acme supplies / invoice 12345 / date: 18 october 20
 const LIBRARY_ITEMS: &str = "city library / opening hours / monday to friday 9:00 to 18:00 / \
     saturday 10:00 to 16:00 / closed on public holidays / please return books on time.";
 
-const PINNED_TEXTS: [(&str, &str); 24] = [
+/// The one item both six-line paragraph pages read: the whole paragraph (C311).
+const PARAGRAPH_ITEMS: &str = "the harbour office keeps the dredging record in two ledgers, one \
+    for the berths and one for the yard, and every entry is signed by the officer on duty when the \
+    vessel came in. a missing signature is held over to the next watch and reported to the port \
+    authority in the morning.";
+
+const PINNED_TEXTS: [(&str, &str); 26] = [
     ("01_flat.png", INVOICE_ITEMS),
     ("02_skew.png", LIBRARY_ITEMS),
     (
@@ -433,26 +455,14 @@ const PINNED_TEXTS: [(&str, &str); 24] = [
          vessels may use berths 6 and 7 without a booking. / \
          waste oil must be left at the north compound.",
     ),
-    (
-        "15_paragraph.png",
-        "the harbour office keeps the dredging record in two ledgers, one for the \
-         berths and one for the yard, and every entry is signed by the officer on duty \
-         when the vessel came in. a missing signature is held over to the next watch \
-         and / reported to the port authority in the morning.",
-    ),
-    (
-        "16_paragraph_13.png",
-        "the harbour office keeps the dredging record in two ledgers, one for the berths \
-         and one for the / yard, and every entry is signed by the officer on duty when the \
-         vessel came in. a missing / signature is held over to the next watch and / \
-         reported to the port authority in the morning.",
-    ),
+    ("15_paragraph.png", PARAGRAPH_ITEMS),
+    ("16_paragraph_13.png", PARAGRAPH_ITEMS),
     (
         "17_paragraph_pair.png",
-        "the dredging record is kept in two ledgers, one for the berths and one for the yard. \
-         every entry is signed by the officer on duty when / the vessel came in. / a missing \
-         signature is held over to the next watch and reported to the port authority in the \
-         morning. the office keeps a copy of the record for one year.",
+        "the dredging record is kept in two ledgers, one for the berths and one for the yard. every \
+         entry is signed by the officer on duty when the vessel came in. / a missing signature is \
+         held over to the next watch and reported to the port authority in the morning. the office \
+         keeps a copy of the record for one year.",
     ),
     ("18_skew65.png", LIBRARY_ITEMS),
     ("19_exif8.jpg", INVOICE_ITEMS),
@@ -460,10 +470,20 @@ const PINNED_TEXTS: [(&str, &str); 24] = [
     (
         "21_indent_bold.png",
         "harbour office notice / the dredging record is kept in two ledgers, one for the berths \
-         and / one for the yard. every entry is signed by the officer on duty when / the vessel \
+         and / one for the yard. every entry is signed by the officer on duty when the vessel \
          came in.",
     ),
     ("photo_scan.pdf", LIBRARY_ITEMS),
+    // The ruled table (C312): the heading, the header row, and each row whole
+    // with its three cells in the order the page sets them.
+    (
+        "22_ruled_table.png",
+        "depot stock report / item count location / cable reel 12 west bay / rope coil 8 east \
+         bay / pallet 24 north yard",
+    ),
+    // The perspective page (C313): the library's six lines, read whole, the same
+    // words as every other page drawn from that text.
+    ("23_perspective.png", LIBRARY_ITEMS),
 ];
 
 fn pinned_texts(file: &str) -> &'static str {
@@ -479,8 +499,8 @@ fn pinned_texts(file: &str) -> &'static str {
 /// An item can keep its words and its count and still be placed on another
 /// line or at another size, and a count and a text do not see that. These two
 /// pages pin every box they read, to half a point: the control page at six
-/// items, and the paragraph page whose two items are the merged lines.
-const PINNED_BOXES: [(&str, &[(f64, f64, f64, f64)]); 2] = [
+/// items, and the paragraph page whose one item is the whole paragraph (C311).
+const PINNED_BOXES: [(&str, &[PinnedBox]); 2] = [
     (
         "01_flat.png",
         &[
@@ -492,16 +512,13 @@ const PINNED_BOXES: [(&str, &[(f64, f64, f64, f64)]); 2] = [
             (57.60, 258.70, 264.46, 272.62),
         ],
     ),
-    (
-        "15_paragraph.png",
-        &[
-            (57.60, 83.99, 354.69, 155.51),
-            (58.56, 158.39, 341.25, 170.39),
-        ],
-    ),
+    ("15_paragraph.png", &[(57.60, 83.99, 354.69, 170.39)]),
 ];
 
-fn pinned_boxes(file: &str) -> Option<&'static [(f64, f64, f64, f64)]> {
+/// One item's box, in points: `(l, t, r, b)`. Clippy asks for the name.
+type PinnedBox = (f64, f64, f64, f64);
+
+fn pinned_boxes(file: &str) -> Option<&'static [PinnedBox]> {
     PINNED_BOXES
         .iter()
         .find(|(name, _)| *name == file)
