@@ -191,6 +191,17 @@ DOCUMENTS = {
         "one for the yard. Every entry is signed by the officer on duty when",
         "the vessel came in.",
     ],
+    # A ruled table (C312): grid lines drawn round the text. No other page has a
+    # rule on it, so no page says what the reader does with one. The lines are
+    # the page's printed lines, one per row, which is what the reader is scored
+    # against; the cells are drawn from `RULED_ROWS` below.
+    "ruled": [
+        "DEPOT STOCK REPORT",
+        "Item Count Location",
+        "Cable reel 12 West bay",
+        "Rope coil 8 East bay",
+        "Pallet 24 North yard",
+    ],
     "columns": [
         "HARBOUR LOGISTICS",
         "The north gate opens at six and closes at",
@@ -327,6 +338,43 @@ def indent_page(body: int = 26) -> Image.Image:
         x = 120 + (body * 2 if index == 0 else 0)
         draw.text((x, y), text, font=font, fill=(25, 25, 25))
         y += int(body * 1.2)
+    return image
+
+
+# The ruled table's cells, in reading order: a header row and three rows.
+RULED_ROWS = [
+    ("Item", "Count", "Location"),
+    ("Cable reel", "12", "West bay"),
+    ("Rope coil", "8", "East bay"),
+    ("Pallet", "24", "North yard"),
+]
+
+
+def ruled_page(body: int = 26) -> Image.Image:
+    """A heading over a ruled table: three columns, a header row and three rows.
+
+    The rules are 3 px of 60 grey, and every cell's text sits inside them with a
+    cell's padding. Nothing else in the corpus has a rule on the page, so this is
+    the page that says what the reader does with one (C312).
+    """
+    image = Image.new("RGB", PAGE, "white")
+    draw = ImageDraw.Draw(image)
+    heading = ImageFont.truetype(SANS_BOLD, 46)
+    draw.text((120, 170), DOCUMENTS["ruled"][0], font=heading, fill=(25, 25, 25))
+    left, right = 120, 1120
+    columns = [left, 560, 860, right]
+    rows = [300, 396, 492, 588, 684]
+    rule = (60, 60, 60)
+    for y in rows:
+        draw.line([(left, y), (right, y)], fill=rule, width=3)
+    for x in columns:
+        draw.line([(x, rows[0]), (x, rows[-1])], fill=rule, width=3)
+    for row, cells in enumerate(RULED_ROWS):
+        font = ImageFont.truetype(SANS_BOLD if row == 0 else SANS, body)
+        for column, text in enumerate(cells):
+            draw.text(
+                (columns[column] + 22, rows[row] + 22), text, font=font, fill=(25, 25, 25)
+            )
     return image
 
 
@@ -483,7 +531,54 @@ CASES = [
     # stored a quarter turn clockwise, and EXIF orientation 8 says to turn them
     # back counter-clockwise. Orientation 6 had a page; this one did not.
     ("19_exif8.jpg", "invoice", 30, 0.0, "even", 0.0, "JPEG", "exif8"),
+    # The ruled table (C312): grid lines round the text, the corpus's one page
+    # that says what the reader does with a rule.
+    ("22_ruled_table.png", "ruled", 26, 0.0, "even", 0.0, "PNG", "upright"),
+    # The perspective page (C313): the camera is above the sheet, not square to
+    # it, so the page is a trapezoid. A turn about the centre cannot undo it.
+    ("23_perspective.png", "library", 30, 0.0, "even", 0.0, "PNG", "upright"),
 ]
+
+# The pages the camera also saw off square: one keystone warp, in pixels of
+# inset at the page's bottom edge. Kept out of `CASES` because every other case
+# is a turn about the centre, and this is the other kind of projection.
+WARP = {
+    "23_perspective.png": 110,
+}
+
+
+def keystone(picture: Image.Image, inset: int = 110) -> Image.Image:
+    """The page as a camera above and in front of it sees it: a trapezoid.
+
+    The camera is not square to the sheet, so the near edge is wider than the
+    far one: the page's bottom edge is sampled from a narrower run of the page
+    than its top edge, and the text shrinks towards it. Every line stays
+    straight, but no two are parallel and the type at one edge is smaller than
+    at the other, so a turn about the centre cannot undo the warp. That is the
+    case the corpus holds (C313).
+    """
+    width, height = picture.size
+    # The source quadrilateral: the top row takes the page's whole width, the
+    # bottom row a band `inset` in from each side. QUAD maps the output's
+    # corners to these four in the order upper-left, lower-left, lower-right,
+    # upper-right.
+    quad = (
+        0,
+        0,
+        inset,
+        height,
+        width - inset,
+        height,
+        width,
+        0,
+    )
+    return picture.transform(
+        (width, height),
+        Image.Transform.QUAD,
+        quad,
+        resample=Image.Resampling.BICUBIC,
+        fillcolor=(252, 252, 250),
+    )
 
 
 def store_sideways(picture: Image.Image) -> Image.Image:
@@ -542,6 +637,7 @@ def main() -> None:
             "pair": pair_page,
             "small": small_page,
             "indent": indent_page,
+            "ruled": ruled_page,
         }
         drawer = drawers.get(name) or drawers.get(source, lambda size: page(lines, size))
         drawn = drawer(body)
@@ -551,6 +647,8 @@ def main() -> None:
             lighting=lighting,
             blur=blur,
         )
+        if name in WARP:
+            picture = keystone(picture, WARP[name])
         if storage in ("exif6", "sideways"):
             picture = store_sideways(picture)
         elif storage == "exif8":
@@ -588,7 +686,8 @@ def main() -> None:
                 + (" · stored sideways · EXIF 6" if storage == "exif6" else "")
                 + (" · stored sideways · EXIF 8" if storage == "exif8" else "")
                 + (" · stored sideways · no EXIF tag" if storage == "sideways" else "")
-                + (" · stored upside down · no EXIF tag" if storage == "upside-down" else ""),
+                + (" · stored upside down · no EXIF tag" if storage == "upside-down" else "")
+                + (" · perspective" if name in WARP else ""),
                 "skew_degrees": angle,
                 "lighting": lighting,
                 "exif_orientation": orientation,

@@ -1,0 +1,185 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "22_ruled_table",
+  "origin": {
+    "mimetype": "image/png",
+    "binary_hash": 1771816708011289999,
+    "filename": "22_ruled_table.png"
+  },
+  "pages": {
+    "1": {
+      "page_no": 1,
+      "size": {
+        "width": 595.1508008671284,
+        "height": 841.8504070330187
+      }
+    }
+  },
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "title",
+      "orig": "DEPOT STOCK REPORT",
+      "text": "DEPOT STOCK REPORT",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 59.51508008671284,
+            "t": 85.43293754382971,
+            "r": 337.4121072657994,
+            "b": 102.23154885862769,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "section_header",
+      "orig": "Item Count Location",
+      "text": "Item Count Location",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 69.11428655231168,
+            "t": 155.02718441942133,
+            "r": 482.8400852196219,
+            "b": 171.34583541093937,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            19
+          ]
+        }
+      ],
+      "level": 1
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Cable reel 12 West bay",
+      "text": "Cable reel 12 West bay",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 68.63432622903174,
+            "t": 203.02321674741555,
+            "r": 480.4402836032222,
+            "b": 215.0222248294141,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/3",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Rope coil 8 East bay",
+      "text": "Rope coil 8 East bay",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 69.11428655231168,
+            "t": 249.09940778229,
+            "r": 476.60060101698264,
+            "b": 261.09841586428854,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/4",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "section_header",
+      "orig": "Pallet 24 North yard",
+      "text": "Pallet 24 North yard",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 69.11428655231168,
+            "t": 293.25575752404467,
+            "r": 489.07956942226116,
+            "b": 309.09444819228275,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            20
+          ]
+        }
+      ],
+      "level": 1
+    }
+  ],
+  "tables": [],
+  "pictures": [],
+  "key_value_items": [],
+  "groups": [],
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      },
+      {
+        "$ref": "#/texts/3"
+      },
+      {
+        "$ref": "#/texts/4"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  }
+}

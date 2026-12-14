@@ -303,6 +303,37 @@
       ]
     },
     {
+      "file": "22_ruled_table.png",
+      "source": "ruled",
+      "condition": "+0\u00b0 \u00b7 even",
+      "skew_degrees": 0.0,
+      "lighting": "even",
+      "exif_orientation": 1,
+      "lines": [
+        "DEPOT STOCK REPORT",
+        "Item Count Location",
+        "Cable reel 12 West bay",
+        "Rope coil 8 East bay",
+        "Pallet 24 North yard"
+      ]
+    },
+    {
+      "file": "23_perspective.png",
+      "source": "library",
+      "condition": "+0\u00b0 \u00b7 even \u00b7 perspective",
+      "skew_degrees": 0.0,
+      "lighting": "even",
+      "exif_orientation": 1,
+      "lines": [
+        "CITY LIBRARY",
+        "Opening hours",
+        "Monday to Friday 9:00 to 18:00",
+        "Saturday 10:00 to 16:00",
+        "Closed on public holidays",
+        "Please return books on time."
+      ]
+    },
+    {
       "file": "fax_200dpi_g3_skewed_2.pdf",
       "source": "fax",
       "condition": "+2\u00b0 \u00b7 200 dpi Group 3 fax \u00b7 --ocr-deskew",

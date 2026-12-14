@@ -58,6 +58,20 @@ three items — the heading, the indented first line, and the bold line with the
 paragraph's last line (C311). The bold line still stands apart: it is
 heading-shaped, and that rule is its own.
 
+`22_ruled_table.png` is a **ruled table**: a heading over three columns and
+three rows, the grid drawn round every cell. It reads five items — the heading,
+the header row and the three rows, each row whole — and the rules reach the
+reading as nothing, not as bars or runs of dashes. It is the corpus's only page
+with a rule on it, so a reader that took a rule for text has a page to fail
+(C312).
+
+`23_perspective.png` is the library page photographed **in perspective**: the
+camera was above the sheet, not square to it, so the page is a trapezoid. Its
+lines are straight but no two are parallel, and the type shrinks down the page,
+from 16.8 points at the top to 11.0 at the bottom — a turn about the centre
+cannot undo that, which is why the corpus holds the case. It reads six items at
+100.0% / 100.0% (C313).
+
 `photo_scan.pdf` is the softest photograph as an **image-only PDF**: one
 picture, no text layer, the shape a scan-to-PDF makes. It reads six items
 through the PDF path, which no image input takes (C310).

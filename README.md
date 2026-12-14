@@ -342,9 +342,11 @@ references do.
 ## OCR quality on photographed pages
 
 A clean scan says whether OCR ran; it does not say how well it reads a page that
-was photographed. `test-data/photos/` is a corpus of twenty-four scored pages —
-turned up to 6.5°, lit unevenly, a few slightly soft, one at 8.2-point print,
-one stored sideways with EXIF orientation 6 and one with orientation 8, two with
+was photographed. `test-data/photos/` is a corpus of twenty-six scored pages —
+turned up to 6.5°, lit unevenly, a few slightly soft, one at 8.2-point print, one
+a ruled table, one photographed **in perspective** (the camera above the sheet,
+so the page is a trapezoid a turn cannot undo), one stored sideways with EXIF
+orientation 6 and one with orientation 8, two with
 **no tag at all** (one sideways, one upside down, so that finding the page's
 orientation from its pixels is itself measured), and three stored as a PDF: the
 fax, a three-sheet scan and an image-only page. Each has its exact text written
@@ -356,12 +358,12 @@ cargo test -p pdfextractor-cli --test ocr_quality_test -- --nocapture
 ```
 
 Every page is read at **100%** characters and words today, and the corpus
-aggregate is **100.0% / 100.0%**, weighted over the twenty-four pages. The test
+aggregate is **100.0% / 100.0%**, weighted over the twenty-six pages. The test
 holds each page and the weighted corpus to recorded floors and prints the
 recognised text beside the reference when one falls below, so a change to OCR,
 layout or the image path is a score rather than an opinion. Several pages pin
-the reading as it stands, including the three that hold the paragraph defect
-from both sides: the 1.2 and 1.3 leading paragraphs and the two-paragraph page.
+the reading as it stands, including the three paragraph pages: the 1.2 and 1.3
+leading paragraphs, each one item, and the two-paragraph page at two.
 See [`test-data/photos/README.md`](test-data/photos/README.md).
 
 ## Usage
@@ -1091,7 +1093,7 @@ document and what fell, so a fallen panel fails a build and not only a window:
 ```bash
 cargo run -p pdfextractor-cli -- -i test-data/real -o /tmp/out --ocr never \
   --compare test-data/golden/docling
-#   compare: test-data/golden/docling · memory: 85 document(s), measured with --ocr never
+#   compare: test-data/golden/docling · memory: 87 document(s), measured with --ocr never
 #   compare: test-data/real/EquationAsScientificNumbering.docx: 2 row(s), agreement 100.0% · at or above the whole ratchet
 #   … one line per document …
 #   compare: test-data/real/tracemonkey.pdf: 449 row(s), agreement 99.1%, order 85.2% of 183 pair(s) · at or above the whole ratchet

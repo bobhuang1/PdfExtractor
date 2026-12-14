@@ -12851,3 +12851,22 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   `CORPUS_BASELINE=update` (18 passed, four rows fewer items, no characters
   lost); the full gate `exit 0, 108 targets, 1,551 passed, 0 failed, 2 ignored`;
   clippy and rustfmt clean; suite 1,553.
+- **C312, the ruled table.** `22_ruled_table.png` draws `DEPOT STOCK REPORT` over
+  three columns and four rows, with 3 px rules on every boundary. It reads five
+  items at 100.0% / 100.0% — the heading, the header row and each body row whole
+  — and the rules are read as nothing. Floor 0.98/0.98, item and text pins, the
+  `ours/22_ruled_table.json` reference, and both baselines at 86 rows.
+  Checks: `ocr_quality_test` 16 passed in 290 s, the page at 100.0% / 100.0% and
+  the aggregate at 100.0% / 100.0% over 25 pages; `corpus_report_test` 18 passed
+  after both baselines were regenerated; the full gate exit 0, 108 targets,
+  1,551 passed, 0 failed, 2 ignored; clippy and rustfmt clean; suite 1,553.
+- **C313, a page in perspective.** `23_perspective.png` is the library page
+  warped into a trapezoid — the top row the page's whole width, the bottom row a
+  band 110 px in from each side — so its lines are straight but no two are
+  parallel and its type shrinks down the page (16.8 pt to 11.0). A turn about the
+  centre cannot undo that. It reads six items at 100.0% / 100.0%, with a 0.98
+  floor, item and text pins, its own reference, and both baselines at 87 rows.
+  Checks: `ocr_quality_test` 16 passed in 296 s, the page at 100.0% / 100.0% and
+  the aggregate at 100.0% / 100.0% over 26 pages; `corpus_report_test` 18 passed
+  after both baselines were regenerated; the full gate exit 0, 108 targets,
+  1,551 passed, 0 failed, 2 ignored; clippy and rustfmt clean; suite 1,553.

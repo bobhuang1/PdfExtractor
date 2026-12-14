@@ -87,6 +87,14 @@
       "kept": 1,
       "theirs": 1
     },
+    "22_ruled_table": {
+      "kept": 3,
+      "theirs": 3
+    },
+    "23_perspective": {
+      "kept": 1,
+      "theirs": 1
+    },
     "EquationAsScientificNumbering": {
       "kept": 0,
       "theirs": 0

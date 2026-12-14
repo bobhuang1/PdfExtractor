@@ -2777,3 +2777,73 @@ merge moves, then green after `CORPUS_BASELINE=update`; the full local gate
 (`scripts/test.sh --full --no-fail-fast`) **exit 0, 108 targets, 1,551 passed, 0
 failed, 2 ignored**; `cargo clippy --workspace --all-targets -- -D warnings` and
 rustfmt clean. The suite holds **1,553** tests.
+
+## C312 — the corpus holds a ruled table (2026-12-14)
+
+**Why.** The corpus had no page with a rule on it: every page is lines of text on
+white, so a reader that took a rule for a character — a bar, or a run of dashes —
+had no page that would say so.
+
+**The page.** `22_ruled_table.png` is a heading, `DEPOT STOCK REPORT`, over a
+table of three columns (`Item`, `Count`, `Location`) and four rows: a header and
+three body rows. The rules are 3 px of 60 grey along every row and column
+boundary, and each cell's text sits 22 px inside them.
+
+**What it reads.** Five items at 100.0% / 100.0%: the heading, the header row,
+and each body row whole with its three cells in the order the page sets them
+(`Item Count Location`, `Cable reel 12 West bay`, …). The rules reach the reading
+as nothing: no item holds a bar or a run of dashes. The labels vary by shape —
+`title`, `section_header`, `paragraph`, `section_header` — and that is pinned as
+it reads.
+
+**Floor, pins, baselines.** The floor is 0.98 / 0.98; `PINNED_ITEMS` says 5 and
+`PINNED_TEXTS` says the five lines. The row's reference is our own reading,
+`test-data/golden/ours/22_ruled_table.json`, read with the manifest's flags like
+every other scan row. Both baselines gained the row: `compare-baseline.json` at
+5 rows and agreement 1.0, and `heading-baseline.json` at the page's 3 heading
+items kept of 3. The corpus now holds **25 scored pages**, and the generator
+draws the table from its own cell list, so the manifest's lines and the drawing
+cannot drift apart.
+
+**Checks.** `ocr_quality_test` **16 passed** in 290 s, the new page at 100.0% /
+100.0% and the aggregate at 100.0% / 100.0% over 25 pages; `corpus_report_test`
+**18 passed** after both baselines were regenerated with
+`CORPUS_BASELINE=update HEADING_BASELINE=update`; the full gate **exit 0, 108
+targets, 1,551 passed, 0 failed, 2 ignored**; `cargo clippy --workspace
+--all-targets -- -D warnings` and rustfmt clean. The suite stays at **1,553**
+tests: the page adds no test, only a row.
+
+## C313 — the corpus holds a page in perspective (2026-12-14)
+
+**Why.** Every photographed page before this one is a turn about the centre: the
+same page at an angle. A camera held above the sheet makes the page a trapezoid.
+Its lines stay straight, but no two are parallel, and the type shrinks towards
+one edge. No rotation can undo that, and no page held the case.
+
+**The page.** `23_perspective.png` is the library page, photographed square and
+evenly lit, then warped by `keystone()`: the top row keeps the page's whole width
+and the bottom row takes a band 110 px in from each side. The warp is in the
+geometry, not only the pixels: the heading's left edge is at 53.8 pt and its box
+is 16.8 pt tall, while the last line's left edge is at 44.6 pt and its box is
+11.0 — the page leans and its type shrinks down the sheet. The generator holds
+the warp as one number per page in `WARP`, apart from the turns, because this is
+the other kind of projection.
+
+**What it reads.** Six items at 100.0% / 100.0%: every line of the library page,
+one item each, its own words. The paragraph rules are not fooled by the lean —
+the six lines are the page's six items, whatever their box heights say.
+
+**Floor, pins, baselines.** The floor is 0.98 / 0.98; `PINNED_ITEMS` says 6 and
+`PINNED_TEXTS` says the library's six lines. The row's reference is our own
+reading, `test-data/golden/ours/23_perspective.json`, read with the manifest's
+flags like every other scan row. Both baselines gained the row:
+`compare-baseline.json` at 6 rows and agreement 1.0, and `heading-baseline.json`
+at the page's 1 heading kept of 1. The corpus now holds **26 scored pages**.
+
+**Checks.** `ocr_quality_test` **16 passed** in 296 s, the new page at 100.0% /
+100.0% and the aggregate at 100.0% / 100.0% over 26 pages; `corpus_report_test`
+**18 passed** after both baselines were regenerated with
+`CORPUS_BASELINE=update HEADING_BASELINE=update`; the full gate **exit 0, 108
+targets, 1,551 passed, 0 failed, 2 ignored**; `cargo clippy --workspace
+--all-targets -- -D warnings` and rustfmt clean. The suite stays at **1,553**
+tests: the page adds no test, only a row.
