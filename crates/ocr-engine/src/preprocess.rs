@@ -155,22 +155,22 @@ fn estimate_skew(image: &GrayImage) -> f64 {
     // The ink is collected once: every candidate bins the same pixels, only
     // the row each one falls in changes.
     let width_usize = width as usize;
-    let mut points: Vec<(f64, f64)> = Vec::new();
-    for (index, pixel) in image.pixels().enumerate() {
-        if pixel[0] < INK {
-            points.push(((index % width_usize) as f64, (index / width_usize) as f64));
-        }
-    }
-    if points.len() < 16 {
+    let ink = image.pixels().filter(|pixel| pixel[0] < INK).count();
+    if ink < 16 {
         return 0.0;
     }
     // The budget drops ink, not grid positions: a regular step across a 200 dpi
     // fax page lands on ink every ninth pixel of each row, and that period beats
-    // against the shear (see the module note).
-    let stride = points.len().div_ceil(MAX_POINTS);
-    if stride > 1 {
-        points = points.into_iter().step_by(stride).collect();
-    }
+    // against the shear (see the module note). The ink is counted first and only
+    // the kept points stored: a dark photograph is ink all over, and holding all
+    // of it would cost sixteen bytes a pixel.
+    let points: Vec<(f64, f64)> = image
+        .pixels()
+        .enumerate()
+        .filter(|(_, pixel)| pixel[0] < INK)
+        .step_by(ink.div_ceil(MAX_POINTS))
+        .map(|(index, _)| ((index % width_usize) as f64, (index / width_usize) as f64))
+        .collect();
 
     // One bin per row. Ink sheared outside the page is skipped rather than
     // wrapped into row zero.
@@ -297,33 +297,33 @@ const SMALL_INK: usize = 2;
 fn remove_small_ink(image: &mut GrayImage, largest: usize) {
     let (width, height) = image.dimensions();
     let source = image.clone();
-    let mut seen = vec![false; (width as usize) * (height as usize)];
-    let mut blob = Vec::new();
-    let mut stack = Vec::new();
+    // Each dark pixel is grown only until its component is known to be too
+    // large, so a page that is ink all over costs a few reads a pixel and no
+    // memory; a small component is painted once per pixel of it, the same way.
+    let mut blob: Vec<(u32, u32)> = Vec::with_capacity(largest + 4);
     for y in 0..height {
         for x in 0..width {
-            let index = (y as usize) * (width as usize) + x as usize;
-            if seen[index] || source.get_pixel(x, y)[0] >= SPECK_DARK {
+            if source.get_pixel(x, y)[0] >= SPECK_DARK {
                 continue;
             }
-            seen[index] = true;
             blob.clear();
-            stack.clear();
-            stack.push((x, y));
-            while let Some((px, py)) = stack.pop() {
-                blob.push((px, py));
+            blob.push((x, y));
+            let mut next = 0;
+            while next < blob.len() && blob.len() <= largest {
+                let (px, py) = blob[next];
+                next += 1;
                 for (dx, dy) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
                     let nx = px as i64 + dx;
                     let ny = py as i64 + dy;
                     if nx < 0 || ny < 0 || nx >= width as i64 || ny >= height as i64 {
                         continue;
                     }
-                    let n = (ny as usize) * (width as usize) + nx as usize;
-                    if seen[n] || source.get_pixel(nx as u32, ny as u32)[0] >= SPECK_DARK {
-                        continue;
+                    let neighbour = (nx as u32, ny as u32);
+                    if source.get_pixel(neighbour.0, neighbour.1)[0] < SPECK_DARK
+                        && !blob.contains(&neighbour)
+                    {
+                        blob.push(neighbour);
                     }
-                    seen[n] = true;
-                    stack.push((nx as u32, ny as u32));
                 }
             }
             if blob.len() > largest {
@@ -627,6 +627,80 @@ mod tests {
 
         assert_eq!(image.get_pixel(20, 13)[0], 255, "the speck survived");
         assert_eq!(image.get_pixel(4, 14)[0], 0, "the bar lost a pixel");
+    }
+
+    /// The pass by its definition: label every four-connected ink component, and
+    /// paint the small two-tone ones white.
+    fn small_ink_by_components(image: &GrayImage, largest: usize) -> GrayImage {
+        let (width, height) = image.dimensions();
+        let dark = |x: i64, y: i64| {
+            x >= 0
+                && y >= 0
+                && x < width as i64
+                && y < height as i64
+                && image.get_pixel(x as u32, y as u32)[0] < SPECK_DARK
+        };
+        let mut out = image.clone();
+        let mut seen = std::collections::HashSet::new();
+        for y in 0..height as i64 {
+            for x in 0..width as i64 {
+                if !dark(x, y) || !seen.insert((x, y)) {
+                    continue;
+                }
+                let mut component = vec![(x, y)];
+                let mut at = 0;
+                while at < component.len() {
+                    let (px, py) = component[at];
+                    at += 1;
+                    for next in [(px - 1, py), (px + 1, py), (px, py - 1), (px, py + 1)] {
+                        if dark(next.0, next.1) && seen.insert(next) {
+                            component.push(next);
+                        }
+                    }
+                }
+                let two_tone = component.iter().all(|&(px, py)| {
+                    (-1..=1).all(|dy| {
+                        (-1..=1).all(|dx| {
+                            let (nx, ny) = (px + dx, py + dy);
+                            nx < 0
+                                || ny < 0
+                                || nx >= width as i64
+                                || ny >= height as i64
+                                || !(SPECK_DARK..=SPECK_LIGHT)
+                                    .contains(&image.get_pixel(nx as u32, ny as u32)[0])
+                        })
+                    })
+                });
+                if component.len() <= largest && two_tone {
+                    for (px, py) in component {
+                        out.put_pixel(px as u32, py as u32, Luma([255]));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The pass grows a component only until it is known to be too large; what it
+    /// paints must be what labelling every component whole would paint.
+    #[test]
+    fn small_ink_is_what_whole_components_would_give() {
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        for density in [5u64, 20, 45, 80] {
+            let mut image = GrayImage::from_fn(97, 61, |_, _| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                Luma([match state % 100 {
+                    n if n < density => 0,
+                    99 => 128,
+                    _ => 255,
+                }])
+            });
+            let expected = small_ink_by_components(&image, SMALL_INK);
+            remove_small_ink(&mut image, SMALL_INK);
+            assert_eq!(image, expected, "density {density}");
+        }
     }
 
     /// A full stop is a blob too, and it stays: removing it would change the
