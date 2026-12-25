@@ -55,10 +55,10 @@ pub fn read(data: &[u8], limits: &Limits) -> Result<TextDocument> {
             items.push(Block::labelled(subject, "title", None, None));
         }
     }
-    let Some((_, body, is_html)) = message.body else {
+    let Some(Body { rank, text: body }) = message.body else {
         bail!("the message has no text or HTML body");
     };
-    let parsed = if is_html {
+    let parsed = if rank == 2 {
         pdfextractor_text_parser::html::parse_with_limits(body.as_bytes(), limits)
             .context("reading the message's HTML body")?
     } else {
@@ -158,11 +158,16 @@ impl ContentType {
 /// carry.
 #[derive(Default)]
 struct Message {
-    /// The best body candidate: a rank (1 plain, 2 HTML), its words and whether
-    /// they are HTML. A richer alternative replaces a poorer one; the body is
-    /// read from this one and no other.
-    body: Option<(u8, String, bool)>,
+    /// The body found so far; the document is read from this one and no other.
+    body: Option<Body>,
     pictures: Vec<Picture>,
+}
+
+/// One body candidate.
+struct Body {
+    /// How much it can say: 1 plain text, 2 HTML.
+    rank: u8,
+    text: String,
 }
 
 /// One picture the message carries.
@@ -189,27 +194,28 @@ fn walk(part: &[u8], depth: usize, parts: &mut usize, message: &mut Message) -> 
         let Some(boundary) = content.parameter("boundary") else {
             bail!("the message's {} part states no boundary", content.mime);
         };
-        let children = split_on_boundary(body, boundary);
-        if content.is("multipart/alternative") {
-            // Exactly one alternative is the body — the richest the message
-            // offers — while a picture any alternative carries is still a
-            // picture the message carries.
-            let mut alternatives = Message::default();
-            for child in &children {
-                walk(child, depth + 1, parts, &mut alternatives)?;
+        let alternative = content.is("multipart/alternative");
+        // The container's own body, chosen by its own rule before the parent's
+        // is applied to it: exactly one alternative is the body, the richest
+        // the message offers, while in `mixed` and its kin the first body is the
+        // body and what follows it (a list's footer, a disclaimer) is not. A
+        // picture is carried from any part of either.
+        let mut chosen: Option<Body> = None;
+        for child in split_on_boundary(body, boundary) {
+            let outer = message.body.take();
+            walk(child, depth + 1, parts, message)?;
+            let found = std::mem::replace(&mut message.body, outer);
+            let better = match (&chosen, &found) {
+                (None, _) => true,
+                (Some(best), Some(found)) => alternative && found.rank > best.rank,
+                (Some(_), None) => false,
+            };
+            if better {
+                chosen = found;
             }
-            if let Some((rank, _, _)) = alternatives.body.as_ref() {
-                if message.body.as_ref().is_none_or(|(best, _, _)| rank > best) {
-                    message.body = alternatives.body.take();
-                }
-            }
-            message.pictures.extend(alternatives.pictures);
-        } else {
-            // `mixed` and its kin: the first body is the body, and every part
-            // that is a picture is carried.
-            for child in &children {
-                walk(child, depth + 1, parts, message)?;
-            }
+        }
+        if message.body.is_none() {
+            message.body = chosen;
         }
         return Ok(());
     }
@@ -250,15 +256,10 @@ fn walk(part: &[u8], depth: usize, parts: &mut usize, message: &mut Message) -> 
         "text/plain" => 1,
         _ => return Ok(()),
     };
-    if message
-        .body
-        .as_ref()
-        .is_some_and(|(best, _, _)| *best >= rank)
-    {
-        return Ok(());
-    }
-    let text = pdfextractor_text_parser::decode(&data);
-    message.body = Some((rank, text, rank == 2));
+    message.body = Some(Body {
+        rank,
+        text: pdfextractor_text_parser::decode(&data),
+    });
     Ok(())
 }
 
@@ -283,64 +284,53 @@ fn split_message(data: &[u8]) -> (&[u8], &[u8]) {
 
 /// The parts a multipart body holds, split at its boundary lines.
 ///
-/// A delimiter is a line that starts with `--boundary`; the closing one starts
-/// `--boundary--`. The line break before the next delimiter belongs to the
-/// delimiter, not to the part, so it is trimmed.
+/// A delimiter is a whole line: `--boundary`, then `--` when it closes, then
+/// nothing but blanks (RFC 2046 §5.1.1). The line has to be read whole, because
+/// generators number their boundaries and `part_1` begins `part_12`; and it is
+/// looked for line by line, so a long boundary over a repetitive body costs one
+/// pass. The line break before a delimiter belongs to the delimiter, not to the
+/// part, so it is trimmed.
 fn split_on_boundary<'a>(body: &'a [u8], boundary: &str) -> Vec<&'a [u8]> {
-    let mut needle = b"--".to_vec();
-    needle.extend_from_slice(boundary.as_bytes());
-    let mut delimiters: Vec<(usize, bool)> = Vec::new();
-    let mut at = 0;
-    while let Some(found) = find(&body[at..], &needle) {
-        let position = at + found;
-        if position == 0 || body[position - 1] == b'\n' {
-            let closing = body[position + needle.len()..].starts_with(b"--");
-            delimiters.push((position, closing));
-        }
-        at = position + needle.len();
-    }
-
     let mut parts = Vec::new();
-    for (index, (position, closing)) in delimiters.iter().enumerate() {
-        if *closing {
-            break;
-        }
-        // The part starts on the line after the delimiter's own line.
-        let mut start = position + needle.len();
-        while start < body.len() && body[start] != b'\n' {
-            start += 1;
-        }
-        if start < body.len() {
-            start += 1;
-        }
-        let end = match delimiters.get(index + 1) {
-            Some((next, _)) => {
-                let mut end = *next;
-                if end > start && body[end - 1] == b'\n' {
-                    end -= 1;
-                    if end > start && body[end - 1] == b'\r' {
-                        end -= 1;
-                    }
-                }
-                end
+    let mut open: Option<usize> = None;
+    let mut at = 0;
+    while at < body.len() {
+        let next = body[at..]
+            .iter()
+            .position(|&byte| byte == b'\n')
+            .map_or(body.len(), |offset| at + offset + 1);
+        if let Some(closing) = delimiter(&body[at..next], boundary.as_bytes()) {
+            if let Some(start) = open.take() {
+                parts.push(without_line_break(&body[start..at.max(start)]));
             }
-            None => body.len(),
-        };
-        if end >= start {
-            parts.push(&body[start..end]);
+            if closing {
+                return parts;
+            }
+            open = Some(next);
         }
+        at = next;
+    }
+    // A message cut short still holds the part it was in the middle of.
+    if let Some(start) = open {
+        parts.push(&body[start..]);
     }
     parts
 }
 
-/// The offset of `needle` in `haystack`.
-fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    if needle.is_empty() || needle.len() > haystack.len() {
-        return None;
+/// Whether `line` is a delimiter of `boundary`, and whether it is the closing one.
+fn delimiter(line: &[u8], boundary: &[u8]) -> Option<bool> {
+    let rest = line.strip_prefix(b"--")?.strip_prefix(boundary)?;
+    let blank = |rest: &[u8]| rest.iter().all(u8::is_ascii_whitespace);
+    if blank(rest) {
+        return Some(false);
     }
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
+    rest.strip_prefix(b"--").is_some_and(blank).then_some(true)
+}
+
+/// `part` without the one line break that ends it.
+fn without_line_break(part: &[u8]) -> &[u8] {
+    let part = part.strip_suffix(b"\n").unwrap_or(part);
+    part.strip_suffix(b"\r").unwrap_or(part)
 }
 
 /// A header value's media type or disposition, and its `;`-separated
@@ -401,18 +391,41 @@ fn transfer_decoded(encoding: Option<&str>, body: &[u8]) -> Vec<u8> {
         .map(|value| value.trim().to_ascii_lowercase())
         .as_deref()
     {
-        Some("base64") => {
-            let payload: Vec<u8> = body
-                .iter()
-                .copied()
-                .filter(|byte| !byte.is_ascii_whitespace())
-                .collect();
-            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &payload)
-                .unwrap_or_else(|_| body.to_vec())
-        }
+        Some("base64") => base64_decoded(body).unwrap_or_else(|| body.to_vec()),
         Some("quoted-printable") => quoted_printable(body),
         // `7bit`, `8bit`, `binary`: the bytes as written.
         _ => body.to_vec(),
+    }
+}
+
+/// Base64 as mail writes it: characters outside the alphabet are ignored (RFC
+/// 2045 §6.8), the first `=` ends the payload, and padding a writer left off is
+/// not missed.
+fn base64_decoded(body: &[u8]) -> Option<Vec<u8>> {
+    use base64::alphabet::STANDARD;
+    use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
+    const LENIENT: GeneralPurpose = GeneralPurpose::new(
+        &STANDARD,
+        GeneralPurposeConfig::new()
+            .with_decode_padding_mode(DecodePaddingMode::Indifferent)
+            .with_decode_allow_trailing_bits(true),
+    );
+    let payload: Vec<u8> = body
+        .iter()
+        .copied()
+        .take_while(|&byte| byte != b'=')
+        .filter(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/'))
+        .collect();
+    base64::Engine::decode(&LENIENT, &payload).ok()
+}
+
+/// The byte two hexadecimal digits name, and nothing looser: `from_str_radix`
+/// alone would take `+1` for a number.
+fn hex_byte(pair: &[u8]) -> Option<u8> {
+    let digit = |byte: u8| (byte as char).to_digit(16);
+    match pair {
+        [high, low] => Some((digit(*high)? * 16 + digit(*low)?) as u8),
+        _ => None,
     }
 }
 
@@ -430,11 +443,7 @@ fn quoted_printable(body: &[u8]) -> Vec<u8> {
                 at += 3;
                 continue;
             }
-            let hex = body
-                .get(at + 1..at + 3)
-                .and_then(|pair| std::str::from_utf8(pair).ok())
-                .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-            match hex {
+            match body.get(at + 1..at + 3).and_then(hex_byte) {
                 Some(byte) => {
                     out.push(byte);
                     at += 3;
@@ -465,7 +474,16 @@ fn decode_words(value: &str) -> String {
         if !(last_was_word && before.trim().is_empty()) {
             out.push_str(before);
         }
-        let Some(end) = rest[start..].find("?=") else {
+        // The word ends at the `?=` after its payload, which starts past the
+        // third `?`: a `Q` payload that opens with an escape writes `?Q?=E2`,
+        // whose `?=` ends nothing.
+        let payload = rest[start + 2..]
+            .match_indices('?')
+            .nth(1)
+            .map(|(offset, _)| start + 2 + offset + 1);
+        let Some(end) =
+            payload.and_then(|from| rest[from..].find("?=").map(|offset| from + offset - start))
+        else {
             out.push_str(&rest[start..]);
             return out;
         };
@@ -494,11 +512,7 @@ fn encoded_word(word: &str) -> Option<String> {
     let encoding = fields.next()?;
     let payload = fields.next()?;
     let bytes = match encoding.to_ascii_uppercase().as_str() {
-        "B" => base64::Engine::decode(
-            &base64::engine::general_purpose::STANDARD,
-            payload.as_bytes(),
-        )
-        .ok()?,
+        "B" => base64_decoded(payload.as_bytes())?,
         // In a Q word `_` stands for a space and `=XX` for a byte.
         "Q" => {
             let mut out = Vec::with_capacity(payload.len());
@@ -508,8 +522,7 @@ fn encoded_word(word: &str) -> Option<String> {
                 match bytes[at] {
                     b'_' => out.push(b' '),
                     b'=' if at + 2 < bytes.len() => {
-                        let hex = std::str::from_utf8(&bytes[at + 1..at + 3]).ok()?;
-                        out.push(u8::from_str_radix(hex, 16).ok()?);
+                        out.push(hex_byte(&bytes[at + 1..at + 3])?);
                         at += 3;
                         continue;
                     }

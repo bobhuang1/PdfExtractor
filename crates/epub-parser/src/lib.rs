@@ -87,7 +87,19 @@ pub fn read(data: &[u8], limits: &Limits) -> Result<TextDocument> {
             continue;
         }
         let Some(bytes) = package.read_name(&item.path) else {
-            tracing::debug!("{}: the spine names no readable part", item.path);
+            // A part that is there and was not read is one the package budget
+            // refused: the rest of the book would come back as though it were
+            // the whole of it. Only a part the book does not have is skipped.
+            if package.entries().iter().any(|(name, _)| *name == item.path) {
+                bail!(
+                    "the chapter {} could not be read within the package's budget",
+                    item.path
+                );
+            }
+            tracing::warn!(
+                "{}: the spine names a part the book does not have",
+                item.path
+            );
             continue;
         };
         chapters += 1;
@@ -300,26 +312,20 @@ fn embed_pictures(
 }
 
 /// The start of the next `<img` or `<image` element in `source`, if any.
+///
+/// One pass over the tags, whatever they are: looking for each name on its own
+/// would read to the end of the chapter for the one that is not there, once per
+/// picture.
 fn next_element(source: &str, names: &[&str]) -> Option<usize> {
-    let mut nearest: Option<usize> = None;
-    for name in names {
-        let needle = format!("<{name}");
-        let mut from = 0;
-        while let Some(found) = source[from..].find(&needle) {
-            let at = from + found;
-            let after = at + needle.len();
-            let boundary = source[after..]
-                .chars()
-                .next()
-                .is_none_or(|next| next.is_whitespace() || next == '>' || next == '/');
-            if boundary {
-                nearest = Some(nearest.map_or(at, |best| best.min(at)));
-                break;
-            }
-            from = after;
-        }
-    }
-    nearest
+    source.match_indices('<').map(|(at, _)| at).find(|at| {
+        names.iter().any(|name| {
+            source[at + 1..].strip_prefix(name).is_some_and(|rest| {
+                rest.chars()
+                    .next()
+                    .is_none_or(|next| next.is_whitespace() || next == '>' || next == '/')
+            })
+        })
+    })
 }
 
 /// `tag` with the message of `attribute` replaced by the picture's `data:` URI,
@@ -377,7 +383,9 @@ fn picture_uri(
     media_types: &HashMap<String, String>,
     package: &mut Package<'_>,
 ) -> Option<String> {
-    let path = resolve(chapter_dir, reference)?;
+    // The value is XML, so a file name's `&` is written `&amp;`.
+    let reference = quick_xml::escape::unescape(reference).ok()?;
+    let path = resolve(chapter_dir, &reference)?;
     let media_type = media_types.get(&path)?;
     let format = pdfextractor_picture_formats::format_for_mime(media_type.trim())?;
     let bytes = package.read_name(&path)?;
@@ -437,6 +445,9 @@ fn percent_decode(reference: &str) -> Option<String> {
     while at < bytes.len() {
         if bytes[at] == b'%' {
             let hex = reference.get(at + 1..at + 3)?;
+            if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return None;
+            }
             out.push(u8::from_str_radix(hex, 16).ok()?);
             at += 3;
         } else {
