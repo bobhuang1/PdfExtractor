@@ -897,12 +897,13 @@ fn run() -> anyhow::Result<()> {
     // more than one legacy document hands them over together and starts the
     // office suite once for the lot. Which ones they are is asked of their heads
     // alone: reading every PDF in the folder to find out it is not one of them
-    // would read the run's documents twice.
+    // would read the run's documents twice. A run that keeps its documents away
+    // from LibreOffice (`--no-bridge`) keeps them away from this too.
     let legacy: Vec<(std::path::PathBuf, pdfextractor_formats::BridgeTarget)> = targets
         .iter()
         .filter_map(|path| bridge_target(path).map(|target| (path.clone(), target)))
         .collect();
-    if legacy.len() > 1 {
+    if legacy.len() > 1 && !args.no_bridge {
         preconvert(&legacy, &limits);
     }
 

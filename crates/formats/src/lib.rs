@@ -725,8 +725,42 @@ fn preconvert_in(inputs: &[(PathBuf, BridgeTarget)], budget: &Limits, disk: Opti
         if group.len() < 2 {
             continue;
         }
-        preconvert_group(&soffice, &group, target, budget, disk);
+        for batch in batches(&group) {
+            // A document on its own gains nothing here: its read converts it.
+            if batch.len() > 1 {
+                preconvert_group(&soffice, &batch, target, budget, disk);
+            }
+        }
     }
+}
+
+/// Most documents one LibreOffice run is given. The run has one time budget, so a
+/// document that hangs it costs its batch and not the whole folder's.
+const BATCH: usize = 16;
+
+/// The inputs cut into runs whose answers cannot be mistaken for each other.
+///
+/// LibreOffice names what it writes after the input's stem, in one directory, so
+/// `2024/report.doc` and `2025/report.doc` — or `report.doc` and `report.wps` —
+/// would write one file, and each would be read as the other's conversion. No
+/// two inputs of a batch share a stem, compared without case because a file
+/// system may not tell the two apart.
+fn batches(inputs: &[PathBuf]) -> Vec<Vec<PathBuf>> {
+    let mut batches: Vec<(std::collections::HashSet<String>, Vec<PathBuf>)> = Vec::new();
+    for input in inputs {
+        let stem = output_stem(input).to_lowercase();
+        match batches
+            .iter_mut()
+            .find(|(stems, batch)| batch.len() < BATCH && !stems.contains(&stem))
+        {
+            Some((stems, batch)) => {
+                stems.insert(stem);
+                batch.push(input.clone());
+            }
+            None => batches.push((std::iter::once(stem).collect(), vec![input.clone()])),
+        }
+    }
+    batches.into_iter().map(|(_, batch)| batch).collect()
 }
 
 /// Whether this process already holds a conversion of `input` to `target`, in memory
@@ -784,7 +818,13 @@ fn preconvert_group(
     // A conversion that outlives the budget, or writes more than the output
     // budget allows, is stopped here; whatever it did write is still kept, and
     // the document whose file is missing reads with its own conversion.
-    let _ = wait_for_bridge(&mut child, &produced, budget);
+    // A run that was stopped, or failed, may have left a half-written package
+    // behind, which looks like any other file: nothing of it is kept, and each
+    // document is converted on its own when it is read.
+    match wait_for_bridge(&mut child, &produced, budget) {
+        Ok(status) if status.success() => {}
+        _ => return,
+    }
     let Ok(mut cache) = preconverted().lock() else {
         return;
     };
@@ -810,11 +850,15 @@ fn preconvert_group(
 
 /// Where LibreOffice writes `input`'s conversion, under `out`.
 fn output_path(out: &Path, input: &Path, target: BridgeTarget) -> PathBuf {
-    let stem = input
+    out.join(format!("{}.{}", output_stem(input), target.extension()))
+}
+
+/// The stem LibreOffice names an input's conversion after.
+fn output_stem(input: &Path) -> &str {
+    input
         .file_stem()
         .and_then(|s| s.to_str())
-        .unwrap_or("document");
-    out.join(format!("{stem}.{}", target.extension()))
+        .unwrap_or("document")
 }
 
 /// Convert `input` with LibreOffice under `budget`.
@@ -1127,7 +1171,7 @@ fn default_cache_dir() -> Option<PathBuf> {
 fn cache_key(input: &Path, target: BridgeTarget, soffice: &Path) -> Option<String> {
     use sha2::{Digest as _, Sha256};
     let mut hasher = Sha256::new();
-    hasher.update(b"pdfextractor-bridge/1\0");
+    hasher.update(b"pdfextractor-bridge/2\0");
     hasher.update(target.extension().as_bytes());
     hasher.update([0u8]);
     let program = std::fs::metadata(soffice).ok()?;
@@ -1195,9 +1239,13 @@ fn store_entry(dir: &Path, produced: &Path, input: &Path, target: BridgeTarget, 
     if path.is_file() {
         return;
     }
+    // Named for this write, not only this process: two workers holding copies of
+    // one document store the same key at once.
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let staging = dir.join(format!(
-        "{key}.{}.{}",
+        "{key}.{}-{}.{}",
         std::process::id(),
+        WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         target.extension()
     ));
     if std::fs::copy(produced, &staging).is_err() || keep_private(&staging).is_err() {
@@ -1983,6 +2031,85 @@ mod tests {
 
     /// One invocation converts every document it is given: that is what makes a
     /// run's legacy documents pay one start-up.
+    /// Two documents of one stem write one file, so they never share a run: read
+    /// from one output directory, each would be taken for the other.
+    #[test]
+    fn inputs_that_would_write_one_file_are_never_in_one_batch() {
+        let inputs: Vec<PathBuf> = [
+            "2024/report.doc",
+            "2025/report.doc",
+            "2025/Report.wps",
+            "2025/letter.doc",
+        ]
+        .iter()
+        .map(PathBuf::from)
+        .collect();
+        let cut = batches(&inputs);
+        assert_eq!(cut.iter().map(Vec::len).sum::<usize>(), inputs.len());
+        for batch in &cut {
+            let names: std::collections::HashSet<String> = batch
+                .iter()
+                .map(|input| {
+                    output_path(Path::new("out"), input, BridgeTarget::Docx)
+                        .to_string_lossy()
+                        .to_lowercase()
+                })
+                .collect();
+            assert_eq!(names.len(), batch.len(), "{batch:?} share an output");
+        }
+        let many: Vec<PathBuf> = (0..40).map(|n| PathBuf::from(format!("{n}.doc"))).collect();
+        assert!(batches(&many).iter().all(|batch| batch.len() <= BATCH));
+        assert_eq!(batches(&many).concat(), many, "the order is the run's own");
+    }
+
+    /// A batch LibreOffice failed or was stopped in is not evidence of anything:
+    /// the half-written file it left must be neither kept nor cached.
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_batch_leaves_nothing_behind() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let scratch = TempDir::new("failed-batch");
+        let script = scratch.path.join("soffice");
+        std::fs::write(
+            &script,
+            r#"#!/bin/sh
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --outdir) out="$2"; shift ;;
+    *.doc) printf half > "$out/$(basename "$1" .doc).docx" ;;
+  esac
+  shift
+done
+exit 1
+"#,
+        )
+        .expect("write the fake soffice");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+            .expect("make it executable");
+        let inputs: Vec<PathBuf> = ["a.doc", "b.doc"]
+            .iter()
+            .map(|name| scratch.path.join(name))
+            .collect();
+        for input in &inputs {
+            std::fs::write(input, input.to_string_lossy().as_bytes()).expect("an input");
+        }
+        let cache = scratch.path.join("cache");
+        preconvert_group(
+            &script,
+            &inputs,
+            BridgeTarget::Docx,
+            &Limits::default(),
+            Some(&cache),
+        );
+        for input in &inputs {
+            assert!(
+                !already_converted(input, BridgeTarget::Docx, &script, Some(&cache)),
+                "{} was kept from a failed run",
+                input.display()
+            );
+        }
+    }
+
     #[test]
     fn one_command_carries_every_input() {
         let command = bridge_command(
