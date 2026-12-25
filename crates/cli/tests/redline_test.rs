@@ -1140,7 +1140,7 @@ fn docx_redline_renders_a_changed_table_cell_as_a_structured_table() {
         "the merged header lost its column span: {html}"
     );
     assert!(
-        html.contains("<td rowspan=\"2\">North South</td>"),
+        html.contains("<td rowspan=\"2\">North<br>South</td>"),
         "the vertical merge lost its row span: {html}"
     );
     assert!(
@@ -1265,7 +1265,7 @@ fn docx_redline_keeps_cell_markers_on_values_after_a_row_is_inserted() {
         );
     }
     assert!(
-        html.contains("<td rowspan=\"2\">North South</td>"),
+        html.contains("<td rowspan=\"2\">North<br>South</td>"),
         "the unchanged merged row was not kept with its row span: {html}"
     );
 }
@@ -1303,7 +1303,7 @@ fn docx_redline_keeps_cell_markers_on_values_after_a_row_is_removed() {
         );
     }
     assert!(
-        html.contains("<td rowspan=\"2\">North South</td>"),
+        html.contains("<td rowspan=\"2\">North<br>South</td>"),
         "the old merged row lost its row span: {html}"
     );
 }

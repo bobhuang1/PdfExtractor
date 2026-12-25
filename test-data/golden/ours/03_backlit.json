@@ -1,0 +1,213 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "03_backlit",
+  "origin": {
+    "mimetype": "image/png",
+    "binary_hash": 15976029872686800837,
+    "filename": "03_backlit.png"
+  },
+  "pages": {
+    "1": {
+      "page_no": 1,
+      "size": {
+        "width": 595.1508008671284,
+        "height": 841.8504070330187
+      }
+    }
+  },
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "HARBOUR LOGISTICS",
+      "text": "HARBOUR LOGISTICS",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 82.55317560415007,
+            "t": 70.07420719887156,
+            "r": 339.3319485589192,
+            "b": 104.15139015174746,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            17
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Memo to all staff",
+      "text": "Memo to all staff",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 79.19345334119048,
+            "t": 116.63035855702596,
+            "r": 199.18353416117603,
+            "b": 140.14841439774312,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            17
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "The warehouse closes at 17:30 today.",
+      "text": "The warehouse closes at 17:30 today.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 75.83373107823088,
+            "t": 147.8277795702222,
+            "r": 345.5714327615584,
+            "b": 181.9049625230981,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/3",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Safety briefing in room 12 at 14:00.",
+      "text": "Safety briefing in room 12 at 14:00.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 74.39385010839105,
+            "t": 178.06527993685856,
+            "r": 329.2527817700404,
+            "b": 207.82281998021497,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/4",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Wear your badge in the yard.",
+      "text": "Wear your badge in the yard.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 71.99404849199134,
+            "t": 211.18254224317457,
+            "r": 279.81686847220635,
+            "b": 237.10039970029146,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            28
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/5",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Sign in at the gate before entry.",
+      "text": "Sign in at the gate before entry.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 69.59424687559162,
+            "t": 242.85992357965077,
+            "r": 296.6154797870043,
+            "b": 273.57738426956706,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            33
+          ]
+        }
+      ]
+    }
+  ],
+  "tables": [],
+  "pictures": [],
+  "key_value_items": [],
+  "groups": [],
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      },
+      {
+        "$ref": "#/texts/3"
+      },
+      {
+        "$ref": "#/texts/4"
+      },
+      {
+        "$ref": "#/texts/5"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  }
+}

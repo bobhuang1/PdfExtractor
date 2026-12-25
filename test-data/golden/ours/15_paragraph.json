@@ -1,0 +1,63 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "15_paragraph",
+  "origin": {
+    "mimetype": "image/png",
+    "binary_hash": 7377192694196938055,
+    "filename": "15_paragraph.png"
+  },
+  "pages": {
+    "1": {
+      "page_no": 1,
+      "size": {
+        "width": 595.1508008671284,
+        "height": 841.8504070330187
+      }
+    }
+  },
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "The harbour office keeps the dredging record in two ledgers, one for the berths and one for the yard, and every entry is signed by the officer on duty when the vessel came in. A missing signature is held over to the next watch and reported to the port authority in the morning.",
+      "text": "The harbour office keeps the dredging record in two ledgers, one for the berths and one for the yard, and every entry is signed by the officer on duty when the vessel came in. A missing signature is held over to the next watch and reported to the port authority in the morning.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 57.59523879359307,
+            "t": 83.99305657398989,
+            "r": 354.6906789038773,
+            "b": 170.3859147643795,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            277
+          ]
+        }
+      ]
+    }
+  ],
+  "tables": [],
+  "pictures": [],
+  "key_value_items": [],
+  "groups": [],
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  }
+}

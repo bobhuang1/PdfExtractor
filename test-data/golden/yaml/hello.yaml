@@ -33,7 +33,7 @@ texts:
       b: 92.0
       coord_origin: TOPLEFT
       l: 100.0
-      r: 166.0
+      r: 162.00400000000002
       t: 80.0
     charspan:
     - 0

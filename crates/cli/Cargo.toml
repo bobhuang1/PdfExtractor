@@ -72,6 +72,8 @@ pdfextractor-odp-parser = { path = "../odp-parser" }
 pdfextractor-doc-parser = { path = "../doc-parser" }
 pdfextractor-xlsx-parser = { path = "../xlsx-parser" }
 pdfextractor-pptx-parser = { path = "../pptx-parser" }
+pdfextractor-epub-parser = { path = "../epub-parser" }
+pdfextractor-eml-parser = { path = "../eml-parser" }
 pdfextractor-text-parser = { path = "../text-parser" }
 # An embedded picture is checked by decoding its `data:` URI and holding the
 # bytes to the JPEG the Markdown named.
@@ -79,6 +81,8 @@ serde_json.workspace = true
 # A YAML golden is the whole document: the fixed-point test parses one back into
 # the model and renders it again, so the notation has to be readable here.
 serde_yaml.workspace = true
+# The corpus report reads the baselines and the goldens as serde types.
+serde = { workspace = true }
 # A package LibreOffice re-saved is inspected part by part, to see that the
 # hand-written SVG part was accepted rather than dropped.
 zip.workspace = true

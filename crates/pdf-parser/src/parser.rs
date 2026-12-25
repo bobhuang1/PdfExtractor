@@ -34,6 +34,21 @@ pub struct PageLink {
     pub uri: String,
 }
 
+/// One AcroForm button widget: the box it is drawn in, and whether it is set.
+///
+/// A form's checkboxes and radio buttons are `/Widget` annotations with
+/// `/FT /Btn`, and their on/off state is the `/AS` appearance the widget names
+/// (or the field's `/V`) — `Off` is unset, any other name is the on-state the
+/// document drew. The widget's `/Rect` is where the page draws the box; the
+/// words beside it are page text, not part of the annotation.
+#[derive(Debug, Clone)]
+pub struct PageCheckbox {
+    /// `[l, t, r, b]`, top-left origin, already turned with the page.
+    pub rect: [f64; 4],
+    /// True when the box is checked.
+    pub selected: bool,
+}
+
 /// One bookmark in the document's `/Outlines` tree.
 ///
 /// An outline is the author's own table of contents: its titles and nesting are
@@ -67,6 +82,12 @@ pub struct ExtractedPage {
     /// an underline — as `[l, t, r, b]`, top-left origin. A page draws one above a
     /// footnote, and it is what tells a note at the foot of a page from body text.
     pub rules: Vec<[f64; 4]>,
+    /// Vertical rules — painted paths too thin to be a figure and too tall to be
+    /// an underline — as `[l, t, r, b]`, top-left origin. They are a ruled
+    /// table's column boundaries: layout places a table's cells on them, and a
+    /// boundary missing from one row's band is a cell merged across the columns
+    /// it separates.
+    pub vertical_rules: Vec<[f64; 4]>,
     /// The page's own `/Rotate`, in degrees clockwise (0, 90, 180 or 270).
     /// Every box above is already turned to match it; the raw pixels of
     /// `images` are not — they are the bytes the file holds — which is what
@@ -74,6 +95,9 @@ pub struct ExtractedPage {
     pub rotation: i32,
     /// The page's `/Link` annotations: the box each covers and where it opens.
     pub links: Vec<PageLink>,
+    /// The page's AcroForm button widgets: the box each is drawn in, and whether
+    /// it is checked.
+    pub checkboxes: Vec<PageCheckbox>,
 }
 
 /// The largest decoded stream kept for reuse. Content streams, font programs and
@@ -113,6 +137,9 @@ pub struct PdfDocument {
     /// `/Root`. A file updated incrementally can carry an older catalog under
     /// another object number; the page tree is the newest one's.
     root: Option<ObjId>,
+    /// The document information dictionary the newest trailer names as
+    /// `/Info`, which is where a producer states the document's own title.
+    info: Option<ObjId>,
     /// The budgets this document was read under, kept for extraction.
     limits: Limits,
     /// One clock for parsing and extraction, so a file cannot spend the whole
@@ -140,9 +167,22 @@ pub struct PdfDocument {
     decoded_bytes: Cell<usize>,
     /// How many streams this document actually inflated, so a test can hold the
     /// reuse to its promise.
+    /// The font decoders already built, by the font dictionary's object id.
+    ///
+    /// A page names the same fonts from every form's `/Resources`, and the form
+    /// tree visits those dictionaries once per path: `math_gan.pdf` rebuilds 113
+    /// decoders at each of its ~150,000 nodes, and parsing a Type 1 font's own
+    /// encoding is where that time goes. A decoder depends on its font
+    /// dictionary alone, so building it once is byte-identical and leaves the
+    /// walk its structure.
+    font_decoders: RefCell<HashMap<ObjId, std::sync::Arc<FontDecoder>>>,
     #[cfg(test)]
     decodes: Cell<usize>,
 }
+
+/// The fonts in force, with the `/Resources` value they were built for, so a form
+/// that names that same value reuses them.
+type SharedFonts<'a> = Option<(&'a PdfValue, crate::content::FontMap)>;
 
 impl PdfDocument {
     /// Parse a PDF, opening an encrypted one with the empty user password —
@@ -211,6 +251,8 @@ impl PdfDocument {
         let mut encrypting_trailer: Option<HashMap<String, PdfValue>> = None;
         // The `/Root` of the last classic trailer in the file: the newest.
         let mut root: Option<ObjId> = None;
+        // The newest `/Info` a trailer or a cross-reference stream names.
+        let mut info: Option<ObjId> = None;
         let mut i = 0usize;
         while i + 2 < tokens.len() {
             if i.is_multiple_of(4096) {
@@ -231,6 +273,9 @@ impl PdfDocument {
                         {
                             if let Some(id) = trailer.get("Root").and_then(PdfValue::as_ref) {
                                 root = Some(id);
+                            }
+                            if let Some(id) = trailer.get("Info").and_then(PdfValue::as_ref) {
+                                info = Some(id);
                             }
                             if trailer.get("Encrypt").is_some() {
                                 encrypted = true;
@@ -329,6 +374,7 @@ impl PdfDocument {
             objects,
             stream_offsets,
             root,
+            info,
             limits,
             deadline,
             limit_hit: RefCell::new(None),
@@ -336,6 +382,7 @@ impl PdfDocument {
             charged_streams: RefCell::new(HashSet::new()),
             decoded: RefCell::new(HashMap::new()),
             decoded_bytes: Cell::new(0),
+            font_decoders: RefCell::new(HashMap::new()),
             #[cfg(test)]
             decodes: Cell::new(0),
         };
@@ -351,6 +398,21 @@ impl PdfDocument {
                 .filter(|(_, dict)| dict.contains_key("Root"))
                 .max_by_key(|(offset, _)| *offset)
                 .and_then(|(_, dict)| dict.get("Root").and_then(PdfValue::as_ref));
+        }
+        // The same trailer carries `/Info`, and it is the cross-reference
+        // stream's dictionary for a PDF 1.5 file. Matched on its own type so a
+        // stream that merely names an `/Info` entry is not mistaken for it.
+        if doc.info.is_none() {
+            doc.info = doc
+                .stream_offsets
+                .iter()
+                .filter_map(|(id, offset)| Some((*offset, doc.objects.get(id)?.as_dict()?)))
+                .filter(|(_, dict)| {
+                    dict.get("Type").and_then(PdfValue::as_name) == Some("XRef")
+                        && dict.contains_key("Info")
+                })
+                .max_by_key(|(offset, _)| *offset)
+                .and_then(|(_, dict)| dict.get("Info").and_then(PdfValue::as_ref));
         }
 
         // A PDF 1.5 file states its encryption in the cross-reference stream's
@@ -1102,13 +1164,15 @@ impl PdfDocument {
                 })
                 .unwrap_or(0);
 
-            let fonts = self.page_fonts(dict);
-            let resources = self
-                .inherited(dict, "Resources")
-                .and_then(|v| self.resolve(v));
-            let forms = self.forms_of(resources, resources, &mut Vec::new());
+            let (resources, fonts) = self.page_fonts(dict);
+            let forms = self.forms_of(
+                resources,
+                resources,
+                &mut Vec::new(),
+                resources.map(|value| (value, fonts.clone())),
+            );
             let parser = ContentParser::with_height(height)
-                .with_fonts(fonts)
+                .with_shared_fonts(fonts)
                 .with_forms(forms);
             let content = parser.extract_page(&content_bytes);
 
@@ -1133,11 +1197,13 @@ impl PdfDocument {
                 .filter(|f| !placed_images.iter().any(|p| mostly_covers(f, &p.bbox)))
                 .collect();
             let rules = content.rules;
+            let vertical_rules = content.vertical_rules;
 
             // A `/Link` annotation is a fact about the page, not about its
             // content stream, so it is read from the page dict and flipped out
             // of PDF's bottom-left origin here.
             let mut links = self.page_links(dict, &page_nodes, height);
+            let mut checkboxes = self.page_checkboxes(dict, height);
 
             let mut spans = content.spans;
             let mut placed_images = placed_images;
@@ -1160,6 +1226,9 @@ impl PdfDocument {
                 for link in &mut links {
                     link.rect = turn_box(link.rect, rotation, width, height);
                 }
+                for checkbox in &mut checkboxes {
+                    checkbox.rect = turn_box(checkbox.rect, rotation, width, height);
+                }
                 if rotation == 90 || rotation == 270 {
                     std::mem::swap(&mut width, &mut height);
                 }
@@ -1174,8 +1243,10 @@ impl PdfDocument {
                 placed_images,
                 figures,
                 rules,
+                vertical_rules,
                 rotation,
                 links,
+                checkboxes,
             });
         }
 
@@ -1183,6 +1254,134 @@ impl PdfDocument {
             return Err(error.into());
         }
         Ok(pages)
+    }
+
+    /// An inheritable name (`/FT`, `/V`) as `/Annots` fields state it: on the
+    /// widget, or on the nearest ancestor that names it.
+    fn inherited_name<'a>(&'a self, node: &'a PdfValue, key: &str) -> Option<&'a str> {
+        self.inherited_field(node, key)
+            .and_then(|value| self.resolve(value))
+            .and_then(|value| value.as_name())
+    }
+
+    /// An inheritable number (`/Ff`), read like [`Self::inherited_name`].
+    fn inherited_number(&self, node: &PdfValue, key: &str) -> Option<f64> {
+        self.inherited_field(node, key)
+            .and_then(|value| self.resolve(value))
+            .and_then(|value| value.as_number())
+    }
+
+    /// The nearest value for `key` on an annotation or one of its ancestors.
+    fn inherited_field<'a>(&'a self, node: &'a PdfValue, key: &str) -> Option<&'a PdfValue> {
+        let mut current = self.resolve(node);
+        for _ in 0..32 {
+            let dict = current?.as_dict()?;
+            if let Some(value) = dict.get(key) {
+                return Some(value);
+            }
+            current = dict.get("Parent").and_then(|value| self.resolve(value));
+        }
+        None
+    }
+
+    /// The page's AcroForm button widgets: checkboxes and radio buttons.
+    ///
+    /// A widget that is `/hidden` is not drawn, a push button is pressed rather
+    /// than checked, and a box with no area is not a box — all three are left
+    /// out. The rest carry the rectangle the page draws them in and the state
+    /// their `/AS` (or their field's `/V`) names. Rectangles are flipped out of
+    /// PDF's bottom-left origin here; the caller turns them with the page's
+    /// rotation, as it does a link.
+    fn page_checkboxes(
+        &self,
+        page: &HashMap<String, PdfValue>,
+        page_height: f64,
+    ) -> Vec<PageCheckbox> {
+        let Some(annots) = page
+            .get("Annots")
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_array())
+        else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for entry in annots {
+            let Some(annot) = self.resolve(entry) else {
+                continue;
+            };
+            let subtype = annot
+                .get("Subtype")
+                .and_then(|v| self.resolve(v))
+                .and_then(|v| v.as_name());
+            if subtype != Some("Widget") {
+                continue;
+            }
+            // A widget may be the field itself, or one of its kids: `/FT` and
+            // `/Ff` are inheritable, and this form states neither on the parent
+            // a widget names — the widget's own values are the only ones there.
+            if self.inherited_name(annot, "FT") != Some("Btn") {
+                continue;
+            }
+            // Bit 17 is a push button (a "reset" or "print" control a reader
+            // presses rather than checks) and bit 2 is "hidden": neither is a
+            // box on the page.
+            if self.inherited_number(annot, "Ff").unwrap_or(0.0) as i64 & 0x10000 != 0 {
+                continue;
+            }
+            let hidden = annot
+                .get("F")
+                .and_then(|v| self.resolve(v))
+                .and_then(|v| v.as_number())
+                .is_some_and(|bits| (bits as i64) & 2 != 0);
+            if hidden {
+                continue;
+            }
+            let Some(rect) = self.link_rect(annot, page_height) else {
+                continue;
+            };
+            if rect[2] - rect[0] <= 0.5 || rect[3] - rect[1] <= 0.5 {
+                continue;
+            }
+            let state = annot
+                .get("AS")
+                .and_then(|v| self.resolve(v))
+                .and_then(|v| v.as_name())
+                .or_else(|| self.inherited_name(annot, "V"));
+            let selected = state.is_some_and(|name| !name.eq_ignore_ascii_case("Off"));
+            out.push(PageCheckbox { rect, selected });
+        }
+        out
+    }
+
+    /// The document's own title: the trailer's `/Info /Title`.
+    ///
+    /// A producer may state the title here and nowhere else, and then draw it
+    /// at body size in the body font: LibreOffice writes the heading of a CJK
+    /// page into `/Info /Title` and sets that heading at 10.5 pt in the regular
+    /// face, so neither the size rule nor the font says it is a heading (the
+    /// font descriptor is `/Flags 4`, `/StemV 80`, `NotoSansCJKjp-Regular`).
+    /// Layout is told, the same way it is told the outline's titles.
+    ///
+    /// `None` for a file that states no title, and for one whose strings were
+    /// never decrypted: `/Info` is ciphertext there, and what it decodes to is
+    /// noise. A title with no letter or digit in it is not one either — a
+    /// producer writing spaces names nothing a page can be matched against.
+    pub fn title(&self) -> Option<String> {
+        if self.encrypted && self.opened_with.is_none() {
+            return None;
+        }
+        let info = self.objects.get(&self.info?)?;
+        let info = self.resolve(info)?.as_dict()?;
+        let raw = match info.get("Title").and_then(|v| self.resolve(v))? {
+            PdfValue::String(raw) => raw,
+            _ => return None,
+        };
+        let title = pdf_text_string(raw);
+        let title = title.trim();
+        if !title.chars().any(char::is_alphanumeric) {
+            return None;
+        }
+        Some(title.to_string())
     }
 
     /// The document's bookmarks, in outline order, with their nesting depth.
@@ -1479,11 +1678,16 @@ impl PdfDocument {
     }
 
     /// Build a decoder for every font in a page's `/Resources /Font`.
-    fn page_fonts(&self, page_dict: &HashMap<String, PdfValue>) -> HashMap<String, FontDecoder> {
+    /// The page's font decoders, and the `/Resources` value they were built from so
+    /// the form walk can tell when a form names the same dictionary and reuse them.
+    fn page_fonts<'a>(
+        &'a self,
+        page_dict: &'a HashMap<String, PdfValue>,
+    ) -> (Option<&'a PdfValue>, crate::content::FontMap) {
         let resources = self
             .inherited(page_dict, "Resources")
             .and_then(|v| self.resolve(v));
-        self.fonts_of(resources)
+        (resources, std::sync::Arc::new(self.fonts_of(resources)))
     }
 
     /// Build a decoder for every font in a `/Resources` dictionary.
@@ -1492,7 +1696,10 @@ impl PdfDocument {
     /// form's content stream selects is the form's, whatever the page's `/F1`
     /// is, so a form's fonts are decoded from its own dictionary (PDF 1.7,
     /// 8.10.1).
-    fn fonts_of(&self, resources: Option<&PdfValue>) -> HashMap<String, FontDecoder> {
+    fn fonts_of(
+        &self,
+        resources: Option<&PdfValue>,
+    ) -> HashMap<String, std::sync::Arc<FontDecoder>> {
         let mut out = HashMap::new();
         let fonts = match resources
             .and_then(|r| r.get("Font"))
@@ -1508,7 +1715,11 @@ impl PdfDocument {
                 Some(d) => d,
                 None => continue,
             };
-            out.insert(name.clone(), self.build_font_decoder(font));
+            let id = match value {
+                PdfValue::Ref(id) => Some(*id),
+                _ => None,
+            };
+            out.insert(name.clone(), self.font_decoder(id, font));
         }
         out
     }
@@ -1530,6 +1741,7 @@ impl PdfDocument {
         resources: Option<&PdfValue>,
         inherited: Option<&PdfValue>,
         path: &mut Vec<ObjId>,
+        shared: SharedFonts<'_>,
     ) -> HashMap<String, FormXObject> {
         let mut out = HashMap::new();
         if path.len() >= MAX_FORM_DEPTH {
@@ -1599,8 +1811,15 @@ impl PdfDocument {
                 .inherited(dict, "Resources")
                 .and_then(|v| self.resolve(v))
                 .or(inherited);
-            let fonts = self.fonts_of(own);
-            let nested = self.forms_of(own, inherited, path);
+            // Fonts are built once per `/Resources` dictionary: a form that names
+            // the dictionary the walk already holds — every form of a TeX page —
+            // reuses that map instead of decoding its fonts again. The test is
+            // pointer equality, so it can only succeed on the same value.
+            let fonts = match (own, &shared) {
+                (Some(own), Some((owner, fonts))) if std::ptr::eq(own, *owner) => fonts.clone(),
+                _ => std::sync::Arc::new(self.fonts_of(own)),
+            };
+            let nested = self.forms_of(own, inherited, path, own.map(|own| (own, fonts.clone())));
             if id.is_some() {
                 path.pop();
             }
@@ -1610,12 +1829,59 @@ impl PdfDocument {
                 FormXObject {
                     content: std::sync::Arc::new(content),
                     matrix,
-                    fonts: std::sync::Arc::new(fonts),
+                    fonts,
                     forms: std::sync::Arc::new(nested),
                 },
             );
         }
         out
+    }
+
+    /// The font's own `/BaseFont` name, with any subset prefix left on it.
+    ///
+    /// A composite font keeps the name on its descendant, as it keeps the
+    /// descriptor and the widths; the simple font's own dictionary sometimes
+    /// names only the family.
+    fn font_base_name(&self, font: &HashMap<String, PdfValue>) -> Option<String> {
+        let mut target = font;
+        if let Some(descendant) = font
+            .get("DescendantFonts")
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first())
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_dict())
+        {
+            target = descendant;
+        }
+        target
+            .get("BaseFont")
+            .or_else(|| font.get("BaseFont"))
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_name())
+            .map(str::to_string)
+    }
+
+    /// The decoder for one font dictionary, built once per object id.
+    ///
+    /// The walk reaches the same font from many `/Resources` dictionaries, and
+    /// each visit used to parse its encoding again; the decoder cannot depend on
+    /// where it was found, so the second visit reuses the first one's.
+    fn font_decoder(
+        &self,
+        id: Option<ObjId>,
+        font: &HashMap<String, PdfValue>,
+    ) -> std::sync::Arc<FontDecoder> {
+        if let Some(id) = id {
+            if let Some(cached) = self.font_decoders.borrow().get(&id).cloned() {
+                return cached;
+            }
+        }
+        let built = std::sync::Arc::new(self.build_font_decoder(font));
+        if let Some(id) = id {
+            self.font_decoders.borrow_mut().insert(id, built.clone());
+        }
+        built
     }
 
     fn build_font_decoder(&self, font: &HashMap<String, PdfValue>) -> FontDecoder {
@@ -1693,8 +1959,63 @@ impl PdfDocument {
             }
         }
 
+        if let Some(name) = self.font_base_name(font) {
+            decoder.set_base_name(name);
+        }
         decoder.set_widths(self.font_widths(font, two_byte));
+        decoder.set_bold(self.font_is_bold(font));
         decoder
+    }
+
+    /// Whether a font is a bold face.
+    ///
+    /// The descriptor's `/Flags` says so (bit 19, ForceBold) and its
+    /// `/FontWeight` (600 or more) says so too, but most of the corpus states
+    /// neither and *names* the face instead: the TeX papers set their headings
+    /// in Computer Modern Bold (`CMBX`) and Nimbus Roman Medium (`Medi`), the
+    /// form in Helvetica Neue `Bd`/`Blk` and Franklin Gothic `Demi`. A
+    /// composite font keeps both the name and the descriptor on its descendant.
+    fn font_is_bold(&self, font: &HashMap<String, PdfValue>) -> bool {
+        let mut target = font;
+        if let Some(descendant) = font
+            .get("DescendantFonts")
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first())
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_dict())
+        {
+            target = descendant;
+        }
+        if let Some(descriptor) = target
+            .get("FontDescriptor")
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_dict())
+        {
+            let flags = descriptor
+                .get("Flags")
+                .and_then(|v| self.resolve(v))
+                .and_then(|v| v.as_number())
+                .unwrap_or(0.0) as i64;
+            // Bit 19 is ForceBold (PDF 1.7, table 123).
+            if flags & (1 << 18) != 0 {
+                return true;
+            }
+            let weight = descriptor
+                .get("FontWeight")
+                .and_then(|v| self.resolve(v))
+                .and_then(|v| v.as_number())
+                .unwrap_or(0.0);
+            if weight >= 600.0 {
+                return true;
+            }
+        }
+        target
+            .get("BaseFont")
+            .or_else(|| font.get("BaseFont"))
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_name())
+            .is_some_and(bold_face)
     }
 
     /// The encoding a Type 1 font program carries itself, when the font has one
@@ -1925,6 +2246,21 @@ impl PdfDocument {
                 tracing::warn!("a CCITT image is {columns}x{height}; leaving it out");
                 return None;
             }
+            // A fax stream can store its runs the other way round, and the file
+            // says so with `/Decode [1 0]`. The decoder below writes every
+            // black run as 0; a declared inversion is turned back here, or the
+            // page reaches OCR as white ink on a black sheet — which Tesseract
+            // silently reads by inverting it again, while the pass that cleans
+            // a fax and the one that measures its skew see the wrong pixels.
+            let inverted = dict
+                .get("Decode")
+                .and_then(|value| self.resolve(value))
+                .and_then(|value| value.as_array())
+                .is_some_and(|items| {
+                    let first = items.first().and_then(|value| value.as_number());
+                    let second = items.get(1).and_then(|value| value.as_number());
+                    matches!((first, second), (Some(first), Some(second)) if first > second)
+                });
             let settings = images::CcittParams {
                 k: number("K").unwrap_or(0),
                 end_of_line: flag("EndOfLine", false),
@@ -1939,8 +2275,14 @@ impl PdfDocument {
                 &settings,
                 self.limits.max_image_pixels,
             )
-            .and_then(|samples| images::encode_gray(columns, height, &samples))
-            {
+            .and_then(|mut samples| {
+                if inverted {
+                    for sample in &mut samples {
+                        *sample = 255 - *sample;
+                    }
+                }
+                images::encode_gray(columns, height, &samples)
+            }) {
                 Some(png) => {
                     return Some(PageImage {
                         width: columns,
@@ -2455,6 +2797,25 @@ fn turn_box(bbox: [f64; 4], degrees: i32, width: f64, height: f64) -> [f64; 4] {
     }
 }
 
+/// Whether a font's PostScript name says its face is bold.
+///
+/// A subset name is `ABCDEF+Face`, so only the face is read. The words are
+/// the producers' own: `Bold`, `Black`, `Heavy`, `Demi` and Nimbus Roman's
+/// `Medi` name a weight, and Computer Modern's `CMBX` is its bold extended
+/// face. The one- or two-part abbreviations are segmented on everything but
+/// letters and digits, so `BdCn` is `bd` and `cn` rather than one word.
+fn bold_face(base: &str) -> bool {
+    let name = base.rsplit('+').next().unwrap_or(base).to_ascii_lowercase();
+    if ["bold", "black", "heavy", "demi", "medi", "cmbx"]
+        .iter()
+        .any(|word| name.contains(word))
+    {
+        return true;
+    }
+    name.split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|part| part.starts_with("bd") || part.starts_with("blk"))
+}
+
 /// Whether box `a` covers most of box `b`.
 ///
 /// Used to drop the rectangle a producer may stroke around an image, which is
@@ -2467,6 +2828,29 @@ fn mostly_covers(a: &[f64; 4], b: &[f64; 4]) -> bool {
     b_area > 0.0 && inter / b_area > 0.8
 }
 
+/// A PDF text string as text (PDF 1.7, 7.9.2.2).
+///
+/// The lexer keeps each byte of a string as one char, so a title written
+/// UTF-16BE — which is what a CJK one is — arrives as `þÿ` followed by the high
+/// and low byte of every unit. The byte-order mark is what says so. A string
+/// without one is PDFDocEncoding, whose printable range is the Latin-1 these
+/// bytes already are.
+fn pdf_text_string(raw: &str) -> String {
+    let bytes: Vec<u8> = raw.chars().map(|c| c as u32 as u8).collect();
+    let Some(units) = bytes.strip_prefix(&[0xfe, 0xff]) else {
+        return raw.to_string();
+    };
+    let units: Vec<u16> = units
+        .chunks(2)
+        .map(|pair| {
+            let high = u16::from(pair.first().copied().unwrap_or(0));
+            let low = u16::from(pair.get(1).copied().unwrap_or(0));
+            (high << 8) | low
+        })
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2474,6 +2858,63 @@ mod tests {
     use flate2::Compression;
     use std::io::Write as _;
     use std::time::Duration;
+
+    /// A face is bold when its own name says so: the corpus states no weight
+    /// in the descriptor, and the names are the producers': TeX's `CMBX` and
+    /// Nimbus's `Medi`, and the form's `Bd`/`Blk`/`Demi`.
+    #[test]
+    fn a_font_name_says_whether_its_face_is_bold() {
+        for name in [
+            "ABCDEF+NimbusRomNo9L-Medi",
+            "XKSPOV+CMBX7",
+            "HelveticaNeueLTStd-BdCn",
+            "Arial-BoldMT",
+            "ITCFranklinGothicStd-Demi",
+            "HelveticaNeueLTStd-Blk",
+        ] {
+            assert!(bold_face(name), "{name} is a bold face");
+        }
+        for name in [
+            "DNRZJA+NimbusRomNo9L-Regu",
+            "DGPCYE+CMR10",
+            "HelveticaNeueLTStd-Cn",
+            "ArialMT",
+            "NimbusRomNo9L-ReguItal",
+        ] {
+            assert!(!bold_face(name), "{name} is not a bold face");
+        }
+    }
+
+    /// The descriptor's own weight is the other half of the face: the corpus
+    /// states no name for some fonts, only `/Flags` bit 19 (ForceBold) or a
+    /// `/FontWeight` of 600 or more, and either has to be enough.
+    #[test]
+    fn a_font_descriptor_states_its_own_boldness() {
+        let document = document();
+        let font = |flags: i64, weight: Option<i64>| {
+            let mut descriptor = dict(&[("Flags", PdfValue::Integer(flags))]);
+            if let Some(weight) = weight {
+                descriptor.insert("FontWeight".to_string(), PdfValue::Integer(weight));
+            }
+            dict(&[
+                ("FontDescriptor", PdfValue::Dictionary(descriptor)),
+                ("BaseFont", PdfValue::Name("ABCDEF+ArialMT".to_string())),
+            ])
+        };
+
+        assert!(
+            document.font_is_bold(&font(1 << 18, None)),
+            "bit 19 is ForceBold"
+        );
+        assert!(
+            document.font_is_bold(&font(0, Some(700))),
+            "a weight of 700 is bold"
+        );
+        assert!(
+            !document.font_is_bold(&font(0, Some(500))),
+            "a regular weight and no ForceBold is not bold"
+        );
+    }
 
     /// A PNG `Up` predictor with one byte per row: every data byte is deltaed
     /// against the one before it, so a decoder that skips the predictor gets
@@ -2504,6 +2945,7 @@ mod tests {
             objects: HashMap::new(),
             stream_offsets: HashMap::new(),
             root: None,
+            info: None,
             limits: Limits::default(),
             deadline: Limits::default().deadline(),
             limit_hit: RefCell::new(None),
@@ -2511,9 +2953,37 @@ mod tests {
             charged_streams: RefCell::new(HashSet::new()),
             decoded: RefCell::new(HashMap::new()),
             decoded_bytes: Cell::new(0),
+            font_decoders: RefCell::new(HashMap::new()),
             #[cfg(test)]
             decodes: Cell::new(0),
         }
+    }
+
+    /// The document's own title is stated in `/Info /Title`, in either encoding
+    /// a producer writes: a literal string, and UTF-16BE behind its byte-order
+    /// mark (which is what a CJK title is). A title with no letter or digit is
+    /// not a hint: a page cannot match it, and matching prose is worse than
+    /// having no title at all.
+    #[test]
+    fn a_document_states_its_title_in_its_info_dictionary() {
+        let literal = b"%PDF-1.4\n1 0 obj\n<</Title(Quarterly Report)>>\nendobj\n\
+                        trailer\n<</Size 2/Root 2 0 R/Info 1 0 R>>\n%%EOF\n";
+        let doc = PdfDocument::parse(literal).expect("parse");
+        assert_eq!(doc.title().as_deref(), Some("Quarterly Report"));
+
+        let utf16 = b"%PDF-1.4\n1 0 obj\n\
+                      <</Title<FEFF65E5672C8A9E306E7D447248306862BD51FA>>>\n\
+                      endobj\ntrailer\n<</Size 2/Root 2 0 R/Info 1 0 R>>\n%%EOF\n";
+        let doc = PdfDocument::parse(utf16).expect("parse");
+        assert_eq!(
+            doc.title().as_deref(),
+            Some("\u{65e5}\u{672c}\u{8a9e}\u{306e}\u{7d44}\u{7248}\u{3068}\u{62bd}\u{51fa}")
+        );
+
+        let unnamed = b"%PDF-1.4\n1 0 obj\n<</Title(   )>>\nendobj\n\
+                        trailer\n<</Size 2/Root 2 0 R/Info 1 0 R>>\n%%EOF\n";
+        let doc = PdfDocument::parse(unnamed).expect("parse");
+        assert_eq!(doc.title(), None);
     }
 
     /// The trailer a file holds, as the parser read it: the `/Encrypt`

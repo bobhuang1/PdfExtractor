@@ -161,7 +161,9 @@ test-data/preset_deck.pptx	crates/cli/tests/cli_test.rs
 test-data/preset_deck.pptx	crates/pptx-parser/tests/preset_shapes_test.rs
 test-data/invoice_scan.png	crates/cli/tests/cli_test.rs
 test-data/invoice_scan_skewed.png	crates/cli/tests/cli_test.rs
+test-data/invoice_scan_skewed.pdf	crates/cli/tests/cli_test.rs
 test-data/fax_scan.png	crates/cli/tests/cli_test.rs
+test-data/fax_scan_heavy.png	crates/cli/tests/cli_test.rs
 test-data/german_scan.png	crates/cli/tests/cli_test.rs
 test-data/vector_text.pdf	crates/cli/tests/cli_test.rs
 test-data/vector_text_figure.pdf	crates/cli/tests/cli_test.rs
@@ -229,7 +231,7 @@ test-data/legacy_deck.ppt	crates/cli/tests/page_range_test.rs
 test-data/ledger.xls	crates/cli/tests/cli_test.rs
 test-data/ledger.xls	crates/cli/tests/compare_mode_test.rs
 test-data/ledger.xls	crates/cli/tests/page_range_test.rs
-test-data/ledger.xls	crates/ui/tests/corpus_report_test.rs
+test-data/ledger.xls	crates/cli/tests/corpus_report_test.rs
 test-data/tokenizer-mini.json	crates/cli/tests/chunks_test.rs
 test-data/tokenizer-mini.json	crates/md-exporter#lib
 test-data/tokenizer-mini.json	crates/ui#lib
@@ -243,7 +245,23 @@ test-data/tokenizer-mini.tiktoken	crates/ui/tests/ui_process_test.rs
 # The corpus-wide suites read the directory as a set, so their rows stay broad.
 # Layout reads only PDFs and all other targets are named fixture by fixture below.
 test-data/real/*	crates/cli/tests/docling_golden_test.rs
-test-data/real/*	crates/ui/tests/corpus_report_test.rs
+test-data/real/*	crates/cli/tests/corpus_report_test.rs
+test-data/real/*	crates/cli/tests/determinism_test.rs
+
+# The CJK and right-to-left fixtures: read directly by their own test, and through
+# their Docling references by the golden and corpus suites.
+test-data/cjk_chinese.pdf	crates/cli/tests/multiscript_test.rs
+test-data/cjk_chinese.pdf	crates/cli/tests/docling_golden_test.rs
+test-data/cjk_chinese.pdf	crates/cli/tests/corpus_report_test.rs
+test-data/cjk_japanese.pdf	crates/cli/tests/multiscript_test.rs
+test-data/cjk_japanese.pdf	crates/cli/tests/docling_golden_test.rs
+test-data/cjk_japanese.pdf	crates/cli/tests/corpus_report_test.rs
+test-data/rtl_hebrew.pdf	crates/cli/tests/multiscript_test.rs
+test-data/rtl_hebrew.pdf	crates/cli/tests/docling_golden_test.rs
+test-data/rtl_hebrew.pdf	crates/cli/tests/corpus_report_test.rs
+test-data/rtl_arabic.pdf	crates/cli/tests/multiscript_test.rs
+test-data/rtl_arabic.pdf	crates/cli/tests/docling_golden_test.rs
+test-data/rtl_arabic.pdf	crates/cli/tests/corpus_report_test.rs
 test-data/real/*.pdf	crates/layout/tests/real_corpus_test.rs
 
 # Corpus fixtures read individually by their owning suites.
@@ -386,7 +404,24 @@ test-data/photos/07_sideways.jpg	crates/image-parser/tests/fixture_test.rs
 test-data/photos/07_sideways.jpg	crates/ocr-engine/tests/ocr_integration.rs
 test-data/photos/08_upside_down.png	crates/cli/tests/ocr_quality_test.rs
 test-data/photos/08_upside_down.png	crates/ocr-engine/tests/ocr_integration.rs
+# The dense page: a wrapped paragraph and a column of amounts (C265).
+test-data/photos/09_prose.png	crates/cli/tests/ocr_quality_test.rs
+test-data/photos/09_prose.png	crates/cli/tests/corpus_report_test.rs
+# The two-column page, held by its own splice test (C271).
+test-data/photos/10_columns.png	crates/cli/tests/ocr_quality_test.rs
+
+# The fax pages' ground truth: each generator writes a manifest into `manifests/`,
+# and the quality test scores the reading against it.
+test-data/manifests/fax_200dpi_g3.json	crates/cli/tests/ocr_quality_test.rs
+test-data/manifests/fax_200dpi_g3_noisy.json	crates/cli/tests/ocr_quality_test.rs
+test-data/manifests/fax_200dpi_g3_skewed.json	crates/cli/tests/ocr_quality_test.rs
+test-data/manifests/fax_200dpi_g3_skewed_2.json	crates/cli/tests/ocr_quality_test.rs
+test-data/manifests/fax_200dpi_g3_noisy_skewed.json	crates/cli/tests/ocr_quality_test.rs
+test-data/manifests/fax_200dpi_g3_dropped_rows.json	crates/cli/tests/ocr_quality_test.rs
+test-data/fax_200dpi_g3_noisy_skewed.pdf	crates/cli/tests/ocr_quality_test.rs
+test-data/fax_200dpi_g3_dropped_rows.pdf	crates/cli/tests/ocr_quality_test.rs
 test-data/photos/corpus.json	crates/cli/tests/ocr_quality_test.rs
+test-data/photos/corpus.json	crates/cli/tests/corpus_report_test.rs
 
 # photos/README.md documents the corpus; no test reads it.
 
@@ -395,7 +430,8 @@ test-data/golden/docling/*	crates/cli/tests/docling_golden_test.rs
 test-data/golden/docling/*	crates/cli/tests/documentation_test.rs
 test-data/golden/docling/*	crates/cli/tests/tracked_fixtures_test.rs
 test-data/golden/docling/*	crates/ui/tests/compare_test.rs
-test-data/golden/docling/*	crates/ui/tests/corpus_report_test.rs
+test-data/golden/docling/*	crates/cli/tests/corpus_report_test.rs
+test-data/golden/ours/*	crates/cli/tests/corpus_report_test.rs
 test-data/golden/markdown/*	crates/cli/tests/md_golden_test.rs
 test-data/golden/markdown/*	crates/cli/tests/picture_fixed_point_test.rs
 test-data/golden/markdown/*	crates/cli/tests/tracked_fixtures_test.rs
@@ -414,9 +450,23 @@ test-data/golden/compare-baseline.json	crates/cli/tests/docling_golden_test.rs
 test-data/golden/compare-baseline.json	crates/cli/tests/documentation_test.rs
 test-data/golden/compare-baseline.json	crates/cli/tests/tracked_fixtures_test.rs
 test-data/golden/compare-baseline.json	crates/ui/tests/compare_test.rs
-test-data/golden/compare-baseline.json	crates/ui/tests/corpus_report_test.rs
+test-data/golden/compare-baseline.json	crates/cli/tests/corpus_report_test.rs
 test-data/golden/README.md	crates/cli/tests/documentation_test.rs
 test-data/golden/README.md	crates/cli/tests/tracked_fixtures_test.rs
 test-data/outline_headings.pdf	crates/cli/tests/md_golden_test.rs
 test-data/outline_headings.pdf	crates/cli/tests/tracked_fixtures_test.rs
 test-data/lzw/*	crates/pdf-parser#lib
+test-data/book.epub	crates/cli/tests/cli_test.rs
+test-data/message.eml	crates/cli/tests/cli_test.rs
+test-data/table_grid.pdf	crates/cli/tests/cli_test.rs
+test-data/equation_region.pdf	crates/cli/tests/cli_test.rs
+# The closing review's fixtures (C84): the two the generator writes as a pair whose twin is
+# what the tests read, the fallback reader's two-picture document, the transition deck and
+# the heading memory the corpus report writes beside the references.
+test-data/headline_in_formatting.doc	crates/cli/tests/cli_test.rs
+test-data/headline_in_formatting.doc	crates/doc-parser/tests/real_doc_test.rs
+test-data/headline_in_formatting.docx	crates/cli/tests/cli_test.rs
+test-data/headline_in_formatting.docx	crates/doc-parser/tests/real_doc_test.rs
+test-data/two_pictures.doc	crates/doc-parser/tests/real_doc_test.rs
+test-data/transition_deck.pptx	crates/cli/tests/cli_test.rs
+test-data/golden/heading-baseline.json	crates/cli/tests/corpus_report_test.rs

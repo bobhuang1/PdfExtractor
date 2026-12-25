@@ -1,0 +1,132 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "cjk_japanese",
+  "origin": {
+    "mimetype": "application/pdf",
+    "binary_hash": 9961905205467756426,
+    "filename": "cjk_japanese.pdf"
+  },
+  "furniture": {
+    "self_ref": "#/furniture",
+    "children": [],
+    "content_layer": "furniture",
+    "name": "_root_",
+    "label": "unspecified"
+  },
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  },
+  "groups": [],
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "section_header",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 56.8,
+            "t": 735.2855000000001,
+            "r": 151.3,
+            "b": 720.197,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            9
+          ]
+        }
+      ],
+      "orig": "\u65e5\u672c\u8a9e\u306e\u7d44\u7248\u3068\u62bd\u51fa",
+      "text": "\u65e5\u672c\u8a9e\u306e\u7d44\u7248\u3068\u62bd\u51fa",
+      "level": 1
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 56.8,
+            "t": 720.1855,
+            "r": 547.6750000000001,
+            "b": 705.097,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            47
+          ]
+        }
+      ],
+      "orig": "\u3053\u308c\u306f\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8\u62bd\u51fa\u3092\u78ba\u8a8d\u3059\u308b\u305f\u3081\u306e\u6587\u66f8\u3067\u3059\u3002\u3072\u3089\u304c\u306a\u3001\u30ab\u30bf\u30ab\u30ca\u3001\u6f22\u5b57\u304c\u6df7\u5728\u3057\u3066\u3044\u307e\u3059\u3002",
+      "text": "\u3053\u308c\u306f\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8\u62bd\u51fa\u3092\u78ba\u8a8d\u3059\u308b\u305f\u3081\u306e\u6587\u66f8\u3067\u3059\u3002\u3072\u3089\u304c\u306a\u3001\u30ab\u30bf\u30ab\u30ca\u3001\u6f22\u5b57\u304c\u6df7\u5728\u3057\u3066\u3044\u307e\u3059\u3002"
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 56.8,
+            "t": 692.16,
+            "r": 426.31,
+            "b": 676.232,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            41
+          ]
+        }
+      ],
+      "orig": "\u53e5\u8aad\u70b9\u306b\u306f\u300c\u3001\u300d\u3068\u300c\u3002\u300d\u3092\u4f7f\u3044\u3001\u6570\u5b57\u306f 2026 \u5e74\u3001\u82f1\u5b57\u306f PDF \u3068\u66f8\u304d\u307e\u3059\u3002",
+      "text": "\u53e5\u8aad\u70b9\u306b\u306f\u300c\u3001\u300d\u3068\u300c\u3002\u300d\u3092\u4f7f\u3044\u3001\u6570\u5b57\u306f 2026 \u5e74\u3001\u82f1\u5b57\u306f PDF \u3068\u66f8\u304d\u307e\u3059\u3002"
+    }
+  ],
+  "pictures": [],
+  "tables": [],
+  "key_value_items": [],
+  "form_items": [],
+  "pages": {
+    "1": {
+      "size": {
+        "width": 612.0,
+        "height": 792.0
+      },
+      "page_no": 1
+    }
+  }
+}

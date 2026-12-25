@@ -1,0 +1,251 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "photo_scan.pdf",
+  "origin": {
+    "mimetype": "application/pdf",
+    "binary_hash": 3293837243086080373,
+    "filename": "photo_scan.pdf"
+  },
+  "pages": {
+    "1": {
+      "page_no": 1,
+      "size": {
+        "width": 595.2,
+        "height": 841.92
+      }
+    }
+  },
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "title",
+      "orig": "CITY LIBRARY",
+      "text": "CITY LIBRARY",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 36.0,
+            "t": 91.2,
+            "r": 203.04000000000002,
+            "b": 119.52,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Opening hours",
+      "text": "Opening hours",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 38.400000000000006,
+            "t": 142.07999999999998,
+            "r": 136.8,
+            "b": 164.16,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            13
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Monday to Friday 9:00 to 18:00",
+      "text": "Monday to Friday 9:00 to 18:00",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 40.800000000000004,
+            "t": 164.16,
+            "r": 250.56000000000003,
+            "b": 189.12,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/3",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Saturday 10:00 to 16:00",
+      "text": "Saturday 10:00 to 16:00",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 42.720000000000006,
+            "t": 196.79999999999998,
+            "r": 206.4,
+            "b": 218.4,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            23
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/4",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Closed on public holidays",
+      "text": "Closed on public holidays",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 44.64,
+            "t": 224.16,
+            "r": 215.52,
+            "b": 247.2,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            25
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/5",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Please return books on time.",
+      "text": "Please return books on time.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 47.040000000000006,
+            "t": 254.39999999999998,
+            "r": 238.56000000000003,
+            "b": 276.48,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            28
+          ]
+        }
+      ]
+    }
+  ],
+  "tables": [],
+  "pictures": [
+    {
+      "self_ref": "#/pictures/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "picture",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 0.0,
+            "t": 0.0,
+            "r": 595.2,
+            "b": 841.92,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            0
+          ]
+        }
+      ],
+      "image": {
+        "mimetype": "image/png",
+        "dpi": 150,
+        "size": {
+          "width": 1240.0,
+          "height": 1754.0
+        },
+        "uri": "m_photo_scan.pdf_images/pg1_1.png"
+      }
+    }
+  ],
+  "key_value_items": [],
+  "groups": [],
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/pictures/0"
+      },
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      },
+      {
+        "$ref": "#/texts/3"
+      },
+      {
+        "$ref": "#/texts/4"
+      },
+      {
+        "$ref": "#/texts/5"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  }
+}

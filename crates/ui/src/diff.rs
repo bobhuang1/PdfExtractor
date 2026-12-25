@@ -139,6 +139,25 @@
 //! where its rows are not, and it holds *items* rather than rows: the picture is of what
 //! the reference wrote, dot run by dot run, not of the lines the rows were grouped into.
 //!
+//! What the rows add up to is measured three ways beyond the verdict counts, because
+//! two readings can agree on every *block* and still disagree about what it is or where
+//! it goes. **Per label** ([`LabelScore`]): of the blocks each reading wrote with a label,
+//! how many the other reading answered, and how many it answered with the same label —
+//! precision says whether the labels we write are the ones the reference uses for those
+//! blocks, recall says which of the reference's labels we never use, so a caption we read
+//! but call body text is a low caption recall rather than a finding typed from the
+//! output text. **Order** ([`Order`]): of the blocks both readings have, the share that
+//! stand in the same relative order on both sides — the alignment itself cannot disagree
+//! about order (its pairs never cross), so the blocks it could not pair are matched by
+//! their words afterwards, and a swap between two blocks both readings hold is a
+//! discordant pair rather than two one-sided rows nobody adds up. And **what we emit
+//! nothing for** ([`MissingLabel`]): the reference's items standing on a row with no block
+//! of ours at all, grouped by the label the reference gave them, so "51 checkboxes we do
+//! not have" is a number with samples rather than a claim about the whole document.
+//! None of the three is ratcheted (`Numbers` does not remember them): they measure a
+//! reading rather than hold it, and a gate on a label or an order is a decision to take
+//! with the numbers in hand.
+//!
 //! The work is bounded, because a window must not hang on a pathological
 //! document: at most `MAX_BLOCKS` blocks a side are aligned (the alignment is
 //! quadratic in that), at most `MAX_ROWS` rows are sent to the page, and every
@@ -197,6 +216,36 @@ const MAX_TEXT: usize = 300;
 /// A hair, for a character share that has been through JSON: the baseline file records
 /// the exact `f64`, and this only keeps a round-trip from being read as a regression.
 const AGREEMENT_EPSILON: f64 = 1e-9;
+
+/// The pairs of blocks both readings need before a document's reading order is held to a
+/// figure. A document of two matched blocks is either 100% or 0% in order, which says
+/// nothing about the reading and everything about the document's size, and the corpus
+/// report already ranks such a document below its tables for the same reason.
+pub const ORDER_PAIRS_TO_HOLD: usize = 10;
+
+/// The decimals the reading order is printed with in a regression message.
+///
+/// Three, not one: the score is a ratio of pair agreements to *all* the pairs of matched
+/// blocks, so a document of 168 blocks is scored over 14,028 comparisons and a block that
+/// moves costs a few thousandths of a point. `irs_f1040` under C51 printed
+/// `96.8% → 96.8%` while the ratchet refused it — the refusal named no change a reader
+/// could see, let alone argue with.
+const ORDER_DECIMALS: usize = 3;
+
+/// How far the reading order may fall before it is a fall: one digit at [`ORDER_DECIMALS`].
+///
+/// A smaller difference is one the message renders as the same two numbers, so refusing on
+/// it would be a refusal with no change in it. The smallest change the score can express is
+/// one comparison — 0.005 points on `math_seq2seq`'s 193 matched blocks, 0.029 on
+/// `math_gan`'s 84 — so a real reordering still refuses; only a document of a thousand
+/// blocks or more could move by less than this digit in one comparison.
+const ORDER_EPSILON: f64 = 1e-5;
+
+/// Samples kept of a [`MissingLabel`]'s text, and characters of each: enough to name the
+/// kind of item that is missing (a caption's opening words, a form's checkbox) without
+/// sending the whole item a second time — its row already carries the text.
+const MISSING_SAMPLES: usize = 3;
+const MISSING_SAMPLE_CHARS: usize = 60;
 
 /// The labels both tools use for ordinary body text.
 ///
@@ -550,11 +599,44 @@ pub struct Summary {
     pub text_agreement: f64,
     pub pages_ours: usize,
     pub pages_theirs: usize,
+    /// The AcroForm widgets each reading published, ours then the reference's: the items
+    /// Docling labels `checkbox_*`. Counted from the documents rather than from the rows,
+    /// which are cut to what the panel lists, so a long form is counted whole.
+    pub widgets_ours: usize,
+    pub widgets_theirs: usize,
+    /// The items each reading set in a named style, ours then the reference's: Docling's
+    /// `formatting` block (bold, italic, underline, strikethrough, script), which the
+    /// reference publishes and this reading does not yet emit at all.
+    pub formatted_ours: usize,
+    pub formatted_theirs: usize,
+    /// The items each reading set as the page's furniture, ours then the reference's:
+    /// Docling's `content_layer`. C111 found the field on every item of both readings and
+    /// held nowhere; this pair is the one cell of that census with values on both sides
+    /// (95 against 104), so it is a comparison rather than a placeholder.
+    #[serde(default)]
+    pub furniture_ours: usize,
+    #[serde(default)]
+    pub furniture_theirs: usize,
     /// Blocks and rows left out of this view because the work is bounded.
     pub truncated: usize,
     /// What the comparison noticed beyond the block rows: a page missing from
     /// one side, a page measured differently by more than a point.
     pub notes: Vec<String>,
+    /// How each reading named the blocks it wrote, and how many of each label the other
+    /// reading answered with the same label. One entry per label seen, in label order.
+    #[serde(default)]
+    pub labels: Vec<LabelScore>,
+    /// Of the blocks both readings have, how many stand in the same relative order on
+    /// both sides. A document with fewer than two such blocks has no order to disagree
+    /// about and scores 1.
+    #[serde(default)]
+    pub order: Order,
+    /// The reference's items no block of ours answers at all, grouped by label: what a
+    /// reading emits nothing for, rather than a row only the reference happens to have.
+    /// A placed row is not here: its items have no letters and are counted where they lie
+    /// ([`Summary::placed`]).
+    #[serde(default)]
+    pub missing: Vec<MissingLabel>,
 }
 
 impl Summary {
@@ -572,8 +654,17 @@ impl Summary {
             text_agreement: 1.0,
             pages_ours: 0,
             pages_theirs: 0,
+            widgets_ours: 0,
+            widgets_theirs: 0,
+            formatted_ours: 0,
+            formatted_theirs: 0,
+            furniture_ours: 0,
+            furniture_theirs: 0,
             truncated: 0,
             notes: Vec::new(),
+            labels: Vec::new(),
+            order: Order::default(),
+            missing: Vec::new(),
         };
         for row in rows {
             match row.verdict {
@@ -587,6 +678,398 @@ impl Summary {
             }
         }
         summary
+    }
+}
+
+/// How one label fared in the comparison: how many blocks each reading wrote with it, and
+/// how many of them met a block of the other reading that carried the same label.
+///
+/// The two rates answer different questions, and the counts are kept so a reader can see
+/// what either rate was a share *of*:
+///
+/// * **Precision** is `ours_agreed / ours_answered`: of our blocks the reference answered at
+///   all, the share it answered with the same label. A block of ours the other reading has
+///   nothing beside is left out of the denominator — that is a coverage question, counted as
+///   `ours_only`, rather than a question about what we called the block.
+/// * **Recall** is `theirs_agreed / theirs`: of the reference's items carrying the label, the
+///   share we met with it. An item we do not have at all is in the denominator and not the
+///   numerator, which is what makes a label we never write read as a 0 rather than as
+///   absent — the IRS form's 51 `checkbox_unselected` items are 0/51 here, and
+///   [`Summary::missing`] says which of them no row answers at all.
+///
+/// The labels are grouped the way the comparison groups them ([`label_group`]): the words
+/// the two tools use for ordinary body text (`text`, `paragraph`, `code`, `reference`) are
+/// one label, so "paragraph vs text" is not a difference on every row of every document.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LabelScore {
+    /// The label, as both readings use it once the body labels are grouped.
+    pub label: String,
+    /// Blocks of ours carrying it.
+    pub ours: usize,
+    /// Of ours, the ones standing on a row the reference answered at all.
+    pub ours_answered: usize,
+    /// Of ours, the ones standing on a row with a reference item of the same label.
+    pub ours_agreed: usize,
+    /// The reference's items carrying it.
+    pub theirs: usize,
+    /// Of the reference's, the ones standing on a row with a block of ours at all.
+    pub theirs_answered: usize,
+    /// Of the reference's, the ones standing on a row with a block of ours of the same label.
+    pub theirs_agreed: usize,
+}
+
+impl LabelScore {
+    fn new(label: &str) -> LabelScore {
+        LabelScore {
+            label: label.to_string(),
+            ours: 0,
+            ours_answered: 0,
+            ours_agreed: 0,
+            theirs: 0,
+            theirs_answered: 0,
+            theirs_agreed: 0,
+        }
+    }
+
+    /// Of our blocks of this label that the reference answered, the share it answered with
+    /// the same label. `None` when it answered none of them: a rate with nothing in its
+    /// denominator is not 0% or 100%, it is unmeasured.
+    pub fn precision(&self) -> Option<f64> {
+        share(self.ours_agreed, self.ours_answered)
+    }
+
+    /// Of the reference's items carrying this label, the share we met with it. `None` when
+    /// the reference wrote none, which is every label only we use.
+    pub fn recall(&self) -> Option<f64> {
+        share(self.theirs_agreed, self.theirs)
+    }
+
+    /// Of the reference's items carrying this label, the share a block of ours stands
+    /// beside at all — answered, whatever label we gave it. Recall and this together tell
+    /// "read as something else" (answered but not agreed) from "not read at all".
+    pub fn answered(&self) -> Option<f64> {
+        share(self.theirs_answered, self.theirs)
+    }
+}
+
+fn share(count: usize, total: usize) -> Option<f64> {
+    (total > 0).then(|| count as f64 / total as f64)
+}
+
+/// How the two readings order the blocks they both have.
+///
+/// Counted over every pair of blocks the comparison matched — the ones the alignment could
+/// pair in order, and the ones it had to leave one-sided whose words the other reading has
+/// as well (see [`matched_order`]) — as the share of those pairs of pairs that stand in the
+/// same relative order on both sides. A swap between two blocks both readings hold is the
+/// one thing a sequence alignment can never say about itself: its pairs do not cross, so the
+/// swap arrives as two one-sided rows, and this is where it becomes a number.
+///
+/// The score is a *share*, not a correlation: `in_order / (in_order + out_of_order)`, 1 when
+/// the readings order the blocks they share the same way. A document with fewer than two
+/// matched blocks has no order to disagree about, and scores 1 with `pairs` 1 or less — the
+/// count is on the struct so a reader can tell "the order agrees" from "there was nothing
+/// to order".
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Order {
+    /// Blocks the comparison matched across the two readings.
+    pub pairs: usize,
+    /// Pairs of those blocks standing in the same relative order on both sides.
+    pub in_order: usize,
+    /// Pairs of those blocks standing in opposite orders.
+    pub out_of_order: usize,
+    /// `in_order / (in_order + out_of_order)`, or 1 when there was nothing to compare.
+    pub score: f64,
+}
+
+impl Default for Order {
+    fn default() -> Order {
+        Order {
+            pairs: 0,
+            in_order: 0,
+            out_of_order: 0,
+            score: 1.0,
+        }
+    }
+}
+
+impl Order {
+    fn of(pairs: &[(usize, usize)]) -> Order {
+        let mut order = Order {
+            pairs: pairs.len(),
+            ..Order::default()
+        };
+        for (index, (ours, theirs)) in pairs.iter().enumerate() {
+            for (other_ours, other_theirs) in &pairs[index + 1..] {
+                if ours == other_ours || theirs == other_theirs {
+                    continue;
+                }
+                if (ours < other_ours) == (theirs < other_theirs) {
+                    order.in_order += 1;
+                } else {
+                    order.out_of_order += 1;
+                }
+            }
+        }
+        let counted = order.in_order + order.out_of_order;
+        if counted > 0 {
+            order.score = order.in_order as f64 / counted as f64;
+        }
+        order
+    }
+}
+
+/// The reference's items no block of ours answers, grouped by the label the reference gave
+/// them.
+///
+/// Every item counts once, and a row standing for a place is not here: its item has no
+/// letters in it and is answered by where it lies ([`Summary::placed`]), which is a
+/// different statement from "we read nothing there". The samples are the first few items'
+/// words, clipped, so the group can be recognised without opening the rows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissingLabel {
+    /// The label, grouped as [`LabelScore`] groups it.
+    pub label: String,
+    /// How many of the reference's items with it no block of ours answers.
+    pub items: usize,
+    /// Of those items, the ones whose text carries no letter or digit at all — the
+    /// reference writes an empty item beside a picture or a rule, and a census that
+    /// counted it beside the prose would say a reading failed to read nothing. They are
+    /// counted apart and stay in `items`, because the row is the reference's own. The
+    /// count is the report's, not the page's: it is not sent, so the window's shape of a
+    /// group stays what the page reads.
+    #[serde(skip)]
+    pub letterless: usize,
+    /// Up to [`MISSING_SAMPLES`] of those items' openings, in the reference's order.
+    pub samples: Vec<String>,
+}
+
+/// The label a block is counted under: the four spellings of body text share one, and
+/// every other label stands for itself.
+///
+/// The grouping is the comparison's own ([`same_label`]), so a label score can never
+/// disagree with a row about whether two labels name the same thing.
+fn label_group(label: &str) -> &str {
+    if BODY_LABELS.contains(&label) {
+        "text"
+    } else {
+        label
+    }
+}
+
+/// How each label fared across the rows, excluding the rows that stand for a place: those
+/// items were never offered to our reading, and counting them would say a label was read
+/// where nothing was.
+fn label_scores(rows: &[Row]) -> Vec<LabelScore> {
+    let mut scores: BTreeMap<String, LabelScore> = BTreeMap::new();
+    for row in rows.iter().filter(|row| row.verdict != Verdict::Placed) {
+        let ours: Vec<&str> = row
+            .ours
+            .iter()
+            .map(|block| label_group(&block.label))
+            .collect();
+        let theirs: Vec<&str> = row
+            .theirs
+            .iter()
+            .map(|block| label_group(&block.label))
+            .collect();
+        for label in &ours {
+            let score = scores
+                .entry(label.to_string())
+                .or_insert_with(|| LabelScore::new(label));
+            score.ours += 1;
+            if !theirs.is_empty() {
+                score.ours_answered += 1;
+            }
+            if theirs.contains(label) {
+                score.ours_agreed += 1;
+            }
+        }
+        for label in &theirs {
+            let score = scores
+                .entry(label.to_string())
+                .or_insert_with(|| LabelScore::new(label));
+            score.theirs += 1;
+            if !ours.is_empty() {
+                score.theirs_answered += 1;
+            }
+            if ours.contains(label) {
+                score.theirs_agreed += 1;
+            }
+        }
+    }
+    scores.into_values().collect()
+}
+
+/// The reference's items standing on a row with no block of ours at all, grouped by label
+/// and worst group first.
+fn missing_labels(rows: &[Row]) -> Vec<MissingLabel> {
+    let mut missing: BTreeMap<String, MissingLabel> = BTreeMap::new();
+    for row in rows.iter().filter(|row| row.verdict == Verdict::TheirsOnly) {
+        for block in &row.theirs {
+            let label = label_group(&block.label).to_string();
+            let entry = missing
+                .entry(label.clone())
+                .or_insert_with(|| MissingLabel {
+                    label,
+                    items: 0,
+                    letterless: 0,
+                    samples: Vec::new(),
+                });
+            entry.items += 1;
+            if !block.text.chars().any(char::is_alphanumeric) {
+                entry.letterless += 1;
+            }
+            if entry.samples.len() < MISSING_SAMPLES {
+                let sample = sample_text(&block.text);
+                // An opening with no letters in it names nothing a reader can recognise —
+                // a bare quotation mark from a flow document's reading — so the group's
+                // samples are taken from what does, and a group of nothing but those has
+                // its count and no example.
+                if sample.chars().any(char::is_alphanumeric) {
+                    entry.samples.push(sample);
+                }
+            }
+        }
+    }
+    let mut missing: Vec<MissingLabel> = missing.into_values().collect();
+    missing.sort_by(|one, other| {
+        other
+            .items
+            .cmp(&one.items)
+            .then_with(|| one.label.cmp(&other.label))
+    });
+    missing
+}
+
+/// An opening of a missing item's text, for the group's samples: whitespace collapsed and
+/// clipped to [`MISSING_SAMPLE_CHARS`], with the clipping made visible.
+fn sample_text(text: &str) -> String {
+    let collapsed = normalised(text);
+    if collapsed.chars().count() <= MISSING_SAMPLE_CHARS {
+        return collapsed;
+    }
+    let mut clipped: String = collapsed.chars().take(MISSING_SAMPLE_CHARS).collect();
+    clipped.push('…');
+    clipped
+}
+
+/// The blocks the comparison matched across the two readings, in both readings' order.
+///
+/// The alignment's own pairs come first: it can only pair blocks in order, which is what
+/// keeps a reworded block one row rather than a shift of everything after it, and it is
+/// therefore silent about exactly the case this measures — two blocks both readings have,
+/// put in opposite orders, which it must leave one-sided. So the blocks it left standing
+/// are matched afterwards by their words alone, where the *same* text stands on both sides
+/// and no order is asked of them: a swap of two blocks that both readings hold is then a
+/// pair the sequence alignment could not make, and [`Order::of`] sees the crossing. The
+/// matching is first-in-reference-order for a text repeated on both sides, so it is stable
+/// rather than arbitrary.
+///
+/// Identical words only: a block both readings have whose words also differ is a pair the
+/// alignment already made where it could, and one it could not is two one-sided rows — the
+/// order score does not claim to see a reworded swap, and says how many pairs it counted so
+/// a reader knows what the share is a share of.
+fn matched_order(
+    ours: &[Block],
+    theirs: &[Block],
+    aligned: &[(usize, usize)],
+    theirs_walked: usize,
+) -> Order {
+    let mut pairs: Vec<(usize, usize)> = aligned.to_vec();
+    let mut ours_used = vec![false; ours.len()];
+    let mut theirs_used = vec![false; theirs.len()];
+    for (one, other) in aligned {
+        if let Some(used) = ours_used.get_mut(*one) {
+            *used = true;
+        }
+        if let Some(used) = theirs_used.get_mut(*other) {
+            *used = true;
+        }
+    }
+
+    // The reference's leftovers by kind and words, in its own order: the first one standing
+    // with the same text is the counterpart of ours in the alignment's absence.
+    let mut waiting: BTreeMap<(u8, String), std::collections::VecDeque<usize>> = BTreeMap::new();
+    for (index, block) in theirs.iter().enumerate() {
+        if theirs_used[index] {
+            continue;
+        }
+        waiting
+            .entry((kind_code(block.kind), Key::of(block).text))
+            .or_default()
+            .push_back(index);
+    }
+    for (index, block) in ours.iter().enumerate() {
+        if ours_used[index] {
+            continue;
+        }
+        let key = (kind_code(block.kind), Key::of(block).text);
+        if let Some(other) = waiting.get_mut(&key).and_then(|queue| queue.pop_front()) {
+            pairs.push((index, other));
+        }
+    }
+    pairs.sort_unstable();
+    // Our side is read in the order our own body tree gives it: that is this reading's
+    // order, and re-ranking it by boxes would replace the reading with the geometry.
+    // The reference's side is read in its tree's order too, except for the blocks the
+    // tree never reached, which take the place their own boxes name (see
+    // [`display_ranks`]): `blocks_with_walked` leaves those at the end so the alignment
+    // still sees them, but "after every page" is the comparator's claim, not the document's,
+    // and C150 measured 96–100% of the discordant pairs over most documents coming
+    // from it.
+    let theirs_ranks = display_ranks(theirs, theirs_walked);
+    let ranked: Vec<(usize, usize)> = pairs
+        .iter()
+        .map(|(one, other)| (*one, theirs_ranks[*other]))
+        .collect();
+    Order::of(&ranked)
+}
+
+/// The order the score reads one reading's blocks in, as a rank per block index.
+///
+/// The blocks the body and furniture trees reached keep the tree's own order: that is
+/// the reading order the document states, and on a two-column page it is not the order
+/// the boxes would give. The blocks the tree never reached — a figure's axis label, a
+/// caption inside a picture group — have no position in the tree at all, and taking the
+/// place their own box names is the least the comparison can say about where the
+/// document put them; leaving them after every page says something the document never
+/// did (C150). Insertion goes after an equal place, so the reference's own array order
+/// survives where two items share a box, and a block with no box stays at the end.
+fn display_ranks(blocks: &[Block], walked: usize) -> Vec<usize> {
+    // The truncation to `MAX_BLOCKS` cuts the walk's own tail after the count is taken,
+    // so the count is clamped to what this slice still holds.
+    let walked = walked.min(blocks.len());
+    let mut order: Vec<usize> = (0..walked).collect();
+    for index in walked..blocks.len() {
+        let Some(key) = place_key(&blocks[index]) else {
+            order.push(index);
+            continue;
+        };
+        let at = order
+            .iter()
+            .position(|other| place_key(&blocks[*other]).is_some_and(|other| other > key));
+        match at {
+            Some(at) => order.insert(at, index),
+            None => order.push(index),
+        }
+    }
+    let mut ranks = vec![0usize; blocks.len()];
+    for (rank, index) in order.into_iter().enumerate() {
+        ranks[index] = rank;
+    }
+    ranks
+}
+
+/// A [`Kind`] as a sortable key, for grouping leftovers by kind.
+fn kind_code(kind: Kind) -> u8 {
+    match kind {
+        Kind::Text => 0,
+        Kind::Table => 1,
+        Kind::Picture => 2,
     }
 }
 
@@ -712,6 +1195,47 @@ fn document_name(input: &str) -> Option<String> {
 /// reduces each document to the same numbers to hold it against that file. One reduction,
 /// one rule ([`Numbers::worse_than`]) and one floor ([`Numbers::below_placed_floor`]) is the
 /// only way the panel and the ratchet can be guaranteed to mean the same thing.
+/// The share a document with no order to disagree about scores — what a memory written
+/// before the reading order was remembered says.
+fn agreed_order() -> f64 {
+    1.0
+}
+
+/// Of the rows only ours, how many hold words that stand wholly inside one item of the
+/// reference's — even one already paired with another row.
+///
+/// The *boundary*, not the reading. C50 measured 83 of 289 such rows by hand on three
+/// documents: the reference holds a bibliography entry as one 149-character item and we hold
+/// pieces of it as three blocks, which is the same words with the item's edge in another
+/// place. Nothing here is a verdict — the row is still only ours — but a refusal can say
+/// whether its cost is a boundary to move or words the reference has none of, which are
+/// argued differently.
+///
+/// A piece has to be longer than a label (twelve characters): `i3` or `(a)` lies inside
+/// almost any item, and C50 counted those apart.
+fn pieces_of_reference_items(rows: &[Row]) -> usize {
+    fn anchor(text: &str) -> String {
+        text.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(|c| c.to_lowercase())
+            .collect()
+    }
+    let reference: Vec<String> = rows
+        .iter()
+        .flat_map(|row| row.theirs.iter())
+        .map(|block| anchor(&block.text))
+        .collect();
+    rows.iter()
+        .filter(|row| row.verdict == Verdict::OursOnly)
+        .filter(|row| {
+            row.ours.first().is_some_and(|block| {
+                let piece = anchor(&block.text);
+                piece.chars().count() > 12 && reference.iter().any(|item| item.contains(&piece))
+            })
+        })
+        .count()
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Numbers {
@@ -721,6 +1245,12 @@ pub struct Numbers {
     pub differs: usize,
     pub contained: usize,
     pub ours_only: usize,
+    /// Of the rows only ours, the ones whose words stand wholly inside one item of the
+    /// reference's ([`pieces_of_reference_items`]): the boundary in another place rather
+    /// than words we read and the reference has none of. Reported with the refusal, never
+    /// ratcheted — it is a share of `ours_only`, which is.
+    #[serde(default)]
+    pub inside_ours: usize,
     pub theirs_only: usize,
     /// Rows that stand for a *place* rather than for a comparison: the reference's items
     /// with no letters in them at all that our reading has no block for. Counted apart
@@ -738,6 +1268,73 @@ pub struct Numbers {
     /// Share of the reference's alphanumeric characters our reading also holds — the
     /// golden suite's own figure, so the two cannot drift apart.
     pub agreement: f64,
+    /// Share of the blocks both readings have that they put in the same relative order
+    /// ([`Summary::order`]). A document with fewer than two matched blocks has no order to
+    /// disagree about and scores 1, so the share means nothing without the pair count.
+    #[serde(default = "agreed_order")]
+    pub order: f64,
+    /// The block pairs the share above is a share of. Held to a figure only from
+    /// [`ORDER_PAIRS_TO_HOLD`] up, and counted rather than inferred because 1.0 is both
+    /// "every pair in order" and "there was nothing to order".
+    #[serde(default)]
+    pub order_pairs: usize,
+    /// The pages each reading published: ours, then the reference's.
+    ///
+    /// Held to the count the baseline remembers **in both directions**. Pages have no
+    /// better direction: one that disappears is text the reading stopped publishing, and
+    /// one that appears is a page it invented, so neither is an improvement to accept
+    /// silently. A deliberate change is argued for by regenerating the baseline, like
+    /// every other reading change. Defaulted, so a baseline written before this row still
+    /// loads; a memory that recorded no page on either side holds none (a document that
+    /// published no pages, or one written before the row existed), which is also why the
+    /// rule starts with the first regeneration rather than refusing every old memory's
+    /// whole corpus as `0 → 14`.
+    #[serde(default)]
+    pub pages_ours: usize,
+    #[serde(default)]
+    pub pages_theirs: usize,
+    /// The AcroForm widgets each reading published, ours then the reference's — the items
+    /// Docling labels `checkbox_*`, which is how a form's boxes travel in its JSON. Held
+    /// exactly in both directions like the page counts: a widget that disappears is a
+    /// field the reading stopped publishing and one that appears is a field it invented,
+    /// so neither is an improvement to accept silently. A memory with no widget on either
+    /// side holds none — every document but `irs_f1040` — so the rule starts at the first
+    /// regeneration rather than refusing an old memory's whole corpus as `0 → 66`.
+    #[serde(default)]
+    pub widgets_ours: usize,
+    #[serde(default)]
+    pub widgets_theirs: usize,
+    /// The items each reading set in a named style, ours then the reference's — Docling's
+    /// `formatting` block, which says bold, italic, underline, strikethrough or script for
+    /// an item. Held exactly in both directions: C98 found the cell uncompared, and the
+    /// reference publishes 515 of them while this reading publishes none, so the accepted
+    /// reading is 0 on our side and a reading that starts to publish styling is argued
+    /// for by regenerating the baseline — the same trade a widget fix is. The reference's
+    /// own count is held so an edited reference has to be argued for too, and a memory
+    /// with no formatted item on either side holds nothing.
+    #[serde(default)]
+    pub formatted_ours: usize,
+    #[serde(default)]
+    pub formatted_theirs: usize,
+    /// The items each reading set as the page's furniture, ours then the reference's:
+    /// Docling's `content_layer`. C111 found the field on every item of both readings and
+    /// held nowhere; this pair is the one cell of that census with values on both sides
+    /// (95 against 104), so it is a comparison rather than a placeholder.
+    #[serde(default)]
+    pub furniture_ours: usize,
+    #[serde(default)]
+    pub furniture_theirs: usize,
+    /// How each label fared, from [`Summary::labels`]: for every label, the reference's
+    /// items carrying it, how many of them this reading answered at all, and how many it
+    /// answered with the same label.
+    ///
+    /// Held per label because no document-level count can see a label swap: a caption
+    /// answered as body text keeps the row, the one-sided counts and the agreement where
+    /// they were — the row already disagreed — so the caption's own recall is the only
+    /// number that moves. C97 measured the shape on the built-in `.doc` reader, whose
+    /// `list_item 0/16` and `section_header 0/3` moved no held count on two documents.
+    #[serde(default)]
+    pub labels: Vec<LabelScore>,
 }
 
 impl Numbers {
@@ -757,6 +1354,7 @@ impl Numbers {
             differs: summary.differs,
             contained: summary.contained,
             ours_only: summary.ours_only,
+            inside_ours: pieces_of_reference_items(&report.rows),
             theirs_only: summary.theirs_only,
             placed: summary.placed,
             placed_items: report
@@ -773,6 +1371,17 @@ impl Numbers {
             placed_page_pictures: report.placed_pages.len(),
             joined: summary.paired_by_position,
             agreement: summary.text_agreement,
+            order: summary.order.score,
+            order_pairs: summary.order.pairs,
+            pages_ours: summary.pages_ours,
+            pages_theirs: summary.pages_theirs,
+            widgets_ours: summary.widgets_ours,
+            widgets_theirs: summary.widgets_theirs,
+            formatted_ours: summary.formatted_ours,
+            formatted_theirs: summary.formatted_theirs,
+            furniture_ours: summary.furniture_ours,
+            furniture_theirs: summary.furniture_theirs,
+            labels: summary.labels.clone(),
         }
     }
 
@@ -783,7 +1392,14 @@ impl Numbers {
     /// it), `ours_only` (a block only we read) and `theirs_only` (a row only the
     /// reference has, which is text we did not read). `agreement` — the golden
     /// suite's own figure, the share of the reference's characters we hold — may
-    /// only rise.
+    /// only rise, and so may the **reading order**, the share of the blocks both
+    /// readings have that they put in the same relative order: the two blocks are
+    /// both read and both agree about their words, and the one thing this ratchet
+    /// could not see before is which of them came first. The order is held only where
+    /// both readings have [`ORDER_PAIRS_TO_HOLD`] pairs or more to compare — a document
+    /// of two blocks scores 0 or 100 and says nothing — and a fall is named with the
+    /// pairs it was measured over, so a score that moved because the pairing changed is
+    /// read as the change it is and argued for in the baseline's diff like any other.
     ///
     /// Nothing else is ratcheted, and that is on purpose: `same`, `contained`,
     /// `notation` and `joined` may move either way while those hold, because a
@@ -812,22 +1428,145 @@ impl Numbers {
     ///
     /// The **items themselves** are a floor ([`Numbers::below_placed_floor`]), and the rate
     /// above is not a substitute for it.
+    ///
+    /// The **page counts** are held exactly, both ours and the reference's: a page the
+    /// reading stops publishing is text that left it and a page it starts publishing is
+    /// one it invented, so neither direction is an improvement and both are named.
     pub fn worse_than(&self, was: &Numbers) -> Vec<String> {
         let mut worse = Vec::new();
-        let mut count = |name: &str, now: usize, before: usize| {
+        // The list is handed in rather than captured: the `ours only` line below is longer
+        // than the counter's own, and the order of the lines is the document's order.
+        let count = |worse: &mut Vec<String>, name: &str, now: usize, before: usize| {
             if now > before {
                 worse.push(format!("{name} {before} → {now}"));
             }
         };
-        count("rows that differ", self.differs, was.differs);
-        count("rows only ours", self.ours_only, was.ours_only);
-        count("rows only the reference", self.theirs_only, was.theirs_only);
+        // A page-like count — pages, form widgets, styled items, furniture — is held in
+        // both directions rather than allowed to rise or fall: `now` is ours and the
+        // reference's, `before` the memory's. A memory with no number on either side holds
+        // nothing, so one written before the row existed does not refuse its whole corpus;
+        // the reference's own count is held too, so an edited reference is argued for.
+        let hold = |worse: &mut Vec<String>,
+                    name: &str,
+                    (ours, theirs): (usize, usize),
+                    (before_ours, before_theirs): (usize, usize)| {
+            if (before_ours > 0 || before_theirs > 0) && ours != before_ours {
+                worse.push(format!(
+                    "{name} read: {before_ours} → {ours} (the reference has {theirs})"
+                ));
+            }
+            if before_theirs > 0 && theirs != before_theirs {
+                worse.push(format!(
+                    "{name} in the reference: {before_theirs} → {theirs}"
+                ));
+            }
+        };
+        count(&mut worse, "rows that differ", self.differs, was.differs);
+        if self.ours_only > was.ours_only {
+            // Say what the extra rows are, when they are the boundary: a run of `ours_only`
+            // that is a piece of one reference item is not words the reference lacks.
+            let mut line = format!("rows only ours {} → {}", was.ours_only, self.ours_only);
+            if self.inside_ours > 0 {
+                line.push_str(&format!(
+                    ", {} of them a piece of one item of the reference's",
+                    self.inside_ours
+                ));
+            }
+            worse.push(line);
+        }
+        count(
+            &mut worse,
+            "rows only the reference",
+            self.theirs_only,
+            was.theirs_only,
+        );
         if self.agreement < was.agreement - AGREEMENT_EPSILON {
             worse.push(format!(
                 "character agreement {:.1}% → {:.1}%",
                 was.agreement * 100.0,
                 self.agreement * 100.0
             ));
+        }
+        // The reading order, held where there is enough of it to measure: the blocks
+        // both readings have, in the order each reading put them. Text agreement can be
+        // perfect and the order wrong — a page read column by column has every word and
+        // the wrong sequence — so the share is ratcheted beside it.
+        if self.order_pairs >= ORDER_PAIRS_TO_HOLD
+            && was.order_pairs >= ORDER_PAIRS_TO_HOLD
+            && self.order < was.order - ORDER_EPSILON
+        {
+            worse.push(format!(
+                "reading order {:.prec$}% → {:.prec$}% over {} matched block(s)",
+                was.order * 100.0,
+                self.order * 100.0,
+                self.order_pairs,
+                prec = ORDER_DECIMALS
+            ));
+        }
+        // Pages have no better direction: a page lost is text gone and a page gained is a
+        // page the reading invented.
+        hold(
+            &mut worse,
+            "pages",
+            (self.pages_ours, self.pages_theirs),
+            (was.pages_ours, was.pages_theirs),
+        );
+        // Form widgets are the page rule's twin, and C98 found them unheld: `irs_f1040`
+        // is the corpus's only AcroForm, 51 reference widgets against our 66. A widget the
+        // reading stops publishing is a field gone and one it starts publishing is a field
+        // it invented, so neither direction is ours to accept silently.
+        hold(
+            &mut worse,
+            "form widgets",
+            (self.widgets_ours, self.widgets_theirs),
+            (was.widgets_ours, was.widgets_theirs),
+        );
+        // Styled items are the third cell of the same kind: C98 found that neither side's
+        // bold, italic, underline, strikethrough or script is compared. The reference
+        // publishes 515 of them and this reading publishes none, so the accepted reading is
+        // 0 on our side; a reading that starts to emit styling is a deliberate
+        // regeneration, exactly as a widget fix is.
+        hold(
+            &mut worse,
+            "styled items",
+            (self.formatted_ours, self.formatted_theirs),
+            (was.formatted_ours, was.formatted_theirs),
+        );
+        // Furniture is the fourth: C111 found `content_layer` on every item of both
+        // readings and compared nowhere. Unlike the widgets and the styling it is content
+        // on both sides — 95 against the reference's 104 — and it moves with a real reading
+        // decision: a header this reading stops calling furniture has moved into the body,
+        // and a body line it starts calling furniture has been claimed for the page.
+        hold(
+            &mut worse,
+            "furniture",
+            (self.furniture_ours, self.furniture_theirs),
+            (was.furniture_ours, was.furniture_theirs),
+        );
+        // The labels, label by label: `answered` is how many of the reference's items
+        // carrying the label stand on a row this reading answered at all, `agreed` how many
+        // it answered with the same label. A fall is an item that went unread or one this
+        // reading renamed, and only the label's own pair of counts sees it — the row it
+        // sits on was already one that differs. Only the labels the memory knows are held:
+        // a label it does not have has nothing to fall from, and one that rises is a reading
+        // that answered more.
+        for before in &was.labels {
+            let now = self.labels.iter().find(|score| score.label == before.label);
+            let (answered, agreed) = now
+                .map(|score| (score.theirs_answered, score.theirs_agreed))
+                .unwrap_or_default();
+            if answered < before.theirs_answered {
+                worse.push(format!(
+                    "{} recall: answered {} → {} of the reference's {}",
+                    before.label, before.theirs_answered, answered, before.theirs
+                ));
+            }
+            if agreed < before.theirs_agreed {
+                worse.push(format!(
+                    "{} recall: agreed {} → {} of the reference's {}",
+                    before.label, before.theirs_agreed, agreed, before.theirs
+                ));
+            }
         }
         if self.placed_items * was.placed < was.placed_items * self.placed {
             worse.push(format!(
@@ -1156,8 +1895,8 @@ fn read(path: &Path) -> Result<Value, String> {
 /// Compare two parsed documents: the rows, what they add up to, and the placed items
 /// grouped by the page they lie on.
 pub fn compare_documents(ours: &Value, reference: &Value) -> (Vec<Row>, Summary, Vec<PlacedPage>) {
-    let mut ours_blocks = blocks(ours);
-    let mut theirs_blocks = blocks(reference);
+    let (mut ours_blocks, _) = blocks_with_walked(ours);
+    let (mut theirs_blocks, theirs_walked) = blocks_with_walked(reference);
 
     let mut summary = Summary::of(&[]);
     summary.truncated = ours_blocks.len().saturating_sub(MAX_BLOCKS)
@@ -1177,15 +1916,25 @@ pub fn compare_documents(ours: &Value, reference: &Value) -> (Vec<Row>, Summary,
     // stand; what it leaves one-sided but *inside* a block of ours is folded onto
     // that block's row; and only the rows still standing alone are joined where
     // they stand in the same place on the same page (see the module note).
-    let (rows, joined_by_position) =
-        pair_by_place(fold_contained(align(&ours_blocks, &theirs_blocks)));
+    let (rows, pairs) = align(&ours_blocks, &theirs_blocks);
+    // Measured from the alignment's own pairs and the blocks it could not pair, not from
+    // the rows: a row a fold or a joining changed still stands for the same two blocks, and
+    // the order question is about where those blocks stood in each reading.
+    let order = matched_order(&ours_blocks, &theirs_blocks, &pairs, theirs_walked);
+    let (rows, joined_by_position) = pair_by_place(fold_contained(pair_identical_tables(rows)));
+    // A note is not a line of a page: the two readings may put its text in different places,
+    // so a note still unanswered on one side is paired with the other side's note of the same
+    // words, wherever the two stand (C179).
+    let rows = pair_notes(rows);
     // Last, so that it speaks only for what nothing else claimed: an item with no
     // letters in it is answered by the words, by the fold or by the boxes where any of
     // them can, and is *placed* only where none of them can.
     let mut rows = place_letterless(rows);
-    // The per-page picture is taken from the rows *before* they are cut to `MAX_ROWS`:
-    // a page's leader pattern is a fact about the document, not about how many rows the
-    // panel had room to list, so a long form's page is whole even where its rows are not.
+    // The measurements are taken from the rows *before* they are cut to `MAX_ROWS`: what a
+    // label cost or what no row answers is a fact about the comparison, not about how many
+    // rows the panel had room to list — and the per-page picture is taken the same way.
+    let labels = label_scores(&rows);
+    let missing = missing_labels(&rows);
     let placed_pages = placed_pages(&rows);
     if rows.len() > MAX_ROWS {
         summary.truncated += rows.len() - MAX_ROWS;
@@ -1202,10 +1951,71 @@ pub fn compare_documents(ours: &Value, reference: &Value) -> (Vec<Row>, Summary,
     counted.pages_theirs = reference["pages"]
         .as_object()
         .map_or(0, serde_json::Map::len);
+    counted.widgets_ours = widgets(ours);
+    counted.widgets_theirs = widgets(reference);
+    counted.formatted_ours = formatted(ours);
+    counted.formatted_theirs = formatted(reference);
+    counted.furniture_ours = furniture(ours);
+    counted.furniture_theirs = furniture(reference);
     counted.notes = page_notes(ours, reference);
     counted.truncated += summary.truncated;
     counted.notes.extend(summary.notes);
+    counted.labels = labels;
+    counted.order = order;
+    counted.missing = missing;
     (rows, counted, placed_pages)
+}
+
+/// How many of a reading's text items a predicate keeps.
+///
+/// Each count below is a reading the block rows cannot carry — a form's box, a styled run,
+/// a page's header — so each walks the same `texts` array and keeps its own predicate. The
+/// walk lives here so the three cannot drift apart, and so a document with no `texts` at
+/// all reads as zero on every one of them.
+fn count_texts(document: &Value, keep: impl Fn(&Value) -> bool) -> usize {
+    document
+        .get("texts")
+        .and_then(Value::as_array)
+        .map_or(0, |items| items.iter().filter(|item| keep(item)).count())
+}
+
+/// How many AcroForm widgets a reading publishes: the items Docling labels `checkbox_*`.
+///
+/// They are form fields, not text, and no row in the comparison counts them: a box the
+/// reading stops emitting leaves the rows without moving any count that says why.
+fn widgets(document: &Value) -> usize {
+    count_texts(document, |item| {
+        item.get("label")
+            .and_then(Value::as_str)
+            .is_some_and(|label| label.starts_with("checkbox"))
+    })
+}
+
+/// How many items a reading set in a named style: the ones carrying Docling's
+/// `formatting` block (bold, italic, underline, strikethrough, script).
+///
+/// They are a reading of the page's type, not of its words, and no row in the comparison
+/// counts them: a run that stops being read as bold leaves the rows without moving any
+/// count that says why.
+fn formatted(document: &Value) -> usize {
+    count_texts(document, |item| {
+        item.get("formatting")
+            .is_some_and(|format| !format.is_null())
+    })
+}
+
+/// How many items a reading set as the page's furniture: the items whose `content_layer`
+/// says so.
+///
+/// C111 found the field carried a value on every item of both readings and compared
+/// nowhere. Furniture is where a page's header, its footer and its page number sit apart
+/// from the body, so the count is a reading of what belongs to the page rather than to the
+/// text — 95 of ours against the reference's 104.
+fn furniture(document: &Value) -> usize {
+    count_texts(document, |item| {
+        item.get("content_layer")
+            .is_some_and(|layer| layer == "furniture")
+    })
 }
 
 /// The blocks of a document, in the order its own body tree puts them.
@@ -1214,7 +2024,16 @@ pub fn compare_documents(ours: &Value, reference: &Value) -> (Vec<Row>, Summary,
 /// into the array it names. A block no tree mentions is appended at the end:
 /// comparing what the body forgot is still comparing it, and dropping it would
 /// make the two sides disagree for a reason that is not in the documents.
+#[cfg(test)]
 fn blocks(document: &Value) -> Vec<Block> {
+    blocks_with_walked(document).0
+}
+
+/// The blocks, and how many of them the body and furniture trees reached.
+///
+/// The count is what tells the order score which blocks have a position in the reading
+/// and which were only compared because `blocks()` keeps them (see [`display_ranks`]).
+fn blocks_with_walked(document: &Value) -> (Vec<Block>, usize) {
     let mut out = Vec::new();
     let mut seen = vec![
         false;
@@ -1235,7 +2054,9 @@ fn blocks(document: &Value) -> Vec<Block> {
     for group in ["body", "furniture"] {
         walk(document, &document[group]["children"], &mut out, &mut seen);
     }
-    // Anything the tree did not reach, in array order.
+    let walked = out.len();
+    // Anything the tree did not reach, in array order: the alignment is offered all of
+    // it, and the order score reads it where its boxes say (see `display_ranks`).
     let mut index = 0usize;
     for (kind, key) in [
         (Kind::Text, "texts"),
@@ -1250,7 +2071,13 @@ fn blocks(document: &Value) -> Vec<Block> {
             }
         }
     }
-    out
+    (out, walked)
+}
+
+/// A block's place as a sort key: its page, then its top edge, then its left.
+fn place_key(block: &Block) -> Option<(i64, f64, f64)> {
+    let place = block.place?;
+    Some((place.page, place.top, place.left))
 }
 
 /// Walk a children list in order, descending into nested groups where they
@@ -1566,7 +2393,11 @@ fn page_size(document: &Value, page: i64) -> Option<(f64, f64)> {
 /// reworded past recognition (or replaced by something else entirely) shows up as
 /// one row a side rather than dragging the rest of the document out of line, and
 /// the boxes decide which of two pairings the words cannot tell apart is taken.
-fn align(ours: &[Block], theirs: &[Block]) -> Vec<Row> {
+///
+/// Answers the rows and the pairs of block positions they were formed from: the pairs are
+/// what [`matched_order`] measures the order score over, which the rows themselves cannot
+/// say — a row knows its blocks, not where in each reading they stood.
+fn align(ours: &[Block], theirs: &[Block]) -> (Vec<Row>, Vec<(usize, usize)>) {
     let ours_keys: Vec<Key> = ours.iter().map(Key::of).collect();
     let theirs_keys: Vec<Key> = theirs.iter().map(Key::of).collect();
     let (n, m) = (ours.len(), theirs.len());
@@ -1622,10 +2453,12 @@ fn align(ours: &[Block], theirs: &[Block]) -> Vec<Row> {
     }
 
     let mut rows = Vec::with_capacity(n + m);
+    let mut pairs = Vec::new();
     let (mut i, mut j) = (n, m);
     while i > 0 || j > 0 {
         if i > 0 && j > 0 && paired[i][j] {
             rows.push(row_for(&ours[i - 1..i], &theirs[j - 1..j]));
+            pairs.push((i - 1, j - 1));
             i -= 1;
             j -= 1;
         } else if i > 0 && j > 0 && grouped[i][j] > 0 {
@@ -1646,7 +2479,9 @@ fn align(ours: &[Block], theirs: &[Block]) -> Vec<Row> {
         }
     }
     rows.reverse();
-    rows
+    // Ascending in both readings, which is the order the walk saw the pairs in.
+    pairs.reverse();
+    (rows, pairs)
 }
 
 /// For one block of ours, how many reference items each position of the
@@ -2156,6 +2991,75 @@ fn pair_by_place(rows: Vec<Row>) -> (Vec<Row>, usize) {
     (out, count)
 }
 
+/// Pair the tables that stand alone on both sides with the same grid.
+///
+/// Docling's body tree does not always reach the tables it publishes: `calibre_demo`'s
+/// body names three texts, its groups reach 57 items, and five of its six tables are
+/// named nowhere. [`blocks`] appends what the tree did not reach after everything it
+/// did, in array order — texts first, then tables — so those tables stand at the very
+/// end of the reference's order while ours stand beside the paragraph that introduces
+/// them. The alignment may not cross, so it cannot bring the two together, and the
+/// comparison reported six tables read and six missed on a document whose grids are
+/// identical. Two blocks of kind table carrying the same words are that table, and
+/// nothing else claims either: pair them where they stand.
+fn pair_identical_tables(rows: Vec<Row>) -> Vec<Row> {
+    let mut alone_ours: Vec<(usize, String)> = Vec::new();
+    let mut alone_theirs: Vec<(usize, String)> = Vec::new();
+    for (index, row) in rows.iter().enumerate() {
+        match (row.ours.as_slice(), row.theirs.as_slice()) {
+            ([block], []) if block.kind == Kind::Table => {
+                let text = Key::of(block).text;
+                if !text.is_empty() {
+                    alone_ours.push((index, text));
+                }
+            }
+            ([], [block]) if block.kind == Kind::Table => {
+                let text = Key::of(block).text;
+                if !text.is_empty() {
+                    alone_theirs.push((index, text));
+                }
+            }
+            _ => {}
+        }
+    }
+    if alone_ours.is_empty() || alone_theirs.is_empty() {
+        return rows;
+    }
+    // Each table of ours takes the first table of the reference's with its words,
+    // in order, so a document that repeats a grid pairs it with the one beside it.
+    let mut joined: Vec<(usize, Row)> = Vec::new();
+    let mut spent = vec![false; rows.len()];
+    for (ours_at, text) in &alone_ours {
+        let Some(position) = alone_theirs.iter().position(|(_, other)| other == text) else {
+            continue;
+        };
+        let (theirs_at, _) = alone_theirs.remove(position);
+        joined.push((
+            (*ours_at).min(theirs_at),
+            row_for(&rows[*ours_at].ours, &rows[theirs_at].theirs),
+        ));
+        spent[*ours_at] = true;
+        spent[theirs_at] = true;
+    }
+    if joined.is_empty() {
+        return rows;
+    }
+    joined.sort_by_key(|(at, _)| *at);
+    let mut joined = joined.into_iter().peekable();
+    let mut out = Vec::with_capacity(rows.len());
+    for (index, row) in rows.into_iter().enumerate() {
+        while matches!(joined.peek(), Some((at, _)) if *at == index) {
+            if let Some((_, row)) = joined.next() {
+                out.push(row);
+            }
+        }
+        if !spent[index] {
+            out.push(row);
+        }
+    }
+    out
+}
+
 /// Place the reference's items that carry nothing to compare and that nothing of ours
 /// lies along, so that a form's dotted leaders are answered instead of listed.
 ///
@@ -2636,6 +3540,63 @@ fn anchor_and_ends(text: &str) -> (String, Vec<usize>) {
 fn contained_in(ours: &Block, ours_key: &Key, theirs: &Block, theirs_key: &Key) -> bool {
     words_contained(ours, ours_key, theirs, theirs_key)
         || (comparable(ours, theirs) && letterless_in_place(ours, theirs, theirs_key))
+}
+
+/// Pair a note of ours with the reference's note of the same words.
+///
+/// A `.docx` writes its notes in parts of their own, and the two readings disagree about where
+/// that text belongs in the document: this project reads each note at its mark, and Docling
+/// lists the notes among its items. A note paired by position answers nothing, so the pairing
+/// is by the words — the same text is the same note — and the row keeps the reference's place.
+/// Only a note is paired this way: for any other item the same words in two places are a
+/// repetition, and pairing them would say the two readings agree about a line they do not.
+fn pair_notes(rows: Vec<Row>) -> Vec<Row> {
+    let is_note = |label: &str| label == "footnote";
+    // Where each unanswered note of ours stands, by its words.
+    let mut loose: std::collections::BTreeMap<String, Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for (index, row) in rows.iter().enumerate() {
+        if row.verdict != Verdict::OursOnly || !row.theirs.is_empty() {
+            continue;
+        }
+        if let [block] = row.ours.as_slice() {
+            if is_note(&block.label) {
+                loose.entry(block.text.clone()).or_default().push(index);
+            }
+        }
+    }
+    if loose.is_empty() {
+        return rows;
+    }
+    let mut partner: Vec<Option<usize>> = vec![None; rows.len()];
+    let mut taken = vec![false; rows.len()];
+    for (index, row) in rows.iter().enumerate() {
+        if row.verdict != Verdict::TheirsOnly || !row.ours.is_empty() {
+            continue;
+        }
+        if let [item] = row.theirs.as_slice() {
+            if !is_note(&item.label) {
+                continue;
+            }
+            if let Some(other) = loose.get_mut(&item.text).and_then(|at| at.pop()) {
+                partner[index] = Some(other);
+                taken[other] = true;
+            }
+        }
+    }
+    let ours_at: Vec<Vec<Block>> = rows.iter().map(|row| row.ours.clone()).collect();
+    let mut out: Vec<Row> = Vec::with_capacity(rows.len());
+    for (index, mut row) in rows.into_iter().enumerate() {
+        if taken[index] {
+            continue;
+        }
+        if let Some(other) = partner[index] {
+            row.ours = ours_at[other].clone();
+            row.verdict = Verdict::Same;
+        }
+        out.push(row);
+    }
+    out
 }
 
 /// Whether the reference's item lies inside ours by its *words*: its letters, in
@@ -3220,6 +4181,37 @@ mod tests {
         rows.iter().map(|row| row.verdict).collect()
     }
 
+    /// A note is read at its mark by this project and listed among its items by Docling, so
+    /// the same note stands in two different places in the two readings. It is paired by its
+    /// words, not by its position (C179): the row keeps the reference's place and says the two
+    /// agree about the note's text.
+    #[test]
+    fn a_note_is_paired_by_its_words_where_it_stands() {
+        let ours = document(&[
+            text("paragraph", "The body."),
+            text("footnote", "The note."),
+        ]);
+        let theirs = document(&[
+            text("footnote", "The note."),
+            text("paragraph", "The body."),
+        ]);
+        let rows = rows(&ours, &theirs);
+        // One row holds the note, and both readings are on it: the words paired the two, and
+        // the row took the reference's place — the first row — rather than ours (the last).
+        let note_rows: Vec<&Row> = rows
+            .iter()
+            .filter(|row| {
+                row.ours
+                    .iter()
+                    .chain(&row.theirs)
+                    .any(|block| block.label == "footnote")
+            })
+            .collect();
+        assert_eq!(note_rows.len(), 1, "{rows:#?}");
+        assert_eq!(note_rows[0].verdict, Verdict::Same, "{rows:#?}");
+        assert_eq!((note_rows[0].ours.len(), note_rows[0].theirs.len()), (1, 1));
+    }
+
     #[test]
     fn two_readings_of_the_same_document_agree_row_for_row() {
         let ours = document(&[
@@ -3241,6 +4233,148 @@ mod tests {
         assert_eq!(compared.same, 4);
         assert_eq!(compared.differs, 0);
         assert_eq!(compared.text_agreement, 1.0);
+        // Every label the two readings share is met with its own label, so there is no
+        // label recall or precision to complain about, and the blocks are in order.
+        assert!(compared
+            .labels
+            .iter()
+            .all(|score| score.theirs == score.theirs_agreed && score.ours == score.ours_agreed));
+        assert_eq!(compared.order.score, 1.0);
+        assert!(compared.missing.is_empty());
+    }
+
+    #[test]
+    fn a_caption_read_as_body_text_is_a_label_recall_and_not_a_row_count() {
+        // The shape of the PDF defect: we read the caption's words inside a body block, so
+        // the panel has one row that disagrees about the label — and the measurement says
+        // which label lost the block. Both the caption and the form's checkbox are
+        // *answered* (their words stand inside ours) and neither is agreed: the caption is
+        // read as body text, and no checkbox item is written at all.
+        let ours = document(&[json!({
+            "label": "paragraph",
+            "text": "Single Figure 1. A caption spliced into the column text.",
+        })]);
+        let reference = document(&[
+            json!({"label": "caption", "text": "Figure 1. A caption spliced into the column text."}),
+            json!({"label": "checkbox_unselected", "text": "Single"}),
+        ]);
+        let compared = summary(&ours, &reference);
+        let score = |label: &str| {
+            compared
+                .labels
+                .iter()
+                .find(|score| score.label == label)
+                .unwrap_or_else(|| panic!("no {label} among {:#?}", compared.labels))
+                .clone()
+        };
+
+        let caption = score("caption");
+        assert_eq!(
+            (
+                caption.theirs,
+                caption.theirs_answered,
+                caption.theirs_agreed
+            ),
+            (1, 1, 0),
+            "{caption:#?}"
+        );
+        assert_eq!(caption.recall(), Some(0.0));
+        let text = score("text");
+        assert_eq!(
+            (text.ours, text.ours_answered, text.ours_agreed),
+            (1, 1, 0),
+            "{text:#?}"
+        );
+        assert_eq!(text.precision(), Some(0.0));
+        let checkbox = score("checkbox_unselected");
+        assert_eq!(
+            (
+                checkbox.theirs,
+                checkbox.theirs_answered,
+                checkbox.theirs_agreed
+            ),
+            (1, 1, 0),
+            "{checkbox:#?}"
+        );
+        assert_eq!(checkbox.recall(), Some(0.0));
+        // Read as something else, not lost: nothing here is a row with no block of ours.
+        assert!(compared.missing.is_empty(), "{:#?}", compared.missing);
+    }
+
+    #[test]
+    fn the_reference_items_no_row_answers_are_counted_by_label_with_a_sample() {
+        // Text we really do not have: each item stands on a row with no block of ours, and
+        // the group carries the reference's own label and an opening of the first item, so
+        // "51 checkboxes" can be read as a census rather than counted by hand.
+        let ours = document(&[json!({
+            "label": "paragraph",
+            "text": "something else entirely",
+        })]);
+        let reference = document(&[
+            json!({"label": "caption", "text": "Figure 9. A drawing nobody read."}),
+            json!({"label": "caption", "text": "Figure 10. Another drawing nobody read."}),
+            json!({"label": "checkbox_unselected", "text": "Married filing jointly"}),
+        ]);
+        let compared = summary(&ours, &reference);
+        assert_eq!(compared.theirs_only, 3, "{:#?}", compared.rows);
+        assert_eq!(
+            compared
+                .missing
+                .iter()
+                .map(|group| (group.label.as_str(), group.items))
+                .collect::<Vec<_>>(),
+            vec![("caption", 2), ("checkbox_unselected", 1)]
+        );
+        assert!(
+            compared.missing[0].samples[0].starts_with("Figure 9."),
+            "{:#?}",
+            compared.missing[0]
+        );
+    }
+
+    #[test]
+    fn a_reference_item_with_no_letters_is_counted_apart_from_the_text_we_missed() {
+        // A place, not prose: Docling writes an empty item beside a picture or a rule, and a
+        // census that counted it with the prose would say a reading failed to read nothing.
+        // The item still counts — the row is the reference's own — and is named as bare.
+        let ours = document(&[json!({
+            "label": "paragraph",
+            "text": "something else entirely",
+        })]);
+        let reference = document(&[
+            json!({"label": "text", "text": ""}),
+            json!({"label": "text", "text": "words nobody read"}),
+        ]);
+        let compared = summary(&ours, &reference);
+        let text = compared
+            .missing
+            .iter()
+            .find(|group| group.label == "text")
+            .expect("the body text of the reference is in the census");
+        assert_eq!((text.items, text.letterless), (2, 1), "{text:#?}");
+    }
+
+    #[test]
+    fn the_order_score_sees_two_blocks_both_readings_have_in_the_other_order() {
+        // The sequence alignment cannot pair both of two blocks in opposite orders — its
+        // pairs do not cross — so the swap arrives as one one-sided row a side, which is
+        // not an order measurement. The leftovers are matched by their words for the score:
+        // both blocks are held by both readings, and they are in the other order.
+        let word = |text: &str| json!({ "label": "paragraph", "text": text });
+        let ours = document(&[word("alpha one"), word("beta two"), word("gamma three")]);
+        let reference = document(&[word("beta two"), word("alpha one"), word("gamma three")]);
+        let compared = summary(&ours, &reference);
+        assert!(compared.order.pairs >= 3, "{:#?}", compared.order);
+        assert!(compared.order.out_of_order >= 1, "{:#?}", compared.order);
+        assert!(compared.order.score < 1.0, "{:#?}", compared.order);
+
+        // The control: the same blocks in the same order are every pair in order, so the
+        // score is a share of a count rather than a constant.
+        let same = summary(&ours, &ours);
+        assert_eq!(same.order.pairs, 3, "{:#?}", same.order);
+        assert_eq!(same.order.out_of_order, 0, "{:#?}", same.order);
+        assert_eq!(same.order.score, 1.0);
+        assert_eq!(same.order.in_order, 3, "{:#?}", same.order);
     }
 
     #[test]
@@ -3258,6 +4392,35 @@ mod tests {
             vec![Kind::Text, Kind::Table, Kind::Text]
         );
         assert_eq!(blocks[1].text, "x");
+    }
+
+    #[test]
+    fn a_table_the_reference_tree_leaves_out_pairs_with_its_grid() {
+        // Docling publishes `calibre_demo`'s six grids and its body tree names none of
+        // them, so they are appended after every paragraph of the reference and the
+        // alignment, which may not cross, never reaches the table read in place. The
+        // same words are the same table whatever order the tree put it in.
+        let ours = blocks(&document(&[
+            table(&[&["a", "b"], &["c", "d"]]),
+            text("paragraph", "end"),
+        ]));
+        let theirs = blocks(&document(&[
+            text("text", "end"),
+            table(&[&["a", "b"], &["c", "d"]]),
+        ]));
+        let rows = vec![row_for(&ours[..1], &[]), row_for(&[], &theirs[1..2])];
+        let paired = pair_identical_tables(rows);
+        assert_eq!(paired.len(), 1, "{paired:#?}");
+        assert_eq!(paired[0].verdict, Verdict::Same, "{paired:#?}");
+    }
+
+    #[test]
+    fn two_different_tables_left_alone_stay_one_row_each() {
+        let ours = blocks(&document(&[table(&[&["a", "b"]])]));
+        let theirs = blocks(&document(&[table(&[&["a", "c"]])]));
+        let rows = vec![row_for(&ours[..1], &[]), row_for(&[], &theirs[..1])];
+        let paired = pair_identical_tables(rows);
+        assert_eq!(paired.len(), 2, "{paired:#?}");
     }
 
     #[test]
@@ -3883,6 +5046,77 @@ mod tests {
         assert!(note.contains("paired by position"), "{note}");
         assert!(note.contains("page 1"), "{note}");
         assert_eq!(rows[1].note, None, "the paired row says nothing extra");
+    }
+
+    #[test]
+    fn a_block_the_tree_never_reached_is_ranked_where_its_own_box_stands() {
+        // C150: `blocks_with_walked` appends what the tree never reached, so the order
+        // score read those blocks as standing after every page. Their boxes are all the
+        // document states about them, and `display_ranks` is what puts each one back.
+        let first = [50.0, 40.0, 300.0, 60.0];
+        let middle = [50.0, 200.0, 300.0, 220.0];
+        let last = [50.0, 400.0, 300.0, 420.0];
+        let doc = document(&[
+            at(text("text", "One."), 1, first, "TOPLEFT"),
+            at(text("text", "Two."), 1, last, "TOPLEFT"),
+            at(text("text", "Three."), 1, middle, "TOPLEFT"),
+        ]);
+        let read = blocks(&doc);
+
+        // A document the tree reached whole keeps the tree's own order, even where the
+        // boxes would read differently: this is the reading, not the geometry.
+        assert_eq!(display_ranks(&read, 3), vec![0, 1, 2]);
+
+        // Reaching only the first two leaves the third unplaced. Its box stands between
+        // the two the tree did name, so the score reads it there.
+        assert_eq!(display_ranks(&read, 2), vec![0, 2, 1]);
+
+        // A box is not invented: blocks that share one keep the array's order, and a
+        // document whose blocks carry none keeps it too.
+        let same_box = document(&[
+            text("text", "One."),
+            text("text", "Two."),
+            text("text", "Three."),
+        ]);
+        assert_eq!(display_ranks(&blocks(&same_box), 2), vec![0, 1, 2]);
+        let mut no_box = blocks(&same_box);
+        for block in &mut no_box {
+            block.place = None;
+        }
+        assert_eq!(display_ranks(&no_box, 2), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn a_tree_that_forgets_a_block_scores_it_where_the_page_put_it() {
+        // The reference's tree names the first and last lines and never names the middle
+        // one, though it is in the reference's `texts` and carries a box between them.
+        // Our reading puts it between them too, so all three pairs agree.
+        let (first, middle, last) = (
+            [50.0, 40.0, 300.0, 60.0],
+            [50.0, 200.0, 300.0, 220.0],
+            [50.0, 400.0, 300.0, 420.0],
+        );
+        let ours = document(&[
+            at(text("paragraph", "First line."), 1, first, "TOPLEFT"),
+            at(text("paragraph", "Middle line."), 1, middle, "TOPLEFT"),
+            at(text("paragraph", "Last line."), 1, last, "TOPLEFT"),
+        ]);
+        let mut theirs = document(&[
+            at(text("text", "First line."), 1, first, "TOPLEFT"),
+            at(text("text", "Last line."), 1, last, "TOPLEFT"),
+            at(text("text", "Middle line."), 1, middle, "TOPLEFT"),
+        ]);
+        theirs["body"]["children"] = json!([
+            { "$ref": "#/texts/0" },
+            { "$ref": "#/texts/1" }
+        ]);
+
+        // Read at the end, the forgotten middle line crosses the line after it: 2 of 3.
+        // Read where its box stands, nothing crosses.
+        let compared = summary(&ours, &theirs);
+        assert_eq!(compared.order.pairs, 3, "{compared:#?}");
+        assert_eq!(compared.order.out_of_order, 0, "{compared:#?}");
+        assert_eq!(compared.order.score, 1.0);
     }
 
     #[test]
@@ -5718,6 +6952,20 @@ mod tests {
 
     /// The numbers a memory would remember for a document: `lines` lines of a form standing
     /// for `items` of the reference, drawn as two pages, which is the shape the rules read.
+    /// A per-label score with our side at zero: the ratchet reads the reference's pair, and
+    /// the tests here are about that pair.
+    fn label(name: &str, theirs: usize, answered: usize, agreed: usize) -> LabelScore {
+        LabelScore {
+            label: name.to_string(),
+            ours: 0,
+            ours_answered: 0,
+            ours_agreed: 0,
+            theirs,
+            theirs_answered: answered,
+            theirs_agreed: agreed,
+        }
+    }
+
     fn remembered(lines: usize, items: usize) -> Numbers {
         Numbers {
             rows: lines,
@@ -5726,6 +6974,7 @@ mod tests {
             differs: 0,
             contained: 0,
             ours_only: 0,
+            inside_ours: 0,
             theirs_only: 0,
             placed: lines,
             placed_items: items,
@@ -5733,7 +6982,378 @@ mod tests {
             placed_page_pictures: 2,
             joined: 0,
             agreement: 1.0,
+            order: 1.0,
+            order_pairs: 0,
+            pages_ours: 0,
+            pages_theirs: 0,
+            widgets_ours: 0,
+            widgets_theirs: 0,
+            formatted_ours: 0,
+            formatted_theirs: 0,
+            furniture_ours: 0,
+            furniture_theirs: 0,
+            labels: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_row_only_ours_that_lies_inside_a_reference_item_is_counted_apart() {
+        // C50's 83 rows: the reference holds the entry whole and we hold a piece of it as a
+        // block of our own, so the row is only ours by the boundary and not the words.
+        let ours = blocks(&document(&[text(
+            "paragraph",
+            "the middle of the bibliography entry we read on its own",
+        )]));
+        let reference = blocks(&document(&[text(
+            "text",
+            "Author, Title, Venue, 1998. the middle of the bibliography entry we read on its own",
+        )]));
+        let rows = vec![row_for(&ours, &[]), row_for(&[], &reference)];
+        assert_eq!(pieces_of_reference_items(&rows), 1);
+
+        // Words the reference has none of are the other thing, and are not counted here.
+        let ours = blocks(&document(&[text(
+            "paragraph",
+            "a sentence the reference never wrote anywhere in its own reading",
+        )]));
+        let reference = blocks(&document(&[text("text", "something else entirely")]));
+        let rows = vec![row_for(&ours, &[]), row_for(&[], &reference)];
+        assert_eq!(pieces_of_reference_items(&rows), 0);
+    }
+
+    #[test]
+    fn a_label_that_lies_inside_a_reference_item_is_not_a_piece_of_it() {
+        // `i3` and `(a)` lie inside almost any item; C50 counted labels of twelve characters
+        // or fewer apart from the pieces, and so does this.
+        let ours = blocks(&document(&[text("paragraph", "(a)")]));
+        let reference = blocks(&document(&[text("text", "Figure 3 (a) and (b) show it")]));
+        let rows = vec![row_for(&ours, &[]), row_for(&[], &reference)];
+        assert_eq!(pieces_of_reference_items(&rows), 0);
+    }
+
+    #[test]
+    fn a_refusal_of_rows_only_ours_says_how_many_are_a_piece_of_a_reference_item() {
+        // The message C53's precision change is a sibling of: the count is right and does
+        // not say what it is made of.
+        let was = remembered(1, 1);
+        let mut now = remembered(1, 1);
+        assert!(now.worse_than(&was).is_empty());
+
+        now.ours_only = 85;
+        now.inside_ours = 82;
+        let message = now.worse_than(&was);
+        assert_eq!(message.len(), 1, "{message:?}");
+        assert!(
+            message[0].contains(
+                "rows only ours 0 → 85, 82 of them a piece of one item of the reference's"
+            ),
+            "{message:?}"
+        );
+
+        now.inside_ours = 0;
+        assert_eq!(now.worse_than(&was), vec!["rows only ours 0 → 85"]);
+    }
+
+    #[test]
+    fn a_reading_order_that_falls_is_a_regression_and_one_that_rises_is_not() {
+        // `tracemonkey`'s two readings of the same page set: read column by column the
+        // blocks are 84.4% in order and read down the page in rows 95.5%, and every other
+        // count in the ratchet can be blind to it — the words are the same either way.
+        let mut rows_read = remembered(40, 30);
+        rows_read.order = 0.844;
+        rows_read.order_pairs = 168;
+        let mut columns_read = rows_read.clone();
+        columns_read.order = 0.955;
+        assert_eq!(columns_read.worse_than(&rows_read), Vec::<String>::new());
+        let worse = rows_read.worse_than(&columns_read);
+        assert_eq!(worse.len(), 1, "{worse:?}");
+        assert!(
+            worse[0].starts_with("reading order 95.500% → 84.400% over 168 matched block(s)"),
+            "{}",
+            worse[0]
+        );
+        // A document with too few pairs to measure is not held: 0.5 over four pairs is a
+        // document of two blocks either way, and its share says nothing about the reading.
+        let mut short = remembered(4, 3);
+        short.order = 0.5;
+        short.order_pairs = ORDER_PAIRS_TO_HOLD - 1;
+        let mut shorter = short.clone();
+        shorter.order = 0.25;
+        assert_eq!(shorter.worse_than(&short), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_page_count_that_moves_in_either_direction_is_a_regression() {
+        // C98's census: 24 corpus documents publish page counts, and all 24 match the
+        // reference's — but no row in the ratchet saw them. Neither direction is the
+        // improvement direction, so both are held.
+        let mut was = remembered(10, 5);
+        was.pages_ours = 3;
+        was.pages_theirs = 3;
+        assert!(was.clone().worse_than(&was).is_empty());
+
+        // A page the reading stopped publishing is text that left it.
+        let mut lost = was.clone();
+        lost.pages_ours = 2;
+        assert_eq!(
+            lost.worse_than(&was),
+            vec!["pages read: 3 → 2 (the reference has 3)"]
+        );
+
+        // A page it started publishing is a page it invented.
+        let mut gained = was.clone();
+        gained.pages_ours = 4;
+        assert_eq!(
+            gained.worse_than(&was),
+            vec!["pages read: 3 → 4 (the reference has 3)"]
+        );
+
+        // The reference's own count is the other half: a swapped or edited reference is
+        // a different comparison and has to be argued for too.
+        let mut other_reference = was.clone();
+        other_reference.pages_theirs = 4;
+        assert_eq!(
+            other_reference.worse_than(&was),
+            vec!["pages in the reference: 3 → 4"]
+        );
+
+        // A memory that recorded no page holds none — a flow document publishes none on
+        // either side, and a memory written before this row existed must not refuse every
+        // document it has as `0 → 14`.
+        let nothing = remembered(10, 5);
+        let mut pages_now = nothing.clone();
+        pages_now.pages_ours = 14;
+        pages_now.pages_theirs = 14;
+        assert_eq!(pages_now.worse_than(&nothing), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_form_widget_count_that_moves_in_either_direction_is_a_regression() {
+        // C98's census: `irs_f1040` is the corpus's only AcroForm, 51 reference widgets
+        // against our 66, and no row in the ratchet saw either count — a box we stopped
+        // emitting moved no count that said why.
+        let mut was = remembered(10, 5);
+        was.widgets_ours = 66;
+        was.widgets_theirs = 51;
+        assert!(was.clone().worse_than(&was).is_empty());
+
+        // A widget the reading stopped publishing is a field it no longer reads.
+        let mut lost = was.clone();
+        lost.widgets_ours = 65;
+        assert_eq!(
+            lost.worse_than(&was),
+            vec!["form widgets read: 66 → 65 (the reference has 51)"]
+        );
+
+        // One it started publishing is a field it invented.
+        let mut gained = was.clone();
+        gained.widgets_ours = 67;
+        assert_eq!(
+            gained.worse_than(&was),
+            vec!["form widgets read: 66 → 67 (the reference has 51)"]
+        );
+
+        // The reference's own count is the other half: a swapped or edited reference is a
+        // different comparison and has to be argued for too.
+        let mut other_reference = was.clone();
+        other_reference.widgets_theirs = 50;
+        assert_eq!(
+            other_reference.worse_than(&was),
+            vec!["form widgets in the reference: 51 → 50"]
+        );
+
+        // Every other document publishes no widget on either side, and a memory written
+        // before this row existed records none; neither holds anything, so the rule starts
+        // at the first regeneration rather than refusing `0 → 66`.
+        let nothing = remembered(10, 5);
+        let mut widgets_now = nothing.clone();
+        widgets_now.widgets_ours = 3;
+        assert_eq!(widgets_now.worse_than(&nothing), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_styled_item_count_that_moves_in_either_direction_is_a_regression() {
+        // C98's census: the reference publishes styling — bold, italic, underline,
+        // strikethrough, script — on 515 items and this reading publishes none, and no row
+        // saw either count.
+        let mut was = remembered(10, 5);
+        was.formatted_theirs = 515;
+        assert!(was.clone().worse_than(&was).is_empty());
+
+        // A reading that starts to publish styling is a deliberate regeneration, not a
+        // silent improvement: the accepted reading is 0, exactly as a widget fix is a
+        // regeneration.
+        let mut styled = was.clone();
+        styled.formatted_ours = 119;
+        assert_eq!(
+            styled.worse_than(&was),
+            vec!["styled items read: 0 → 119 (the reference has 515)"]
+        );
+
+        // The reference's own count is the other half: an edited reference has to be
+        // argued for.
+        let mut other_reference = was.clone();
+        other_reference.formatted_theirs = 514;
+        assert_eq!(
+            other_reference.worse_than(&was),
+            vec!["styled items in the reference: 515 → 514"]
+        );
+
+        // Every other document has no styled item on either side, and a memory written
+        // before this row existed records none; neither holds anything.
+        let nothing = remembered(10, 5);
+        let mut now = nothing.clone();
+        now.formatted_theirs = 3;
+        assert_eq!(now.worse_than(&nothing), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_furniture_count_that_moves_in_either_direction_is_a_regression() {
+        // C111's census: both readings publish `content_layer` on every item and no row
+        // saw it — 95 furniture items here against the reference's 104.
+        let mut was = remembered(10, 5);
+        was.furniture_ours = 95;
+        was.furniture_theirs = 104;
+        assert!(was.clone().worse_than(&was).is_empty());
+
+        // A header the reading stops calling furniture is a line that moved into the body.
+        let mut header_lost = was.clone();
+        header_lost.furniture_ours = 94;
+        assert_eq!(
+            header_lost.worse_than(&was),
+            vec!["furniture read: 95 → 94 (the reference has 104)"]
+        );
+
+        // One it starts calling furniture is body text claimed for the page.
+        let mut header_invented = was.clone();
+        header_invented.furniture_ours = 96;
+        assert_eq!(
+            header_invented.worse_than(&was),
+            vec!["furniture read: 95 → 96 (the reference has 104)"]
+        );
+
+        // The reference's own count is the other half: an edited reference is argued for.
+        let mut other_reference = was.clone();
+        other_reference.furniture_theirs = 103;
+        assert_eq!(
+            other_reference.worse_than(&was),
+            vec!["furniture in the reference: 104 → 103"]
+        );
+
+        // A memory with no furniture on either side holds none.
+        let nothing = remembered(10, 5);
+        let mut now = nothing.clone();
+        now.furniture_theirs = 8;
+        assert_eq!(now.worse_than(&nothing), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_cells_count_what_each_reading_says_belongs_to_the_page() {
+        // The counts are read from the items, not from the rows: `content_layer` says
+        // whether an item belongs to the page, `label` whether it is a form's box, and a
+        // `formatting` block whether it carries a style. No row can say any of the three,
+        // which is why C98 and C111 found them unheld — and a count that read the wrong key
+        // would leave every rule test above passing.
+        let mut header = text("section_header", "Quarterly report");
+        header["content_layer"] = json!("furniture");
+        let mut body = text("text", "The figures are provisional.");
+        body["content_layer"] = json!("body");
+        let mut page_number = text("page_footer", "1");
+        page_number["content_layer"] = json!("furniture");
+        let mut watermark = text("text", "DRAFT");
+        watermark["content_layer"] = json!("background");
+        let mut boxed = text("checkbox_unselected", "");
+        boxed["content_layer"] = json!("body");
+        let mut bold = text("text", "Headline");
+        bold["content_layer"] = json!("body");
+        bold["formatting"] = json!({ "bold": true });
+        let ours = document(&[header, body, page_number, watermark, boxed, bold]);
+        let reference = document(&[text("text", "The figures are provisional.")]);
+
+        let counted = summary(&ours, &reference);
+        // Two items are the page's furniture, one is a form's box and one carries a style;
+        // the background watermark is neither furniture nor body text.
+        assert_eq!((counted.furniture_ours, counted.furniture_theirs), (2, 0));
+        assert_eq!((counted.widgets_ours, counted.widgets_theirs), (1, 0));
+        assert_eq!((counted.formatted_ours, counted.formatted_theirs), (1, 0));
+    }
+
+    #[test]
+    fn a_label_that_loses_recall_is_a_regression() {
+        // C97's shape: the built-in `.doc` reader answered none of the reference's 16 list
+        // items and none of its 3 headings, and no count the ratchet held moved on two of
+        // the four documents. The label's own pair says it where nothing else does.
+        let mut was = remembered(10, 5);
+        was.labels = vec![label("list_item", 16, 16, 16), label("caption", 3, 3, 2)];
+        assert!(was.clone().worse_than(&was).is_empty());
+
+        // One list item went unanswered: the reading stopped answering it at all.
+        let mut unanswered = was.clone();
+        unanswered.labels[0].theirs_answered = 15;
+        assert_eq!(
+            unanswered.worse_than(&was),
+            vec!["list_item recall: answered 16 → 15 of the reference's 16"]
+        );
+
+        // One caption was answered with another label: answered, not agreed.
+        let mut renamed = was.clone();
+        renamed.labels[1].theirs_agreed = 1;
+        assert_eq!(
+            renamed.worse_than(&was),
+            vec!["caption recall: agreed 2 → 1 of the reference's 3"]
+        );
+
+        // A label that disappears from the reading falls to nothing, both counts named.
+        let mut gone = was.clone();
+        gone.labels.remove(0);
+        assert_eq!(
+            gone.worse_than(&was),
+            vec![
+                "list_item recall: answered 16 → 0 of the reference's 16",
+                "list_item recall: agreed 16 → 0 of the reference's 16",
+            ]
+        );
+
+        // One that answers more is a better reading, and one the memory never knew has
+        // nothing to fall from: only a fall is refused.
+        let mut better = was.clone();
+        better.labels[1].theirs_answered = 3;
+        better.labels[1].theirs_agreed = 3;
+        assert!(better.worse_than(&was).is_empty());
+        let mut newcomer = was.clone();
+        newcomer.labels.push(label("section_header", 4, 4, 4));
+        assert!(newcomer.worse_than(&was).is_empty());
+    }
+
+    #[test]
+    fn a_fall_the_message_would_print_as_the_same_number_is_not_a_regression() {
+        // `irs_f1040` under C51 fell by less than the one-decimal rendering could show, and
+        // the ratchet refused a row that read `96.8% → 96.8%`. The tolerance is one digit of
+        // what the message prints, so a refusal always names two different numbers.
+        let mut was = remembered(40, 30);
+        was.order = 0.968_4;
+        was.order_pairs = 97;
+        let mut dust = was.clone();
+        dust.order = 0.968_395; // 0.000005 = 0.0005 point, under one printed digit
+        assert_eq!(dust.worse_than(&was), Vec::<String>::new());
+        let mut moved = was.clone();
+        moved.order = 0.968_1; // 0.0003 = 0.03 point, a digit the message prints
+        let worse = moved.worse_than(&was);
+        assert_eq!(worse.len(), 1, "{worse:?}");
+        assert!(
+            worse[0].contains("96.840% → 96.810%"),
+            "the refused fall is named: {}",
+            worse[0]
+        );
+    }
+
+    #[test]
+    fn the_order_tolerance_is_the_digit_the_message_prints() {
+        let printed = 10f64.powi(-(ORDER_DECIMALS as i32)) / 100.0;
+        assert!(
+            (ORDER_EPSILON - printed).abs() <= printed * 1e-12,
+            "{ORDER_EPSILON} is not the digit {printed}"
+        );
     }
 
     /// A memory that remembers one document.

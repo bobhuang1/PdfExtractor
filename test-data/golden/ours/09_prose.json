@@ -1,0 +1,153 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "09_prose",
+  "origin": {
+    "mimetype": "image/png",
+    "binary_hash": 2033513087727080953,
+    "filename": "09_prose.png"
+  },
+  "pages": {
+    "1": {
+      "page_no": 1,
+      "size": {
+        "width": 595.1508008671284,
+        "height": 841.8504070330187
+      }
+    }
+  },
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Consulting services for the warehouse audit in October: twelve days on site at the Leeds depot, including travel, storage and the final report.",
+      "text": "Consulting services for the warehouse audit in October: twelve days on site at the Leeds depot, including travel, storage and the final report.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 58.075199116873016,
+            "t": 83.99305657398989,
+            "r": 360.45020278323665,
+            "b": 125.74960469934486,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            143
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Subtotal 1320.00",
+      "text": "Subtotal 1320.00",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 430.5244099821082,
+            "t": 227.98115355797253,
+            "r": 536.5956414269755,
+            "b": 237.5803600235714,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            16
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Travel 45.50",
+      "text": "Travel 45.50",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 460.76191034874455,
+            "t": 251.49920939868971,
+            "r": 536.5956414269755,
+            "b": 261.09841586428854,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/3",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Total due 1365.50",
+      "text": "Total due 1365.50",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 425.24484642602886,
+            "t": 275.01726523940687,
+            "r": 536.5956414269755,
+            "b": 284.6164717050057,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            17
+          ]
+        }
+      ]
+    }
+  ],
+  "tables": [],
+  "pictures": [],
+  "key_value_items": [],
+  "groups": [],
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      },
+      {
+        "$ref": "#/texts/3"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  }
+}

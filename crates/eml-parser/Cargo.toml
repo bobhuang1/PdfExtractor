@@ -1,0 +1,22 @@
+[package]
+name = "pdfextractor-eml-parser"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+pdfextractor-limits = { path = "../limits" }
+# The body of a message is prose: plain text is read by the text reader and an
+# HTML alternative by the HTML reader, so the blocks are the ones those readers
+# already produce.
+pdfextractor-text-parser = { path = "../text-parser" }
+# A picture attachment becomes the `data:` URI a flow reader carries, under a
+# media type the shared picture table names.
+pdfextractor-picture-formats = { path = "../picture-formats" }
+base64.workspace = true
+
+[lints]
+workspace = true

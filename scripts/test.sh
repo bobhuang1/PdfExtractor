@@ -2,7 +2,8 @@
 # Fast local test selection and sharding.
 #
 # The workspace suite is the release gate: it runs every test target in every
-# crate and takes tens of minutes. Day-to-day work does not need all of it. This
+# crate and takes about ten minutes on four cores (C105; it was 39 before the
+# OCR cap below). Day-to-day work does not need all of it. This
 # script reads the files a change touched, walks the workspace's path
 # dependencies backwards, and runs only the crates those files can affect — or
 # splits the selected targets into a shard for parallel terminals.
@@ -11,12 +12,26 @@
 #
 #     scripts/test.sh --full
 #
-# That is `cargo test --workspace --locked`, unchanged. No GitHub Actions are
+# That is `cargo test --workspace --locked`, preceded by `cargo fmt --all
+# --check`. The golden tests name a missing LibreOffice bridge (`PDFE_SOFFICE`),
+# so a legacy `.doc` takes the built-in reader even on a machine that has
+# LibreOffice: CI has none, and a bridge-on run here once hid two defects in
+# that reader while the tag gate failed on them. No GitHub Actions are
 # dispatched or modified by this script.
 set -eo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
+
+# One recognition at a time. Tesseract's OpenMP pool multiplies with the test
+# harness's own: four tests at a time, each recogniser spawning its own threads,
+# leaves four cores thrashing instead of working. Measured on this tree (C105):
+# the corpus-quality suite 1,051.6 s uncapped against 61.9 s capped, the
+# page-range suite 448.6 s against 15.0 s, the OCR integration suite 80.1 s
+# against 22.4 s, and the CLI suite unchanged (149.1 s against 154.0 s). The
+# suite's parallelism belongs to the harness, not inside one recogniser. Set
+# OMP_THREAD_LIMIT to override.
+export OMP_THREAD_LIMIT="${OMP_THREAD_LIMIT:-1}"
 
 usage() {
     cat <<'EOF'
@@ -30,7 +45,13 @@ Modes:
   --changed             Select from changed files (the default).
   --full, --all         Run the explicit full workspace suite:
                         cargo test --workspace --locked
-                        With --shard, split every target instead. The suite's
+                        The gate first runs cargo fmt --all --check. The suite's
+                        golden tests name a missing LibreOffice bridge, so a
+                        legacy .doc takes the built-in reader here as it does
+                        on CI, which has no LibreOffice: a bridge-on run once
+                        hid two defects in that reader that failed the tag.
+                        With --shard, split every target instead; a sharded
+                        run does not run the formatting check. The suite's
                         docling_core_accepts_our_documents fails rather than
                         passing silently when nothing can load docling-core:
                         set DOCLING_PY to a Python with docling-core, or opt
@@ -95,6 +116,9 @@ Output:
   --json                With --list or --explain, print a machine-readable JSON
                         object: changed paths and one record per selected target
                         with package, kind, name, source path, reason and command.
+                        --full's records are the formatting check and the
+                        workspace suite, whose golden tests name a missing
+                        LibreOffice bridge, in the order --list prints them.
   -h, --help            Show this help.
 
 Examples:
@@ -111,8 +135,12 @@ Examples:
   ./scripts/test.sh --self-test             # test the runner itself
 
 A root manifest, Cargo.lock or an unknown path selects the full suite; a change
-under scripts/ selects the test-runner self-tests. README/plan/docs select the
-CLI documentation test; a top-level integration-test file selects that target.
+under scripts/ selects the test-runner self-tests. A change to
+.github/workflows/release.yml, to an action under .github/actions/, to
+scripts/archive_guards_test.py and every --full run also run the archive guard
+check, which reads the release workflow's publishing step and checks that every
+local action it calls resolves and is well formed. README/plan/docs select the CLI documentation
+test; a top-level integration-test file selects that target.
 A test-data fixture selects the targets listed for it in
 scripts/fixture-owners.tsv, or the full suite when it has no owner. A `dir/*`
 row matches every descendant and the directory itself; an extension row such as
@@ -160,10 +188,12 @@ workspace_command_line() {
 }
 
 # The unsharded --full path deliberately avoids cargo metadata. Its JSON form
-# is the one workspace command, described in the same record shape as selected
-# targets from the metadata path.
+# is one record per step --list prints, in that order, described in the same
+# record shape as selected targets from the metadata path: the formatting
+# check, then the workspace suite whose golden tests name a missing LibreOffice
+# bridge.
 emit_workspace_json() {
-    local command
+    local format_command='cargo fmt --all --check' command
     command=$(workspace_command_line)
     command -v python3 >/dev/null 2>&1 \
         || die "JSON output needs python3"
@@ -177,14 +207,21 @@ print(json.dumps({
     "changed_paths": [],
     "targets": [{
         "package": None,
-        "kind": "workspace",
-        "name": "workspace",
+        "kind": "format",
+        "name": "format",
         "source_path": None,
         "reason": "--full",
         "command": sys.argv[2],
+    }, {
+        "package": None,
+        "kind": "workspace",
+        "name": "workspace",
+        "source_path": None,
+        "reason": "--full; the golden tests name a missing LibreOffice bridge",
+        "command": sys.argv[3],
     }],
 }, indent=2))
-' "$BASE" "$command"
+' "$BASE" "$format_command" "$command"
 }
 
 note() {
@@ -243,6 +280,7 @@ EXPLAIN=0
 JSON=0
 SELF_TEST=0
 RUNNER_SELF_TEST=0
+ARCHIVE_GUARDS=0
 TIMINGS_FILE="$ROOT/target/test-runner-timings.tsv"
 FAILED_SPECS_FILE="$ROOT/target/test-runner-failed.tsv"
 FAILED_SPECS=()
@@ -420,15 +458,20 @@ if [[ $MODE == full && -z $SHARD ]]; then
         exit 0
     fi
     if [[ $LIST_ONLY -eq 1 ]]; then
+        printf 'cargo fmt --all --check\n'
         workspace_command_line
         exit 0
     fi
     note "running the explicit full workspace suite"
+    # The oracle is resolved first, so a run that cannot load docling-core stops
+    # before any cargo call.
     if ((NO_RUN)); then
         ensure_docling_oracle 0
     else
         ensure_docling_oracle 1
     fi
+    note "formatting: cargo fmt --all --check"
+    cargo fmt --all --check
     full_args=(test --workspace --locked)
     full_args+=("${CARGO_TEST_OPTIONS[@]}" "${TEST_FILTERS[@]}")
     if ((${#CARGO_TEST_PASSTHROUGH[@]} > 0)); then
@@ -601,6 +644,7 @@ declare -A EXPLICIT_REASONS=()
 declare -A COMMAND_REASONS=()
 declare -A PACKAGE_DEPS=()
 SELF_TEST_REASON=""
+ARCHIVE_GUARDS_REASON=""
 SELECT_ALL_REASON=""
 while IFS=$'\t' read -r kind relative_name first second third; do
     case "$kind" in
@@ -845,8 +889,19 @@ select_path() {
             SELECT_ALL=1
             SELECT_ALL_REASON="broad input $path"
             ;;
+        .github/workflows/*|.github/actions/*)
+            # The archive guards read the release workflow and the local actions
+            # it calls; a change to either is checked by running them rather
+            # than by a cargo target.
+            ARCHIVE_GUARDS=1
+            ARCHIVE_GUARDS_REASON="changed path $path"
+            ;;
         scripts|scripts/*)
             add_runner_self_test "changed path $path"
+            if [[ $path == scripts/archive_guards_test.py ]]; then
+                ARCHIVE_GUARDS=1
+                ARCHIVE_GUARDS_REASON="changed path $path"
+            fi
             ;;
         crates/*)
             if dir=$(dir_from_path "$path"); then
@@ -926,6 +981,10 @@ elif [[ $MODE == changed ]]; then
     fi
 else
     select_all_packages "--full${SHARD:+ --shard $SHARD}"
+    # The suite a tag gate runs includes the archive guards: the publishing
+    # step is shell, so no cargo target would otherwise read it.
+    ARCHIVE_GUARDS=1
+    ARCHIVE_GUARDS_REASON="--full"
 fi
 
 if [[ $EXPLAIN -eq 1 && $JSON -eq 0 ]]; then
@@ -1717,19 +1776,28 @@ if ((JSON)); then
     exit 0
 fi
 
+if [[ $LIST_ONLY -eq 1 ]]; then
+    for spec in "${RUN_SPECS[@]}"; do
+        command_line "$spec"
+    done
+    exit 0
+fi
+
+# The archive guards read the release workflow, so they run with the full
+# suite and whenever the workflow or their own script changes. They are not a
+# cargo target, so they are run here rather than through RUN_SPECS. A sharded
+# run keeps them in its first shard.
+if ((ARCHIVE_GUARDS)) && [[ -z $SHARD || ${SHARD%%/*} == 1 ]]; then
+    note "archive guards: python3 scripts/archive_guards_test.py (${ARCHIVE_GUARDS_REASON:-selected})"
+    python3 "$ROOT/scripts/archive_guards_test.py"
+fi
+
 if ((${#RUN_SPECS[@]} == 0)); then
     if [[ -n $SHARD ]]; then
         note "shard $SHARD has no selected test targets"
     else
         note "nothing selected; use --full for the release suite"
     fi
-    exit 0
-fi
-
-if [[ $LIST_ONLY -eq 1 ]]; then
-    for spec in "${RUN_SPECS[@]}"; do
-        command_line "$spec"
-    done
     exit 0
 fi
 

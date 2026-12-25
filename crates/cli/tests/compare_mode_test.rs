@@ -11,9 +11,13 @@
 //!
 //! `dummy.pdf` is the fixture because it converts in a fraction of a second (one
 //! page, no OCR) and its committed reference in `test-data/golden/docling/` is
-//! its one row: `differs: 1`, `agreement: 1.0`, nothing placed. Each test writes
-//! its own memory into a scratch folder beside a copy of that reference, so the
-//! corpus's real baseline is never touched.
+//! its one row — the heading both readings now carry, so the row agrees:
+//! `differs: 0`, `agreement: 1.0`, nothing placed. Each test writes its own
+//! memory into a scratch folder beside a copy of that reference, so the corpus's
+//! real baseline is never touched. A test that needs a ratchet rule above the
+//! floor to have something to say gives the scratch's reference one line the
+//! page does not hold, rather than leaning on a disagreement a fixture happened
+//! to have the day it was written.
 //!
 //! The corpus's legacy `.doc` is the second fixture, for the one document whose
 //! *reading* depends on the machine: Writer reads it where LibreOffice is
@@ -181,6 +185,28 @@ impl Scratch {
         self.0.join("docling")
     }
 
+    /// Give the copied reference a line the page does not hold: a row the run is
+    /// held to and cannot read, which is how a ratchet rule above the floor is
+    /// given something to say without leaning on a fixture's disagreement.
+    fn add_reference_line(&self, text: &str) {
+        let path = self.reference().join("dummy.json");
+        let mut document: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("read the reference"))
+                .expect("parse the reference");
+        let texts = document["texts"]
+            .as_array_mut()
+            .expect("the reference's texts");
+        let mut line = texts[0].clone();
+        line["self_ref"] = serde_json::json!(format!("#/texts/{}", texts.len()));
+        line["text"] = serde_json::json!(text);
+        texts.push(line);
+        std::fs::write(
+            &path,
+            serde_json::to_string_pretty(&document).expect("serialize the reference"),
+        )
+        .expect("write the reference");
+    }
+
     /// The memory beside that reference, where `Memory::beside` looks after the
     /// folder itself: `<scratch>/compare-baseline.json`.
     fn remember(&self, memory: &Memory) {
@@ -254,6 +280,7 @@ fn a_memory_no_reading_can_meet(stem: &str) -> Memory {
                 differs: 0,
                 contained: 0,
                 ours_only: 0,
+                inside_ours: 0,
                 theirs_only: 0,
                 placed: 0,
                 placed_items: 0,
@@ -261,21 +288,34 @@ fn a_memory_no_reading_can_meet(stem: &str) -> Memory {
                 placed_page_pictures: 0,
                 joined: 0,
                 agreement: 2.0,
+                order: 1.0,
+                order_pairs: 0,
+                pages_ours: 0,
+                pages_theirs: 0,
+                widgets_ours: 0,
+                widgets_theirs: 0,
+                formatted_ours: 0,
+                formatted_theirs: 0,
+                furniture_ours: 0,
+                furniture_theirs: 0,
+                labels: Vec::new(),
             },
         )]),
     }
 }
 
 /// What `dummy.pdf` reads as today, in the form the ratchet remembers it: one
-/// row, that row disagreeing, the whole reference's text held, nothing placed.
+/// row, and it agrees — both readings label it a section header — the whole
+/// reference's text held, nothing placed.
 fn dummy_as_read() -> Numbers {
     Numbers {
         rows: 1,
-        same: 0,
+        same: 1,
         notation: 0,
-        differs: 1,
+        differs: 0,
         contained: 0,
         ours_only: 0,
+        inside_ours: 0,
         theirs_only: 0,
         placed: 0,
         placed_items: 0,
@@ -283,6 +323,17 @@ fn dummy_as_read() -> Numbers {
         placed_page_pictures: 0,
         joined: 0,
         agreement: 1.0,
+        order: 1.0,
+        order_pairs: 0,
+        pages_ours: 1,
+        pages_theirs: 1,
+        widgets_ours: 0,
+        widgets_theirs: 0,
+        formatted_ours: 0,
+        formatted_theirs: 0,
+        furniture_ours: 0,
+        furniture_theirs: 0,
+        labels: Vec::new(),
     }
 }
 
@@ -334,10 +385,10 @@ fn a_document_below_the_floor_fails_the_run() {
 #[test]
 fn every_ratchet_rule_applies_when_the_run_matches_the_remembered_measurement() {
     let scratch = Scratch::new("match");
-    let mut remembered = dummy_as_read();
-    // The baseline pretends we used to have no disagreeing rows at all.
-    remembered.differs = 0;
-    scratch.remember(&memory_of(remembered));
+    // The reference holds a line the page does not, so a rule with nothing to do
+    // with placed items — a row only the reference has — has something to fire on.
+    scratch.add_reference_line("a line the reference holds and the page does not");
+    scratch.remember(&memory_of(dummy_as_read()));
 
     let output = scratch.compare_dummy("never");
     let logs = logs_of(&output);
@@ -347,7 +398,7 @@ fn every_ratchet_rule_applies_when_the_run_matches_the_remembered_measurement() 
         "a ratchet rule did not fire: {logs}"
     );
     assert!(
-        logs.contains("rows that differ 0 → 1"),
+        logs.contains("rows only the reference 0 → 1"),
         "the rule was not named: {logs}"
     );
 }
@@ -360,9 +411,10 @@ fn every_ratchet_rule_applies_when_the_run_matches_the_remembered_measurement() 
 #[test]
 fn a_rule_needing_matching_settings_is_held_back_when_they_differ() {
     let scratch = Scratch::new("mismatch");
-    let mut remembered = dummy_as_read();
-    remembered.differs = 0;
-    scratch.remember(&memory_of(remembered));
+    // The same reference line the rule above fires on: a run the memory cannot
+    // vouch for must leave it alone.
+    scratch.add_reference_line("a line the reference holds and the page does not");
+    scratch.remember(&memory_of(dummy_as_read()));
 
     let output = scratch.compare_dummy("auto");
     let logs = logs_of(&output);
@@ -474,6 +526,37 @@ fn a_compare_reference_that_is_not_there_is_refused() {
     assert!(
         logs.contains("compare reference does not exist"),
         "the missing reference was not named: {logs}"
+    );
+}
+
+/// A comparison run is told where to write, and refused when it is not: the
+/// default output is beside the input, and a comparison is pointed at a corpus —
+/// so the default would leave a converted copy of every document in the tree the
+/// corpus is read from, where the next run counts it as a document. The flag
+/// decides it, before anything is converted.
+#[test]
+fn a_compare_run_with_no_output_is_refused_before_it_converts() {
+    let scratch = Scratch::new("no-output");
+    let input = scratch.copy_in("test-data/real/dummy.pdf", "dummy.pdf");
+    let output = run(&[
+        "--input",
+        input.to_str().expect("utf-8 input path"),
+        "--compare",
+        scratch.reference().to_str().expect("utf-8 reference path"),
+    ]);
+    let logs = logs_of(&output);
+
+    assert!(
+        !output.status.success(),
+        "a run with no output path passed: {logs}"
+    );
+    assert!(
+        logs.contains("give it an output of its own"),
+        "the missing output was not named: {logs}"
+    );
+    assert!(
+        !scratch.0.join("dummy.json").exists(),
+        "the run wrote a converted copy beside the corpus it read: {logs}"
     );
 }
 

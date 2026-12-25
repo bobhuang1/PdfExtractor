@@ -4,9 +4,9 @@ use crate::{
     is_representable_media_type, BoundingBox, CoordOrigin, DoclingDocument, Group, HtmlHead,
     ImageRef, Origin, Page, PictureClassificationMetaField, PictureClassificationPrediction,
     PictureItem, PictureMeta, Provenance, Ref, Size, TableCell, TableData, TableItem,
-    TabularChartMetaField, TextItem,
+    TabularChartMetaField, TextFormat, TextItem,
 };
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// How a text block should be described in the document.
 ///
@@ -173,7 +173,7 @@ impl DocumentBuilder {
                 version: DOCLING_VERSION.to_string(),
                 name: name.to_string(),
                 origin: None,
-                pages: HashMap::new(),
+                pages: BTreeMap::new(),
                 texts: Vec::new(),
                 tables: Vec::new(),
                 pictures: Vec::new(),
@@ -203,7 +203,7 @@ impl DocumentBuilder {
 
     pub fn add_page(&mut self, page_no: i32, width: f64, height: f64) -> &mut Self {
         self.doc.pages.insert(
-            page_no.to_string(),
+            page_no,
             Page {
                 page_no,
                 size: Size { width, height },
@@ -222,7 +222,7 @@ impl DocumentBuilder {
     /// `ImageRef` has no partial form; otherwise the page keeps no image rather
     /// than an invalid one.
     pub fn set_page_image(&mut self, page_no: i32, image: PictureData) -> &mut Self {
-        if let Some(page) = self.doc.pages.get_mut(&page_no.to_string()) {
+        if let Some(page) = self.doc.pages.get_mut(&page_no) {
             page.image = image_ref(image);
         }
         self
@@ -275,6 +275,7 @@ impl DocumentBuilder {
             marker: None,
             hyperlink: label.hyperlink,
             quote: false,
+            formatting: None,
         });
         if let Some(item) = self.doc.texts.get_mut(idx) {
             apply_structure(item, label.level, label.marker, label.enumerated);
@@ -295,6 +296,24 @@ impl DocumentBuilder {
     ) -> &mut Self {
         let prov = vec![self.prov(page_no, bbox, "")];
         let reference = self.push_table(rows, prov, BODY);
+        self.doc.body.children.push(reference);
+        self
+    }
+
+    /// Add a table read on a grid, with the region it occupies.
+    ///
+    /// The page-geometry form of [`Self::add_table_grid`], as
+    /// [`Self::add_table_item`] is of [`Self::add_table_plain`]: a page's table
+    /// has a rectangle to point at, and its cells were placed by the page's own
+    /// rules rather than declared by markup.
+    pub fn add_table_grid_item(
+        &mut self,
+        table: &GridTable,
+        page_no: i32,
+        bbox: [f64; 4],
+    ) -> &mut Self {
+        let prov = vec![self.prov(page_no, bbox, "")];
+        let reference = self.push_grid_table(table, prov, BODY);
         self.doc.body.children.push(reference);
         self
     }
@@ -349,6 +368,23 @@ impl DocumentBuilder {
             if let Some(item) = self.doc.texts.get_mut(index) {
                 item.hyperlink = Some(url);
             }
+        }
+        self
+    }
+
+    /// Set how the text item just added is set: its bold, its italic and its
+    /// size.
+    ///
+    /// The model has no field Docling publishes for it, so it is kept beside
+    /// the model and skipped when the document is written — a Docling consumer
+    /// reads the paragraph Docling itself would make. A format that says
+    /// nothing is left off entirely.
+    pub fn format_last_text(&mut self, format: TextFormat) -> &mut Self {
+        if format == TextFormat::default() {
+            return self;
+        }
+        if let Some(item) = self.doc.texts.last_mut() {
+            item.formatting = Some(format);
         }
         self
     }
@@ -848,6 +884,9 @@ impl DocumentBuilder {
             // Only a flow reader can find a quotation; every other one sets it
             // on the item it placed ([`Self::add_quotation`]).
             quote: false,
+            // A flow reader that reads a document's formatting sets it on the
+            // item it placed ([`Self::format_last_text`]).
+            formatting: None,
         });
         Ref {
             ref_path: format!("#/texts/{idx}"),

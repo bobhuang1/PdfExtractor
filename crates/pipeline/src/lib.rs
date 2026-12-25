@@ -18,9 +18,9 @@ use pdfextractor_core::{
 use pdfextractor_formats::{bridge_with_limits, detect, BridgeTarget, Format};
 use pdfextractor_layout::Span as LayoutSpan;
 use pdfextractor_limits::{LimitError, Limits};
-use pdfextractor_ocr_engine::{OcrEngine, QuarterTurn};
+use pdfextractor_ocr_engine::{MissingLanguageData, OcrEngine, QuarterTurn};
 use pdfextractor_pdf_parser::PdfDocument;
-use std::cell::RefCell;
+use std::cell::{RefCell, RefMut};
 use std::path::{Path, PathBuf};
 
 mod preview;
@@ -37,27 +37,82 @@ pub enum OcrMode {
     Never,
 }
 
+/// How a scanned page's turn is handled.
+#[derive(Clone, Copy, Debug, Default)]
+pub enum Deskew {
+    /// Turn a page from [`AUTO_DESKEW`]; a page under it is left as stored.
+    #[default]
+    Auto,
+    /// Turn a page from [`MIN_SKEW`]: the command line's `--ocr-deskew`.
+    Always,
+    /// Leave every page as stored: `--ocr-no-deskew`.
+    Never,
+}
+
+impl Deskew {
+    /// The angle a page is turned by, and `None` when it is left as stored.
+    fn threshold(self) -> Option<f64> {
+        match self {
+            Self::Auto => Some(AUTO_DESKEW),
+            Self::Always => Some(MIN_SKEW),
+            Self::Never => None,
+        }
+    }
+}
+
+/// The page the recogniser sees: decoded once, with the passes the run asks for.
+///
+/// `label` names the page in the log, as each path names it: a page number on a
+/// PDF, the file and the page on an image. A page the passes cannot prepare is
+/// `None`, read as stored, which is the page it was: a failed pass costs the
+/// page its cleaning, not the document its reading.
+fn prepared_page(
+    label: &str,
+    bytes: &[u8],
+    limits: &Limits,
+    despeckle: bool,
+    deskew: Deskew,
+) -> Option<pdfextractor_ocr_engine::preprocess::Prepared> {
+    match pdfextractor_ocr_engine::preprocess::prepare_page(
+        bytes,
+        limits,
+        despeckle,
+        deskew.threshold(),
+    ) {
+        Ok(prepared) => {
+            if prepared.turned {
+                tracing::debug!("{label} is {:.2} degrees askew; turned flat", prepared.skew);
+            }
+            Some(prepared)
+        }
+        Err(err) => {
+            tracing::debug!("could not preprocess {label}: {err}");
+            None
+        }
+    }
+}
+
 /// The reader's choices for one conversion.
 pub struct ConvertOptions<'a> {
     pub ocr: OcrMode,
     /// Tesseract language codes, already joined with `+` (`eng+deu`).
     pub ocr_lang: &'a str,
-    /// Tesseract page segmentation mode, 0–13.
+    /// Tesseract page segmentation mode, 0–13; `None` uses [`DEFAULT_PSM`].
     pub psm: Option<u8>,
     /// Replace the isolated pixels a fax leaves before recognising a page.
     ///
-    /// Off by default: a born-digital page has no specks, and the pass costs a
-    /// decode per page. A caller reading faxed or noisy scans turns it on;
-    /// `--ocr-despeckle` is the command line's word for the same decision.
+    /// Only a page that is recognised pays for the pass; a born-digital page
+    /// never reaches it. The command line turns it on for scanned pages and
+    /// `--ocr-no-despeckle` turns it off; C282 measured every page reading the
+    /// same items and texts with the pass.
     pub despeckle: bool,
     /// Turn a page its scanning put at an angle flat before recognising it.
     ///
-    /// Off by default: a born-digital page has no skew, and the estimate is
-    /// two passes over the page's ink. A page whose reading is under half a
-    /// degree is left untouched, so a straight page is not resampled for a
-    /// reading that is noise. `--ocr-deskew` is the command line's word for
-    /// the same decision.
-    pub deskew: bool,
+    /// [`Deskew::Auto`] turns a page from [`AUTO_DESKEW`] and leaves the rest
+    /// as stored, so a straight page is not resampled for a reading that is
+    /// noise. `--ocr-deskew` asks for [`Deskew::Always`] and
+    /// `--ocr-no-deskew` for [`Deskew::Never`], the reading measured as stored.
+    pub deskew: Deskew,
     /// Rasterise a page whose text exists only as vector art.
     ///
     /// A page with no text layer and no raster picture has nothing to recognise:
@@ -112,7 +167,7 @@ impl Default for ConvertOptions<'_> {
             ocr_lang: "eng",
             psm: None,
             despeckle: false,
-            deskew: false,
+            deskew: Deskew::Auto,
             vector_pages: false,
             no_bridge: false,
             limits: Limits::default(),
@@ -150,6 +205,10 @@ pub enum PipelineError {
     },
     /// The OCR language list was empty: recognition needs one code at least.
     OcrLangEmpty,
+    /// A requested OCR language's data is not installed, so recognition cannot
+    /// start: the refusal names `<lang>.traineddata` and the install routes,
+    /// and no document is written.
+    OcrLangMissing { lang: String },
     /// A page's text exists only as vector art, the caller asked for it to be
     /// rasterised, and no `pdftoppm` was found.
     RendererMissing { page_no: i32 },
@@ -256,6 +315,9 @@ impl std::fmt::Display for PipelineError {
             PipelineError::OcrLangEmpty => f.write_str(
                 "the OCR language list is empty; at least one language code is needed, e.g. `eng`",
             ),
+            PipelineError::OcrLangMissing { lang } => {
+                f.write_str(&pdfextractor_ocr_engine::language_data_refusal(lang))
+            }
             PipelineError::RendererMissing { page_no } => write!(
                 f,
                 "page {page_no}: its text is drawn as vector art and rendering it needs \
@@ -294,9 +356,12 @@ impl PipelineError {
     fn classify(error: anyhow::Error) -> Self {
         match error.downcast::<PipelineError>() {
             Ok(typed) => typed,
-            Err(error) => match budget_refusal(&error) {
-                Some(limit) => PipelineError::Limit(limit),
-                None => PipelineError::Other(error),
+            Err(error) => match error.downcast::<MissingLanguageData>() {
+                Ok(missing) => PipelineError::OcrLangMissing { lang: missing.lang },
+                Err(error) => match budget_refusal(&error) {
+                    Some(limit) => PipelineError::Limit(limit),
+                    None => PipelineError::Other(error),
+                },
             },
         }
     }
@@ -391,7 +456,7 @@ pub fn build_document_with_format(
             build_with_engine(path, detected, options, engine)
         })
     } else {
-        build_with_engine(path, detected, options, None)
+        build_with_engine(path, detected, options, &mut LazyOcr::off())
     };
     converted.map_err(PipelineError::classify)
 }
@@ -410,7 +475,7 @@ fn build_with_engine(
     path: &Path,
     detected: &Format,
     options: &ConvertOptions<'_>,
-    engine: Option<&mut OcrEngine>,
+    engine: &mut LazyOcr<'_>,
 ) -> Result<DoclingDocument> {
     let image_base = options.image_base;
     let doc = match detected {
@@ -425,10 +490,13 @@ fn build_with_engine(
                 vector_pages: options.vector_pages,
             },
             image_base,
-            options.preview,
-            options.preview_dpi,
+            Preview {
+                path: options.preview,
+                dpi: options.preview_dpi,
+            },
             &options.limits,
             engine,
+            true,
         )?,
         Format::Docx => {
             note_flow_format(options.preview, path);
@@ -473,6 +541,14 @@ fn build_with_engine(
                 );
             }
             convert_pptx(path, image_base, options.page_range, &options.limits)?
+        }
+        Format::Epub => {
+            note_flow_format(options.preview, path);
+            convert_epub(path, image_base, &options.limits)?
+        }
+        Format::Eml => {
+            note_flow_format(options.preview, path);
+            convert_eml(path, image_base, &options.limits)?
         }
         Format::Image { .. } => {
             if options.preview.is_some() {
@@ -684,28 +760,34 @@ impl PagePicture<'_> {
     }
 }
 
-/// Start an OCR engine for one document, or `None` when OCR was turned off
-/// or is unavailable.
+/// Start an OCR engine for one document.
 ///
+/// The page segmentation mode the reader gives Tesseract when the caller names
+/// none.
+///
+/// Tesseract's C API starts in one block (6), which reads a page as a single
+/// column of text: a heading set apart from its body is folded into the line
+/// below it, and the page's own blocks are never looked for (C265). Page mode
+/// (3) is the mode the engine's own command line uses, and it finds them. It
+/// was measured over the OCR corpus before it was made the default: nine pages
+/// read exactly as before, and the softest one stopped reading two junk glyphs
+/// and a stray colon (C278).
+pub const DEFAULT_PSM: u8 = 3;
+
 /// A mode Tesseract will not take leaves the engine on its own default; it is
-/// not a reason to lose the text.
-fn new_ocr_engine(lang: &str, psm: Option<u8>) -> Option<OcrEngine> {
-    match OcrEngine::new(lang) {
-        Ok(mut engine) => {
-            if let Some(psm) = psm {
-                if let Err(err) = engine.set_psm(psm) {
-                    tracing::warn!(
-                        "page segmentation mode {psm} refused ({err}); keeping the engine's default"
-                    );
-                }
-            }
-            Some(engine)
-        }
-        Err(err) => {
-            tracing::warn!("OCR unavailable ({err}); continuing without OCR");
-            None
-        }
+/// not a reason to lose the text. A language Tesseract cannot load is: the
+/// error names the `<lang>.traineddata` file and the install routes, and the
+/// conversion stops before it writes a document — an empty page is not a
+/// reading.
+fn new_ocr_engine(lang: &str, psm: Option<u8>) -> anyhow::Result<OcrEngine> {
+    let mut engine = OcrEngine::new(lang)?;
+    let psm = psm.unwrap_or(DEFAULT_PSM);
+    if let Err(err) = engine.set_psm(psm) {
+        tracing::warn!(
+            "page segmentation mode {psm} refused ({err}); keeping the engine's default"
+        );
     }
+    Ok(engine)
 }
 
 /// One worker's engine, kept for the next document that worker reads.
@@ -727,29 +809,71 @@ thread_local! {
     static WORKER_OCR_ENGINE: RefCell<Option<CachedOcrEngine>> = const { RefCell::new(None) };
 }
 
+/// The OCR engine a conversion may need, built the first time a page asks for it.
+///
+/// C96 measured the eager build this replaces: every born-digital PDF paid roughly
+/// 0.28 s and 17–18 MiB for an engine no page used, because the worker's engine was
+/// built before the document was even parsed. The worker's cache is borrowed here and
+/// left untouched until [`LazyOcr::get`] is called; a conversion that recognises
+/// nothing never builds one.
+struct LazyOcr<'a> {
+    slot: Option<RefMut<'a, Option<CachedOcrEngine>>>,
+    lang: &'a str,
+    psm: Option<u8>,
+}
+
+impl<'a> LazyOcr<'a> {
+    /// A conversion that will not recognise anything: an image read with OCR off, or
+    /// a format that has no pages to recognise.
+    fn off() -> Self {
+        LazyOcr {
+            slot: None,
+            lang: "",
+            psm: None,
+        }
+    }
+
+    /// The worker's engine, building it when this is the first page that needs one.
+    ///
+    /// `Ok(None)` is a conversion with recognition switched off. An `Err` is a
+    /// language Tesseract cannot load, which stops the conversion rather than
+    /// handing back blank pages.
+    fn get(&mut self) -> anyhow::Result<Option<&mut OcrEngine>> {
+        let Some(slot) = self.slot.as_mut() else {
+            return Ok(None);
+        };
+        let reusable = slot
+            .as_ref()
+            .is_some_and(|cached| cached.lang == self.lang && cached.psm == self.psm);
+        if !reusable {
+            let engine = new_ocr_engine(self.lang, self.psm)?;
+            **slot = Some(CachedOcrEngine {
+                lang: self.lang.to_string(),
+                psm: self.psm,
+                engine,
+            });
+        }
+        Ok((**slot).as_mut().map(|cached| &mut cached.engine))
+    }
+}
+
 /// Lend this worker's engine to `convert`, building it on first use.
 fn with_worker_ocr_engine<R>(
     ocr: OcrMode,
     lang: &str,
     psm: Option<u8>,
-    convert: impl FnOnce(Option<&mut OcrEngine>) -> R,
+    convert: impl FnOnce(&mut LazyOcr<'_>) -> R,
 ) -> R {
     if ocr == OcrMode::Never {
-        return convert(None);
+        return convert(&mut LazyOcr::off());
     }
     WORKER_OCR_ENGINE.with(|slot| {
-        let mut slot = slot.borrow_mut();
-        let reusable = slot
-            .as_ref()
-            .is_some_and(|cached| cached.lang == lang && cached.psm == psm);
-        if !reusable {
-            *slot = new_ocr_engine(lang, psm).map(|engine| CachedOcrEngine {
-                lang: lang.to_string(),
-                psm,
-                engine,
-            });
-        }
-        convert(slot.as_mut().map(|cached| &mut cached.engine))
+        let mut engine = LazyOcr {
+            slot: Some(slot.borrow_mut()),
+            lang,
+            psm,
+        };
+        convert(&mut engine)
     })
 }
 
@@ -766,9 +890,18 @@ struct PdfReading<'a> {
     /// Replace the isolated pixels a fax leaves before recognising a page.
     despeckle: bool,
     /// Turn a page its scanning put at an angle flat before recognising it.
-    deskew: bool,
+    deskew: Deskew,
     /// Render a page whose text exists only as vector art, and recognise it.
     vector_pages: bool,
+}
+
+/// Where a PDF conversion writes its page preview, if it writes one at all.
+#[derive(Clone, Copy)]
+struct Preview<'a> {
+    /// The file the preview is written to.
+    path: Option<&'a Path>,
+    /// The resolution the page is drawn at, in dots per inch.
+    dpi: u32,
 }
 
 /// One bitmap OCR is asked to read, and where it sits on the page.
@@ -789,11 +922,15 @@ fn convert_pdf(
     path: &Path,
     reading: &PdfReading<'_>,
     image_base: Option<&Path>,
-    preview: Option<&Path>,
-    preview_dpi: u32,
+    preview: Preview<'_>,
     limits: &Limits,
-    mut engine: Option<&mut OcrEngine>,
+    engine: &mut LazyOcr<'_>,
+    // Whether a caption set inside a wide widget is that widget's caption (the
+    // tree's reading); `false` reads the line only, which is not a reading the
+    // tree offers and exists so the test pins what cutting the claim costs.
+    wide_widgets: bool,
 ) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
+    let (preview, preview_dpi) = (preview.path, preview.dpi);
     let data = read_input(path, limits)?;
     // Recognition runs after parsing and takes seconds a page where parsing
     // takes milliseconds, so it is measured against its own budget. The
@@ -900,6 +1037,11 @@ fn convert_pdf(
         /// The page's `/Link` annotations: the box each covers and where it
         /// opens, so text a link box covers carries the link.
         links: Vec<pdfextractor_pdf_parser::PageLink>,
+        /// The page's AcroForm boxes, each with the words beside it: the
+        /// widget's rectangle does not hold its caption, and those words were
+        /// taken out of the page's runs so the caption is the box's item rather
+        /// than a line of the form's text as well.
+        checkbox_items: Vec<CheckboxItem>,
         /// The rows this page puts in the overlay for its text layer and its OCR
         /// lines, held here so they stay in front of its blocks in the sidebar.
         overlay: Vec<preview::OverlayItem>,
@@ -910,6 +1052,24 @@ fn convert_pdf(
     // uses them to level the headings it found and to recover a heading line the
     // content stream merged into the paragraph beneath it.
     let outline = parsed.outline();
+    // The title the document states about itself. It is the second heading
+    // signal a PDF carries that is not guessed from the page, and the only one
+    // left when a producer sets the heading at body size in the body font
+    // (LibreOffice does that to the CJK fixtures), where no size or font rule
+    // can see it.
+    let document_title = parsed.title();
+    // A document whose outline names its headings keeps them: its own
+    // structure is what its pages are laid out around, and C21's shape rule is
+    // the fallback for one that names none (the same gate the DOCX reader
+    // applies to a style table).
+    let names_headings = !outline.is_empty();
+    if let Some(title) = document_title.as_deref() {
+        tracing::debug!(
+            "{}: the document states its title: {:?}",
+            path.display(),
+            title
+        );
+    }
     if !outline.is_empty() {
         let on_a_page = outline
             .iter()
@@ -961,8 +1121,10 @@ fn convert_pdf(
                 bbox: span.bbox,
                 font_size: span.font_size,
                 rotated: span.rotated,
+                bold: span.bold,
+                ocr: false,
             }));
-        } else if let Some(engine) = engine.as_mut() {
+        } else if let Some(engine) = engine.get()? {
             // Prefer the actual placement box; fall back to the whole page for
             // images the content stream never referenced.
             let targets: Vec<(&pdfextractor_pdf_parser::PlacedImage, [f64; 4])> =
@@ -1112,55 +1274,26 @@ fn convert_pdf(
                     Some((png, w, h)) => (png.as_slice(), *w, *h),
                     None => (data, width, height),
                 };
-                // The page is upright now; a faxed one also loses its isolated
-                // pixels. The pass keeps the grid, so the boxes scale onto the
-                // target exactly as they do without it.
-                let prepared = if reading.despeckle {
-                    match pdfextractor_ocr_engine::preprocess::despeckle_page(bytes, limits) {
-                        Ok(png) => Some(png),
-                        Err(err) => {
-                            tracing::debug!("could not preprocess page {}: {err}", page.page_no);
-                            None
-                        }
-                    }
-                } else {
-                    None
+                // A faxed page loses its isolated pixels, and one swept onto the
+                // platen at an angle is turned flat; both read the page the
+                // recogniser will see. The page is decoded once here, and the
+                // column cut reads that same page rather than decoding it again
+                // (C302).
+                let prepared = prepared_page(
+                    &format!("page {}", page.page_no),
+                    bytes,
+                    limits,
+                    reading.despeckle,
+                    reading.deskew,
+                );
+                // The turn the page was given, which its boxes are mapped back
+                // through; zero for a page left as stored.
+                let skew = prepared.as_ref().map_or(0.0, |prepared| prepared.skew);
+                let (bytes, gray) = match &prepared {
+                    Some(prepared) => (prepared.png.as_slice(), Some(&prepared.gray)),
+                    None => (bytes, None),
                 };
-                let bytes = prepared.as_deref().unwrap_or(bytes);
-                // A page swept onto the platen at an angle has its lines at
-                // that angle. The estimator reads the direction the lines run,
-                // and the page is turned flat before recognition; a reading
-                // under half a degree is noise and the page is left as it is.
-                let mut straightened = None;
-                let mut skew = 0.0f64;
-                if reading.deskew {
-                    match pdfextractor_ocr_engine::preprocess::skew_angle(bytes, limits) {
-                        Ok(angle) if angle.abs() >= MIN_SKEW => {
-                            match pdfextractor_ocr_engine::preprocess::deskew_page(
-                                bytes, angle, limits,
-                            ) {
-                                Ok(png) => {
-                                    tracing::debug!(
-                                        "page {} is {angle:.2} degrees askew; turned flat",
-                                        page.page_no
-                                    );
-                                    skew = angle;
-                                    straightened = Some(png);
-                                }
-                                Err(err) => {
-                                    tracing::debug!("could not deskew page {}: {err}", page.page_no)
-                                }
-                            }
-                        }
-                        Ok(_) => {}
-                        Err(err) => tracing::debug!(
-                            "could not measure the skew of page {}: {err}",
-                            page.page_no
-                        ),
-                    }
-                }
-                let bytes = straightened.as_deref().unwrap_or(bytes);
-                match engine.recognize(bytes) {
+                match engine.recognize_page_with(bytes, gray) {
                     Ok(result) => {
                         if result.lines.is_empty() {
                             tracing::debug!("OCR found no text on page {}", page.page_no);
@@ -1176,6 +1309,10 @@ fn convert_pdf(
                                 text: line.text.clone(),
                                 bbox,
                                 rotated: false,
+                                // OCR reads the pixels, not the face, so it
+                                // cannot tell a bold glyph from a regular one.
+                                bold: false,
+                                ocr: true,
                                 // Tesseract's line box is a little taller than the
                                 // em, so shrink it back to a font size. Only the
                                 // ratios matter, and they survive this estimate.
@@ -1198,6 +1335,34 @@ fn convert_pdf(
             }
         }
 
+        // A form's boxes are annotations, not text: the page draws them and
+        // states their state, and neither is in its runs. What the runs hold is
+        // the caption beside a box, and Docling reads that caption with the box
+        // rather than with the line it opens. So each caption is taken out of
+        // the page's runs here — before layout builds lines from them — and
+        // stands as a `checkbox_selected`/`checkbox_unselected` item of its own.
+        let mut captions: Vec<CheckboxItem> = Vec::new();
+        let mut claimed = vec![false; spans.len()];
+        for checkbox in &page.checkboxes {
+            let (text, bbox, used) =
+                checkbox_caption(&spans, checkbox, &page.checkboxes, wide_widgets);
+            for index in used {
+                claimed[index] = true;
+            }
+            captions.push(CheckboxItem {
+                text,
+                bbox,
+                selected: checkbox.selected,
+            });
+        }
+        if claimed.iter().any(|claimed| *claimed) {
+            spans = spans
+                .into_iter()
+                .zip(claimed)
+                .filter_map(|(span, claimed)| (!claimed).then_some(span))
+                .collect();
+        }
+
         // Layout: group the runs into ordered, labelled blocks and place the
         // pictures among them. The page's own rules go with them: the rule a page
         // draws above its notes stands where a table's top border would, and it is
@@ -1212,11 +1377,18 @@ fn convert_pdf(
             .collect();
         let elements = pdfextractor_layout::analyze_page_with_headings(
             &spans,
-            [page.width, page.height],
-            &picture_boxes,
-            &page.rules,
-            page.page_no,
+            pdfextractor_layout::Page {
+                size: [page.width, page.height],
+                number: page.page_no,
+                pictures: &picture_boxes,
+                rules: &page.rules,
+                vertical_rules: &page.vertical_rules,
+            },
             &headings,
+            pdfextractor_layout::DocumentHints {
+                title: document_title.as_deref(),
+                names_headings,
+            },
         );
         analysed.push(Analysed {
             page_no: page.page_no,
@@ -1226,6 +1398,7 @@ fn convert_pdf(
             elements,
             rules: page.rules.clone(),
             links: page.links.clone(),
+            checkbox_items: captions,
             overlay: rows,
         });
     }
@@ -1268,7 +1441,32 @@ fn convert_pdf(
         });
         overlay.items.extend(page.overlay);
 
-        for element in page.elements {
+        // The boxes take their place in the page's reading order: before the
+        // first block that starts below them.
+        let mut elements = page.elements;
+        for item in page.checkbox_items {
+            let at = elements
+                .iter()
+                .position(|element| element_top(element) > item.bbox[1])
+                .unwrap_or(elements.len());
+            elements.insert(
+                at,
+                pdfextractor_layout::Element::Text {
+                    text: item.text,
+                    label: if item.selected {
+                        "checkbox_selected"
+                    } else {
+                        "checkbox_unselected"
+                    }
+                    .to_string(),
+                    level: None,
+                    marker: None,
+                    bbox: item.bbox,
+                },
+            );
+        }
+
+        for element in elements {
             match element {
                 pdfextractor_layout::Element::Text {
                     text,
@@ -1307,8 +1505,42 @@ fn convert_pdf(
                         image_uri: None,
                     });
                 }
-                pdfextractor_layout::Element::Table { rows, bbox } => {
-                    builder.add_table_item(&rows, page.page_no, bbox);
+                pdfextractor_layout::Element::Table { rows, grid, bbox } => {
+                    match grid {
+                        // A ruled table's cells were placed by the page's own
+                        // drawing: emit them where those rules put them. Only a
+                        // column merge is read from a missing boundary; a row
+                        // merge would need the same gap in a horizontal rule,
+                        // which the fixture corpus does not draw, so every cell
+                        // is one row tall.
+                        Some(grid) => {
+                            let table = GridTable {
+                                num_rows: grid.num_rows,
+                                num_cols: grid.num_cols,
+                                cells: grid
+                                    .cells
+                                    .iter()
+                                    .map(|cell| GridCell {
+                                        text: cell.text.clone(),
+                                        start_row: cell.start_row,
+                                        start_col: cell.start_col,
+                                        row_span: 1,
+                                        col_span: cell.col_span,
+                                        column_header: cell.column_header,
+                                        // The first column labels its row, as the
+                                        // flat reading places it.
+                                        row_header: cell.start_col == 0 && cell.start_row > 0,
+                                        pictures: Vec::new(),
+                                        tables: Vec::new(),
+                                    })
+                                    .collect(),
+                            };
+                            builder.add_table_grid_item(&table, page.page_no, bbox);
+                        }
+                        None => {
+                            builder.add_table_item(&rows, page.page_no, bbox);
+                        }
+                    }
                     overlay.items.push(preview::OverlayItem {
                         page_no: page.page_no,
                         bbox,
@@ -2429,6 +2661,16 @@ fn convert_pptx(
         if let Some(notes) = &slide.notes {
             builder.add_notes_item_in(notes, page_no, [0.0, 0.0, 0.0, 0.0], &group);
         }
+        // Docling has no transition item either, so a slide's transition is one
+        // notes-layer item, the same text the ODP reader writes for one.
+        if let Some(transition) = &slide.transition {
+            builder.add_notes_item_in(
+                &pptx_transition_text(transition),
+                page_no,
+                [0.0, 0.0, 0.0, 0.0],
+                &group,
+            );
+        }
         for comment in &slide.comments {
             let comment_group =
                 builder.add_comment_group(&format!("comment-slide{}-{}", page_no, comment.index));
@@ -2668,6 +2910,27 @@ fn convert_odp(
     Ok(builder.build())
 }
 
+/// One PPTX slide transition as the document records it: Docling has no
+/// transition item either, so the effect and its settings become one
+/// notes-layer item, in the text the ODP reader writes for a transition.
+fn pptx_transition_text(transition: &pdfextractor_pptx_parser::Transition) -> String {
+    let mut text = format!("Transition: {}", transition.effect);
+    let mut details = Vec::new();
+    if let Some(direction) = &transition.direction {
+        details.push(format!("direction {direction}"));
+    }
+    if let Some(speed) = &transition.speed {
+        details.push(format!("speed {speed}"));
+    }
+    if let Some(advance) = &transition.advance {
+        details.push(format!("advance {advance} ms"));
+    }
+    if !details.is_empty() {
+        text.push_str(&format!(" ({})", details.join(", ")));
+    }
+    text
+}
+
 /// One slide transition as the document records it: Docling has no transition
 /// item either, so the effect and its settings become one notes-layer item.
 fn transition_text(transition: &pdfextractor_odp_parser::Transition) -> String {
@@ -2852,9 +3115,9 @@ fn convert_image(
     path: &Path,
     page_range: Option<&page_range::PageRange>,
     despeckle: bool,
-    deskew: bool,
+    deskew: Deskew,
     limits: &Limits,
-    mut engine: Option<&mut OcrEngine>,
+    engine: &mut LazyOcr<'_>,
 ) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
     let data = read_input(path, limits)?;
     let image = pdfextractor_image_parser::ImageDocument::parse_bytes(&data)?;
@@ -2932,18 +3195,17 @@ fn convert_image(
     // own reading of the page's turns decides which one it is written in.
     let declared = image.orientation;
     let detected = if declared == pdfextractor_image_parser::Orientation::Normal {
-        match engine
-            .as_mut()
-            .map(|engine| engine.detect_upright(source, limits))
-        {
-            Some(Ok(turn)) => turn,
-            Some(Err(err)) => {
-                tracing::debug!(
-                    "could not find the orientation of {}: {err}",
-                    path.display()
-                );
-                QuarterTurn::AsStored
-            }
+        match engine.get()? {
+            Some(engine) => match engine.detect_upright(source, limits) {
+                Ok(turn) => turn,
+                Err(err) => {
+                    tracing::debug!(
+                        "could not find the orientation of {}: {err}",
+                        path.display()
+                    );
+                    QuarterTurn::AsStored
+                }
+            },
             // Nothing will be recognised, so which way up the page is does not
             // matter; it keeps the pixels it stores.
             None => QuarterTurn::AsStored,
@@ -3092,7 +3354,7 @@ fn convert_image(
         builder.add_page(page.0, page.4, page.5);
     }
 
-    let Some(engine) = engine else {
+    let Some(engine) = engine.get()? else {
         // Without recognition the pages are still the file's: one per frame or
         // directory, each at its own size — and only the ones asked for.
         return Ok(builder.build());
@@ -3111,56 +3373,28 @@ fn convert_image(
         let page = *page_no;
         let (pixel_width, pixel_height) = (*pixel_width, *pixel_height);
         let (width, height) = (*width, *height);
-        // A faxed scan loses its isolated pixels before recognition. The pass
-        // keeps the grid, so the line boxes scale onto the page exactly as they
-        // would have without it.
-        let prepared = if despeckle {
-            match pdfextractor_ocr_engine::preprocess::despeckle_page(pixels.as_slice(), limits) {
-                Ok(png) => Some(png),
-                Err(err) => {
-                    tracing::debug!(
-                        "could not preprocess {} (page {page}): {err}",
-                        path.display()
-                    );
-                    None
-                }
-            }
-        } else {
-            None
+        // A faxed scan loses its isolated pixels, and a picture of a page on a
+        // desk is as crooked as the page was, so the same estimate turns it
+        // flat. Both passes read the page the recogniser will see, the page is
+        // decoded once for the two, and the column cut reads that same page
+        // rather than decoding it again (C302, C306). The grid is kept, so the
+        // line boxes are mapped back through the same turn before they are
+        // scaled.
+        let prepared = prepared_page(
+            &format!("{} (page {page})", path.display()),
+            pixels.as_slice(),
+            limits,
+            despeckle,
+            deskew,
+        );
+        // The turn the page was given, which its boxes are mapped back through;
+        // zero for a page left as stored.
+        let skew = prepared.as_ref().map_or(0.0, |prepared| prepared.skew);
+        let (pixels, gray) = match &prepared {
+            Some(prepared) => (prepared.png.as_slice(), Some(&prepared.gray)),
+            None => (pixels.as_slice(), None),
         };
-        let pixels = prepared.as_deref().unwrap_or(pixels.as_slice());
-        // A picture of a page on a desk is as crooked as the page was, and the
-        // same estimate turns it flat. The grid is kept, so the line boxes are
-        // mapped back through the same turn before they are scaled.
-        let mut straightened = None;
-        let mut skew = 0.0f64;
-        if deskew {
-            match pdfextractor_ocr_engine::preprocess::skew_angle(pixels, limits) {
-                Ok(angle) if angle.abs() >= MIN_SKEW => {
-                    match pdfextractor_ocr_engine::preprocess::deskew_page(pixels, angle, limits) {
-                        Ok(png) => {
-                            tracing::debug!(
-                                "{} (page {page}) is {angle:.2} degrees askew; turned flat",
-                                path.display()
-                            );
-                            skew = angle;
-                            straightened = Some(png);
-                        }
-                        Err(err) => tracing::debug!(
-                            "could not deskew {} (page {page}): {err}",
-                            path.display()
-                        ),
-                    }
-                }
-                Ok(_) => {}
-                Err(err) => tracing::debug!(
-                    "could not measure the skew of {} (page {page}): {err}",
-                    path.display()
-                ),
-            }
-        }
-        let pixels = straightened.as_deref().unwrap_or(pixels);
-        let result = match engine.recognize(pixels) {
+        let result = match engine.recognize_page_with(pixels, gray) {
             Ok(result) => result,
             Err(err) => {
                 // A page that cannot be read is a page with no text, not a
@@ -3189,11 +3423,15 @@ fn convert_image(
                     text: line.text.clone(),
                     bbox,
                     rotated: false,
+                    bold: false,
+                    ocr: true,
                     font_size: ((bbox[3] - bbox[1]) * 0.8).clamp(4.0, 400.0),
                 }
             })
             .collect();
-        for element in pdfextractor_layout::analyze_page(&spans, [width, height], &[], &[], page) {
+        for element in
+            pdfextractor_layout::analyze_page(&spans, [width, height], &[], &[], &[], page)
+        {
             match element {
                 pdfextractor_layout::Element::Text {
                     text,
@@ -3221,7 +3459,7 @@ fn convert_image(
                 // Layout only places a table where the OCR lines line up as
                 // one; there are no picture boxes to place, so no picture is
                 // emitted.
-                pdfextractor_layout::Element::Table { rows, bbox } => {
+                pdfextractor_layout::Element::Table { rows, bbox, .. } => {
                     builder.add_table_item(&rows, page, bbox);
                 }
                 pdfextractor_layout::Element::Picture { .. } => {}
@@ -3235,12 +3473,16 @@ fn convert_image(
 /// Build a `DoclingDocument` from a legacy `.doc` file path.
 fn convert_doc(
     path: &Path,
-    _image_base: Option<&Path>,
+    image_base: Option<&Path>,
     limits: &Limits,
 ) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
     let data = read_input(path, limits)?;
     let parsed =
         pdfextractor_doc_parser::DocDocument::parse_bytes_with_limits(&data, limits.clone())?;
+    // The pictures the document's OfficeArt blips carry are written beside
+    // the JSON, in one directory, each under its own name.
+    let mut image_dir: Option<PathBuf> = None;
+    let mut image_seq = 0usize;
 
     let name = path
         .file_name()
@@ -3260,13 +3502,68 @@ fn convert_doc(
 
     for item in &parsed.items {
         match item {
-            pdfextractor_doc_parser::DocItem::Text { text, label } => {
-                builder.add_labeled_text(text, label);
+            pdfextractor_doc_parser::DocItem::Text {
+                text,
+                label,
+                level,
+                marker,
+                hyperlink,
+                formatting,
+            } => {
+                builder.add_labeled_item_with_link(
+                    text,
+                    label,
+                    *level,
+                    marker.clone(),
+                    enumerated(marker),
+                    hyperlink.clone(),
+                );
+                // How the paragraph is set lives beside the model, which has
+                // no field Docling publishes for it: a bold, italic or sized
+                // run reaches the writers and no Docling consumer.
+                builder.format_last_text(pdfextractor_core::TextFormat {
+                    bold: formatting.bold,
+                    italic: formatting.italic,
+                    size: formatting.size,
+                });
             }
-            pdfextractor_doc_parser::DocItem::Picture => {
-                // OfficeArt raster extraction is not implemented; the picture is
-                // reported as a placeholder so its place in the flow survives.
-                builder.add_picture_plain("picture", None);
+            pdfextractor_doc_parser::DocItem::Table { table } => {
+                builder.add_table_grid(&GridTable {
+                    num_rows: table.rows,
+                    num_cols: table.cols,
+                    cells: table
+                        .cells
+                        .iter()
+                        .map(|cell| GridCell {
+                            text: cell.text.clone(),
+                            start_row: cell.row,
+                            start_col: cell.col,
+                            row_span: cell.row_span,
+                            col_span: cell.col_span,
+                            // A Word table's first row is its header row, as
+                            // the DOCX reader reads the same markup.
+                            column_header: cell.row == 0,
+                            row_header: false,
+                            pictures: Vec::new(),
+                            tables: Vec::new(),
+                        })
+                        .collect(),
+                });
+            }
+            pdfextractor_doc_parser::DocItem::Picture { image } => {
+                // The OfficeArt blip the picture's character named: its own
+                // bytes and media type, written beside the JSON the way the
+                // DOCX reader writes a media part. The reference writes every
+                // picture of a legacy document as PNG, so a JPEG or a DIB is
+                // re-encoded to that type here.
+                let picture = image.as_ref().and_then(|image| {
+                    image_seq += 1;
+                    let name = format!("pg1_{image_seq}");
+                    let (mime, data) = doc_picture_png(image.mime, &image.data);
+                    write_image(&mut image_dir, image_base, &name, mime, &data)
+                        .map(|uri| describe_image(mime, &data, None, None, uri))
+                });
+                builder.add_picture_plain("picture", picture);
             }
         }
     }
@@ -3276,10 +3573,14 @@ fn convert_doc(
     let mut furniture = Vec::new();
     for item in &parsed.furniture {
         match item {
-            pdfextractor_doc_parser::DocItem::Text { text, label } => {
+            pdfextractor_doc_parser::DocItem::Text { text, label, .. } => {
                 furniture.push(builder.add_furniture_text(text, label));
             }
-            pdfextractor_doc_parser::DocItem::Picture => {
+            pdfextractor_doc_parser::DocItem::Table { .. } => {}
+
+            // A header or footer picture's blip is not read yet: the
+            // furniture keeps the picture's place, without pixels.
+            pdfextractor_doc_parser::DocItem::Picture { image: _ } => {
                 furniture.push(builder.add_furniture_picture("picture", None));
             }
         }
@@ -3310,6 +3611,66 @@ fn convert_text(
         _ => pdfextractor_text_parser::text::parse_plain_with_limits(&data, limits)?,
     };
 
+    document_from_blocks(
+        &parsed,
+        path,
+        mimetype_for_ext(ext),
+        &data,
+        image_base,
+        limits,
+    )
+}
+
+/// Read an EPUB book: its package document names the reading order, and each
+/// spine document is XHTML the HTML reader already reads.
+fn convert_epub(
+    path: &Path,
+    image_base: Option<&Path>,
+    limits: &Limits,
+) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
+    let data = read_input(path, limits)?;
+    let parsed = pdfextractor_epub_parser::read(&data, limits)?;
+    document_from_blocks(
+        &parsed,
+        path,
+        pdfextractor_epub_parser::MIMETYPE,
+        &data,
+        image_base,
+        limits,
+    )
+}
+
+/// Read an e-mail message: its headers name the subject and its MIME parts
+/// hold the body and the picture attachments.
+fn convert_eml(
+    path: &Path,
+    image_base: Option<&Path>,
+    limits: &Limits,
+) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
+    let data = read_input(path, limits)?;
+    let parsed = pdfextractor_eml_parser::read(&data, limits)?;
+    document_from_blocks(
+        &parsed,
+        path,
+        pdfextractor_eml_parser::MIMETYPE,
+        &data,
+        image_base,
+        limits,
+    )
+}
+
+/// Turn flow blocks into the document model.
+///
+/// A text file's paragraphs, an HTML page's blocks and an EPUB book's spine all
+/// arrive here: the blocks are the same shape, so the conversion is too.
+fn document_from_blocks(
+    parsed: &pdfextractor_text_parser::TextDocument,
+    path: &Path,
+    mimetype: &str,
+    data: &[u8],
+    image_base: Option<&Path>,
+    limits: &Limits,
+) -> anyhow::Result<pdfextractor_core::DoclingDocument> {
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -3317,9 +3678,9 @@ fn convert_text(
 
     let mut builder = DocumentBuilder::new(name);
     builder.set_origin(Origin {
-        mimetype: Some(mimetype_for_ext(ext).to_string()),
+        mimetype: Some(mimetype.to_string()),
         // Docling requires a non-negative integer, so the hash stays unsigned.
-        binary_hash: Some(fnv1a(&data)),
+        binary_hash: Some(fnv1a(data)),
         filename: Some(name.to_string()),
         uri: None,
     });
@@ -3388,31 +3749,40 @@ fn convert_text(
                 level,
                 marker,
                 hyperlink,
-            } => match groups.last() {
-                Some((group, _)) => {
-                    builder.add_labeled_item_in(
-                        text,
-                        TextLabel {
-                            label: label.clone(),
-                            level: *level,
-                            marker: marker.clone(),
-                            enumerated: enumerated(marker),
-                            hyperlink: hyperlink.clone(),
-                        },
-                        group,
-                    );
+            } => {
+                let (text, formatting) = read_emphasis(text, label);
+                match groups.last() {
+                    Some((group, _)) => {
+                        builder.add_labeled_item_in(
+                            &text,
+                            TextLabel {
+                                label: label.clone(),
+                                level: *level,
+                                marker: marker.clone(),
+                                enumerated: enumerated(marker),
+                                hyperlink: hyperlink.clone(),
+                            },
+                            group,
+                        );
+                    }
+                    None => {
+                        builder.add_labeled_item_with_link(
+                            &text,
+                            label,
+                            *level,
+                            marker.clone(),
+                            enumerated(marker),
+                            hyperlink.clone(),
+                        );
+                    }
                 }
-                None => {
-                    builder.add_labeled_item_with_link(
-                        text,
-                        label,
-                        *level,
-                        marker.clone(),
-                        enumerated(marker),
-                        hyperlink.clone(),
-                    );
+                // The formatting rides the item it was written on, beside the
+                // model, the way the quotation above does: the writer says it
+                // in `**…**`, this reads it back.
+                if let Some(formatting) = formatting {
+                    builder.format_last_text(formatting);
                 }
-            },
+            }
             pdfextractor_text_parser::Block::Note {
                 text,
                 hyperlink,
@@ -3751,6 +4121,50 @@ fn image_mimetype_for_path(path: &Path) -> Option<&'static str> {
 }
 
 /// The Markdown for an image this could not read, so the literal survives.
+/// A paragraph's whole emphasis read back from the marks the Markdown writer
+/// wrote around it: `**…**` is bold, `*…*` italic and `***…***` both.
+///
+/// The writer wraps the *whole* paragraph (C26), so only words entirely inside
+/// one pair of marks are formatted: mixed emphasis (`a **b** c`) is left as
+/// written, because the model holds one format per item and claiming the whole
+/// paragraph was bold would widen it on the next render. A heading, a list item,
+/// a code block and a formula have their own branches in the writer and keep
+/// their words; and a note's `**Notes:**` label is stripped as a label by the
+/// reader (`text-parser`'s `note_text`), so it never reaches a paragraph here.
+fn read_emphasis(text: &str, label: &str) -> (String, Option<pdfextractor_core::TextFormat>) {
+    if !matches!(label, "paragraph" | "caption" | "footnote" | "reference") {
+        return (text.to_string(), None);
+    }
+    let trimmed = text.trim();
+    let (marks, bold, italic) = if trimmed.starts_with("***") {
+        ("***", true, true)
+    } else if trimmed.starts_with("**") {
+        ("**", true, false)
+    } else if trimmed.starts_with('*') {
+        ("*", false, true)
+    } else {
+        return (text.to_string(), None);
+    };
+    let Some(inner) = trimmed
+        .strip_prefix(marks)
+        .and_then(|rest| rest.strip_suffix(marks))
+    else {
+        return (text.to_string(), None);
+    };
+    let inner = inner.trim();
+    if inner.is_empty() || inner.starts_with('*') || inner.ends_with('*') {
+        return (text.to_string(), None);
+    }
+    (
+        inner.to_string(),
+        Some(pdfextractor_core::TextFormat {
+            bold,
+            italic,
+            size: None,
+        }),
+    )
+}
+
 fn markdown_image(alt: &str, source: &str) -> String {
     format!("![{alt}]({source})")
 }
@@ -4005,6 +4419,127 @@ fn enumerated(marker: &Option<String>) -> Option<bool> {
         .map(|m| m.chars().next().is_some_and(|c| c.is_alphanumeric()))
 }
 
+/// The words a checkbox carries, and the box they and the widget cover.
+///
+/// The widget's `/Rect` is the box a reader clicks, usually only the printed
+/// box; the words a reader reads as its caption are the page's runs on the same
+/// line, to its left (a form numbers its fields `(a)`, `(5)` before the box) and
+/// to its right. A wide widget states its caption *inside* its rectangle, and
+/// then that is the caption. The rest of the line belongs to the box only up to
+/// a gap a reader would read as a field boundary, or the next box on the line.
+fn checkbox_caption(
+    spans: &[LayoutSpan],
+    checkbox: &pdfextractor_pdf_parser::PageCheckbox,
+    checkboxes: &[pdfextractor_pdf_parser::PageCheckbox],
+    // Whether a caption set inside a wide widget is that widget's caption —
+    // the tree's reading. `false` is the line walk alone: not a reading the
+    // tree offers, and only the test pins what cutting the claim costs.
+    wide_widgets: bool,
+) -> (String, [f64; 4], Vec<usize>) {
+    let rect = checkbox.rect;
+    // The runs a wide widget holds are on its own line, and those are its
+    // caption; anything else on the page is not.
+    let inside: Vec<usize> = (0..spans.len())
+        .filter(|index| {
+            let span = &spans[*index];
+            let x = (span.bbox[0] + span.bbox[2]) / 2.0;
+            let y = (span.bbox[1] + span.bbox[3]) / 2.0;
+            x >= rect[0] - 1.0 && x <= rect[2] + 1.0 && y >= rect[1] - 1.0 && y <= rect[3] + 1.0
+        })
+        .collect();
+    let chosen = if inside.is_empty() || !wide_widgets {
+        // The boxes on this line bound the caption: the words between two boxes
+        // belong to the line, not to either of them twice.
+        let same_line = |other: &pdfextractor_pdf_parser::PageCheckbox| {
+            other.rect[1] < rect[3] && other.rect[3] > rect[1]
+        };
+        let previous = checkboxes
+            .iter()
+            .filter(|other| other.rect[2] <= rect[0] + 0.5 && same_line(other))
+            .map(|other| other.rect[2])
+            .fold(f64::NEG_INFINITY, f64::max);
+        let next = checkboxes
+            .iter()
+            .filter(|other| other.rect[0] >= rect[2] - 0.5 && same_line(other))
+            .map(|other| other.rect[0])
+            .fold(f64::INFINITY, f64::min);
+        // A run on the box's line is its caption, unless it is a heading over
+        // the form, set larger than the box's line.
+        let height = rect[3] - rect[1];
+        let on_the_line = |span: &LayoutSpan| {
+            let y = (span.bbox[1] + span.bbox[3]) / 2.0;
+            y >= rect[1] - 2.5
+                && y <= rect[3] + 2.5
+                && span.font_size <= height * 1.15
+                && span.bbox[2] >= previous + 0.5
+                && span.bbox[0] <= next - 0.5
+        };
+        // Left of the box, outwards from it; then right of it, outwards.
+        let mut left: Vec<usize> = (0..spans.len())
+            .filter(|index| spans[*index].bbox[2] <= rect[0] + 0.5 && on_the_line(&spans[*index]))
+            .collect();
+        left.sort_by(|a, b| spans[*b].bbox[2].total_cmp(&spans[*a].bbox[2]));
+        let mut right: Vec<usize> = (0..spans.len())
+            .filter(|index| spans[*index].bbox[0] >= rect[2] - 0.5 && on_the_line(&spans[*index]))
+            .collect();
+        right.sort_by(|a, b| spans[*a].bbox[0].total_cmp(&spans[*b].bbox[0]));
+        let mut chosen: Vec<usize> = Vec::new();
+        let mut edge = rect[0];
+        for index in left {
+            if edge - spans[index].bbox[2] > 18.0 {
+                break;
+            }
+            edge = spans[index].bbox[0];
+            chosen.push(index);
+        }
+        chosen.reverse();
+        let mut edge = rect[2];
+        for index in right {
+            let span = &spans[index];
+            if span.bbox[0] - edge > 18.0 {
+                break;
+            }
+            edge = edge.max(span.bbox[2]);
+            chosen.push(index);
+        }
+        chosen
+    } else {
+        inside
+    };
+    let mut bbox = rect;
+    let mut words = String::new();
+    for index in &chosen {
+        let span = &spans[*index];
+        if !words.is_empty() {
+            words.push(' ');
+        }
+        words.push_str(span.text.trim());
+        bbox = [
+            bbox[0].min(span.bbox[0]),
+            bbox[1].min(span.bbox[1]),
+            bbox[2].max(span.bbox[2]),
+            bbox[3].max(span.bbox[3]),
+        ];
+    }
+    (words.trim().to_string(), bbox, chosen)
+}
+
+/// A form's box and the caption it was read with.
+struct CheckboxItem {
+    text: String,
+    bbox: [f64; 4],
+    selected: bool,
+}
+
+/// Where a layout block starts, for placing a form's boxes in reading order.
+fn element_top(element: &pdfextractor_layout::Element) -> f64 {
+    match element {
+        pdfextractor_layout::Element::Text { bbox, .. }
+        | pdfextractor_layout::Element::Table { bbox, .. }
+        | pdfextractor_layout::Element::Picture { bbox, .. } => bbox[1],
+    }
+}
+
 /// The link rectangle that covers most of `bbox`, if one does.
 ///
 /// The join is at the item's box rather than per run: layout has already
@@ -4112,6 +4647,30 @@ fn office_media(
 
 /// Describe an extracted DOCX image: pixel size when its header tells us, and
 /// the resolution implied by the size the document asked for.
+/// A `.doc` picture as PNG, the media type the reference writes for every
+/// picture of a legacy document.
+///
+/// Docling's legacy backend carries its pictures through a PNG, so a JPEG or a
+/// DIB the built-in reader takes from a blip is re-encoded here. A picture the
+/// decoder cannot read keeps its own bytes and media type: losing the picture
+/// would be worse than a media type the reference does not write.
+fn doc_picture_png(mime: &'static str, data: &[u8]) -> (&'static str, Vec<u8>) {
+    if mime == "image/png" {
+        return (mime, data.to_vec());
+    }
+    let Ok(picture) = image::load_from_memory(data) else {
+        return (mime, data.to_vec());
+    };
+    let mut png = Vec::new();
+    if picture
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .is_err()
+    {
+        return (mime, data.to_vec());
+    }
+    ("image/png", png)
+}
+
 fn describe_image(
     mime: &str,
     data: &[u8],
@@ -4122,6 +4681,11 @@ fn describe_image(
     let dims = image_dimensions(data);
     let dpi = match (dims, width_pt) {
         (Some((w, _)), Some(pt)) => effective_dpi(w, pt),
+        // A picture nothing places has one pixel per point, the resolution an
+        // image has when its document states no size: the same 72 dpi an
+        // unplaced image file reports, and what Docling says for these
+        // documents.
+        (Some(_), None) => Some(72),
         _ => None,
     };
     let _ = height_pt;
@@ -4386,13 +4950,26 @@ pub fn rotate_for_ocr_checked(
 /// nothing.
 const MIN_SKEW: f64 = 0.5;
 
+/// The turn a page is straightened by without `--ocr-deskew`, in degrees.
+///
+/// Measured against the corpus: the most turned photographed page is 4.00° and
+/// the most turned fax 2.00°, and both read worse straightened (C285). A drawn
+/// page turned 6° reads its six lines whole either way, and the pages above it
+/// lose text until they are turned flat: at 6.5° without the turn the reading
+/// is 99.3% of the page's text, at 7° 98.5%, at 8° it reads seven items at
+/// 81.0%, and at 10° nothing at all (C295). So the turn is taken where it first
+/// costs nothing and just under where it first gains, rather than at the middle
+/// of the gap between 4° and 10°.
+const AUTO_DESKEW: f64 = 6.0;
+
 /// Rotate a box on a deskewed page back to the pixels recognition's caller
 /// scales onto the page.
 ///
-/// `degrees` is the turn [`pdfextractor_ocr_engine::preprocess::deskew_page`]
+/// `degrees` is the turn [`pdfextractor_ocr_engine::preprocess::prepare_page`]
 /// applied; its sampling matrix maps an output row to the input line of slope
-/// `tan(degrees)`, so the box's corners are mapped through the same matrix and
-/// the axis-aligned bounds of the result is the box on the page.
+/// `tan(degrees)`, so the box's corners are mapped through the same matrix,
+/// pixel centres included, and the axis-aligned bounds of the result is the
+/// box on the page.
 fn unskew_bbox(bbox: [i32; 4], width: u32, height: u32, degrees: f64) -> [i32; 4] {
     if degrees == 0.0 {
         return bbox;
@@ -4407,10 +4984,10 @@ fn unskew_bbox(bbox: [i32; 4], width: u32, height: u32, degrees: f64) -> [i32; 4
         (bbox[2], bbox[3]),
         (bbox[0], bbox[3]),
     ] {
-        let dx = x as f64 - cx;
-        let dy = y as f64 - cy;
-        let sx = cx + dx * cos - dy * sin;
-        let sy = cy + dx * sin + dy * cos;
+        let dx = x as f64 + 0.5 - cx;
+        let dy = y as f64 + 0.5 - cy;
+        let sx = cx + dx * cos - dy * sin - 0.5;
+        let sy = cy + dx * sin + dy * cos - 0.5;
         left = left.min(sx);
         top = top.min(sy);
         right = right.max(sx);
@@ -4457,6 +5034,53 @@ fn fnv1a(data: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A legacy document's JPEG picture is written as the PNG the reference
+    /// carries, and the pixel size survives the re-encode.
+    #[test]
+    fn a_doc_jpeg_picture_is_written_as_png() {
+        let jpeg = {
+            let pixels = image::RgbImage::from_pixel(2, 3, image::Rgb([10, 20, 30]));
+            let mut out = Vec::new();
+            image::DynamicImage::ImageRgb8(pixels)
+                .write_to(
+                    &mut std::io::Cursor::new(&mut out),
+                    image::ImageFormat::Jpeg,
+                )
+                .expect("the fixture encodes");
+            out
+        };
+        let (mime, data) = doc_picture_png("image/jpeg", &jpeg);
+        assert_eq!(mime, "image/png");
+        assert_eq!(image_dimensions(&data), Some((2, 3)));
+    }
+
+    /// A picture the decoder cannot read keeps its own bytes and media type
+    /// rather than disappearing from the document.
+    #[test]
+    fn a_doc_picture_that_does_not_decode_keeps_its_type() {
+        let (mime, data) = doc_picture_png("image/bmp", b"not a picture");
+        assert_eq!(mime, "image/bmp");
+        assert_eq!(data, b"not a picture");
+    }
+
+    /// A box on the deskewed page maps back through the turn's own matrix: a
+    /// known box at ten degrees lands where the inverse puts it, not mirrored
+    /// and not half a pixel off. The fixture only checks that boxes stay on the
+    /// page, which a mirrored mapping would usually pass too.
+    #[test]
+    fn an_ocr_box_maps_back_through_the_turn() {
+        assert_eq!(
+            unskew_bbox([100, 50, 200, 60], 240, 160, 0.0),
+            [100, 50, 200, 60],
+            "a zero turn moved the box"
+        );
+        assert_eq!(
+            unskew_bbox([100, 50, 200, 60], 240, 160, 10.0),
+            [103, 47, 204, 75],
+            "the box did not map back through a ten-degree turn"
+        );
+    }
 
     /// A picture the page names beside itself is opened only inside the
     /// document's own directory, and the handle is held to the path that was
@@ -4938,5 +5562,202 @@ mod tests {
         ] {
             assert_eq!(data_uri_picture(source), None, "{source}");
         }
+    }
+
+    /// The real form, not an invented page: `irs_f1040`'s filing-status row is
+    /// the geometry the 18 pt walk is pinned against. The `(6)` box at **l148
+    /// y383** has its own caption `Check if` ending at 129.25, **18.75 pt** to
+    /// its left — 0.75 past the 18 pt field gap — so the walk reads the next
+    /// field's `Full-time student`; the `(5)` box at **l169.6 y359** is
+    /// straddled by `(5) C heck if lived …`, which no walk takes, so it reads
+    /// the `(a) Yes` run on its right. Both are the tree's reading; a column
+    /// pass that changes them is measured with `irs_f1040`'s checkbox recall
+    /// and the corpus report first.
+    #[test]
+    fn the_filing_status_row_reads_its_neighbour_and_the_straddling_run() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let path = root.join("test-data/real/irs_f1040.pdf");
+        let data = std::fs::read(&path).expect("reading irs_f1040.pdf");
+        let limits = pdfextractor_limits::Limits::default();
+        let parsed = PdfDocument::parse_with_limits_and_password(&data, limits.clone(), None)
+            .expect("parsing irs_f1040.pdf");
+        let pages = parsed.extract_checked().expect("extracting the pages");
+        let sixth = pages
+            .iter()
+            .flat_map(|page| page.checkboxes.iter())
+            .find(|box_| (box_.rect[0] - 148.0).abs() < 0.01 && (box_.rect[1] - 383.0).abs() < 0.01)
+            .expect("the widget at l148 y383");
+        let fifth = pages
+            .iter()
+            .flat_map(|page| page.checkboxes.iter())
+            .find(|box_| (box_.rect[0] - 169.6).abs() < 0.01 && (box_.rect[1] - 359.0).abs() < 0.01)
+            .expect("the widget at l169.6 y359");
+
+        let reading = PdfReading {
+            ocr: OcrMode::Never,
+            range: None,
+            password: None,
+            despeckle: false,
+            deskew: Deskew::Auto,
+            vector_pages: false,
+        };
+        let document = convert_pdf(
+            &path,
+            &reading,
+            None,
+            Preview {
+                path: None,
+                dpi: 72,
+            },
+            &limits,
+            &mut LazyOcr::off(),
+            true,
+        )
+        .expect("converting irs_f1040.pdf");
+        // The item's own box begins at the widget's rectangle, so the caption a
+        // widget was read with is the item whose box covers the widget.
+        let caption = |widget: &pdfextractor_pdf_parser::PageCheckbox| {
+            let (cx, cy) = (
+                (widget.rect[0] + widget.rect[2]) / 2.0,
+                (widget.rect[1] + widget.rect[3]) / 2.0,
+            );
+            document
+                .texts
+                .iter()
+                .filter(|item| item.label.starts_with("checkbox"))
+                .filter_map(|item| item.prov.first().map(|prov| (item, prov)))
+                .find(|(_, prov)| {
+                    prov.bbox.l <= cx && cx <= prov.bbox.r && prov.bbox.t <= cy && cy <= prov.bbox.b
+                })
+                .map(|(item, _)| item.text.clone())
+                .unwrap_or_else(|| panic!("no caption item at l{}", widget.rect[0]))
+        };
+
+        assert_eq!(caption(sixth), "Full-time student", "the box at l148 y383");
+        assert_eq!(caption(fifth), "(a) Yes", "the box at l169.6 y359");
+    }
+
+    /// The wide-widget claim is kept for what cutting it costs, and this pins
+    /// the cost on `irs_f1040` itself, built both ways: 66 checkbox captions
+    /// → 65, the three captions a wide widget holds lost — `Spouse:`, `d You:`
+    /// and the long filing-status run — and the income headings `Income` and
+    /// `1a Total amount…` run together. Each reading is then compared with
+    /// Docling's reference: placed items **359 → 354** in **29 → 28** rows,
+    /// which the ratchet refuses with `form item(s) placed: 359 → 354 item(s)
+    /// in 28 row(s)`.
+    #[test]
+    fn cutting_the_wide_widget_claim_loses_the_form_and_merges_the_income() {
+        use pdfextractor_core::DoclingDocument;
+        use pdfextractor_ui::diff;
+
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let path = root.join("test-data/real/irs_f1040.pdf");
+        let reading = PdfReading {
+            ocr: OcrMode::Never,
+            range: None,
+            password: None,
+            despeckle: false,
+            deskew: Deskew::Auto,
+            vector_pages: false,
+        };
+        let read = |wide_widgets: bool| {
+            convert_pdf(
+                &path,
+                &reading,
+                None,
+                Preview {
+                    path: None,
+                    dpi: 72,
+                },
+                &pdfextractor_limits::Limits::default(),
+                &mut LazyOcr::off(),
+                wide_widgets,
+            )
+            .unwrap_or_else(|error| panic!("converting {}: {error}", path.display()))
+        };
+        let tree = read(true);
+        let cut = read(false);
+
+        let captions = |document: &DoclingDocument| {
+            document
+                .texts
+                .iter()
+                .filter(|item| item.label.starts_with("checkbox"))
+                .map(|item| item.text.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(captions(&tree).len(), 66, "the tree's checkbox captions");
+        assert_eq!(captions(&cut).len(), 65, "the cut's checkbox captions");
+        let has = |document: &DoclingDocument, needle: &str| {
+            document
+                .texts
+                .iter()
+                .any(|item| item.label.starts_with("checkbox") && item.text.starts_with(needle))
+        };
+        for inside in [
+            "Spouse:",
+            "d You:",
+            "dI f you are married filing separately",
+        ] {
+            assert!(has(&tree, inside), "the tree keeps {inside:?}");
+            assert!(!has(&cut, inside), "the cut kept {inside:?}");
+        }
+        for line in ["You were a dual-status alien", "Are blind"] {
+            assert!(has(&cut, line), "the cut reads {line:?} on the line");
+            assert!(!has(&tree, line), "the tree read {line:?} on the line");
+        }
+
+        // The income headings: two in the tree, one in the cut.
+        let headings = |document: &DoclingDocument| {
+            document
+                .texts
+                .iter()
+                .filter(|item| item.label == "section_header" && item.text.starts_with("Income"))
+                .map(|item| item.text.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(headings(&tree), vec!["Income".to_string()]);
+        let merged = headings(&cut);
+        assert_eq!(merged.len(), 1, "the cut's income headings");
+        assert!(
+            merged[0].starts_with("Income 1a Total amount"),
+            "the cut merged {:?}",
+            merged[0]
+        );
+
+        // The comparison: what the cut costs on the form's line.
+        let scratch = std::env::temp_dir().join(format!("pdfe-wide-widget-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&scratch);
+        std::fs::create_dir_all(&scratch).expect("the scratch directory");
+        let reference = root.join("test-data/golden/docling");
+        let numbers = |name: &str, document: &DoclingDocument| {
+            let ours = scratch.join(format!("{name}.json"));
+            let json = serde_json::to_vec(document).expect("serialising the reading");
+            std::fs::write(&ours, json).expect("writing the reading");
+            diff::Numbers::of(&diff::compare_document(
+                &path.to_string_lossy(),
+                &ours,
+                &reference,
+            ))
+        };
+        let tree_numbers = numbers("tree", &tree);
+        let cut_numbers = numbers("cut", &cut);
+        assert_eq!(
+            (tree_numbers.placed, tree_numbers.placed_items),
+            (29, 359),
+            "the tree's form line"
+        );
+        assert_eq!(
+            (cut_numbers.placed, cut_numbers.placed_items),
+            (28, 354),
+            "the cut's form line"
+        );
+        assert_eq!(
+            cut_numbers.below_placed_floor(&tree_numbers).as_deref(),
+            Some("form item(s) placed: 359 → 354 item(s) in 28 row(s)"),
+            "the ratchet refuses the cut"
+        );
+
+        let _ = std::fs::remove_dir_all(&scratch);
     }
 }

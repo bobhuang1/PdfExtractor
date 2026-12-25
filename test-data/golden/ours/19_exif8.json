@@ -1,0 +1,214 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "19_exif8",
+  "origin": {
+    "mimetype": "image/jpeg",
+    "binary_hash": 2392530392264485620,
+    "filename": "19_exif8.jpg"
+  },
+  "pages": {
+    "1": {
+      "page_no": 1,
+      "size": {
+        "width": 595.2,
+        "height": 841.92
+      }
+    }
+  },
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "title",
+      "orig": "ACME SUPPLIES",
+      "text": "ACME SUPPLIES",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 57.6,
+            "t": 85.44,
+            "r": 253.44000000000003,
+            "b": 102.24,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            13
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Invoice 12345",
+      "text": "Invoice 12345",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 59.040000000000006,
+            "t": 132.0,
+            "r": 157.92000000000002,
+            "b": 143.04,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            13
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Date: 18 October 2026",
+      "text": "Date: 18 October 2026",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 59.040000000000006,
+            "t": 163.68,
+            "r": 222.24,
+            "b": 174.72,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/3",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Bill to: Northwind Traders",
+      "text": "Bill to: Northwind Traders",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 59.040000000000006,
+            "t": 195.35999999999999,
+            "r": 239.04000000000002,
+            "b": 206.4,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            26
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/4",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Total Due 42.50",
+      "text": "Total Due 42.50",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 57.6,
+            "t": 227.04,
+            "r": 169.92000000000002,
+            "b": 238.07999999999998,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            15
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/5",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "section_header",
+      "orig": "Thank you for your business.",
+      "text": "Thank you for your business.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 57.6,
+            "t": 258.71999999999997,
+            "r": 264.48,
+            "b": 272.64,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            28
+          ]
+        }
+      ],
+      "level": 1
+    }
+  ],
+  "tables": [],
+  "pictures": [],
+  "key_value_items": [],
+  "groups": [],
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      },
+      {
+        "$ref": "#/texts/3"
+      },
+      {
+        "$ref": "#/texts/4"
+      },
+      {
+        "$ref": "#/texts/5"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  }
+}

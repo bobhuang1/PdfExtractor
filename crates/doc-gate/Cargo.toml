@@ -1,0 +1,23 @@
+[package]
+name = "pdfextractor-doc-gate"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "The documentation gates: the counts plan.md and the READMEs state"
+
+[features]
+# The gate lists the workspace the way the gate itself was built. The name is the
+# CLI's, whose default features carry Tesseract: `cargo test --workspace
+# --no-default-features` turns this off too, and the list then leaves the OCR
+# tests out the way that build does. The feature adds no code.
+default = ["ocr"]
+ocr = []
+
+[dev-dependencies]
+# The ratchet baseline is read as JSON; the documentation is read as text.
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -21,6 +21,10 @@ recovered by the pass ("invoice, 12345" and "Tétal:Duie 42.50" become
 way, which is why the test asserts the two recovered lines and only that the
 title survives.
 
+`fax_scan_heavy.png` is the same page with `HEAVY_DENSITY`: at 0.04 the stored
+page loses both phrases and the pass recovers them, which is what the despeckle
+test asserts (C278). `fax_scan.png` stays at 0.02 because `legacy.doc` embeds it.
+
 Regenerate with:
 
     ~/.venvs/pdfextractor-docling/bin/python test-data/make_fax_scan.py
@@ -33,9 +37,15 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "invoice_scan.png"
 TARGET = HERE / "fax_scan.png"
+#: The same page at the density the despeckle test reads it at (C278).
+HEAVY = HERE / "fax_scan_heavy.png"
 
 #: The share of the pixels the line replaces.
 DENSITY = 0.02
+#: The share `fax_scan_heavy.png` carries: at 0.02 the stored page reads
+#: `Invoice 12345` once the reader takes the page's own blocks (C278), so the
+#: fixture that proves the pass costs both phrases carries 0.04.
+HEAVY_DENSITY = 0.04
 #: The noise's seed, fixed so the fixture is reproducible.
 SEED = 20261126
 #: The value a dropped line paints on paper, and the one it leaves in ink.
@@ -65,12 +75,12 @@ def faxed(image: Image.Image, density: float = DENSITY) -> Image.Image:
 
 def main() -> None:
     with Image.open(SOURCE) as source:
-        image = faxed(source)
-    # The resolution is the scan's: the page is the same 297.6 x 168 points,
-    # so a recognised line lands on the same page whether it was read from the
-    # clean scan or from this one.
-    image.save(TARGET, dpi=(150, 150))
-    print(f"wrote {TARGET} ({TARGET.stat().st_size} bytes)")
+        for path, density in ((TARGET, DENSITY), (HEAVY, HEAVY_DENSITY)):
+            # The resolution is the scan's: the page is the same 297.6 x 168
+            # points, so a recognised line lands on the same page whether it was
+            # read from the clean scan or from one of these.
+            faxed(source, density).save(path, dpi=(150, 150))
+            print(f"wrote {path} ({density:.0%} of pixels replaced)")
 
 
 if __name__ == "__main__":

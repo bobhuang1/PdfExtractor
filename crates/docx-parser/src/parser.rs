@@ -3,8 +3,12 @@
 //! A `.docx` is a ZIP of XML parts. We read `word/document.xml` in document
 //! order and emit blocks as we encounter them:
 //!
-//! * paragraphs, labelled from their style (`Heading1` -> `section_header`,
-//!   numbering -> `list_item`),
+//! * paragraphs, labelled from their style's *name* in `word/styles.xml`
+//!   (`heading 1` -> `section_header`, numbering -> `list_item`) — the id is
+//!   often a bare number, so the name is what says what a style is — and, in a
+//!   document whose style table names no heading, from the shape Word gave the
+//!   paragraph: every run bold and set above the size the body is written in,
+//!   from the runs' own `w:b`/`w:sz` or the ones their style states,
 //! * tables, as a rectangular grid of cell text whose cells also state what
 //!   they hold — a picture, and a table written inside the cell, which is the
 //!   cell's content rather than a table of the document beside the outer one,
@@ -272,13 +276,20 @@ impl DocxDocument {
             .ok_or_else(|| anyhow::anyhow!("package has no word/document.xml"))?;
 
         let numbering = read_numbering(&mut archive);
+        // The style table: where a paragraph's style *name* lives, and the bold
+        // and the size a paragraph of that style takes on.
+        let styles = read_part(&mut archive, "word/styles.xml")
+            .map(|xml| Styles::parse(&xml))
+            .unwrap_or_default();
 
         let mut doc = DocxDocument::default();
-        let mut extractor = Extractor::new(&rels, &media, &charts, &theme, &numbering, &budget);
+        let mut extractor =
+            Extractor::new(&rels, &media, &charts, &theme, &numbering, &styles, &budget);
         extractor.run(&main, &guard)?;
         doc.page_width = extractor.page_width;
         doc.page_height = extractor.page_height;
         doc.items = extractor.items;
+        let marks = std::mem::take(&mut extractor.marks);
         // Headers and footers live in their own parts; report them as furniture
         // rather than dropping their text and images on the floor.
         let mut part_names: Vec<String> = entries
@@ -300,15 +311,21 @@ impl DocxDocument {
                 &mut archive,
                 &format!("word/_rels/{}.rels", name.trim_start_matches("word/")),
             )?;
-            let mut sub = Extractor::new(&sub_rels, &media, &charts, &theme, &numbering, &budget);
+            let mut sub = Extractor::new(
+                &sub_rels, &media, &charts, &theme, &numbering, &styles, &budget,
+            );
             sub.run(&bytes, &guard)?;
             extra.extend(sub.items);
         }
         doc.furniture = extra;
 
         // Footnotes and endnotes are their own parts, and their text is body
-        // content a reader sees. Docling reports both as `footnote` items at the
-        // end of the document, which is where they are appended here.
+        // content a reader sees, as `footnote` items. They are placed where their
+        // marks stand once the parts are read (see `place_notes`), not at the end of
+        // the document: a mark names its note's id, and the note is the element with
+        // that id.
+        let mut footnotes: Vec<(i64, Vec<DocxItem>)> = Vec::new();
+        let mut endnotes: Vec<(i64, Vec<DocxItem>)> = Vec::new();
         for part in ["word/footnotes.xml", "word/endnotes.xml"] {
             let bytes = match read_part(&mut archive, part) {
                 Some(b) => b,
@@ -318,15 +335,67 @@ impl DocxDocument {
                 &mut archive,
                 &format!("word/_rels/{}.rels", part.trim_start_matches("word/")),
             )?;
-            let mut sub = Extractor::new(&sub_rels, &media, &charts, &theme, &numbering, &budget);
+            let mut sub = Extractor::new(
+                &sub_rels, &media, &charts, &theme, &numbering, &styles, &budget,
+            );
             sub.run(&bytes, &guard)?;
-            for mut item in sub.items {
-                if let DocxItem::Text { label, .. } = &mut item {
-                    *label = "footnote".to_string();
+            let notes = if part == "word/footnotes.xml" {
+                &mut footnotes
+            } else {
+                &mut endnotes
+            };
+            // Each note element's span becomes one note. The spans are drained from the
+            // end so the indices of the ones still to come stay valid.
+            let mut items = sub.items;
+            let mut spans = sub.note_spans;
+            spans.sort_by_key(|(_, start, _)| *start);
+            let mut read: Vec<(i64, Vec<DocxItem>)> = Vec::new();
+            for (id, start, end) in spans.into_iter().rev() {
+                if start < items.len() && start < end {
+                    let span: Vec<DocxItem> = items.drain(start..end).collect();
+                    read.push((id, span));
                 }
-                doc.items.push(item);
+            }
+            read.reverse();
+            for (id, span) in read {
+                notes.push((
+                    id,
+                    span.into_iter()
+                        .map(|mut item| {
+                            if let DocxItem::Text { label, .. } = &mut item {
+                                *label = "footnote".to_string();
+                            }
+                            item
+                        })
+                        .collect(),
+                ));
             }
         }
+        // Every mark is answered by the note of its own kind carrying its id. A note no
+        // mark names — the separators Word writes, or a note whose mark this reading did
+        // not find — keeps its place at the end of the document. A note is read **once**:
+        // two marks can name one id, and the note's words belong after the first of them,
+        // so the span is emptied when it is taken and the second mark adds nothing.
+        let mut pairs: Vec<(usize, Vec<DocxItem>)> = Vec::new();
+        for (kind, id, at) in marks {
+            let notes = match kind {
+                NoteKind::Footnote => &mut footnotes,
+                NoteKind::Endnote => &mut endnotes,
+            };
+            let found = notes
+                .iter()
+                .position(|(note_id, span)| *note_id == id && !span.is_empty());
+            if let Some(index) = found {
+                let span = std::mem::take(&mut notes[index].1);
+                pairs.push((at, span));
+            }
+        }
+        let trailing: Vec<DocxItem> = footnotes
+            .into_iter()
+            .chain(endnotes)
+            .flat_map(|(_, span)| span)
+            .collect();
+        place_notes(&mut doc.items, pairs, trailing);
 
         // A DOCX is a flow format like RTF or HTML, and the bridge hands its
         // Writer output back as one: a package whose parts fit the ZIP budget
@@ -341,6 +410,45 @@ impl DocxDocument {
 
         Ok(doc)
     }
+}
+
+/// The kind of note a mark refers to: the two live in their own parts, and a mark answers
+/// only a note of its own kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NoteKind {
+    Footnote,
+    Endnote,
+}
+
+/// Read each note where its mark stands.
+///
+/// A pair is `(position, the note's items)`, the position being how many items stood when
+/// the paragraph carrying the mark closed: the note is inserted there, after that
+/// paragraph, which is where a reader sees it — at the foot of its page — and where
+/// Docling's own reading puts it. Notes that no mark named close the document, in the order
+/// their parts wrote them.
+fn place_notes(
+    items: &mut Vec<DocxItem>,
+    pairs: Vec<(usize, Vec<DocxItem>)>,
+    trailing: Vec<DocxItem>,
+) {
+    let mut before: std::collections::BTreeMap<usize, Vec<DocxItem>> =
+        std::collections::BTreeMap::new();
+    for (at, span) in pairs {
+        before.entry(at).or_default().extend(span);
+    }
+    let old = std::mem::take(items);
+    let mut out = Vec::with_capacity(old.len() + 8);
+    for (index, item) in old.into_iter().enumerate() {
+        if let Some(notes) = before.remove(&index) {
+            out.extend(notes);
+        }
+        out.push(item);
+    }
+    // A mark in the last paragraph, or one the paragraph walk put past the last item.
+    out.extend(before.into_values().flatten());
+    out.extend(trailing);
+    *items = out;
 }
 
 /// What this document costs against [`limits::Limits::max_flow_blocks`].
@@ -999,6 +1107,9 @@ struct Extractor<'a> {
     charts: &'a HashMap<String, Vec<u8>>,
     /// The package's theme, where a DrawingML shape's colours come from.
     theme: &'a Theme,
+    /// The package's paragraph styles, where a style's name and the character
+    /// properties a paragraph inherits are stated.
+    styles: &'a Styles,
     rels: &'a HashMap<String, String>,
     /// The image budgets a picture painted into a shape is decoded under.
     limits: limits::Limits,
@@ -1010,6 +1121,30 @@ struct Extractor<'a> {
     para_text: String,
     para_has_plain_text: bool,
     para_label: String,
+    /// The style id the paragraph names (`w:pStyle`), when it names one: the
+    /// key its name and its character properties are found under in
+    /// `word/styles.xml`.
+    para_style: Option<String>,
+
+    // Paragraph shape, for the headings a document makes by formatting rather
+    // than by style: the runs that carry text, how many of them are bold, and
+    // how many characters each size is set in.
+    para_runs: usize,
+    para_bold_runs: usize,
+    para_size_chars: HashMap<u32, usize>,
+
+    // The run being read.
+    in_run: bool,
+    in_run_properties: usize,
+    run_bold: Option<bool>,
+    run_size: Option<f64>,
+    run_counted: bool,
+
+    /// Text items that opened a paragraph without a heading style, with the
+    /// paragraph's shape: whether every run of it is bold, and the size its
+    /// words are set in. Read once the part is done, when the body's size is
+    /// known.
+    para_facts: Vec<(usize, bool, Option<f64>)>,
 
     /// The current paragraph, in order: prose and equations as they were
     /// written.
@@ -1020,6 +1155,21 @@ struct Extractor<'a> {
     /// equation at the end of a paragraph apart from one inside a sentence
     /// (bugs 46 and 47).
     para_pieces: Vec<ParagraphPiece>,
+
+    /// The notes this paragraph refers to, when it carries a `w:footnoteReference` or a
+    /// `w:endnoteReference`: each with the id Word gave it, which is how the note that
+    /// answers it is found. A paragraph can carry more than one mark, so this is a list.
+    para_notes: Vec<(NoteKind, i64)>,
+    /// Every mark of the body, in reading order: which part its note lives in, the note's
+    /// id, and how many items stood before the mark when the paragraph closed. The note is
+    /// read there — at the foot of its page — rather than at the end of the document.
+    marks: Vec<(NoteKind, i64, usize)>,
+    /// The note element being read in a notes part, with the item count when it opened,
+    /// and every note element that closed: its id and the span of items it made. A note is
+    /// one element, and it can hold several paragraphs, so its items are found as a span
+    /// rather than by counting notes.
+    open_note: Option<(i64, usize)>,
+    note_spans: Vec<(i64, usize, usize)>,
 
     // Numbering definitions and the counters they are expanded with.
     numbering: &'a Numbering,
@@ -1164,6 +1314,7 @@ impl<'a> Extractor<'a> {
         charts: &'a HashMap<String, Vec<u8>>,
         theme: &'a Theme,
         numbering: &'a Numbering,
+        styles: &'a Styles,
         budget: &limits::Limits,
     ) -> Self {
         Self {
@@ -1171,12 +1322,27 @@ impl<'a> Extractor<'a> {
             charts,
             theme,
             rels,
+            styles,
             limits: budget.clone(),
             items: Vec::new(),
             in_paragraph: false,
             para_text: String::new(),
             para_has_plain_text: false,
             para_label: "paragraph".to_string(),
+            para_style: None,
+            para_notes: Vec::new(),
+            marks: Vec::new(),
+            open_note: None,
+            note_spans: Vec::new(),
+            para_runs: 0,
+            para_bold_runs: 0,
+            para_size_chars: HashMap::new(),
+            in_run: false,
+            in_run_properties: 0,
+            run_bold: None,
+            run_size: None,
+            run_counted: false,
+            para_facts: Vec::new(),
             para_pieces: Vec::new(),
             numbering,
             para_num_id: None,
@@ -1342,6 +1508,7 @@ impl<'a> Extractor<'a> {
             buf.clear();
         }
         self.finish_paragraph();
+        self.mark_headings();
         Ok(())
     }
 
@@ -1361,6 +1528,14 @@ impl<'a> Extractor<'a> {
         }
 
         match name.as_slice() {
+            // A note's own element in `footnotes.xml` or `endnotes.xml`: the items it
+            // makes are the span that opened here, and `end` closes it. The mark in the
+            // body names this id, which is how the two are paired.
+            b"footnote" | b"endnote" => {
+                if let Some(id) = attr_local(e, b"id").and_then(|v| v.parse::<i64>().ok()) {
+                    self.open_note = Some((id, self.items.len()));
+                }
+            }
             b"oMath" | b"oMathPara" => {
                 self.math = Some(MathBuilder::new());
             }
@@ -1370,6 +1545,15 @@ impl<'a> Extractor<'a> {
                     self.para_text.clear();
                     self.para_has_plain_text = false;
                     self.para_label = "paragraph".to_string();
+                    self.para_style = None;
+                    self.para_runs = 0;
+                    self.para_bold_runs = 0;
+                    self.para_size_chars.clear();
+                    self.in_run = false;
+                    self.in_run_properties = 0;
+                    self.run_bold = None;
+                    self.run_size = None;
+                    self.run_counted = false;
                     self.para_pieces.clear();
                     self.para_pictures.clear();
                     self.para_num_id = None;
@@ -1379,7 +1563,13 @@ impl<'a> Extractor<'a> {
             b"pPr" => self.in_paragraph_properties += 1,
             b"pStyle" => {
                 if let Some(v) = attr_local(e, b"val") {
-                    self.para_label = label_for_style(&v);
+                    // The style's *name* is what says `heading 1`: an id is
+                    // often a bare number, as a document Word saved from HTML
+                    // spells its headings, so the table is asked for the name
+                    // and the id alone is the fallback.
+                    let label = label_for_style(self.styles.name(&v).unwrap_or(&v));
+                    self.para_label = label;
+                    self.para_style = Some(v);
                 }
             }
             b"numPr" => {
@@ -1401,6 +1591,30 @@ impl<'a> Extractor<'a> {
             b"tab" => self.tab(),
             b"t" => {
                 self.in_text = true;
+            }
+            b"r" => {
+                self.in_run = true;
+                self.in_run_properties = 0;
+                self.run_bold = None;
+                self.run_size = None;
+                self.run_counted = false;
+            }
+            b"rPr" => {
+                if self.in_run {
+                    self.in_run_properties += 1;
+                }
+            }
+            b"b" => {
+                if self.in_run && self.in_run_properties > 0 {
+                    self.run_bold = Some(property_is_on(e));
+                }
+            }
+            b"sz" => {
+                if self.in_run && self.in_run_properties > 0 {
+                    self.run_size = attr_local(e, b"val")
+                        .and_then(|v| v.parse::<f64>().ok())
+                        .map(|half_points| half_points / 2.0);
+                }
             }
             b"hyperlink" => {
                 // The relationship's target is the URL, stored verbatim for
@@ -1525,7 +1739,13 @@ impl<'a> Extractor<'a> {
             b"pPr" => self.in_paragraph_properties += 1,
             b"pStyle" => {
                 if let Some(v) = attr_local(e, b"val") {
-                    self.para_label = label_for_style(&v);
+                    // The style's *name* is what says `heading 1`: an id is
+                    // often a bare number, as a document Word saved from HTML
+                    // spells its headings, so the table is asked for the name
+                    // and the id alone is the fallback.
+                    let label = label_for_style(self.styles.name(&v).unwrap_or(&v));
+                    self.para_label = label;
+                    self.para_style = Some(v);
                 }
             }
             b"numPr" => {
@@ -1544,6 +1764,40 @@ impl<'a> Extractor<'a> {
                 }
             }
             b"tab" => self.tab(),
+            // The mark a note's text hangs from: the reference stands here, and the note
+            // whose id it names is read here (see `place_notes`). Word writes the mark as an
+            // empty element, which is why it arrives in this handler rather than with the
+            // runs, and its `w:id` is the same id the note's own element carries.
+            b"footnoteReference" | b"endnoteReference" => {
+                if let Some(id) = attr_local(e, b"id").and_then(|v| v.parse::<i64>().ok()) {
+                    let kind = if name == b"footnoteReference" {
+                        NoteKind::Footnote
+                    } else {
+                        NoteKind::Endnote
+                    };
+                    self.para_notes.push((kind, id));
+                }
+            }
+            // Word writes a run's `w:b` and `w:sz` as empty elements: they are
+            // the run's shape, and the paragraph keeps them for the item it
+            // makes.
+            b"rPr" => {
+                if self.in_run {
+                    self.in_run_properties += 1;
+                }
+            }
+            b"b" => {
+                if self.in_run && self.in_run_properties > 0 {
+                    self.run_bold = Some(property_is_on(e));
+                }
+            }
+            b"sz" => {
+                if self.in_run && self.in_run_properties > 0 {
+                    self.run_size = attr_local(e, b"val")
+                        .and_then(|v| v.parse::<f64>().ok())
+                        .map(|half_points| half_points / 2.0);
+                }
+            }
             b"chart" => {
                 if let Some(d) = self.drawing.as_mut() {
                     d.chart_rel_id = attr(e, b"r:id").or_else(|| attr_local(e, b"id"));
@@ -1606,7 +1860,20 @@ impl<'a> Extractor<'a> {
         }
 
         match name.as_slice() {
+            // The note's own element closed: the items it made are its span.
+            b"footnote" | b"endnote" => {
+                if let Some((id, start)) = self.open_note.take() {
+                    self.note_spans.push((id, start, self.items.len()));
+                }
+            }
             b"t" => self.in_text = false,
+            b"r" => {
+                self.in_run = false;
+                self.in_run_properties = 0;
+            }
+            b"rPr" => {
+                self.in_run_properties = self.in_run_properties.saturating_sub(1);
+            }
             b"hyperlink" => self.hyperlink = None,
             b"pPr" => self.in_paragraph_properties = self.in_paragraph_properties.saturating_sub(1),
             b"p" => self.finish_paragraph(),
@@ -1856,6 +2123,7 @@ impl<'a> Extractor<'a> {
             self.para_text.push_str(t);
             if !t.trim().is_empty() {
                 self.para_has_plain_text = true;
+                self.count_run(t);
             }
             match (&self.hyperlink, self.para_pieces.last_mut()) {
                 // The words of one hyperlink join into one piece — the piece
@@ -1990,11 +2258,99 @@ impl<'a> Extractor<'a> {
         (Some(marker), level)
     }
 
+    /// Count the run that carries this text, once: whether it is bold and the
+    /// size its words are set in, the run's own `w:b`/`w:sz` first and what the
+    /// paragraph's style states second. A run that states neither is not bold,
+    /// and its words are counted at the size the style states.
+    fn count_run(&mut self, text: &str) {
+        if !self.in_run || self.run_counted {
+            return;
+        }
+        self.run_counted = true;
+        let style = self.para_style.clone();
+        let bold = self
+            .run_bold
+            .or_else(|| style.as_deref().and_then(|id| self.styles.bold(id)))
+            .unwrap_or(false);
+        self.para_runs += 1;
+        if bold {
+            self.para_bold_runs += 1;
+        }
+        let size = self
+            .run_size
+            .or_else(|| style.as_deref().and_then(|id| self.styles.size_pt(id)));
+        if let Some(size) = size {
+            let chars = text.trim().chars().count();
+            *self
+                .para_size_chars
+                .entry((size * 2.0).round() as u32)
+                .or_default() += chars;
+        }
+    }
+
+    /// Label the paragraphs a document makes headings by *shape* rather than by
+    /// style: one whose runs are all bold and whose words are set above the size
+    /// the body is written in is a `section_header`. Called once the part is
+    /// read, because the body's size is only known when every paragraph of it
+    /// is; a paragraph whose style already says heading is left alone.
+    fn mark_headings(&mut self) {
+        // Only a document whose style table names no heading is read this way.
+        // When it names them, its body is laid out around them: `drawing.docx`
+        // sets its article titles in bold at 13–14 pt over 12 pt body text, and
+        // Docling keeps those as text — labelling them headings costs four
+        // boundaries the reference holds, measured on 2026-12-03.
+        if self.styles.headings_named() {
+            return;
+        }
+        let mut chars_by_size: HashMap<u32, usize> = HashMap::new();
+        for (index, _, size) in &self.para_facts {
+            let Some(size) = size else { continue };
+            let chars = match &self.items[*index] {
+                DocxItem::Text { text, .. } => text.chars().count(),
+                _ => 0,
+            };
+            *chars_by_size
+                .entry((size * 2.0).round() as u32)
+                .or_default() += chars;
+        }
+        let Some((body, _)) = chars_by_size.iter().max_by_key(|(_, chars)| **chars) else {
+            return;
+        };
+        let body = *body as f64 / 2.0;
+        let facts = std::mem::take(&mut self.para_facts);
+        for (index, bold, size) in facts {
+            let Some(size) = size else { continue };
+            if !bold || size <= body {
+                continue;
+            }
+            if let Some(DocxItem::Text { label, .. }) = self.items.get_mut(index) {
+                if label == "paragraph" {
+                    *label = "section_header".to_string();
+                }
+            }
+        }
+    }
+
     fn finish_paragraph(&mut self) {
         if !self.in_paragraph {
             return;
         }
         self.in_paragraph = false;
+
+        // The paragraph's shape, read before the item is built: every run bold
+        // and the size its words are set in are what make a heading of a
+        // paragraph no style calls one.
+        let all_bold = self.para_runs > 0 && self.para_bold_runs == self.para_runs;
+        let size_pt = self
+            .para_size_chars
+            .iter()
+            .max_by_key(|(_, chars)| **chars)
+            .map(|(half_points, _)| *half_points as f64 / 2.0);
+        let mark = self.items.len();
+        self.para_runs = 0;
+        self.para_bold_runs = 0;
+        self.para_size_chars.clear();
+        self.run_counted = false;
 
         let text = self.para_text.trim().to_string();
         let pictures = std::mem::take(&mut self.para_pictures);
@@ -2005,8 +2361,11 @@ impl<'a> Extractor<'a> {
                 if !text.is_empty() {
                     if let Some(row) = table.rows.last_mut() {
                         if let Some(cell) = row.cells.last_mut() {
+                            // A cell holds paragraphs, and the lines between them are part of
+                            // what it holds: `One` and `Three` set one above the other are not
+                            // the words `One Three` in a row (C188).
                             if !cell.text.is_empty() {
-                                cell.text.push(' ');
+                                cell.text.push('\n');
                             }
                             cell.text.push_str(&text);
                         }
@@ -2129,12 +2488,32 @@ impl<'a> Extractor<'a> {
             }
         }
 
+        // Every prose item the paragraph made is a heading candidate until the
+        // part is read, when the size the body is written in is known.
+        for index in mark..self.items.len() {
+            if let DocxItem::Text { label, .. } = &self.items[index] {
+                if label == "paragraph" {
+                    self.para_facts.push((index, all_bold, size_pt));
+                }
+            }
+        }
+
         for pending in pictures {
             if let Some(item) = self.materialise(pending) {
                 self.items.push(item);
             }
         }
 
+        // A mark in a body paragraph says where the note's text is read. A mark inside a
+        // cell's paragraph has no body position of its own — the cell's words are the
+        // table's — so that note keeps its place at the end of the document.
+        let in_cell = !self.tables.is_empty();
+        let at = self.items.len();
+        for (kind, id) in std::mem::take(&mut self.para_notes) {
+            if !in_cell {
+                self.marks.push((kind, id, at));
+            }
+        }
         self.para_text.clear();
         self.para_has_plain_text = false;
         self.para_pieces.clear();
@@ -2448,6 +2827,147 @@ fn label_for_style(style: &str) -> String {
 ///
 /// The caller only asks when the paragraph has prose at all, so there is always
 /// a text piece to find.
+/// One paragraph style of `word/styles.xml`, as far as reading a heading needs
+/// it: the name Word shows, what it inherits from, and the character
+/// properties a paragraph of it takes on.
+#[derive(Debug, Clone, Default)]
+struct ParagraphStyle {
+    /// `w:name` — `heading 1`, `Normal (Web)`, `text`: the name is the
+    /// document's own statement of what the style is, and a style's *id* is
+    /// often a bare number (`1`, `a3`).
+    name: String,
+    /// `w:basedOn`: the style whose properties this one starts from.
+    based_on: Option<String>,
+    /// `w:b` in the style's `w:rPr`, when it states one.
+    bold: Option<bool>,
+    /// `w:sz` in the style's `w:rPr`, in points, when it states one.
+    size_pt: Option<f64>,
+}
+
+/// The package's paragraph styles, by id.
+#[derive(Debug, Default)]
+struct Styles {
+    by_id: HashMap<String, ParagraphStyle>,
+}
+
+impl Styles {
+    fn parse(xml: &[u8]) -> Self {
+        let mut out = Styles::default();
+        let mut reader = Reader::from_reader(Cursor::new(xml));
+        let mut buf = Vec::new();
+        let mut open: Option<(String, ParagraphStyle)> = None;
+        let mut in_run_properties = 0usize;
+        let mut in_paragraph_properties = 0usize;
+        while let Ok(event) = reader.read_event_into(&mut buf) {
+            match event {
+                Event::Start(e) | Event::Empty(e) => {
+                    let name = local_name(e.name().as_ref().as_bytes()).to_vec();
+                    match name.as_slice() {
+                        b"style" => {
+                            let id = attr_local(&e, b"styleId").unwrap_or_default();
+                            open = Some((id, ParagraphStyle::default()));
+                        }
+                        b"name" if open.is_some() => {
+                            if let Some(v) = attr_local(&e, b"val") {
+                                open.as_mut().expect("open style").1.name = v;
+                            }
+                        }
+                        b"basedOn" if open.is_some() => {
+                            if let Some(v) = attr_local(&e, b"val") {
+                                open.as_mut().expect("open style").1.based_on = Some(v);
+                            }
+                        }
+                        b"pPr" if open.is_some() => in_paragraph_properties += 1,
+                        b"rPr" if open.is_some() => in_run_properties += 1,
+                        b"b" if open.is_some() && in_run_properties > 0 => {
+                            open.as_mut().expect("open style").1.bold = Some(property_is_on(&e));
+                        }
+                        b"sz" if open.is_some() && in_run_properties > 0 => {
+                            open.as_mut().expect("open style").1.size_pt = attr_local(&e, b"val")
+                                .and_then(|v| v.parse::<f64>().ok())
+                                .map(|half_points| half_points / 2.0);
+                        }
+                        _ => {}
+                    }
+                }
+                Event::End(e) => {
+                    let name = local_name(e.name().as_ref().as_bytes()).to_vec();
+                    match name.as_slice() {
+                        b"style" => {
+                            if let Some((id, style)) = open.take() {
+                                out.by_id.entry(id).or_insert(style);
+                            }
+                        }
+                        b"pPr" => {
+                            in_paragraph_properties = in_paragraph_properties.saturating_sub(1)
+                        }
+                        b"rPr" => in_run_properties = in_run_properties.saturating_sub(1),
+                        _ => {}
+                    }
+                }
+                Event::Eof => break,
+                _ => {}
+            }
+            buf.clear();
+        }
+        out
+    }
+
+    /// The name of the style `id`, or the nearest `w:basedOn` ancestor that
+    /// states one.
+    fn name<'b>(&'b self, id: &str) -> Option<&'b str> {
+        let mut current = id.to_string();
+        for _ in 0..8 {
+            let style = self.by_id.get(&current)?;
+            if !style.name.is_empty() {
+                return Some(style.name.as_str());
+            }
+            current = style.based_on.clone()?;
+        }
+        None
+    }
+
+    /// Whether the table names any heading at all. A document that does has
+    /// said where its headings are, and the shape of its paragraphs is not the
+    /// place to look for more.
+    fn headings_named(&self) -> bool {
+        self.by_id.values().any(|style| {
+            let name = style.name.to_ascii_lowercase();
+            name.starts_with("heading") || name == "title" || name == "subtitle"
+        })
+    }
+
+    fn bold(&self, id: &str) -> Option<bool> {
+        self.inherited(id, |style| style.bold)
+    }
+
+    fn size_pt(&self, id: &str) -> Option<f64> {
+        self.inherited(id, |style| style.size_pt)
+    }
+
+    /// The first value the style or its `w:basedOn` ancestors states.
+    fn inherited<T: Copy>(&self, id: &str, of: impl Fn(&ParagraphStyle) -> Option<T>) -> Option<T> {
+        let mut current = id.to_string();
+        for _ in 0..8 {
+            let style = self.by_id.get(&current)?;
+            if let Some(value) = of(style) {
+                return Some(value);
+            }
+            current = style.based_on.clone()?;
+        }
+        None
+    }
+}
+
+/// A WordprocessingML on/off property: `w:val` absent is on, and `0`, `false`
+/// and `off` are the spellings that turn it off.
+fn property_is_on(e: &BytesStart) -> bool {
+    !matches!(
+        attr_local(e, b"val").as_deref(),
+        Some("0") | Some("false") | Some("off")
+    )
+}
+
 fn prose_pieces(pieces: &[ParagraphPiece]) -> (usize, usize) {
     // A hyperlink's words are prose too: a paragraph that *opens* with a link
     // has its first prose piece there, and refusing it would drop the link on
@@ -3341,6 +3861,118 @@ mod tests {
         }
     }
 
+    /// A package that also carries `word/styles.xml`.
+    fn package_with_styles(document: &str, styles: &str) -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut zip = zip::ZipWriter::new(Cursor::new(&mut out));
+            let opts: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            for (name, text) in [("word/document.xml", document), ("word/styles.xml", styles)] {
+                zip.start_file(name, opts).expect("start");
+                zip.write_all(text.as_bytes()).expect("write");
+            }
+            zip.finish().expect("finish");
+        }
+        out
+    }
+
+    /// The style's *name* is what says `heading 1`: a document Word saved from
+    /// HTML gives its headings ids that are bare numbers, and `drawing.docx`
+    /// writes all nineteen of its headings that way — reading the id alone left
+    /// every one of them body text.
+    #[test]
+    fn a_heading_named_by_its_style_is_a_section_header() {
+        let styles = format!(
+            r#"<w:styles {W}>
+                 <w:style w:type="paragraph" w:styleId="1">
+                   <w:name w:val="heading 1"/><w:basedOn w:val="a"/>
+                   <w:pPr><w:outlineLvl w:val="0"/></w:pPr>
+                   <w:rPr><w:b/><w:sz w:val="32"/></w:rPr>
+                 </w:style>
+                 <w:style w:type="paragraph" w:styleId="a">
+                   <w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/></w:rPr>
+                 </w:style>
+               </w:styles>"#
+        );
+        let doc = format!(
+            r#"<w:document {W}><w:body>
+                 <w:p><w:pPr><w:pStyle w:val="1"/></w:pPr><w:r><w:t>Вкратце</w:t></w:r></w:p>
+                 <w:p><w:pPr><w:pStyle w:val="a"/></w:pPr><w:r><w:t>Body text.</w:t></w:r></w:p>
+               </w:body></w:document>"#
+        );
+        let parsed = DocxDocument::parse_bytes(&package_with_styles(&doc, &styles)).expect("parse");
+        match &parsed.items[0] {
+            DocxItem::Text { text, label, .. } => {
+                assert_eq!(text, "Вкратце");
+                assert_eq!(label, "section_header");
+            }
+            other => panic!("expected text, got {other:?}"),
+        }
+        match &parsed.items[1] {
+            DocxItem::Text { label, .. } => assert_eq!(label, "paragraph"),
+            other => panic!("expected text, got {other:?}"),
+        }
+    }
+
+    /// The bold and the size of a heading live in its *style*'s `w:rPr`, not in
+    /// the paragraph's runs: a paragraph whose every run is bold and whose words
+    /// are set above the size the body is written in is a `section_header` even
+    /// when its style's name says nothing of the kind.
+    #[test]
+    fn a_bold_paragraph_above_the_body_size_is_a_section_header() {
+        let doc = format!(
+            r#"<w:document {W}><w:body>
+                 <w:p><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>Body text.</w:t></w:r></w:p>
+                 <w:p><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>More body text.</w:t></w:r></w:p>
+                 <w:p><w:pPr><w:pStyle w:val="loud"/></w:pPr><w:r><w:t>Commented</w:t></w:r></w:p>
+               </w:body></w:document>"#
+        );
+        let styles = format!(
+            r#"<w:styles {W}>
+                 <w:style w:type="paragraph" w:styleId="loud">
+                   <w:name w:val="loud"/><w:basedOn w:val="a"/>
+                   <w:rPr><w:b/><w:sz w:val="32"/></w:rPr>
+                 </w:style>
+                 <w:style w:type="paragraph" w:styleId="a">
+                   <w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/></w:rPr>
+                 </w:style>
+               </w:styles>"#
+        );
+        let parsed = DocxDocument::parse_bytes(&package_with_styles(&doc, &styles)).expect("parse");
+        match &parsed.items[2] {
+            DocxItem::Text { text, label, .. } => {
+                assert_eq!(text, "Commented");
+                assert_eq!(label, "section_header");
+            }
+            other => panic!("expected text, got {other:?}"),
+        }
+        match &parsed.items[0] {
+            DocxItem::Text { label, .. } => assert_eq!(label, "paragraph"),
+            other => panic!("expected text, got {other:?}"),
+        }
+    }
+
+    /// Bold at the size the body is written in is emphasis, not a heading.
+    #[test]
+    fn a_bold_paragraph_at_the_body_size_is_prose() {
+        let doc = format!(
+            r#"<w:document {W}><w:body>
+                 <w:p><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>Body text.</w:t></w:r></w:p>
+                 <w:p><w:r><w:rPr><w:b/><w:sz w:val="24"/></w:rPr><w:t>Lead-in words:</w:t></w:r></w:p>
+                 <w:p><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>More body text.</w:t></w:r></w:p>
+               </w:body></w:document>"#
+        );
+        let parsed = DocxDocument::parse_bytes(&package_with_styles(&doc, "")).expect("parse");
+        match &parsed.items[1] {
+            DocxItem::Text { text, label, .. } => {
+                assert_eq!(text, "Lead-in words:");
+                assert_eq!(label, "paragraph");
+            }
+            other => panic!("expected text, got {other:?}"),
+        }
+    }
+
     /// A package that also carries `word/numbering.xml`.
     fn package_with_numbering(document: &str, numbering: &str) -> Vec<u8> {
         let mut out = Vec::new();
@@ -3852,7 +4484,9 @@ mod tests {
         };
         assert_eq!(*num_cols, 2);
         assert_eq!(rows.len(), 1);
-        assert_eq!(texts_of(&rows[0]), ["outer after", "right"]);
+        // The cell holds two paragraphs, and the line between them is part of what it holds
+        // (C188): `outer` and `after` are two lines, not the words `outer after`.
+        assert_eq!(texts_of(&rows[0]), ["outer\nafter", "right"]);
         assert_eq!(
             rows[0][0].tables.len(),
             1,
@@ -5048,6 +5682,147 @@ mod tests {
 
     /// Footnote and endnote text is body content a reader sees; Docling reports
     /// both as `footnote` items at the end of the document (bug 46).
+    /// A note's text is read where its mark stands, not at the end of the document: the
+    /// mark names its note's id, and the note is the element with that id (C167).
+    #[test]
+    fn a_footnote_is_read_where_its_mark_stands() {
+        let doc = format!(
+            r#"<w:document {W}><w:body>
+                 <w:p><w:r><w:t>Before.</w:t></w:r></w:p>
+                 <w:p><w:r><w:t>Note here</w:t></w:r>
+                   <w:r><w:footnoteReference w:id="1"/></w:r></w:p>
+                 <w:p><w:r><w:t>After.</w:t></w:r></w:p>
+               </w:body></w:document>"#
+        );
+        let notes = format!(
+            r#"<w:footnotes {W}>
+                 <w:footnote w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>
+                 <w:footnote w:id="1"><w:p><w:r><w:t>The note.</w:t></w:r></w:p></w:footnote>
+               </w:footnotes>"#
+        );
+        let pkg = package(&doc, "", &[("word/footnotes.xml", notes.as_bytes())]);
+        let parsed = DocxDocument::parse_bytes(&pkg).expect("parse");
+        let seen: Vec<(String, String)> = parsed
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                DocxItem::Text { text, label, .. } => Some((label.clone(), text.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("paragraph".to_string(), "Before.".to_string()),
+                ("paragraph".to_string(), "Note here".to_string()),
+                ("footnote".to_string(), "The note.".to_string()),
+                ("paragraph".to_string(), "After.".to_string()),
+            ],
+            "the note stands after the paragraph that refers to it"
+        );
+    }
+
+    /// Both kinds at once, with the parts written out of mark order and a note of two
+    /// paragraphs: a pairing that counts notes instead of reading their ids misplaces every
+    /// note after the first short one.
+    #[test]
+    fn a_mark_answers_the_note_with_its_own_id() {
+        let doc = format!(
+            r#"<w:document {W}><w:body>
+                 <w:p><w:r><w:t>One</w:t></w:r>
+                   <w:r><w:footnoteReference w:id="5"/></w:r>
+                   <w:r><w:endnoteReference w:id="3"/></w:r></w:p>
+                 <w:p><w:r><w:t>Two</w:t></w:r>
+                   <w:r><w:footnoteReference w:id="1"/></w:r></w:p>
+               </w:body></w:document>"#
+        );
+        // Written the other way round from the body, and note 1 has two paragraphs.
+        let notes = format!(
+            r#"<w:footnotes {W}>
+                 <w:footnote w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>
+                 <w:footnote w:id="1"><w:p><w:r><w:t>First note, line one.</w:t></w:r></w:p>
+                   <w:p><w:r><w:t>First note, line two.</w:t></w:r></w:p></w:footnote>
+                 <w:footnote w:id="5"><w:p><w:r><w:t>Second note.</w:t></w:r></w:p></w:footnote>
+               </w:footnotes>"#
+        );
+        let endnotes = format!(
+            r#"<w:endnotes {W}>
+                 <w:endnote w:id="3"><w:p><w:r><w:t>The endnote.</w:t></w:r></w:p></w:endnote>
+               </w:endnotes>"#
+        );
+        let pkg = package(
+            &doc,
+            "",
+            &[
+                ("word/footnotes.xml", notes.as_bytes()),
+                ("word/endnotes.xml", endnotes.as_bytes()),
+            ],
+        );
+        let parsed = DocxDocument::parse_bytes(&pkg).expect("parse");
+        let seen: Vec<(String, String)> = parsed
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                DocxItem::Text { text, label, .. } => Some((label.clone(), text.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("paragraph".to_string(), "One".to_string()),
+                ("footnote".to_string(), "Second note.".to_string()),
+                ("footnote".to_string(), "The endnote.".to_string()),
+                ("paragraph".to_string(), "Two".to_string()),
+                ("footnote".to_string(), "First note, line one.".to_string()),
+                ("footnote".to_string(), "First note, line two.".to_string()),
+            ],
+            "each mark answers the note of its own id, both paragraphs of it"
+        );
+    }
+
+    /// Word can point two marks at one note's id. The note is one item of the reading, so
+    /// it is read once — after the first paragraph that names it — and the second mark adds
+    /// nothing: the same note twice would be a repetition the document does not have.
+    #[test]
+    fn a_note_referenced_twice_is_read_once_at_its_first_mark() {
+        let doc = format!(
+            r#"<w:document {W}><w:body>
+                 <w:p><w:r><w:t>One</w:t></w:r>
+                   <w:r><w:footnoteReference w:id="2"/></w:r></w:p>
+                 <w:p><w:r><w:t>Two</w:t></w:r>
+                   <w:r><w:footnoteReference w:id="2"/></w:r></w:p>
+                 <w:p><w:r><w:t>Three</w:t></w:r></w:p>
+               </w:body></w:document>"#
+        );
+        let notes = format!(
+            r#"<w:footnotes {W}>
+                 <w:footnote w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>
+                 <w:footnote w:id="2"><w:p><w:r><w:t>Shared note.</w:t></w:r></w:p></w:footnote>
+               </w:footnotes>"#
+        );
+        let pkg = package(&doc, "", &[("word/footnotes.xml", notes.as_bytes())]);
+        let parsed = DocxDocument::parse_bytes(&pkg).expect("parse");
+        let seen: Vec<(String, String)> = parsed
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                DocxItem::Text { text, label, .. } => Some((label.clone(), text.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("paragraph".to_string(), "One".to_string()),
+                ("footnote".to_string(), "Shared note.".to_string()),
+                ("paragraph".to_string(), "Two".to_string()),
+                ("paragraph".to_string(), "Three".to_string()),
+            ],
+            "the note is read once, after the first paragraph that names it"
+        );
+    }
+
     #[test]
     fn footnotes_and_endnotes_become_footnote_items() {
         let doc = format!(

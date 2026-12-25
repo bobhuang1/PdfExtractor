@@ -1,0 +1,19 @@
+{
+  "file": "fax_200dpi_g3_noisy_skewed.pdf",
+  "dpi": 200,
+  "encoding": "CCITTFaxDecode Group 3 one-dimensional (/K 0)",
+  "skew_degrees": 1.5,
+  "noise": 0.003,
+  "seed": 20261210,
+  "damage": "a 1.5 degree turn, then 0.30% of pixels flipped",
+  "lines": [
+    "FAX",
+    "To: City Library",
+    "From: ACME Supplies",
+    "Date: 10 December 2026",
+    "Pages: 1",
+    "Invoice 12345",
+    "Total Due 42.50",
+    "Thank you for your business."
+  ]
+}

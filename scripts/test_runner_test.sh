@@ -511,7 +511,7 @@ for owner_test in \
     'cargo test -p pdfextractor-cli --test documentation_test --locked' \
     'cargo test -p pdfextractor-cli --test tracked_fixtures_test --locked' \
     'cargo test -p pdfextractor-ui --test compare_test --locked' \
-    'cargo test -p pdfextractor-ui --test corpus_report_test --locked'; do
+    'cargo test -p pdfextractor-cli --test corpus_report_test --locked'; do
     contains "$golden_output" "$owner_test" 'real golden wildcard'
 done
 does_not_contain "$golden_output" 'cargo test --workspace --locked' 'real golden wildcard'
@@ -555,15 +555,20 @@ for owner_test in \
     'cargo test -p pdfextractor-cli --test documentation_test --locked' \
     'cargo test -p pdfextractor-cli --test tracked_fixtures_test --locked' \
     'cargo test -p pdfextractor-ui --test compare_test --locked' \
-    'cargo test -p pdfextractor-ui --test corpus_report_test --locked'; do
+    'cargo test -p pdfextractor-cli --test corpus_report_test --locked'; do
     contains "$golden_archive_output" "$owner_test" 'clean archive golden wildcard'
 done
 does_not_contain "$golden_archive_output" 'cargo test --workspace --locked' \
     'clean archive golden wildcard'
-[[ $(printf '%s\n' "$pdf_archive_output" | wc -l) -eq 3 ]] \
+[[ $(printf '%s\n' "$pdf_archive_output" | wc -l) -eq 4 ]] \
     || fail "clean archive PDF wildcard selected the wrong owner set: $pdf_archive_output"
 contains "$pdf_archive_output" \
     'cargo test -p pdfextractor-layout --test real_corpus_test --locked' \
+    'clean archive PDF wildcard'
+# The corpus report converts every document in the corpus, so the table owns a real
+# PDF twice over: the layout suite's corpus and this report.
+contains "$pdf_archive_output" \
+    'cargo test -p pdfextractor-cli --test corpus_report_test --locked' \
     'clean archive PDF wildcard'
 does_not_contain "$pdf_archive_output" 'cargo test --workspace --locked' \
     'clean archive PDF wildcard'
@@ -778,25 +783,40 @@ assert custom["source_path"] == "crates/a/checks/custom.rs", custom
 PY
 ok '--list --json includes fixture-owner selection reason'
 
-# The unsharded full command has a single workspace record in JSON mode.
+# The unsharded full gate lists the same steps in JSON as --list prints: the
+# formatting check, then the workspace suite whose golden tests name a missing
+# LibreOffice bridge, so the gate reads the built-in .doc reader as CI does.
 reset_fixture
+listed=$(run_runner --full --list 2>/dev/null)
 output=$(run_runner --full --list --json 2>/dev/null)
-python3 - "$output" <<'PY'
+python3 - "$listed" "$output" <<'PY'
 import json
 import sys
 
-data = json.loads(sys.argv[1])
+listed = sys.argv[1].splitlines()
+data = json.loads(sys.argv[2])
 assert data["mode"] == "full", data
-assert data["targets"] == [{
-    "package": None,
-    "kind": "workspace",
-    "name": "workspace",
-    "source_path": None,
-    "reason": "--full",
-    "command": "cargo test --workspace --locked",
-}], data
+assert data["targets"] == [
+    {
+        "package": None,
+        "kind": "format",
+        "name": "format",
+        "source_path": None,
+        "reason": "--full",
+        "command": "cargo fmt --all --check",
+    },
+    {
+        "package": None,
+        "kind": "workspace",
+        "name": "workspace",
+        "source_path": None,
+        "reason": "--full; the golden tests name a missing LibreOffice bridge",
+        "command": "cargo test --workspace --locked",
+    },
+], data
+assert [target["command"] for target in data["targets"]] == listed, (data, listed)
 PY
-ok '--full --list --json emits a workspace record'
+ok '--full --list --json matches --list: the formatting check and the bridge-off workspace suite'
 
 # JSON is a view of --list/--explain, not a standalone mode.
 expect_failure '--json without a view is rejected' '--json needs --list or --explain' --json
@@ -1032,9 +1052,9 @@ set -e
 contains "$no_python_output" 'cargo metadata parsing needs python3' 'missing python3'
 ok 'missing python3 is fail-closed'
 
-# The unsharded full path is the exact workspace command and must not consult
-# metadata. The stub records every cargo invocation, so even a metadata call
-# that happens to succeed is visible here.
+# The unsharded full path is the exact workspace command, after the formatting
+# check, and must not consult metadata. The stub records every cargo
+# invocation, so even a metadata call that happens to succeed is visible here.
 reset_fixture
 mkdir -p "$TMP/full-bin"
 cat >"$TMP/full-bin/cargo" <<'EOF'
@@ -1052,11 +1072,14 @@ status=$?
 set -e
 [[ $status -eq 0 ]] \
     || fail "full fast path returned status $status: $full_output"
-[[ $(grep -c '' "$TMP/full-calls") -eq 1 ]] \
+[[ $(grep -c '' "$TMP/full-calls") -eq 2 ]] \
     || fail "full fast path made extra cargo calls: $(<"$TMP/full-calls")"
-[[ $(<"$TMP/full-calls") == 'test --workspace --locked' ]] \
+[[ $(sed -n '1p' "$TMP/full-calls") == 'fmt --all --check' ]] \
+    || fail "full fast path did not check formatting first: $(<"$TMP/full-calls")"
+[[ $(sed -n '2p' "$TMP/full-calls") == 'test --workspace --locked' ]] \
     || fail "full fast path did not use the exact workspace command: $(<"$TMP/full-calls")"
 contains "$full_output" 'running the explicit full workspace suite' 'full fast path'
+contains "$full_output" 'formatting: cargo fmt --all --check' 'full formatting'
 ok '--full fast path does not call cargo metadata'
 
 # The unsharded --full fast path must forward the same options instead of
@@ -1070,7 +1093,12 @@ status=$?
 set -e
 [[ $status -eq 0 ]] \
     || fail "full pass-through returned status $status: $full_extra_output"
-[[ $(<"$TMP/full-calls") == 'test --workspace --locked --features full --no-run --no-fail-fast filtered -- --nocapture' ]] \
+[[ $(grep -c '' "$TMP/full-calls") -eq 2 ]] \
+    || fail "full pass-through made extra cargo calls: $(<"$TMP/full-calls")"
+[[ $(sed -n '1p' "$TMP/full-calls") == 'fmt --all --check' ]] \
+    || fail "full pass-through did not check formatting first: $(<"$TMP/full-calls")"
+# --no-run builds tests; it does not run the bridge-off golden suite.
+[[ $(sed -n '2p' "$TMP/full-calls") == 'test --workspace --locked --features full --no-run --no-fail-fast filtered -- --nocapture' ]] \
     || fail "full pass-through built the wrong command: $(<"$TMP/full-calls")"
 contains "$full_extra_output" 'running the explicit full workspace suite' 'full pass-through'
 
@@ -1091,7 +1119,7 @@ status=$?
 set -e
 [[ $status -eq 0 ]] \
     || fail "machine venv run returned status $status: $gate_venv_output"
-[[ $(<"$TMP/full-calls.docling-py") == "$gate_venv" ]] \
+[[ $(tail -n 1 "$TMP/full-calls.docling-py") == "$gate_venv" ]] \
     || fail "the machine venv did not become DOCLING_PY: $(<"$TMP/full-calls.docling-py")"
 contains "$gate_venv_output" "docling oracle: DOCLING_PY=$gate_venv" 'gate oracle'
 ok '--full uses the machine venv when DOCLING_PY is unset'
@@ -1119,7 +1147,7 @@ status=$?
 set -e
 [[ $status -eq 0 ]] \
     || fail "a named DOCLING_PY run returned status $status: $gate_named_output"
-[[ $(<"$TMP/full-calls.docling-py") == '/opt/python/bin/python' ]] \
+[[ $(tail -n 1 "$TMP/full-calls.docling-py") == '/opt/python/bin/python' ]] \
     || fail "the caller's DOCLING_PY was overridden: $(<"$TMP/full-calls.docling-py")"
 ok "--full leaves the caller's DOCLING_PY alone"
 

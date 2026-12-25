@@ -1,0 +1,123 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "21_indent_bold",
+  "origin": {
+    "mimetype": "image/png",
+    "binary_hash": 2064745283584825886,
+    "filename": "21_indent_bold.png"
+  },
+  "pages": {
+    "1": {
+      "page_no": 1,
+      "size": {
+        "width": 595.1508008671284,
+        "height": 841.8504070330187
+      }
+    }
+  },
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "title",
+      "orig": "HARBOUR OFFICE NOTICE",
+      "text": "HARBOUR OFFICE NOTICE",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 59.51508008671284,
+            "t": 85.43293754382971,
+            "r": 360.9301631065166,
+            "b": 101.27162821206781,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "The dredging record is kept in two ledgers, one for the berths and",
+      "text": "The dredging record is kept in two ledgers, one for the berths and",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 82.55317560415007,
+            "t": 155.9871050659812,
+            "r": 493.39921233178063,
+            "b": 167.98611314797978,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            66
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "one for the yard. Every entry is signed by the officer on duty when the vessel came in.",
+      "text": "one for the yard. Every entry is signed by the officer on duty when the vessel came in.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 58.075199116873016,
+            "t": 170.86587508765942,
+            "r": 526.9964349613766,
+            "b": 195.34385157493648,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            87
+          ]
+        }
+      ]
+    }
+  ],
+  "tables": [],
+  "pictures": [],
+  "key_value_items": [],
+  "groups": [],
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  }
+}

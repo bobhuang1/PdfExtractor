@@ -151,11 +151,14 @@ jobs:
 
       # The corpus report: the same gate over the same Session, plus what only it
       # can see — a reference with no document, a baseline entry no run produced,
-      # and a baseline that says it was measured some other way. `--no-default-features`
-      # keeps the desktop shell (Tauri, WebKit) out of the build: the report needs
-      # the library and the CLI binary, not the window. `--nocapture` puts the
-      # worst-first table in the job's log, which is what makes a failure readable.
+      # and a baseline that says it was measured some other way. It runs in the
+      # CLI's package, which is what makes the binary it drives an artifact of the
+      # test: Cargo rebuilds `pdfextractor-cli` from this checkout before the run,
+      # so the report can never measure the build of some earlier tree. The desktop
+      # shell stays out because the CLI takes `pdfextractor-ui` without its
+      # default features. `--nocapture` puts the worst-first table in the job's
+      # log, which is what makes a failure readable.
       - name: The corpus report over the whole corpus
         run: >-
-          cargo test --locked --package pdfextractor-ui --no-default-features
+          cargo test --locked --package pdfextractor-cli
           --test corpus_report_test -- --nocapture

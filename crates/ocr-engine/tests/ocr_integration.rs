@@ -133,8 +133,8 @@ fn a_page_segmentation_mode_can_be_chosen() {
 
     let mut engine = OcrEngine::new("eng").expect("initialise Tesseract");
 
-    // 3 is the engine's own default and 6 one block of text; both must be
-    // accepted *and* still recognise the page — setting a variable is not
+    // 3 is page mode and 6 one block of text (the API's starting mode); both
+    // must be accepted *and* still recognise the page — setting a variable is not
     // worth anything if it quietly breaks recognition.
     for psm in [3u8, 6] {
         engine.set_psm(psm).expect("the mode is accepted");

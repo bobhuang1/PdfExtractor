@@ -501,6 +501,74 @@ function floorBanner(floor) {
   return box;
 }
 
+// What the rows add up to beyond the verdict counts. Three measurements, each a number a
+// reader can compare with the reference's own census rather than a finding to take on
+// trust: how each label fared (recall of the reference's items, precision of ours), how
+// the two readings ordered the blocks they share, and the reference's items no row
+// answers at all. Nothing here is a gate; a document can be at every floor and still show
+// a label with no recall, which is the point of showing it.
+function measurementsView(summary) {
+  const box = document.createElement("div");
+  box.className = "measurements";
+  const line = (text) => {
+    const p = document.createElement("p");
+    p.className = "meta";
+    p.textContent = text;
+    box.appendChild(p);
+  };
+
+  const order = summary.order;
+  if (order && order.pairs > 1) {
+    line(
+      `order: ${(order.score * 100).toFixed(1)}% of ${order.pairs} matched pair(s) in the same order`
+    );
+  }
+
+  const labels = summary.labels || [];
+  const missed = labels.filter((label) => label.theirs > 0 && label.theirsAgreed < label.theirs);
+  if (missed.length) {
+    const shown = missed.slice(0, 8).map(
+      (label) =>
+        `${label.label} ${label.theirsAgreed}/${label.theirs}` +
+        (label.theirsAnswered > label.theirsAgreed
+          ? ` (${label.theirsAnswered} answered with another label)`
+          : "")
+    );
+    line(
+      `label recall: ${shown.join(", ")}` +
+        (missed.length > 8 ? `, +${missed.length - 8} more` : "")
+    );
+  }
+  const answeredOtherwise = labels.filter(
+    (label) => label.oursAnswered > 0 && label.oursAgreed < label.oursAnswered
+  );
+  if (answeredOtherwise.length) {
+    const shown = answeredOtherwise.slice(0, 8).map(
+      (label) => `${label.label} ${label.oursAgreed}/${label.oursAnswered}`
+    );
+    line(
+      `label precision: ${shown.join(", ")}` +
+        (answeredOtherwise.length > 8 ? `, +${answeredOtherwise.length - 8} more` : "")
+    );
+  }
+
+  const missing = summary.missing || [];
+  if (missing.length) {
+    const items = missing.reduce((total, group) => total + group.items, 0);
+    const shown = missing.slice(0, 6).map((group) => `${group.label} ${group.items}`);
+    line(
+      `nothing emitted for ${items} reference item(s): ${shown.join(", ")}` +
+        (missing.length > 6 ? `, +${missing.length - 6} more label(s)` : "")
+    );
+    for (const group of missing.slice(0, 3)) {
+      if (group.samples && group.samples.length) {
+        line(`  ${group.label}: "${group.samples[0]}"`);
+      }
+    }
+  }
+  return box;
+}
+
 function diffPanel(report) {
   const panel = document.createElement("details");
   panel.className = "diff";
@@ -614,6 +682,8 @@ function diffPanel(report) {
   }
 
   if (!report.problem) {
+    panel.appendChild(measurementsView(summary));
+
     // The places of the document before its rows: a form's leader pattern is one picture
     // to look at rather than a scattering of thumbnails to scroll past, and the page is
     // whole where the rows may not be.

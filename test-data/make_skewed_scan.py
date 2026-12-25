@@ -17,9 +17,16 @@ stored, every one of the four lines comes back wrong: `ACME SUPPLIES` as
 `ACME SUPPLigg`, `Invoice 12345` as `IMvoice 12345`, `Total Due 42.50` as
 `Total Due 42 50` and `Thank you for your business.` as
 `TPMK You for your business,`. Read with `--ocr-deskew`, all four come back
-exactly, which is what the test asserts. The turn is about the frame's centre
-and keeps the grid, so the recognised boxes are mapped back onto the scan's own
-297.6 x 168 points.
+exactly. The turn is about the frame's centre and keeps the grid, so the
+recognised boxes are mapped back onto the scan's own 297.6 x 168 points.
+
+That all-four-lost read belongs to this sampling phase, not to the turn. Swept
+through the CLI at 0.83, 0.85 and 0.87 of the scan's size and 8, 10 and 12
+degrees, the title and the invoice line read as stored at every 8-degree page,
+and `Invoice 12345` reads again at 0.84, 0.86, 9 and 12 degrees; only 0.85 at 10
+and 11 degrees loses all four. `Thank you for your business.` is the one line
+wrong in every stored read, so that is what the test asserts; `progress.md`
+(2026-12-01) records the grid and the neighbours that lose a deskewed line.
 
 Regenerate with:
 

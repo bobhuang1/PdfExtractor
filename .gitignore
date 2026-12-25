@@ -25,7 +25,12 @@ __pycache__/
 # conversion's own output is ignored.
 /test-data/*.json
 /test-data/real/*.json
-# A tokenizer fixture is source, not conversion litter.
+# A fixture's ground truth is source, not conversion litter, and it has a place of
+# its own: `test-data/manifests/`, which the two rules above do not reach. A
+# generator writes its manifest there (`make_fax_page.py` writes
+# `manifests/fax_200dpi_g3.json`), so a new fixture needs no exception here and
+# no `git add -f`. `tokenizer-mini.json` is a vocabulary rather than a
+# document's manifest, and stays beside its siblings.
 !test-data/tokenizer-mini.json
 *_images/
 !test-data/golden/**/*_images/

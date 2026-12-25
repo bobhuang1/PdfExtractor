@@ -1483,33 +1483,400 @@ fn a_refused_name_is_explained_by_the_files_bytes() {
             "{name}: {advice} is not offered: {error}"
         );
     }
+}
 
-    // A format the tool knows and cannot read is named as itself, and no
-    // rename is promised, because none would help.
-    let epub = {
-        let mut zip = Vec::new();
-        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut zip));
-        writer
-            .start_file(
-                "META-INF/container.xml",
-                zip::write::SimpleFileOptions::default(),
+/// An EPUB is a book its package document describes: the container names the
+/// package, the spine is the reading order rather than the part names, each
+/// chapter is the HTML the flow reader already reads, and a picture inside the
+/// package is written beside the document like any other. A book has no pages,
+/// the way every flow format has none.
+#[test]
+fn an_epub_book_is_read_in_its_spine_order() {
+    let ws = Workspace::new("epub");
+    let input = ws.write("book.epub", &fixture("book.epub"));
+    let output = ws.join("book.json");
+    run_ok(&[
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--ocr",
+        "never",
+    ]);
+
+    let doc: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&output).expect("the document the run wrote"))
+            .expect("a Docling document");
+    assert_eq!(doc["origin"]["mimetype"], "application/epub+zip");
+    assert_eq!(doc["origin"]["filename"], "book.epub");
+    assert_eq!(
+        doc["pages"].as_object().map_or(0, |pages| pages.len()),
+        0,
+        "an EPUB has no pages"
+    );
+
+    let words: Vec<(&str, &str)> = doc["texts"]
+        .as_array()
+        .expect("texts")
+        .iter()
+        .map(|item| {
+            (
+                item["label"].as_str().expect("a label"),
+                item["text"].as_str().expect("the words"),
             )
-            .expect("add the container part");
-        std::io::Write::write_all(&mut writer, b"<container/>").expect("write the part");
-        writer.finish().expect("finish the package");
-        zip
-    };
-    let input = ws.write("book.xyz", &epub);
-    let out = run(&["-i", input.to_str().unwrap()]);
-    assert!(!out.status.success(), "an EPUB is not read");
-    let error = stderr_of(&out);
-    assert!(
-        error.contains("the bytes are an EPUB book — not read yet"),
-        "the format is not named: {error}"
+        })
+        .collect();
+    assert_eq!(
+        words,
+        [
+            ("title", "The First Chapter"),
+            ("paragraph", "Hello from the first chapter."),
+            ("title", "The Second Chapter"),
+            ("paragraph", "The second chapter's body."),
+        ],
+        "the spine's order or the chapters' words moved"
     );
     assert!(
-        !error.contains("rename"),
-        "a format with no reader was told to rename it: {error}"
+        !words.iter().any(|(_, text)| *text == "Contents"),
+        "the navigation document was read as a chapter"
+    );
+
+    let pictures = doc["pictures"].as_array().expect("pictures");
+    assert_eq!(
+        pictures.len(),
+        1,
+        "the book's one picture is not one picture: {pictures:?}"
+    );
+    let uri = pictures[0]["image"]["uri"]
+        .as_str()
+        .expect("the picture's file");
+    let written = ws.join(uri);
+    let bytes = std::fs::read(&written)
+        .unwrap_or_else(|error| panic!("missing {}: {error}", written.display()));
+    assert!(
+        bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "the picture's own bytes were not written out"
+    );
+}
+
+/// An e-mail is read from its own headers and MIME parts: the subject is the
+/// title, the richer alternative is the body read once, and each picture
+/// attachment is written beside the JSON.
+#[test]
+fn an_email_is_read_from_its_headers_and_parts() {
+    let ws = Workspace::new("email");
+    let input = ws.write("message.eml", &fixture("message.eml"));
+    let output = ws.join("message.json");
+    run_ok(&[
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--ocr",
+        "never",
+    ]);
+
+    let doc: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&output).expect("the document the run wrote"))
+            .expect("a Docling document");
+    assert_eq!(doc["origin"]["mimetype"], "message/rfc822");
+    assert_eq!(doc["origin"]["filename"], "message.eml");
+    assert_eq!(
+        doc["pages"].as_object().map_or(0, |pages| pages.len()),
+        0,
+        "an e-mail has no pages"
+    );
+
+    let words: Vec<(&str, &str)> = doc["texts"]
+        .as_array()
+        .expect("texts")
+        .iter()
+        .map(|item| {
+            (
+                item["label"].as_str().expect("a label"),
+                item["text"].as_str().expect("the words"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        words,
+        [
+            ("title", "Quarterly update — Q4"),
+            ("paragraph", "Hello from the message."),
+            ("paragraph", "The second paragraph, read once."),
+        ],
+        "the subject, the chosen alternative or the quoted-printable body moved"
+    );
+    assert!(
+        !words
+            .iter()
+            .any(|(_, text)| text.contains("plain alternative")),
+        "the poorer alternative was read as well"
+    );
+
+    let pictures = doc["pictures"].as_array().expect("pictures");
+    assert_eq!(
+        pictures.len(),
+        2,
+        "the message's two picture attachments are not two pictures: {pictures:?}"
+    );
+    let mut written: Vec<Vec<u8>> = Vec::new();
+    for picture in pictures {
+        let uri = picture["image"]["uri"]
+            .as_str()
+            .expect("the picture's file");
+        assert!(
+            uri.starts_with("message_images/"),
+            "the attachment was not written beside the JSON: {uri}"
+        );
+        let path = ws.join(uri);
+        let bytes = std::fs::read(&path)
+            .unwrap_or_else(|error| panic!("missing {}: {error}", path.display()));
+        assert!(
+            bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+            "the attachment's own bytes were not written out"
+        );
+        written.push(bytes);
+    }
+    assert_ne!(
+        written[0], written[1],
+        "the two attachments were written as one file twice"
+    );
+}
+
+/// The pinned fixture for F2's grid work: `test-data/table_grid.pdf`.
+///
+/// The measurement this test records is what the reading does **now**, so the
+/// grid work has a before. Table 1 — a header row and three data rows, one of
+/// which merged its last two cells — comes out as a 2 x 3 table, and the merged
+/// row and the row after it fall out as five loose paragraphs. Table 2, a plain
+/// 3 x 3 ruled table, comes out whole. Every cell has `row_span`/`col_span` 1,
+/// because a PDF table is handed to the model as `Vec<Vec<String>>`: there is no
+/// cell box for a merge to travel in.
+///
+/// When the grid lands this test is replaced. Table 1 should then be one 4 x 3
+/// grid with `Delivery` spanning the last two columns and its header row
+/// marked, and the corpus counts recorded in `progress.md` (45 tables, 400
+/// cells, no spanning cell over the nine corpus PDFs) are the other half of the
+/// check.
+#[test]
+fn the_ruled_table_fixture_reads_as_the_grid_its_rules_draw() {
+    let ws = Workspace::new("table-grid");
+    let input = ws.write("table_grid.pdf", &fixture("table_grid.pdf"));
+    let output = ws.join("table_grid.json");
+    run_ok(&[
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--ocr",
+        "never",
+    ]);
+
+    let doc: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&output).expect("the document the run wrote"))
+            .expect("a Docling document");
+    assert_eq!(doc["origin"]["filename"], "table_grid.pdf");
+
+    let words: Vec<(&str, &str)> = doc["texts"]
+        .as_array()
+        .expect("texts")
+        .iter()
+        .map(|item| {
+            (
+                item["label"].as_str().expect("a label"),
+                item["text"].as_str().expect("the words"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        words,
+        [
+            ("caption", "Table 1. A ruled table with a merged cell"),
+            ("caption", "Table 2. A plain ruled table"),
+        ],
+        "the reading of the pinned ruled-table fixture moved"
+    );
+
+    let tables = doc["tables"].as_array().expect("tables");
+    assert_eq!(tables.len(), 2, "the fixture holds two ruled tables");
+
+    let cells_of = |table: &serde_json::Value| -> Vec<(usize, usize, String)> {
+        table["data"]["table_cells"]
+            .as_array()
+            .expect("table cells")
+            .iter()
+            .map(|cell| {
+                (
+                    cell["start_row_offset_idx"].as_u64().expect("a row") as usize,
+                    cell["start_col_offset_idx"].as_u64().expect("a column") as usize,
+                    cell["text"].as_str().expect("the words").to_string(),
+                )
+            })
+            .collect()
+    };
+
+    // Table 1 on the grid its rules draw: four rows and three columns, the
+    // merged row's last cell covering the two columns the page drew no boundary
+    // between, and the heavier rule under the header marking row 0.
+    assert_eq!(tables[0]["data"]["num_rows"], 4);
+    assert_eq!(tables[0]["data"]["num_cols"], 3);
+    assert_eq!(
+        cells_of(&tables[0]),
+        [
+            (0, 0, "Item".to_string()),
+            (0, 1, "Qty".to_string()),
+            (0, 2, "Unit".to_string()),
+            (1, 0, "Widgets".to_string()),
+            (1, 1, "12".to_string()),
+            (1, 2, "4.50".to_string()),
+            (2, 0, "Delivery".to_string()),
+            (2, 1, "Included".to_string()),
+            (3, 0, "Tax".to_string()),
+            (3, 1, "-".to_string()),
+            (3, 2, "0.50".to_string()),
+        ]
+    );
+
+    let span_of = |table: &serde_json::Value, text: &str| -> (u64, u64) {
+        let cell = table["data"]["table_cells"]
+            .as_array()
+            .expect("table cells")
+            .iter()
+            .find(|cell| cell["text"] == text)
+            .unwrap_or_else(|| panic!("a cell reading {text}"));
+        (
+            cell["col_span"].as_u64().expect("a column span"),
+            cell["row_span"].as_u64().expect("a row span"),
+        )
+    };
+    assert_eq!(
+        span_of(&tables[0], "Included"),
+        (2, 1),
+        "the missing boundary at x = 372 is not a merged cell"
+    );
+    assert_eq!(span_of(&tables[0], "Delivery"), (1, 1));
+
+    let headers: Vec<u64> = tables[0]["data"]["table_cells"]
+        .as_array()
+        .expect("table cells")
+        .iter()
+        .filter(|cell| cell["column_header"].as_bool() == Some(true))
+        .map(|cell| cell["start_row_offset_idx"].as_u64().expect("a row"))
+        .collect();
+    assert_eq!(
+        headers,
+        [0, 0, 0],
+        "the header's heavier rule did not mark its row"
+    );
+
+    // Table 2 is the control: a plain ruled grid, unchanged by the grid work.
+    assert_eq!(tables[1]["data"]["num_rows"], 3);
+    assert_eq!(tables[1]["data"]["num_cols"], 3);
+    assert_eq!(
+        cells_of(&tables[1]),
+        [
+            (0, 0, "Region".to_string()),
+            (0, 1, "Units".to_string()),
+            (0, 2, "Share".to_string()),
+            (1, 0, "North".to_string()),
+            (1, 1, "120".to_string()),
+            (1, 2, "40%".to_string()),
+            (2, 0, "South".to_string()),
+            (2, 1, "180".to_string()),
+            (2, 2, "60%".to_string()),
+        ]
+    );
+    // The one merge in the fixture is the only one: no other cell spans.
+    for table in tables {
+        for cell in table["data"]["table_cells"]
+            .as_array()
+            .expect("table cells")
+        {
+            if cell["text"] == "Included" {
+                continue;
+            }
+            assert_eq!(cell["row_span"], 1, "{cell}");
+            assert_eq!(cell["col_span"], 1, "{cell}");
+        }
+    }
+}
+
+/// `test-data/equation_region.pdf` holds three display equations between prose
+/// lines: one centred 12 pt equation high on the first page, and two more set at
+/// 12 pt between prose lines. When the fixture was measured, the first was read
+/// as the document's **title** (the largest thing in the upper third) and the
+/// other two as **section headers** (the size step from the prose).
+///
+/// Now each is a **formula** item, and none is a title or a heading; the prose
+/// around them keeps its own labels. The formula test is about the line's own
+/// shape — short, no sentence ending, an `=` and no words — not about its size,
+/// which is why the title rule cannot claim it.
+#[test]
+fn the_display_equation_fixture_reads_its_equations_as_formulas() {
+    let ws = Workspace::new("equation-region");
+    let input = ws.write("equation_region.pdf", &fixture("equation_region.pdf"));
+    let output = ws.join("equation_region.json");
+    run_ok(&[
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--ocr",
+        "never",
+    ]);
+
+    let doc = json_of(&output);
+    let words: Vec<(&str, &str)> = doc["texts"]
+        .as_array()
+        .expect("texts")
+        .iter()
+        .map(|item| {
+            (
+                item["label"].as_str().expect("a label"),
+                item["text"].as_str().expect("the words"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        words,
+        [
+            ("paragraph", "Display equations"),
+            (
+                "paragraph",
+                "The loss below is minimised over the weight vector."
+            ),
+            // The display equations, each a formula of its own.
+            ("formula", "L(w) = (y - wx)^2"),
+            (
+                "paragraph",
+                "It has a closed form, which the next line states."
+            ),
+            ("formula", "w = (x y) / (x^2)"),
+            ("paragraph", "Equation (3) is the update rule:"),
+            ("formula", "w <- w - a * dL/dw"),
+            ("paragraph", "and the result is reported in Table 3."),
+        ],
+        "the reading of the pinned equation fixture moved"
+    );
+
+    let formulas = words
+        .iter()
+        .filter(|(label, _)| *label == "formula")
+        .count();
+    assert_eq!(
+        formulas, 3,
+        "the three display equations are three formulas"
+    );
+    assert!(
+        words
+            .iter()
+            .all(|(label, _)| *label != "title" && *label != "section_header"),
+        "an equation was read as the title or a heading: {words:?}"
+    );
+    assert!(
+        doc["tables"].as_array().is_none_or(Vec::is_empty),
+        "the fixture holds no table"
     );
 }
 
@@ -1810,6 +2177,8 @@ fn the_accepted_formats_are_grouped_by_the_family_the_help_names_them_under() {
             "Excel",
             "PowerPoint",
             "OpenDocument",
+            "EPUB",
+            "E-mail",
             "Works/WordPerfect",
             "Text and markup",
             "Pictures",
@@ -1996,13 +2365,42 @@ fn a_rotated_scan_is_read_upright() {
     }
 }
 
+/// Read `input` with OCR, asking for the page turned flat (`turned`) or for
+/// the page as stored.
+///
+/// The default turns a page from six degrees; `--ocr-deskew` lowers that to half
+/// a degree and `--ocr-no-deskew` removes the turn, so a stored reading stays
+/// reachable (C289, C295).
+fn read_ocr(ws: &Workspace, input: &Path, name: &str, turned: bool) -> serde_json::Value {
+    let output = ws.join(&format!("{name}.json"));
+    let mut args = vec![
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--ocr",
+        "always",
+    ];
+    args.push(if turned {
+        "--ocr-deskew"
+    } else {
+        "--ocr-no-deskew"
+    });
+    run_ok(&args);
+    json_of(&output)
+}
+
 /// A page swept onto the platen at an angle: `invoice_scan_skewed.png` is the
 /// scan shrunk into a margin and turned ten degrees clockwise
 /// (`make_skewed_scan.py`), the angle at which Tesseract's lines stop lining
-/// up. Read as stored, all four lines come back wrong; `--ocr-deskew` measures
-/// the tilt, turns the page flat and reads every one of them. The turn is about
-/// the centre and keeps the grid, so the boxes are mapped back through it and
-/// still land inside the page.
+/// up. Read as stored, the footer line comes back wrong; `--ocr-deskew`
+/// measures the tilt, turns the page flat and reads all four lines exactly.
+/// The turn is about the centre and keeps the grid, so the boxes are mapped
+/// back through it and still land inside the page. Only the footer is asserted
+/// lost as stored: swept over 0.83 to 0.87 of the scan at 8, 10 and 12
+/// degrees, the title and the invoice line read correctly at 8 degrees (the
+/// total only at 0.83), so this fixture's all-four-lost read holds at its own
+/// sampling phase and not at every nearby one (`progress.md`, 2026-12-01).
 #[test]
 #[cfg_attr(
     not(feature = "ocr"),
@@ -2015,21 +2413,8 @@ fn a_skewed_scan_is_turned_flat_and_read() {
         std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
     let input = ws.write("invoice_scan_skewed.png", &bytes);
 
-    let recognised = |name: &str, deskew: bool| {
-        let output = ws.join(&format!("{name}.json"));
-        let mut args = vec![
-            "-i",
-            input.to_str().unwrap(),
-            "-o",
-            output.to_str().unwrap(),
-            "--ocr",
-            "always",
-        ];
-        if deskew {
-            args.push("--ocr-deskew");
-        }
-        run_ok(&args);
-        let doc = json_of(&output);
+    let recognised = |name: &str, turned: bool| {
+        let doc = read_ocr(&ws, &input, name, turned);
         let text = doc["texts"]
             .as_array()
             .expect("a text list")
@@ -2043,20 +2428,23 @@ fn a_skewed_scan_is_turned_flat_and_read() {
     let (_, skewed) = recognised("skewed", false);
     let (flat, straightened) = recognised("straightened", true);
 
-    // The tilt is what costs every line, and turning the page flat is what
-    // brings them back: as stored they read "ACME SUPPLigg", "IMvoice 12345",
-    // "Total Due 42 50" and "TPMK You for your business,".
+    // As stored this file costs every line -- "ACME SUPPLigg", "IMvoice
+    // 12345", "Total Due 42 50" and "TPMK You for your business," -- but only
+    // the footer is wrong at every nearby scale and angle: the other three
+    // read at 8 degrees, and the invoice line reads again at 0.84, 0.86, 9 and
+    // 12 degrees. Asserting all four would pass here and silently measure
+    // nothing a hair away, so the stored read is held to the loss that holds.
+    assert!(
+        !skewed.contains("Thank you for your business."),
+        "the fixture no longer costs the footer without the turn, so it measures \
+         nothing: {skewed}"
+    );
     for phrase in [
         "ACME SUPPLIES",
         "Invoice 12345",
         "Total Due 42.50",
         "Thank you for your business.",
     ] {
-        assert!(
-            !skewed.contains(phrase),
-            "the fixture no longer costs {phrase:?} without the turn, so it measures \
-             nothing: {skewed}"
-        );
         assert!(
             straightened.contains(phrase),
             "deskew did not recover {phrase:?}: {straightened}"
@@ -2082,6 +2470,272 @@ fn a_skewed_scan_is_turned_flat_and_read() {
             l >= 0.0 && t >= 0.0 && r <= width + 0.5 && b <= height + 0.5,
             "box outside the page: {bbox}"
         );
+    }
+}
+
+/// A page that is already straight is not resampled. The estimator reads zero
+/// on `invoice_scan.png`, so the half-degree gate leaves the page alone and the
+/// reading is the one `--ocr always` gives without the flag, box for box.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_straight_page_is_left_alone_by_deskew() {
+    let ws = Workspace::new("straight-deskew");
+    let fixture = repository_root().join("test-data/invoice_scan.png");
+    let bytes =
+        std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
+    let input = ws.write("invoice_scan.png", &bytes);
+
+    let recognised = |name: &str, turned: bool| {
+        let doc = read_ocr(&ws, &input, name, turned);
+        let texts = doc["texts"]
+            .as_array()
+            .expect("a text list")
+            .iter()
+            .map(|text| {
+                (
+                    text["text"].as_str().unwrap_or_default().to_string(),
+                    text["prov"][0]["bbox"].clone(),
+                )
+            })
+            .collect::<Vec<_>>();
+        (doc, texts)
+    };
+
+    let (plain, plain_texts) = recognised("plain", false);
+    let (straight, straight_texts) = recognised("straight", true);
+
+    assert_eq!(
+        plain_texts, straight_texts,
+        "deskew changed a straight page's reading or boxes"
+    );
+    assert_eq!(
+        plain["pages"]["1"]["size"], straight["pages"]["1"]["size"],
+        "the page size changed on a straight page"
+    );
+    for phrase in [
+        "ACME SUPPLIES",
+        "Invoice 12345",
+        "Total Due 42.50",
+        "Thank you for your business.",
+    ] {
+        assert!(
+            straight_texts.iter().any(|(text, _)| text.contains(phrase)),
+            "the straight scan lost {phrase:?}"
+        );
+    }
+}
+
+/// The same skewed scan handed over as a PDF page: `invoice_scan_skewed.pdf`
+/// holds `invoice_scan_skewed.png`'s pixels as one `/FlateDecode` image on a
+/// 330 x 190 point sheet (`make_skewed_scan_pdf.py`) — a 297.6 x 168 point
+/// picture inset 12 points from the left edge and 5 from the bottom, leaving
+/// 20.4 at the right and 17 at the top. It reaches deskew on the PDF call
+/// site: a recognised line is mapped back through the turn in the picture's
+/// pixel space and then scaled into the picture's placement, which the image
+/// path never does. The inset is why that placement is not the page rect — a
+/// scale or an origin taken from the page instead of the picture would move
+/// every box by 10.9 percent and by 12 and 5 points, where a picture covering
+/// the whole sheet would make the swap a numeric no-op.
+///
+/// Read as stored the footer is wrong, as it is through the PNG path;
+/// `--ocr-deskew` reads all four lines, in reading order, with every box on the
+/// page the PDF states rather than on the 620 x 350 pixel grid. The same scan
+/// is then recognised through the image path, and each line's box is held to
+/// that reading's, placed on the picture at the scan's declared 150 dpi: a
+/// pixel is 0.48 point whatever a page states as its size. A scale a few
+/// percent out still lands boxes inside the page, so staying on the page is
+/// not enough to show the mapping is right. Measured, the four lines agree to
+/// float noise (2.8e-14 point) in every corner; the bound below is one pixel
+/// of the scan, 0.48 point at 150 dpi, the smallest step the two paths share.
+///
+/// Scaling each box by the two pages' sizes instead would agree on that too,
+/// and would also agree on failures: a sheet whose page and picture are the
+/// 620 x 350 pixel grid comes out 0.000 point page-relative and misses by 99.3
+/// to 152.9 points at the declared dpi, and a picture drawn 3 percent large
+/// (306.5 x 173.0 on this sheet) 0.000 page-relative and 4.2 points this way.
+/// A turn or an unskew a few percent out shows either way. The absolute
+/// reading assumes this fixture's picture is its pixels at its declared dpi,
+/// which is what the maker writes; a picture placed at another size is a
+/// mapping the PNG alone cannot judge, and the placement's own edges are
+/// asserted above rather than here.
+///
+/// The picture covers 0.797 of the sheet, over the half the pipeline asks
+/// before it treats a picture as the page, so this page also takes Tesseract's
+/// orientation reading (it answers `AsStored`). A failure here that is not a
+/// turn or a mapping is that reading, and there is no flag to pin it.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_skewed_scan_pdf_is_turned_flat_and_read() {
+    let ws = Workspace::new("skewed-pdf");
+    let input = ws.write(
+        "invoice_scan_skewed.pdf",
+        &fixture("invoice_scan_skewed.pdf"),
+    );
+
+    let recognised = |input: &Path, name: &str, turned: bool| {
+        let doc = read_ocr(&ws, input, name, turned);
+        let texts = doc["texts"]
+            .as_array()
+            .expect("a text list")
+            .iter()
+            .map(|text| {
+                let bbox = &text["prov"][0]["bbox"];
+                (
+                    text["text"].as_str().unwrap_or_default().to_string(),
+                    [
+                        bbox["l"].as_f64().unwrap(),
+                        bbox["t"].as_f64().unwrap(),
+                        bbox["r"].as_f64().unwrap(),
+                        bbox["b"].as_f64().unwrap(),
+                    ],
+                )
+            })
+            .collect::<Vec<_>>();
+        (doc, texts)
+    };
+
+    let (_, stored) = recognised(&input, "stored", false);
+    let (flat, straightened) = recognised(&input, "straightened", true);
+
+    // The same scan through the image path, turned flat the same way, so the
+    // PDF's placement mapping can be held to something other than "on the
+    // page".
+    let png_input = ws.write(
+        "invoice_scan_skewed.png",
+        &fixture("invoice_scan_skewed.png"),
+    );
+    let (png_doc, png_straightened) = recognised(&png_input, "png-straightened", true);
+
+    // As through the PNG path, the footer is the line the tilt costs as stored
+    // (`TPMK You for your business,`).
+    let stored_text = stored
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        !stored_text.contains("Thank you for your business."),
+        "the fixture no longer costs the footer without the turn, so it measures \
+         nothing: {stored_text}"
+    );
+
+    // The page is the PDF's own sheet, measured in points, and not the image's
+    // 620 x 350 pixel grid; the picture sits inset on it, so the placement the
+    // boxes are scaled into is a different rect from the page.
+    let size = &flat["pages"]["1"]["size"];
+    let width = size["width"].as_f64().expect("a width");
+    let height = size["height"].as_f64().expect("a height");
+    assert!((width - 330.0).abs() < 0.1, "width {width}");
+    assert!((height - 190.0).abs() < 0.1, "height {height}");
+
+    let pictures = flat["pictures"].as_array().expect("a picture list");
+    assert_eq!(
+        pictures.len(),
+        1,
+        "expected the scan's one picture: {pictures:?}"
+    );
+    let picture = &pictures[0]["prov"][0]["bbox"];
+    let placement = [
+        picture["l"].as_f64().expect("a left"),
+        picture["t"].as_f64().expect("a top"),
+        picture["r"].as_f64().expect("a right"),
+        picture["b"].as_f64().expect("a bottom"),
+    ];
+    for (corner, found, want) in [
+        ("left", placement[0], 12.0),
+        ("top", placement[1], 17.0),
+        ("right", placement[2], 309.6),
+        ("bottom", placement[3], 185.0),
+    ] {
+        assert!(
+            (found - want).abs() < 0.1,
+            "the picture's {corner} edge is at {found}, not {want}: the boxes \
+             would be scaled into a placement the file does not state"
+        );
+    }
+
+    // All four lines come back, and in the order they are printed: a box mapped
+    // through the turn backwards would put the footer above the title.
+    let phrases = [
+        "ACME SUPPLIES",
+        "Invoice 12345",
+        "Total Due 42.50",
+        "Thank you for your business.",
+    ];
+    let mut previous = None;
+    for phrase in phrases {
+        let found = straightened
+            .iter()
+            .position(|(text, _)| text.contains(phrase))
+            .unwrap_or_else(|| panic!("deskew did not recover {phrase:?}: {straightened:?}"));
+        assert!(
+            previous.is_none_or(|previous| found > previous),
+            "{phrase:?} is out of reading order: {straightened:?}"
+        );
+        previous = Some(found);
+    }
+
+    for (text, [l, t, r, b]) in &straightened {
+        assert!(
+            *l >= 0.0 && *t >= 0.0 && *r <= width + 0.5 && *b <= height + 0.5,
+            "box of {text:?} is off the page: [{l}, {t}, {r}, {b}]"
+        );
+        assert!(l < r && t < b, "box of {text:?} has no area");
+    }
+
+    // The two paths turn the same pixels with the same estimator, then place
+    // them differently: the image path on the PNG's declared 297.575 x 167.986
+    // points, the PDF into the picture's placement on its sheet. The image
+    // path's boxes are carried across by the scan's declared resolution, not
+    // by the ratio of the two pages' sizes: 620 x 350 pixels at 150 dpi is
+    // 297.6 x 168 points, so a pixel is 0.48 point in the picture wherever the
+    // picture's edges fall. That is what makes a picture drawn at the wrong
+    // size show here — scaled by each page's size, such a sheet cancels.
+    const SCAN_PIXELS: (f64, f64) = (620.0, 350.0);
+    const SCAN_DPI: f64 = 150.0;
+    let scan = (
+        SCAN_PIXELS.0 * 72.0 / SCAN_DPI,
+        SCAN_PIXELS.1 * 72.0 / SCAN_DPI,
+    );
+    let png_size = &png_doc["pages"]["1"]["size"];
+    let png_width = png_size["width"].as_f64().expect("a width");
+    let png_height = png_size["height"].as_f64().expect("a height");
+    let box_of = |texts: &[(String, [f64; 4])], phrase: &str| -> [f64; 4] {
+        texts
+            .iter()
+            .find(|(text, _)| text.contains(phrase))
+            .map(|(_, bbox)| *bbox)
+            .unwrap_or_else(|| panic!("no box for {phrase:?} in {texts:?}"))
+    };
+    for phrase in phrases {
+        let from_png = box_of(&png_straightened, phrase);
+        let from_pdf = box_of(&straightened, phrase);
+        // The corner's place in the scan, times the scan's size in points at
+        // its dpi, plus where the picture starts on the sheet.
+        let scaled = [
+            placement[0] + from_png[0] / png_width * scan.0,
+            placement[1] + from_png[1] / png_height * scan.1,
+            placement[0] + from_png[2] / png_width * scan.0,
+            placement[1] + from_png[3] / png_height * scan.1,
+        ];
+        for (corner, (want, have)) in ["left", "top", "right", "bottom"]
+            .into_iter()
+            .zip(scaled.into_iter().zip(from_pdf))
+        {
+            assert!(
+                (want - have).abs() <= 0.5,
+                "the PDF puts {phrase:?}'s {corner} corner at {have}, where the \
+                 image path puts it at {want} (at the scan's declared 150 dpi, \
+                 in the picture's placement): the placement mapping scales the \
+                 turned boxes wrongly"
+            );
+        }
     }
 }
 
@@ -9219,6 +9873,44 @@ fn a_workbook_chart_is_its_data_rather_than_a_picture() {
     );
 }
 
+/// Docling has no transition item, so a slide's transition is one notes-layer
+/// item, in the text the ODP reader writes for a slide's transition.
+#[test]
+fn a_transition_is_a_notes_item() {
+    let ws = Workspace::new("pptx-transition");
+    let fixture = repository_root().join("test-data/transition_deck.pptx");
+    let bytes =
+        std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
+    let input = ws.write("transition_deck.pptx", &bytes);
+    let output = ws.join("transition_deck.json");
+
+    run_ok(&[
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+    ]);
+
+    let doc = json_of(&output);
+    let notes: Vec<&str> = doc["texts"]
+        .as_array()
+        .expect("texts")
+        .iter()
+        .filter(|item| item["content_layer"] == "notes")
+        .filter(|item| item["prov"][0]["page_no"] == 1)
+        .map(|item| item["text"].as_str().expect("text"))
+        .collect();
+    // The slide's speaker notes come first, then its transition.
+    assert_eq!(
+        notes,
+        vec![
+            "Open with the revenue line, then the regions.\nThe board asked for the unit numbers first.",
+            "Transition: fade (speed slow, advance 2000 ms)",
+        ],
+        "the transition is not a notes item"
+    );
+}
+
 /// A deck's slides become pages, `chapter` groups and the shapes on them: the
 /// shape Docling's own PPTX backend produces, read out of the JSON the binary
 /// wrote.
@@ -12372,15 +13064,63 @@ fn a_clean_scan_reads_the_same_with_despeckle() {
     }
 }
 
+/// A page turned ten degrees is straightened without `--ocr-deskew`. Page mode
+/// finds no block on a page that far round — the stored reading is empty, or
+/// garbled by the slanted glyphs — so the default turns such a page flat before
+/// recognition and reads its four lines (C289).
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_page_turned_ten_degrees_is_straightened_without_the_flag() {
+    let ws = Workspace::new("ten-degrees");
+    let fixture = repository_root().join("test-data/invoice_scan_skewed.png");
+    let bytes =
+        std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
+    let input = ws.write("invoice_scan_skewed.png", &bytes);
+    let output = ws.join("invoice_scan_skewed.json");
+
+    run_ok(&[
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--ocr",
+        "always",
+    ]);
+
+    let doc = json_of(&output);
+    let texts: Vec<&str> = doc["texts"]
+        .as_array()
+        .expect("a text list")
+        .iter()
+        .map(|text| text["text"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            "ACME SUPPLIES",
+            "Invoice 12345",
+            "Total Due 42.50",
+            "Thank you for your business.",
+        ],
+        "the ten-degree page read without --ocr-deskew"
+    );
+}
+
 /// A German scan is read with the German model. `german_scan.png` is the
 /// invoice layout in German — `Rechnung`, `Gesamtbetrag`, the umlaut in
 /// `für`, the `ß` in `Musterstraße` — so the words under test are the ones a
 /// language model decides, not ones an English model already reads.
 ///
-/// Tesseract's German data is a separate install. When it is missing,
-/// Tesseract says `Failed loading language 'deu'` on stderr and hands back an
-/// empty page (the run still exits 0), so this test names the install routes
-/// and skips rather than passing an empty document off as a reading.
+/// Tesseract's German data is a separate install. When it is missing, the run
+/// fails with the refusal that names `deu.traineddata`, so this test names the
+/// install routes and skips rather than failing for a missing package. The
+/// skip is keyed on the **failure**, not on the file name: Tesseract's exit
+/// warnings name the loaded data file too (`…deu.traineddatastm-word-dawg`),
+/// and a check for the name alone skipped this floor on every machine that had
+/// the model — and would have skipped it in the gate as well.
 #[test]
 #[cfg_attr(
     not(feature = "ocr"),
@@ -12405,23 +13145,23 @@ fn a_german_scan_is_read_with_the_german_model() {
         "deu",
     ]);
 
-    // No `deu.traineddata`: Tesseract itself names the file it could not open.
-    // Skip with the install routes instead of failing for a missing package.
-    if stderr_of(&out).contains("deu.traineddata")
-        || stderr_of(&out).contains("Failed loading language 'deu'")
-    {
-        eprintln!(
-            "skipped the German read: Tesseract has no `deu.traineddata` — install \
-             `tesseract-ocr-deu` (Debian/Ubuntu) or `tesseract-lang` (Homebrew), or put \
-             `deu.traineddata` in the tessdata directory named by TESSDATA_PREFIX"
-        );
-        return;
+    // No model: the run fails with the refusal that names the file. Skip with
+    // the install routes instead of failing for a missing package; a failure
+    // for any other reason is a failure.
+    if !out.status.success() {
+        let stderr = stderr_of(&out);
+        if stderr.contains("Tesseract has no `deu.traineddata`")
+            || stderr.contains("Failed loading language 'deu'")
+        {
+            eprintln!(
+                "skipped the German read: Tesseract has no `deu.traineddata` — install \
+                 `tesseract-ocr-deu` (Debian/Ubuntu) or `tesseract-lang` (Homebrew), or put \
+                 `deu.traineddata` in the tessdata directory named by TESSDATA_PREFIX"
+            );
+            return;
+        }
+        panic!("the German read failed: {stderr}");
     }
-    assert!(
-        out.status.success(),
-        "the German read failed: {}",
-        stderr_of(&out)
-    );
 
     let doc = json_of(&output);
     let size = &doc["pages"]["1"]["size"];
@@ -12447,11 +13187,174 @@ fn a_german_scan_is_read_with_the_german_model() {
     }
 }
 
+/// A French scan is read with the French model. `french_scan.png` is the
+/// invoice layout in French — `Facture`, `Montant`, `Merci`, the accents in
+/// `SOCIÉTÉ` and the `ç` — so the words under test are the ones a language
+/// model decides: read with `eng`, the title comes back `SOCIETE`, and the
+/// French model keeps the accent.
+///
+/// Tesseract's French data is a separate install. When it is missing, the run
+/// fails with the refusal that names `fra.traineddata`, so this test names the
+/// install routes and skips rather than failing for a missing package. The skip
+/// is keyed on the **failure**, not on the file name: Tesseract's exit warnings
+/// name the loaded data file too.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_french_scan_is_read_with_the_french_model() {
+    let ws = Workspace::new("french-scan");
+    let fixture = repository_root().join("test-data/french_scan.png");
+    let bytes =
+        std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
+    let input = ws.write("french_scan.png", &bytes);
+    let output = ws.join("french_scan.json");
+
+    let out = run(&[
+        "-i",
+        input.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--ocr",
+        "always",
+        "--ocr-lang",
+        "fra",
+    ]);
+
+    // No model: the run fails with the refusal that names the file. Skip with
+    // the install routes instead of failing for a missing package; a failure
+    // for any other reason is a failure.
+    if !out.status.success() {
+        let stderr = stderr_of(&out);
+        if stderr.contains("Tesseract has no `fra.traineddata`")
+            || stderr.contains("Failed loading language 'fra'")
+        {
+            eprintln!(
+                "skipped the French read: Tesseract has no `fra.traineddata` — install \
+                 `tesseract-ocr-fra` (Debian/Ubuntu) or `tesseract-lang` (Homebrew), or put \
+                 `fra.traineddata` in the tessdata directory named by TESSDATA_PREFIX"
+            );
+            return;
+        }
+        panic!("the French read failed: {stderr}");
+    }
+
+    let doc = json_of(&output);
+    let size = &doc["pages"]["1"]["size"];
+    let width = size["width"].as_f64().expect("a width");
+    let height = size["height"].as_f64().expect("a height");
+    assert!((width - 297.575).abs() < 0.1, "width {width}");
+    assert!((height - 167.986).abs() < 0.1, "height {height}");
+
+    let texts: Vec<String> = doc["texts"]
+        .as_array()
+        .expect("a text list")
+        .iter()
+        .map(|text| text["text"].as_str().unwrap_or_default().to_string())
+        .collect();
+    let normalize = |line: &str| {
+        line.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
+    // The page's five lines, as `make_french_scan.py` draws them.
+    let lines = [
+        "SOCIÉTÉ DUPONT",
+        "Facture n° 2026-0142",
+        "Montant total 1 234,56 €",
+        "12 rue de la Paix, 75002 Paris",
+        "Merci pour votre confiance.",
+    ];
+    let seen: Vec<String> = texts.iter().map(|text| normalize(text)).collect();
+    let joined = normalize(&texts.join(" "));
+    assert!(
+        joined.contains("société"),
+        "the title's accent is what the French model decides: {joined}"
+    );
+    assert!(
+        joined.contains("merci pour votre confiance"),
+        "the footer line was not read: {joined}"
+    );
+
+    // The floor, measured on this fixture: four of the five lines come back
+    // exactly, and the one mark Tesseract drops is the footer's full stop.
+    let exact = lines
+        .iter()
+        .filter(|line| seen.contains(&normalize(line)))
+        .count();
+    assert!(
+        exact >= 4,
+        "read {exact} of {} lines exactly: {texts:?}",
+        lines.len()
+    );
+}
+
+/// A language Tesseract cannot load is a refusal, not an empty page. The
+/// tessdata directory is a new, empty one, so `deu` is absent however the
+/// machine is installed: the run must fail, name the file and the install
+/// routes, and write no document.
+#[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
+fn a_missing_language_is_refused_by_name_and_writes_no_document() {
+    let ws = Workspace::new("missing-language");
+    let fixture = repository_root().join("test-data/german_scan.png");
+    let bytes =
+        std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
+    let input = ws.write("german_scan.png", &bytes);
+    let output = ws.join("german_scan.json");
+    let tessdata = ws.join("tessdata");
+    std::fs::create_dir_all(&tessdata).unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
+        .args([
+            "-i",
+            input.to_str().unwrap(),
+            "-o",
+            output.to_str().unwrap(),
+            "--ocr",
+            "always",
+            "--ocr-lang",
+            "deu",
+        ])
+        .env("TESSDATA_PREFIX", &tessdata)
+        .env("RUST_LOG", "info")
+        .env("OMP_THREAD_LIMIT", "1")
+        .output()
+        .expect("spawn the CLI binary");
+
+    let stderr = stderr_of(&out);
+    assert!(
+        !out.status.success(),
+        "the request succeeded with no `deu.traineddata`: {stderr}"
+    );
+    for needle in [
+        "deu.traineddata",
+        "tesseract-ocr-deu",
+        "tesseract-lang",
+        "TESSDATA_PREFIX",
+    ] {
+        assert!(
+            stderr.contains(needle),
+            "the refusal does not name {needle:?}: {stderr}"
+        );
+    }
+    assert!(
+        !output.exists(),
+        "the refused request wrote {}: {stderr}",
+        output.display()
+    );
+}
+
 /// The fax defect, measured rather than asserted: `fax_scan.png` is
 /// `invoice_scan.png` with two percent of its pixels replaced — salt on paper,
 /// pepper inside ink (see `test-data/make_fax_scan.py`), which is what a fax
-/// line drops. Read as stored, the noise takes the letters out of the invoice
-/// and total lines; read with `--ocr-despeckle`, the pass replaces the pixels
+/// line drops. Read as stored (`--ocr-no-despeckle`), the noise takes the
+/// letters out of the invoice and total lines; with the pass the pixels
 /// no neighbour agrees with and both lines come back. The page is the same
 /// either way, because the pass keeps the pixel grid.
 #[test]
@@ -12461,7 +13364,9 @@ fn a_german_scan_is_read_with_the_german_model() {
 )]
 fn despeckle_recovers_words_a_faxed_scan_loses() {
     let ws = Workspace::new("fax");
-    let fixture = repository_root().join("test-data/fax_scan.png");
+    // The 4% page: the 2% one now reads `Invoice 12345` as stored under page
+    // mode, so it no longer costs the phrase this test measures (C278).
+    let fixture = repository_root().join("test-data/fax_scan_heavy.png");
     let bytes =
         std::fs::read(&fixture).unwrap_or_else(|e| panic!("missing {}: {e}", fixture.display()));
     let input = ws.write("fax_scan.png", &bytes);
@@ -12476,9 +13381,13 @@ fn despeckle_recovers_words_a_faxed_scan_loses() {
             "--ocr",
             "always",
         ];
-        if despeckle {
-            args.push("--ocr-despeckle");
-        }
+        args.push(if despeckle {
+            "--ocr-despeckle"
+        } else {
+            // The pass is the default for a scanned page now, so the stored
+            // reading is the one that asks for it to be left alone.
+            "--ocr-no-despeckle"
+        });
         run_ok(&args);
         let doc = json_of(&output);
         let text = doc["texts"]
@@ -13526,6 +14435,168 @@ fn a_legacy_xls_is_read_through_libreoffice_as_a_workbook() {
     assert_eq!(cell("2024-03-05 00:00:00")["start_col_offset_idx"], 1);
 }
 
+/// With no LibreOffice on `PATH` the built-in reader is what reads a `.doc`,
+/// and it now reads the document's structure as well as its words: the Title
+/// and Heading styles come out as headings, and the table's cell marks and row
+/// properties rebuild its grid — the column and row merges the DOCX markup
+/// states included. The list markers, the hyperlink and the picture's pixels
+/// are still the bridge's work, not this reader's.
+#[test]
+fn a_legacy_doc_reads_its_headings_and_table_without_libreoffice() {
+    let ws = Workspace::new("doc-fallback");
+    let source = repository_root().join("test-data/legacy_brief.doc");
+    let bytes = std::fs::read(&source).expect("the legacy document fixture");
+    let input = ws.write("legacy_brief.doc", &bytes);
+    let output = ws.join("legacy_brief.json");
+
+    // A `PATH` with nothing on it is how the fallback is asked for: the bridge
+    // looks `soffice` up there and finds none. The cache is this test's own and empty:
+    // a conversion cached by another test, or by an earlier run on this machine, would
+    // be served instead of the fallback being asked, and the test would pass on a
+    // reading it never made.
+    let out = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
+        .args([
+            "-i",
+            input.to_str().unwrap(),
+            "-o",
+            output.to_str().unwrap(),
+            "--ocr",
+            "never",
+        ])
+        .env("PATH", "/nonexistent")
+        .env("PDFE_CACHE_DIR", ws.join("cache"))
+        .output()
+        .expect("run the CLI");
+    assert!(out.status.success(), "CLI failed: {}", stderr_of(&out));
+
+    let doc = json_of(&output);
+    let texts = doc["texts"].as_array().expect("a text list");
+    let labelled = |words: &str, label: &str| {
+        assert!(
+            texts
+                .iter()
+                .any(|item| item["text"] == words && item["label"] == label),
+            "no {label} saying {words:?}: {texts:#?}"
+        );
+    };
+    labelled("Quarterly Brief", "section_header");
+    labelled("Summary", "section_header");
+    labelled("Supply is tight.", "paragraph");
+    // The styles of the list paragraphs are the fixture's own: `List Bullet`
+    // and `List Number`, so the marker is the style's, and a numbered list
+    // counts its place. The link is its own item, with its URL.
+    labelled("First bullet", "list_item");
+    labelled("Second bullet", "list_item");
+    labelled("Numbered one", "list_item");
+    labelled("Numbered two", "list_item");
+    let item = |words: &str| -> &serde_json::Value {
+        texts
+            .iter()
+            .find(|item| item["text"] == words)
+            .unwrap_or_else(|| panic!("no text saying {words:?}: {texts:#?}"))
+    };
+    assert_eq!(item("First bullet")["marker"], "\u{F0B7}", "{texts:#?}");
+    assert_eq!(item("Numbered one")["marker"], "1.", "{texts:#?}");
+    assert_eq!(item("Numbered two")["marker"], "2.", "{texts:#?}");
+    assert_eq!(
+        item("The filing")["hyperlink"],
+        "https://example.com/filing",
+        "{texts:#?}"
+    );
+
+    let tables = doc["tables"].as_array().expect("a table list");
+    assert_eq!(tables.len(), 1, "{doc:#?}");
+    let data = &tables[0]["data"];
+    assert_eq!(data["num_rows"], 3);
+    assert_eq!(data["num_cols"], 3, "the table lost a column");
+    let cells = data["table_cells"].as_array().expect("cells");
+    let cell = |words: &str| -> &serde_json::Value {
+        cells
+            .iter()
+            .find(|cell| cell["text"] == words)
+            .unwrap_or_else(|| panic!("no cell saying {words:?}: {doc:#?}"))
+    };
+    assert_eq!(cell("Revenue")["col_span"], 2, "the column merge");
+    assert_eq!(cell("Revenue")["start_col_offset_idx"], 1);
+    assert_eq!(cell("North South")["row_span"], 2, "the row merge");
+    assert_eq!(cell("North South")["start_row_offset_idx"], 1);
+    assert!(
+        !cells
+            .iter()
+            .any(|cell| cell["start_row_offset_idx"] == 2 && cell["start_col_offset_idx"] == 0),
+        "the slot the row merge covers was written as a cell: {cells:#?}"
+    );
+}
+
+/// A legacy `.doc` read without LibreOffice reads a headline the document
+/// makes by its *formatting* alone: every run of `Outlook` is bold and set at
+/// 16 pt over the 12 pt body around it, and no style names a heading — so the
+/// character properties (`CHPX`), read over the piece table, are what raise it
+/// to a `section_header`, and the prose around it stays prose.
+#[test]
+fn a_legacy_doc_reads_a_headline_by_its_formatting_without_libreoffice() {
+    let ws = Workspace::new("doc-formatted-headline");
+    let source = repository_root().join("test-data/headline_in_formatting.doc");
+    let bytes = std::fs::read(&source).expect("the formatted-headline fixture");
+    let input = ws.write("headline_in_formatting.doc", &bytes);
+    let output = ws.join("headline_in_formatting.json");
+
+    let out = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
+        .args([
+            "-i",
+            input.to_str().unwrap(),
+            "-o",
+            output.to_str().unwrap(),
+            "--ocr",
+            "never",
+        ])
+        .env("PATH", "/nonexistent")
+        .output()
+        .expect("run the CLI");
+    assert!(out.status.success(), "CLI failed: {}", stderr_of(&out));
+
+    let doc = json_of(&output);
+    let texts = doc["texts"].as_array().expect("a text list");
+    let labelled = |words: &str, label: &str| {
+        assert!(
+            texts
+                .iter()
+                .any(|item| item["text"] == words && item["label"] == label),
+            "no {label} saying {words:?}: {texts:#?}"
+        );
+    };
+    labelled("Outlook", "section_header");
+    labelled(
+        "The quarter closed ahead of plan: revenue held flat while costs fell.",
+        "paragraph",
+    );
+    labelled("Supply stayed tight through the quarter.", "paragraph");
+
+    // The same document in Markdown: the headline is a section at `##`, and
+    // the bold body line carries the emphasis the character properties state
+    // — the formatting reaches a writer without LibreOffice, while the Json
+    // above it carries no field for it.
+    let markdown = ws.join("headline_in_formatting.md");
+    let out = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
+        .args([
+            "-i",
+            input.to_str().unwrap(),
+            "-o",
+            markdown.to_str().unwrap(),
+            "--to",
+            "md",
+            "--ocr",
+            "never",
+        ])
+        .env("PATH", "/nonexistent")
+        .output()
+        .expect("run the CLI");
+    assert!(out.status.success(), "CLI failed: {}", stderr_of(&out));
+    let text = std::fs::read_to_string(&markdown).expect("the Markdown");
+    assert!(text.contains("## Outlook"), "{text}");
+    assert!(text.contains("**Directions held.**"), "{text}");
+}
+
 /// A legacy `.doc` is a compound file whose binary stream the built-in reader
 /// reads as words alone: it has no paragraph properties, so a heading is a
 /// paragraph, a list keeps no marker, and a table is tabs. LibreOffice's Writer
@@ -13556,14 +14627,26 @@ fn a_legacy_doc_is_read_through_libreoffice_as_a_document() {
     let input = ws.write("legacy_brief.doc", &bytes);
     let output = ws.join("legacy_brief.json");
 
-    run_ok(&[
-        "-i",
-        input.to_str().unwrap(),
-        "-o",
-        output.to_str().unwrap(),
-        "--ocr",
-        "never",
-    ]);
+    // A cache of this test's own, empty: a conversion cached by another test or an
+    // earlier run would be served before the bridge was ever asked, and this test is
+    // about what the bridge reads.
+    let run = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
+        .args([
+            "-i",
+            input.to_str().unwrap(),
+            "-o",
+            output.to_str().unwrap(),
+            "--ocr",
+            "never",
+        ])
+        .env("PDFE_CACHE_DIR", ws.join("cache"))
+        .output()
+        .expect("spawn the CLI binary");
+    assert!(
+        run.status.success(),
+        "CLI failed: {}",
+        String::from_utf8_lossy(&run.stderr)
+    );
 
     let doc = json_of(&output);
     // Identity is the file the user handed over, not the package Writer wrote:
@@ -13619,7 +14702,9 @@ fn a_legacy_doc_is_read_through_libreoffice_as_a_document() {
             .unwrap_or_else(|| panic!("no cell saying {words:?}: {doc:#?}"))
     };
     assert_eq!(cell("Revenue")["col_span"], 2, "the column merge");
-    assert_eq!(cell("North South")["row_span"], 2, "the row merge");
+    // The merged cell holds two paragraphs, and the line between them is what it holds:
+    // `North` above `South` (C188).
+    assert_eq!(cell("North\nSouth")["row_span"], 2, "the row merge");
     assert_eq!(
         tables[0]["data"]["num_cols"], 3,
         "the bridged table lost a column"
@@ -13703,8 +14788,19 @@ fn a_bridge_budget_refusal_fails_the_legacy_document() {
                 flag,
                 limit,
             ])
+            // A cache of this test's own, empty: a conversion cached by another test or
+            // an earlier run would be served before the budget was ever asked, and a
+            // refusal is exactly what a cached reading does not do.
+            .env("PDFE_CACHE_DIR", ws.join("cache"))
             .output()
             .expect("spawn the CLI binary");
+        assert!(
+            std::fs::read_dir(ws.join("cache"))
+                .map(|entries| entries.count())
+                .unwrap_or(0)
+                == 0,
+            "{flag} {limit}: the refused run left something in the cache"
+        );
 
         let stderr = String::from_utf8_lossy(&run.stderr);
         assert_eq!(

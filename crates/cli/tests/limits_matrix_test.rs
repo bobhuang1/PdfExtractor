@@ -744,6 +744,12 @@ fn parse_fixture(format: Format, data: &[u8]) -> anyhow::Result<()> {
         Format::Doc => {
             pdfextractor_doc_parser::DocDocument::parse_bytes_with_limits(data, limits)?;
         }
+        Format::Epub => {
+            pdfextractor_epub_parser::read(data, &limits)?;
+        }
+        Format::Eml => {
+            pdfextractor_eml_parser::read(data, &limits)?;
+        }
         Format::Image { .. } => {
             pdfextractor_image_parser::ImageDocument::parse_bytes_with_limits(data, &limits)?;
         }

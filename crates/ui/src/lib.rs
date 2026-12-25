@@ -2494,8 +2494,35 @@ mod tests {
                     text_agreement: 1.0,
                     pages_ours: 1,
                     pages_theirs: 1,
+                    widgets_ours: 0,
+                    widgets_theirs: 0,
+                    formatted_ours: 0,
+                    formatted_theirs: 0,
+                    furniture_ours: 0,
+                    furniture_theirs: 0,
                     truncated: 0,
                     notes: Vec::new(),
+                    labels: vec![diff::LabelScore {
+                        label: "text".to_string(),
+                        ours: 1,
+                        ours_answered: 1,
+                        ours_agreed: 1,
+                        theirs: 2,
+                        theirs_answered: 2,
+                        theirs_agreed: 1,
+                    }],
+                    order: diff::Order {
+                        pairs: 2,
+                        in_order: 1,
+                        out_of_order: 1,
+                        score: 0.5,
+                    },
+                    missing: vec![diff::MissingLabel {
+                        label: "picture".to_string(),
+                        items: 1,
+                        letterless: 0,
+                        samples: vec!["image/png 10x10".to_string()],
+                    }],
                 },
                 placed_pages: Vec::new(),
                 // Nothing about this comparison is below the floor its memory remembers,
@@ -2593,8 +2620,15 @@ mod tests {
             vec![
                 "contained",
                 "differs",
+                "formattedOurs",
+                "formattedTheirs",
+                "furnitureOurs",
+                "furnitureTheirs",
+                "labels",
+                "missing",
                 "notation",
                 "notes",
+                "order",
                 "oursOnly",
                 "pagesOurs",
                 "pagesTheirs",
@@ -2605,7 +2639,31 @@ mod tests {
                 "textAgreement",
                 "theirsOnly",
                 "truncated",
+                "widgetsOurs",
+                "widgetsTheirs",
             ]
+        );
+        // The measurement the panel reads: per-label counts, the order score, and the
+        // reference items no row answers — pinned to the keys the page uses.
+        assert_eq!(
+            keys(&value["summary"]["labels"][0]),
+            vec![
+                "label",
+                "ours",
+                "oursAgreed",
+                "oursAnswered",
+                "theirs",
+                "theirsAgreed",
+                "theirsAnswered",
+            ]
+        );
+        assert_eq!(
+            keys(&value["summary"]["order"]),
+            vec!["inOrder", "outOfOrder", "pairs", "score"]
+        );
+        assert_eq!(
+            keys(&value["summary"]["missing"][0]),
+            vec!["items", "label", "samples"]
         );
         assert_eq!(
             keys(&value["rows"][0]),

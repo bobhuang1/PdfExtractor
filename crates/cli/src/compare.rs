@@ -40,6 +40,14 @@
 //!   any conversion starts: a gate that held nothing while claiming to hold
 //!   everything is worse than no gate at all.
 //!
+//! What the totals cannot say is printed under each document's line, and **held to
+//! nothing**: the reference's labels we never write and the share of its items we meet
+//! with them (recall), ours it answered with another label (precision), and the
+//! reference's items standing on a row with no block of ours at all, grouped by label
+//! with samples. They measure a reading rather than hold it — a gate on a label or an
+//! order is a decision to take with the numbers in hand — so they are news in the log,
+//! never a reason for a non-zero exit.
+//!
 //! With no memory beside the reference — every comparison against a document of
 //! your own — the comparisons are still printed and no floor can fire.
 
@@ -124,12 +132,33 @@ pub fn check(
             }
             None => standing(session, &report),
         };
+        // The order share is worth printing only where there were two blocks to put in
+        // order: fewer than that scores 1 by definition, and saying so on every short
+        // document is noise rather than a measurement.
+        let order = &report.summary.order;
+        let order = if order.pairs > 1 {
+            format!(
+                ", order {:.1}% of {} pair(s)",
+                order.score * 100.0,
+                order.pairs
+            )
+        } else {
+            String::new()
+        };
         eprintln!(
-            "compare: {}: {} row(s), agreement {:.1}% · {status}",
+            "compare: {}: {} row(s), agreement {:.1}%{} · {status}",
             input.display(),
             report.summary.rows,
-            report.summary.text_agreement * 100.0
+            report.summary.text_agreement * 100.0,
+            order
         );
+        // What the totals cannot say: which of the reference's labels we never write, which
+        // of ours it answered with another, and how many of its items no row answers at all.
+        // Reported rather than held to — they measure a reading, and a gate on any of them
+        // is a decision to take with the numbers in hand.
+        for line in measurements(&report) {
+            eprintln!("compare:   {line}");
+        }
     }
     // Said once at the end as well as on the document's own line: a run whose
     // log is read by somebody scanning for what a build did should not have to
@@ -142,6 +171,70 @@ pub fn check(
         );
     }
     refused
+}
+
+/// The comparison's per-label and missing-item measurements, in lines a log reader can
+/// scan: the reference's labels we do not write (recall), ours it answered with another
+/// (precision), and the items standing on a row with no block of ours at all.
+///
+/// Each list is cut to [`BRIEF`] entries with a count of what was left out, because a
+/// document with a dozen labels would otherwise put a paragraph on every line of a build's
+/// log — the full lists are in the report.
+fn measurements(report: &diff::Report) -> Vec<String> {
+    let mut lines = Vec::new();
+    let missed: Vec<String> = report
+        .summary
+        .labels
+        .iter()
+        .filter(|score| score.theirs > 0 && score.theirs_agreed < score.theirs)
+        .map(|score| format!("{} {}/{}", score.label, score.theirs_agreed, score.theirs))
+        .collect();
+    if !missed.is_empty() {
+        lines.push(format!("label recall: {}", brief(&missed)));
+    }
+    let answered_otherwise: Vec<String> = report
+        .summary
+        .labels
+        .iter()
+        .filter(|score| score.ours_answered > 0 && score.ours_agreed < score.ours_answered)
+        .map(|score| {
+            format!(
+                "{} {}/{}",
+                score.label, score.ours_agreed, score.ours_answered
+            )
+        })
+        .collect();
+    if !answered_otherwise.is_empty() {
+        lines.push(format!("label precision: {}", brief(&answered_otherwise)));
+    }
+    if !report.summary.missing.is_empty() {
+        let items: usize = report.summary.missing.iter().map(|group| group.items).sum();
+        let groups: Vec<String> = report
+            .summary
+            .missing
+            .iter()
+            .map(|group| format!("{} {}", group.label, group.items))
+            .collect();
+        lines.push(format!(
+            "nothing emitted for {items} reference item(s): {}",
+            brief(&groups)
+        ));
+    }
+    lines
+}
+
+/// Entries of a measurement list a log line keeps before it says how many it left out.
+const BRIEF: usize = 6;
+
+fn brief(entries: &[String]) -> String {
+    if entries.len() <= BRIEF {
+        return entries.join(", ");
+    }
+    format!(
+        "{}, +{} more",
+        entries[..BRIEF].join(", "),
+        entries.len() - BRIEF
+    )
 }
 
 /// How a document that fell through nothing stands: at or above the rule that held

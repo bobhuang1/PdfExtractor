@@ -1,0 +1,71 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "rtl_hebrew",
+  "origin": {
+    "mimetype": "application/pdf",
+    "binary_hash": 15591104372350651732,
+    "filename": "rtl_hebrew.pdf"
+  },
+  "furniture": {
+    "self_ref": "#/furniture",
+    "children": [],
+    "content_layer": "furniture",
+    "name": "_root_",
+    "label": "unspecified"
+  },
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  },
+  "groups": [],
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 140.65,
+            "t": 735.6859999999999,
+            "r": 555.354,
+            "b": 674.404,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            148
+          ]
+        }
+      ],
+      "orig": "\u05d1\u05d3\u05d9\u05e7\u05ea \u05d7\u05d9\u05dc\u05d5\u05e5 \u05d8\u05e7\u05e1\u05d8 . \u05d6\u05d4\u05d5 \u05de\u05e1\u05de\u05da \u05dc\u05d1\u05d3\u05d9\u05e7\u05ea \u05d7\u05d9\u05dc\u05d5\u05e5 \u05d8\u05e7\u05e1\u05d8 \u05d1\u05e2\u05d1\u05e8\u05d9\u05ea \u05d4\u05d5\u05d0 \u05db\u05d5\u05dc\u05dc \u05de\u05e1\u05e4\u05e8\u05d9\u05dd 2026 \u05d5\u05e8\u05d0\u05e9\u05d9 \u05ea\u05d9\u05d1\u05d5\u05ea PDF . . , \u05e1\u05d3\u05e8 \u05d4\u05e7\u05e8\u05d9\u05d0\u05d4 \u05d4\u05d5\u05d0 \u05de\u05d9\u05de\u05d9\u05df \u05dc\u05e9\u05de\u05d0\u05dc \u05d5\u05d4\u05e4\u05d9\u05e1\u05d5\u05e7 \u05e0\u05db\u05ea\u05d1 \u05d1\u05de\u05e7\u05d5\u05dd \u05d4\u05de\u05ea\u05d0\u05d9\u05dd",
+      "text": "\u05d1\u05d3\u05d9\u05e7\u05ea \u05d7\u05d9\u05dc\u05d5\u05e5 \u05d8\u05e7\u05e1\u05d8 . \u05d6\u05d4\u05d5 \u05de\u05e1\u05de\u05da \u05dc\u05d1\u05d3\u05d9\u05e7\u05ea \u05d7\u05d9\u05dc\u05d5\u05e5 \u05d8\u05e7\u05e1\u05d8 \u05d1\u05e2\u05d1\u05e8\u05d9\u05ea \u05d4\u05d5\u05d0 \u05db\u05d5\u05dc\u05dc \u05de\u05e1\u05e4\u05e8\u05d9\u05dd 2026 \u05d5\u05e8\u05d0\u05e9\u05d9 \u05ea\u05d9\u05d1\u05d5\u05ea PDF . . , \u05e1\u05d3\u05e8 \u05d4\u05e7\u05e8\u05d9\u05d0\u05d4 \u05d4\u05d5\u05d0 \u05de\u05d9\u05de\u05d9\u05df \u05dc\u05e9\u05de\u05d0\u05dc \u05d5\u05d4\u05e4\u05d9\u05e1\u05d5\u05e7 \u05e0\u05db\u05ea\u05d1 \u05d1\u05de\u05e7\u05d5\u05dd \u05d4\u05de\u05ea\u05d0\u05d9\u05dd"
+    }
+  ],
+  "pictures": [],
+  "tables": [],
+  "key_value_items": [],
+  "form_items": [],
+  "pages": {
+    "1": {
+      "size": {
+        "width": 612.0,
+        "height": 792.0
+      },
+      "page_no": 1
+    }
+  }
+}

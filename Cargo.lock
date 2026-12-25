@@ -3374,7 +3374,7 @@ checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
 
 [[package]]
 name = "pdfextractor-chart"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "pdfextractor-limits",
  "quick-xml",
@@ -3382,7 +3382,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-cli"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -3391,6 +3391,8 @@ dependencies = [
  "pdfextractor-core",
  "pdfextractor-doc-parser",
  "pdfextractor-docx-parser",
+ "pdfextractor-eml-parser",
+ "pdfextractor-epub-parser",
  "pdfextractor-formats",
  "pdfextractor-image-parser",
  "pdfextractor-json-exporter",
@@ -3407,6 +3409,7 @@ dependencies = [
  "pdfextractor-ui",
  "pdfextractor-xlsx-parser",
  "rayon",
+ "serde",
  "serde_json",
  "serde_yaml",
  "tiff",
@@ -3417,7 +3420,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-core"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "chrono",
  "serde",
@@ -3427,8 +3430,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pdfextractor-doc-gate"
+version = "0.3.3"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "pdfextractor-doc-parser"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "pdfextractor-limits",
@@ -3436,7 +3446,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-docx-parser"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "image",
@@ -3454,7 +3464,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-drawingml"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "image",
  "pdfextractor-image-parser",
@@ -3466,19 +3476,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "pdfextractor-eml-parser"
+version = "0.3.3"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "pdfextractor-limits",
+ "pdfextractor-picture-formats",
+ "pdfextractor-text-parser",
+]
+
+[[package]]
+name = "pdfextractor-epub-parser"
+version = "0.3.3"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "pdfextractor-limits",
+ "pdfextractor-picture-formats",
+ "pdfextractor-text-parser",
+ "quick-xml",
+ "tracing",
+ "zip",
+]
+
+[[package]]
 name = "pdfextractor-formats"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "pdfextractor-image-parser",
  "pdfextractor-limits",
  "pdfextractor-picture-formats",
  "rustix",
+ "sha2",
 ]
 
 [[package]]
 name = "pdfextractor-image-parser"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "hayro-jpeg2000",
@@ -3489,7 +3525,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-json-exporter"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "pdfextractor-core",
@@ -3499,7 +3535,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-layout"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "image",
@@ -3511,7 +3547,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-limits"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "quick-xml",
  "thiserror 1.0.69",
@@ -3520,7 +3556,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-md-exporter"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -3538,7 +3574,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-metafile"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "image",
  "zip",
@@ -3546,7 +3582,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-ocr-engine"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "image",
@@ -3560,7 +3596,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-odp-parser"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "pdfextractor-chart",
@@ -3573,7 +3609,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-ods-parser"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "pdfextractor-chart",
@@ -3586,7 +3622,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-odt-parser"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "pdfextractor-image-parser",
@@ -3598,7 +3634,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-pdf-parser"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "aes",
  "anyhow",
@@ -3618,11 +3654,11 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-picture-formats"
-version = "0.2.0"
+version = "0.3.3"
 
 [[package]]
 name = "pdfextractor-pipeline"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -3631,6 +3667,8 @@ dependencies = [
  "pdfextractor-core",
  "pdfextractor-doc-parser",
  "pdfextractor-docx-parser",
+ "pdfextractor-eml-parser",
+ "pdfextractor-epub-parser",
  "pdfextractor-formats",
  "pdfextractor-image-parser",
  "pdfextractor-layout",
@@ -3645,13 +3683,15 @@ dependencies = [
  "pdfextractor-pptx-parser",
  "pdfextractor-svg",
  "pdfextractor-text-parser",
+ "pdfextractor-ui",
  "pdfextractor-xlsx-parser",
+ "serde_json",
  "tracing",
 ]
 
 [[package]]
 name = "pdfextractor-pptx-parser"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "image",
@@ -3667,7 +3707,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-svg"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "image",
  "resvg",
@@ -3677,7 +3717,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-text-parser"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -3689,10 +3729,9 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-ui"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "pdfextractor-core",
- "pdfextractor-formats",
  "pdfextractor-md-exporter",
  "rfd",
  "serde",
@@ -3703,7 +3742,7 @@ dependencies = [
 
 [[package]]
 name = "pdfextractor-xlsx-parser"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "chrono",

@@ -8,6 +8,8 @@ members = [
   "crates/odt-parser",
   "crates/ods-parser",
   "crates/odp-parser",
+  "crates/epub-parser",
+  "crates/eml-parser",
   "crates/doc-parser",
   "crates/xlsx-parser",
   "crates/pptx-parser",
@@ -26,10 +28,11 @@ members = [
   "crates/pipeline",
   "crates/cli",
   "crates/ui",
+  "crates/doc-gate",
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.3"
 edition = "2021"
 authors = ["PdfExtractor Team"]
 license = "MIT OR Apache-2.0"
@@ -119,3 +122,20 @@ pulldown-latex = "0.8"
 # Utils
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
+
+# The conversion crates are the ones the end-to-end tests pay for. Every `cli_test` case
+# spawns `target/debug/pdfextractor-cli` as a child, and a debug build of the conversion is
+# 6.1× the release one (C114: `tracemonkey` 1.87 s against 0.31 s), which is most of that
+# suite's 147 s. An `opt-level` for these four packages only — not for the workspace, whose
+# own compilation the tests feel — closes the gap without touching the release profile.
+[profile.dev.package.pdfextractor-core]
+opt-level = 3
+
+[profile.dev.package.pdfextractor-pdf-parser]
+opt-level = 3
+
+[profile.dev.package.pdfextractor-layout]
+opt-level = 3
+
+[profile.dev.package.pdfextractor-pipeline]
+opt-level = 3

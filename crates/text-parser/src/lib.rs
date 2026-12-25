@@ -307,8 +307,11 @@ impl Default for TextDocument {
 /// A prose item is one block; a table is one block per cell, because what a
 /// grid costs the model is what it holds rather than the one item it becomes.
 /// The command line reads untrusted files through the budgeted entry points
-/// (`parse_with_limits` in each module) and holds them to this count.
-pub(crate) fn flow_units(items: &[Block]) -> usize {
+/// (`parse_with_limits` in each module) and holds them to this count. A reader
+/// that assembles a document from several parsed parts — the EPUB reader's
+/// chapters — charges the running total of this count, so a book of many small
+/// tables is priced by its cells and not by the few blocks it becomes.
+pub fn flow_units(items: &[Block]) -> usize {
     items
         .iter()
         .map(|item| match item {

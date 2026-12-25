@@ -1,0 +1,213 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "12_heading",
+  "origin": {
+    "mimetype": "image/png",
+    "binary_hash": 13833056513500441993,
+    "filename": "12_heading.png"
+  },
+  "pages": {
+    "1": {
+      "page_no": 1,
+      "size": {
+        "width": 595.1508008671284,
+        "height": 841.8504070330187
+      }
+    }
+  },
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "title",
+      "orig": "RIVER PORT AUTHORITY",
+      "text": "RIVER PORT AUTHORITY",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 59.51508008671284,
+            "t": 85.43293754382971,
+            "r": 356.1305598737172,
+            "b": 102.23154885862769,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Berth 4 is closed for dredging until 20 December.",
+      "text": "Berth 4 is closed for dredging until 20 December.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 59.035119763432895,
+            "t": 168.4660734712597,
+            "r": 387.80794121019335,
+            "b": 181.42500219981815,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            49
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Vessels may use berths 6 and 7 without a booking.",
+      "text": "Vessels may use berths 6 and 7 without a booking.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 57.59523879359307,
+            "t": 197.7436531913362,
+            "r": 399.32698896891196,
+            "b": 210.70258191989464,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            49
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/3",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Waste oil must be left at the north compound.",
+      "text": "Waste oil must be left at the north compound.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 58.075199116873016,
+            "t": 227.02123291141265,
+            "r": 366.6896869858759,
+            "b": 239.9801616399711,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            45
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/4",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "Contact the harbour office for a gate key.",
+      "text": "Contact the harbour office for a gate key.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 58.555159440152956,
+            "t": 256.2988126314891,
+            "r": 333.57242467955984,
+            "b": 269.2577413600476,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            42
+          ]
+        }
+      ]
+    },
+    {
+      "self_ref": "#/texts/5",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "paragraph",
+      "orig": "All movements are logged at the weighbridge.",
+      "text": "All movements are logged at the weighbridge.",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 57.59523879359307,
+            "t": 285.57639235156563,
+            "r": 368.60952827899564,
+            "b": 298.53532108012405,
+            "coord_origin": "TOPLEFT"
+          },
+          "charspan": [
+            0,
+            44
+          ]
+        }
+      ]
+    }
+  ],
+  "tables": [],
+  "pictures": [],
+  "key_value_items": [],
+  "groups": [],
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      },
+      {
+        "$ref": "#/texts/3"
+      },
+      {
+        "$ref": "#/texts/4"
+      },
+      {
+        "$ref": "#/texts/5"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  }
+}

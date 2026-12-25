@@ -83,7 +83,9 @@
 //! lines can appear, so two renders of the same document are byte-identical.
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use pdfextractor_core::{DoclingDocument, Group, ImageRef, PictureItem, TableItem, TextItem};
+use pdfextractor_core::{
+    DoclingDocument, Group, ImageRef, PictureItem, TableItem, TextFormat, TextItem,
+};
 use std::path::{Path, PathBuf};
 
 /// The tree walk every non-JSON writer shares.
@@ -368,6 +370,21 @@ impl<'a> Renderer<'a> {
     }
 }
 
+/// `text` with the emphasis a paragraph's formatting asks for: `**…**` for
+/// bold, `*…*` for italic and `***…***` for both, so a run the document set
+/// apart reads apart in the Markdown.
+fn emphasized(text: String, formatting: Option<TextFormat>) -> String {
+    let Some(formatting) = formatting else {
+        return text;
+    };
+    match (formatting.bold, formatting.italic) {
+        (true, true) => format!("***{text}***"),
+        (true, false) => format!("**{text}**"),
+        (false, true) => format!("*{text}*"),
+        (false, false) => text,
+    }
+}
+
 /// The Markdown writer as a [`Visitor`]: the shared walk decides what is
 /// visited and in what order, this decides what each item becomes.
 impl Visitor for Renderer<'_> {
@@ -439,8 +456,14 @@ impl Renderer<'_> {
                 "> {}",
                 inline_linked(&item.text, item.hyperlink.as_deref())
             )),
-            // Paragraphs, captions, footnotes, references: a paragraph each.
-            _ => self.block(inline_linked(&item.text, item.hyperlink.as_deref())),
+            // Paragraphs, captions, footnotes, references: a paragraph each,
+            // with the emphasis the document set them in. A size has no
+            // Markdown of its own: it is what raises a formatted heading, and
+            // the label already says that.
+            _ => self.block(emphasized(
+                inline_linked(&item.text, item.hyperlink.as_deref()),
+                item.formatting,
+            )),
         }
     }
 
@@ -790,18 +813,36 @@ pub fn open_under(base: &Path, path: &Path) -> Option<(PathBuf, std::fs::File)> 
         }
         // The file the canonical path named before it was opened: what comes
         // back has to be this one, not whatever the name points at now.
-        let checked = std::fs::symlink_metadata(&candidate).ok()?;
-        if checked.file_type().is_symlink() {
-            return None;
+        #[cfg(windows)]
+        {
+            // `MetadataExt`'s `volume_serial_number` and `file_index` are the
+            // identity, but both are still unstable (`windows_by_handle`), so a
+            // Windows build cannot name them. `same-file` opens the same two
+            // things through `GetFileInformationByHandle`, whose volume serial
+            // and file index are what it compares.
+            //
+            // The handle is taken before the link test so a swap in either gap
+            // is caught: a link put in place before the test is refused by it,
+            // and one put there after it is a different file from the handle
+            // already named.
+            let named = same_file::Handle::from_path(&candidate).ok()?;
+            if std::fs::symlink_metadata(&candidate)
+                .ok()?
+                .file_type()
+                .is_symlink()
+            {
+                return None;
+            }
+            let file = std::fs::File::open(&candidate).ok()?;
+            let opened = same_file::Handle::from_file(file.try_clone().ok()?).ok()?;
+            (named == opened).then_some((candidate, file))
         }
-        #[cfg(windows)]
-        let before = same_file::Handle::from_path(&candidate).ok()?;
-        let file = std::fs::File::open(&candidate).ok()?;
-        #[cfg(windows)]
-        let same = same_file::Handle::from_file(file.try_clone().ok()?).ok()? == before;
         #[cfg(not(windows))]
-        let same = same_file(&checked, &file.metadata().ok()?);
-        same.then_some((candidate, file))
+        {
+            // No stable file identity here, so the handle cannot be held to the
+            // path and the picture is not embedded rather than compared weakly.
+            None
+        }
     }
 }
 
@@ -843,13 +884,6 @@ fn open_beneath(base: &Path, path: &Path) -> Option<std::fs::File> {
 fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::MetadataExt;
     a.dev() == b.dev() && a.ino() == b.ino()
-}
-
-#[cfg(not(any(unix, windows)))]
-fn same_file(_: &std::fs::Metadata, _: &std::fs::Metadata) -> bool {
-    // Without a file identity the handle cannot be held to the path, so the
-    // picture is not embedded rather than comparing something weaker.
-    false
 }
 
 /// The GitHub-flavoured pipe table for `table`, shared with the text writer:
@@ -1208,7 +1242,8 @@ mod tests {
     }
 
     /// The handle is held to the path by identity: two names for one file are
-    /// one file, and two files are not.
+    /// one file, and two files are not. Unix only, like the metadata identity it
+    /// tests; on Windows `open_under` compares handles from `same-file` instead.
     #[cfg(unix)]
     #[test]
     fn a_handle_is_held_to_the_file_the_path_names() {

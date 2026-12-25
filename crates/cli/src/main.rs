@@ -10,7 +10,7 @@ use clap::{CommandFactory as _, FromArgMatches as _, Parser, ValueEnum, ValueHin
 // The format question — what a file actually is, and the one family with no
 // reader here — lives in a crate of its own, because the corpus report asks it
 // of the same documents and the two must not answer it differently.
-use pdfextractor_formats::{detect, is_bridged, Format};
+use pdfextractor_formats::{bridge_target, detect, is_bridged, preconvert, Format};
 use pdfextractor_json_exporter::export_to_file;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -399,23 +399,31 @@ struct Args {
     #[arg(long, default_value = "eng", value_name = "LANGS")]
     ocr_lang: String,
 
-    /// Tesseract page segmentation mode, 0–13 (the engine's own default when
-    /// absent; 6 is one block, 7 one line, 11 sparse text)
+    /// Tesseract page segmentation mode, 0–13 (3, the page mode, when absent;
+    /// 6 is one block, 7 one line, 11 sparse text)
     #[arg(long, value_parser = clap::value_parser!(u8).range(0..=13), value_name = "N")]
     psm: Option<u8>,
 
     /// Remove the isolated pixels a fax leaves, before recognising each page.
-    /// Off by default, because a born-digital page has none and every page
-    /// pays for the pass
+    /// On for scanned pages unless `--ocr-no-despeckle` says otherwise: C282
+    /// measured every page reading the same items and texts with the pass
     #[arg(long)]
     ocr_despeckle: bool,
 
-    /// Turn a page that was scanned at an angle flat before recognising it.
-    /// Off by default: a born-digital page has no skew, and the estimate is
-    /// two passes over the page's ink. A page under half a degree askew is
-    /// left untouched
+    /// Leave a scanned page as stored, without the despeckle pass
     #[arg(long)]
+    ocr_no_despeckle: bool,
+
+    /// Turn a page that was scanned at an angle flat before recognising it.
+    /// A page turned 5 degrees or more is turned without this flag; the flag
+    /// turns one from half a degree. A page under half a degree is left as it is
+    #[arg(long, conflicts_with = "ocr_no_deskew")]
     ocr_deskew: bool,
+
+    /// Leave every page as stored, without the deskew pass: not even a page
+    /// turned five degrees is straightened
+    #[arg(long)]
+    ocr_no_deskew: bool,
 
     /// Render PDF pages whose text is only vector art — no text layer and no
     /// picture — with `pdftoppm` and recognise the render. Off by default,
@@ -447,7 +455,9 @@ struct Args {
 
     /// Compare every finished document with a Docling reference (a file, or a
     /// folder of them named after each document) and fail the run if any falls
-    /// below the floor the memory beside that reference remembers it by
+    /// below the floor the memory beside that reference remembers it by. The run
+    /// must be given `-o`: a comparison is pointed at a corpus, and its default
+    /// output is beside the input
     #[arg(long, value_hint = ValueHint::AnyPath)]
     compare: Option<PathBuf>,
 
@@ -750,6 +760,19 @@ fn run() -> anyhow::Result<()> {
     // before a document is converted rather than half a run later.
     let chunks = chunk_options(&args)?;
 
+    // A comparison run writes a converted copy of every document it holds, and
+    // the default output for one is beside its input. A comparison is pointed at
+    // a corpus, though, so that default leaves a reader-made copy of the corpus
+    // in the tree the corpus is read from — where the next run counts it as a
+    // document. The run is given somewhere to write before anything is
+    // converted, rather than trusted to have meant the default.
+    if args.compare.is_some() && args.output.is_none() {
+        anyhow::bail!(
+            "--compare writes every document it reads; give it an output of its own \
+             (`-o <folder>`) so a comparison cannot write beside the corpus it reads"
+        );
+    }
+
     // `-o -` is stdout. The stream is the document, so nothing else may be
     // printed to it, and the compare mode needs files on disk to hold the run
     // to — each of those is a broken combination to refuse up front, before a
@@ -869,6 +892,19 @@ fn run() -> anyhow::Result<()> {
         targets.len(),
         parallel
     );
+
+    // A conversion is almost all of LibreOffice's own start-up, so a run holding
+    // more than one legacy document hands them over together and starts the
+    // office suite once for the lot. Which ones they are is asked of their heads
+    // alone: reading every PDF in the folder to find out it is not one of them
+    // would read the run's documents twice.
+    let legacy: Vec<(std::path::PathBuf, pdfextractor_formats::BridgeTarget)> = targets
+        .iter()
+        .filter_map(|path| bridge_target(path).map(|target| (path.clone(), target)))
+        .collect();
+    if legacy.len() > 1 {
+        preconvert(&legacy, &limits);
+    }
 
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(parallel)
@@ -1320,8 +1356,8 @@ fn walk_dir(
 /// picture table, so a format it carries as a readable page is one the CLI
 /// accepts without another edit.
 const DOCUMENT_EXTENSIONS: &[&str] = &[
-    "pdf", "docx", "odt", "ods", "odp", "xlsx", "pptx", "ppt", "doc", "wps", "wp", "wks", "wdb",
-    "wpd", "xls", "rtf", "html", "htm", "txt", "md", "markdown", "csv", "tsv",
+    "pdf", "docx", "odt", "ods", "odp", "epub", "eml", "xlsx", "pptx", "ppt", "doc", "wps", "wp",
+    "wks", "wdb", "wpd", "xls", "rtf", "html", "htm", "txt", "md", "markdown", "csv", "tsv",
 ];
 
 /// The picture extensions an input can be read under: every format the shared
@@ -1398,7 +1434,7 @@ struct InputFormat {
 
 /// The document families `--help` groups the accepted extensions into, in the
 /// order it prints them: a reader asking "can it take a deck?" looks under
-/// PowerPoint rather than through a line of twenty-eight names.
+/// PowerPoint rather than through a line of twenty-nine names.
 ///
 /// These are the non-picture names of [`DOCUMENT_EXTENSIONS`], in families a
 /// user recognises; the picture encodings come from the shared table. The
@@ -1410,6 +1446,8 @@ const DOCUMENT_FAMILIES: &[(&str, &[&str])] = &[
     ("Excel", &["xlsx", "xls"]),
     ("PowerPoint", &["pptx", "ppt"]),
     ("OpenDocument", &["odt", "ods", "odp"]),
+    ("EPUB", &["epub"]),
+    ("E-mail", &["eml"]),
     ("Works/WordPerfect", &["wps", "wp", "wks", "wdb", "wpd"]),
     (
         "Text and markup",
@@ -1592,6 +1630,11 @@ fn bytes_say_what_it_is(path: &Path, ext: &str) -> Option<String> {
             "an OpenDocument presentation (ODP)",
             Some("rename the file to .odp".to_string()),
         ),
+        Format::Epub => ("an EPUB book", Some("rename the file to .epub".to_string())),
+        Format::Eml => (
+            "an e-mail message",
+            Some("rename the file to .eml".to_string()),
+        ),
         Format::Xlsx => (
             "an Excel workbook (XLSX)",
             Some("rename the file to .xlsx".to_string()),
@@ -1714,8 +1757,14 @@ fn build_document(
         },
         ocr_lang: &args.ocr_lang,
         psm: args.psm,
-        despeckle: args.ocr_despeckle,
-        deskew: args.ocr_deskew,
+        despeckle: !args.ocr_no_despeckle,
+        deskew: if args.ocr_no_deskew {
+            pdfextractor_pipeline::Deskew::Never
+        } else if args.ocr_deskew {
+            pdfextractor_pipeline::Deskew::Always
+        } else {
+            pdfextractor_pipeline::Deskew::Auto
+        },
         vector_pages: args.ocr_vector_pages,
         no_bridge: args.no_bridge,
         page_range: args.page_range.as_ref(),

@@ -24,7 +24,8 @@ tables: []
 texts:
 - children: []
   content_layer: body
-  label: paragraph
+  label: section_header
+  level: 1
   orig: Dummy PDF file
   parent:
     $ref: '#/body'

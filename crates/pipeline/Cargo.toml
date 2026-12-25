@@ -19,6 +19,8 @@ pdfextractor-docx-parser = { path = "../docx-parser" }
 pdfextractor-odt-parser = { path = "../odt-parser" }
 pdfextractor-ods-parser = { path = "../ods-parser" }
 pdfextractor-odp-parser = { path = "../odp-parser" }
+pdfextractor-epub-parser = { path = "../epub-parser" }
+pdfextractor-eml-parser = { path = "../eml-parser" }
 pdfextractor-doc-parser = { path = "../doc-parser" }
 pdfextractor-xlsx-parser = { path = "../xlsx-parser" }
 pdfextractor-pptx-parser = { path = "../pptx-parser" }
@@ -30,6 +32,14 @@ pdfextractor-text-parser = { path = "../text-parser" }
 pdfextractor-layout = { path = "../layout" }
 pdfextractor-md-exporter = { path = "../md-exporter" }
 pdfextractor-ocr-engine = { path = "../ocr-engine", default-features = false }
+
+[dev-dependencies]
+# The comparison is the ratchet's own code: the test at the foot of `lib.rs`
+# builds `irs_f1040` with the wide-widget claim and without it, and holds both
+# readings to the reference, so the note's claim about the cut cannot be a hand
+# run again.
+pdfextractor-ui = { path = "../ui", default-features = false }
+serde_json = { workspace = true }
 
 [features]
 default = ["ocr"]

@@ -1,0 +1,24 @@
+name: English tessdata, pinned
+description: Download the pinned eng.traineddata and check its sha256.
+
+runs:
+  using: composite
+  steps:
+    - name: English tessdata, pinned
+      shell: bash
+      env:
+        TESSDATA_COMMIT: 923915d4ced2a7235221788285785a29c4a42d4a
+        TESSDATA_SHA256: 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
+      run: |
+        set -euo pipefail
+        # Under target/ rather than the source tree: the workspace stays
+        # clean, and this runs after checkout (which cleans untracked files).
+        mkdir -p target/package-tessdata
+        curl -fsSL \
+          "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$TESSDATA_COMMIT/eng.traineddata" \
+          -o target/package-tessdata/eng.traineddata
+        if command -v sha256sum >/dev/null 2>&1; then
+          echo "$TESSDATA_SHA256  target/package-tessdata/eng.traineddata" | sha256sum -c -
+        else
+          echo "$TESSDATA_SHA256  target/package-tessdata/eng.traineddata" | shasum -a 256 -c -
+        fi

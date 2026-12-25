@@ -1,0 +1,31 @@
+[package]
+name = "pdfextractor-epub-parser"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+# An EPUB book is a ZIP package: its container, its package document and its
+# spine's parts are entries, and every read goes through the shared gate — the
+# same one a DOCX or an ODF package passes.
+pdfextractor-limits = { path = "../limits" }
+# A spine document is XHTML, which is HTML under a stricter name: its blocks
+# are read by the HTML reader rather than by a second reader here.
+pdfextractor-text-parser = { path = "../text-parser" }
+# A picture the book carries becomes the `data:` URI a flow reader already
+# reads, under a media type the shared picture table names.
+pdfextractor-picture-formats = { path = "../picture-formats" }
+base64.workspace = true
+quick-xml.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+# The tests build the minimal book they read: a container, a package document,
+# two chapters and a picture.
+zip.workspace = true
+
+[lints]
+workspace = true

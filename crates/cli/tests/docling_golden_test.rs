@@ -14,6 +14,16 @@
 //! loadable by Docling at all. The schema check is written against the schema
 //! file rather than against a copy of it, so bumping the schema re-checks the
 //! output instead of silently drifting.
+//!
+//! A legacy `.doc` is read as the file itself, never through LibreOffice. The
+//! references are Docling's reading of the original document, and a bridged
+//! `.doc` is DOCX read by another program: on a machine with LibreOffice that
+//! conversion once hid two defects in the built-in reader — its pictures had
+//! no `dpi`, and `FloatingPictures`' headings read as prose — while CI, which
+//! has no LibreOffice, failed on them. Every conversion here names a bridge
+//! that is not there, so the schema and the comparison hold the built-in
+//! reader on every machine. `compare_mode_test` and `legacy_batch_test` are
+//! where the bridge itself is tested.
 
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -28,6 +38,11 @@ fn repository_root() -> PathBuf {
 fn golden_dir() -> PathBuf {
     repository_root().join("test-data/golden")
 }
+
+/// The `PDFE_SOFFICE` every conversion here names: a path that is not a
+/// bridge, so a legacy `.doc` takes the built-in reader even on a machine with
+/// LibreOffice. See the module docs.
+const NO_BRIDGE: &str = "/nonexistent/soffice";
 
 fn corpus_dir() -> PathBuf {
     repository_root().join("test-data/real")
@@ -71,6 +86,7 @@ fn convert_corpus(out: &Path) {
             "4",
         ])
         .env("RUST_LOG", "error")
+        .env("PDFE_SOFFICE", NO_BRIDGE)
         .status()
         .expect("run the CLI binary");
     assert!(status.success(), "the corpus conversion failed");
@@ -653,6 +669,7 @@ fn assert_fixture_conforms(file: &str, stem: &str, tag: &str) {
             "-o",
             output.to_str().expect("a UTF-8 path"),
         ])
+        .env("PDFE_SOFFICE", NO_BRIDGE)
         .status()
         .expect("run the CLI binary");
     assert!(status.success(), "{file} did not convert");
@@ -917,6 +934,11 @@ struct Agreement {
     /// Reference headings/titles we hold *only* as body text: a mislabelled
     /// heading, and the boundary between it and its body was not drawn.
     headings_demoted: Vec<String>,
+    /// Reference headings/titles not found at all: neither under a heading label
+    /// nor as body text. A budget on the demoted ones cannot see these — C32's
+    /// letter-spaced capitals were spliced into a body line, so the demoted count
+    /// never moved — which is why `HEADING_FLOORS` holds the kept count as well.
+    headings_missing: Vec<String>,
     /// Our structural blocks that swallowed a reference body block of
     /// comparable size — a boundary that was not drawn.
     merged_blocks: Vec<String>,
@@ -1075,7 +1097,13 @@ fn compare(ours: &Value, reference: &Value) -> Agreement {
         if text.is_empty() {
             continue;
         }
-        if previous.as_deref() == Some(text.as_str()) && !in_a_figure(item) {
+        // A form prints one label under every box of a row, and Docling reads
+        // each box's copy of it: two boxes with the same caption in a row are
+        // that print, not a block our splitter wrote twice.
+        let a_box = item["label"]
+            .as_str()
+            .is_some_and(|label| label.starts_with("checkbox"));
+        if previous.as_deref() == Some(text.as_str()) && !a_box && !in_a_figure(item) {
             duplicates.push(text.clone());
         }
         previous = Some(text);
@@ -1094,6 +1122,7 @@ fn compare(ours: &Value, reference: &Value) -> Agreement {
 
     let mut headings_kept = 0usize;
     let mut headings_demoted = Vec::new();
+    let mut headings_missing = Vec::new();
     for (label, text) in &reference_texts {
         if !HEADING_LABELS.contains(&label.as_str()) || text.chars().count() < 3 {
             continue;
@@ -1104,7 +1133,9 @@ fn compare(ours: &Value, reference: &Value) -> Agreement {
             .map(|(label, _)| label.as_str())
             .collect();
         if holders.is_empty() {
-            // Not found at all: text agreement measures that loss already.
+            // Not found at all: text agreement measures that loss already, and
+            // `headings_missing` names it for the kept-heading floor.
+            headings_missing.push(format!("[{label}] {text:.48}"));
             continue;
         }
         if holders.iter().any(|label| HEADING_LABELS.contains(label)) {
@@ -1114,13 +1145,25 @@ fn compare(ours: &Value, reference: &Value) -> Agreement {
         }
     }
 
+    // A sentence the reference prints twice — once as a heading, once as body
+    // text, as `drawing.docx` and the news pages it collects do — anchors to the
+    // heading above; the same words reaching a text block is the reference's own
+    // repetition, not a boundary ours crossed (`drawing.docx`'s
+    // `ОАО "ОмскВодоканал" - первое коммунальное предприятие России` is both).
+    let also_a_heading: Vec<&str> = reference_texts
+        .iter()
+        .filter(|(label, _)| HEADING_LABELS.contains(&label.as_str()))
+        .map(|(_, text)| text.as_str())
+        .collect();
     let mut merged_blocks = Vec::new();
     for (label, ours_text) in &ours_texts {
         if !STRUCTURAL_LABELS.contains(&label.as_str()) || ours_text.chars().count() < 20 {
             continue;
         }
         for (body_label, body_text) in &reference_texts {
-            if !BODY_LABELS.contains(&body_label.as_str()) {
+            if !BODY_LABELS.contains(&body_label.as_str())
+                || also_a_heading.contains(&body_text.as_str())
+            {
                 continue;
             }
             // A body block of comparable size inside a heading, title or caption
@@ -1230,9 +1273,10 @@ fn compare(ours: &Value, reference: &Value) -> Agreement {
         }
     }
     notes.push(format!(
-        "labels: {headings_kept} heading(s) kept, {} demoted; {} block(s) merged across a boundary; \
+        "labels: {headings_kept} heading(s) kept, {} demoted, {} not found; {} block(s) merged across a boundary; \
          table cells {table_cells_in_tables} in a table, {} read as prose, {table_cells_uncovered} uncovered",
         headings_demoted.len(),
+        headings_missing.len(),
         merged_blocks.len(),
         table_cells_in_prose.len()
     ));
@@ -1285,6 +1329,7 @@ fn compare(ours: &Value, reference: &Value) -> Agreement {
         formulas_reproduced,
         headings_kept,
         headings_demoted,
+        headings_missing,
         merged_blocks,
         table_cells_in_tables,
         table_cells_in_prose,
@@ -1629,15 +1674,65 @@ fn time_of_day(characters: &[char], start: usize) -> Option<usize> {
 /// `test-data/golden/README.md` records why each one is there. They may only
 /// shrink.
 const LABEL_BUDGETS: [(&str, usize, usize); 9] = [
-    ("drawing", 15, 0),
-    ("math_seq2seq", 10, 0),
-    ("math_layernorm", 4, 0),
+    ("drawing", 0, 0),
+    ("math_seq2seq", 1, 0),
+    ("math_layernorm", 0, 0),
     ("irs_f1040", 1, 4),
     ("FloatingPictures", 3, 0),
     ("math_gan", 3, 0),
     ("arxiv_attention", 0, 1),
-    ("dummy", 1, 0),
+    ("dummy", 0, 0),
     ("tracemonkey", 1, 0),
+];
+
+/// The floor on reference headings held under a heading label, per stem, at the
+/// values this comparison measured — `(stem, kept)`.
+///
+/// A budget on the demoted headings cannot see a heading we lose outright: C32
+/// joined the letter-spaced capitals of `math_seq2seq`'s `A BSTRACT` and `N EURAL`,
+/// and a regression there would not demote a heading, it would splice one into a
+/// body line — `headings_demoted` would not move, and the loss would be a line of
+/// text instead. So the kept count is floored too, document by document, at what
+/// the comparison measured. Every document not listed is held to none: a document
+/// that starts keeping headings is not a regression, and one that stops is.
+///
+/// The figures may only rise. C35's split title is the reason `math_seq2seq` reads
+/// 34 and not 33: the floor is what keeps that gain from going quietly back, and C42's
+/// wrapped heading is why `irs_f1040` reads 6 and not 5 — `Presidential Election
+/// Campaign` is bold over a second line set at its own left edge, and the layout rule
+/// that joins the two is pinned by `a_wrapped_bold_heading_joins_only_the_line_set_under_it`,
+/// and C47's gutter join is why `math_batchnorm` reads **19 of 19** and not 13: six section
+/// headings set in bold across a 9.8 pt gutter were spliced into the column beside them, and
+/// each is one `section_header` now. C59's table guard is why `tracemonkey` reads **27** and
+/// not 22: the grids built over its two columns held five section headings and its abstract
+/// as cells, and they are read as the page's columns now. C63's line guard is why it reads
+/// **28** and not 27: `6.1 Calling Compiled Traces` stands 23.9 pt past the left column's
+/// line on a page `page_gutter` finds no band on, and the row's own cut is what keeps the
+/// heading's words out of the sentence beside it.
+const HEADING_FLOORS: [(&str, usize); 23] = [
+    ("FloatingPictures", 3),
+    ("arxiv_attention", 29),
+    ("basicapi", 3),
+    ("brief_odt", 3),
+    ("calibre_demo", 17),
+    ("chart_types_impress", 1),
+    ("cjk_japanese", 1),
+    ("drawing", 15),
+    ("dummy", 1),
+    ("header_footer_odt", 1),
+    ("irs_f1040", 6),
+    ("late_header", 2),
+    ("late_merged_header", 2),
+    ("math_batchnorm", 19),
+    ("math_gan", 15),
+    ("math_layernorm", 29),
+    ("math_seq2seq", 34),
+    ("merged_table", 3),
+    ("nested_table", 1),
+    ("notes_odt", 1),
+    ("q3_review", 3),
+    ("q3_review_impress", 3),
+    ("tracemonkey", 28),
 ];
 
 /// The floor on character agreement, per stem, where the global 0.85 cannot be
@@ -1660,7 +1755,24 @@ const LABEL_BUDGETS: [(&str, usize, usize); 9] = [
 /// six on `Pictures` and one on `Summary` — and a file name is not document text;
 /// those seven cells are the whole shortfall behind 0.634, so the floor sits just
 /// under what this reading can reach.
-const TEXT_FLOORS: [(&str, f64); 2] = [("late_header", 0.83), ("worksheet_pictures_calc", 0.63)];
+///
+/// The two right-to-left fixtures used to be listed here at 0.06 and 0.07:
+/// LibreOffice sets such a line in more than one font, the content reader decoded
+/// every run with the line's first font, and the Hebrew and Arabic letters were
+/// dropped. The reader now decodes each run with the font it names and puts the line
+/// back into reading order at glyph-cluster level (`crates/pdf-parser/src/bidi.rs`),
+/// and both pages hold every character the reference does. They stay listed, at
+/// **1.0** — the agreement they measure — so the measurement itself is held: a
+/// character lost on either page fails here, by name, rather than against the global
+/// 0.85 floor the unlisted documents keep. The reading order is pinned by
+/// `multiscript_test.rs`, word by word — the character agreement cannot see order,
+/// which is why the two fixtures need a test of their own.
+const TEXT_FLOORS: [(&str, f64); 4] = [
+    ("late_header", 0.83),
+    ("worksheet_pictures_calc", 0.63),
+    ("rtl_hebrew", 1.0),
+    ("rtl_arabic", 1.0),
+];
 
 /// Documents whose reference publishes no pages although ours does, with the
 /// reason the page count is not compared.
@@ -1703,6 +1815,42 @@ const FOOTNOTE_BUDGETS: [(&str, usize, usize); 5] = [
     ("math_gan", 4, 4),
     ("tracemonkey", 2, 0),
 ];
+
+/// The formula items each corpus PDF reads, as the accepted baseline holds them.
+///
+/// The label is what F3 added: a display equation — including one a heading
+/// names on its own line — is a `formula` item, not prose. A piece the page set
+/// on its own line beside an equation (`√`, `i=1`, `−→`) is not a formula: it is
+/// folded back into the equation it touches, so a document's count is of
+/// equations, not of the lines they were painted on. The split is narrow: only
+/// a numbered heading that carries its display is cut apart; a sentence that
+/// reaches an equation stays one paragraph. The four prose-only documents hold
+/// none, which is the false-positive floor.
+///
+/// The numbers are **not** written here. `test-data/golden/compare-baseline.json`
+/// holds each document's labels as the corpus ratchet accepted them, and a copy beside
+/// this test is a second table to keep in step — the one this test used to carry went
+/// stale when C151 moved the reading and the copy was not moved with it. Reading the
+/// baseline instead means a count changes in one place only: a run somebody looked at,
+/// written with `CORPUS_BASELINE=update`. This test then fails when the reading and the
+/// accepted numbers disagree, which is the question it is here to ask.
+fn held_formula_count(stem: &str) -> Option<usize> {
+    let text = std::fs::read_to_string(golden_dir().join("compare-baseline.json")).ok()?;
+    let baseline: Value = serde_json::from_str(&text).ok()?;
+    let labels = baseline
+        .get("documents")?
+        .get(stem)?
+        .get("labels")?
+        .as_array()?;
+    Some(
+        labels
+            .iter()
+            .find(|label| label.get("label").and_then(Value::as_str) == Some("formula"))
+            .and_then(|label| label.get("ours"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0) as usize,
+    )
+}
 
 /// Compare against every real Docling conversion that has been generated.
 ///
@@ -1759,6 +1907,7 @@ fn our_output_agrees_with_real_docling_conversions() {
                 "-o",
                 out.join("out.json").to_str().expect("a UTF-8 path"),
             ])
+            .env("PDFE_SOFFICE", NO_BRIDGE)
             .status()
             .expect("run the CLI binary");
         assert!(status.success(), "{stem} did not convert");
@@ -1833,6 +1982,26 @@ fn our_output_agrees_with_real_docling_conversions() {
         // are what this comparison measured when it was written — see
         // `test-data/golden/README.md`, where each one is explained — and they
         // may only shrink, so a new mislabelled heading or a lost boundary fails.
+        // The kept count first: a heading lost into a body line is not a demoted
+        // one, so the budgets below cannot see it (see `HEADING_FLOORS`).
+        let heading_floor = HEADING_FLOORS
+            .iter()
+            .find(|(name, _)| *name == stem)
+            .map_or(0, |(_, floor)| *floor);
+        if agreement.headings_kept < heading_floor {
+            let mut lost = agreement.headings_missing.clone();
+            lost.extend(agreement.headings_demoted.iter().cloned());
+            mismatches.push(format!(
+                "{stem}: {} reference heading(s) kept, {heading_floor} at the floor\n     {}",
+                agreement.headings_kept,
+                if lost.is_empty() {
+                    "the reference holds more headings than it did when the floor was set"
+                        .to_string()
+                } else {
+                    lost.join("\n     ")
+                }
+            ));
+        }
         let budget = LABEL_BUDGETS
             .iter()
             .find(|(name, _, _)| *name == stem)
@@ -1923,6 +2092,17 @@ fn our_output_agrees_with_real_docling_conversions() {
                 agreement.formulas_theirs
             ));
         }
+        match held_formula_count(&stem) {
+            Some(held) if agreement.formulas_ours != held => mismatches.push(format!(
+                "{stem}: {} formula item(s), the count compare-baseline.json holds is {held}",
+                agreement.formulas_ours
+            )),
+            Some(_) => {}
+            // A golden conversion of a document the corpus ratchet does not measure has no
+            // count held for it, and holding one here would mean a second list of documents
+            // as well as a second list of numbers.
+            None => {}
+        }
     }
 
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
@@ -1999,6 +2179,7 @@ fn docling_core_accepts_our_documents() {
                     .to_str()
                     .expect("a UTF-8 path"),
             ])
+            .env("PDFE_SOFFICE", NO_BRIDGE)
             .status()
             .expect("run the CLI binary");
         assert!(status.success(), "{file} did not convert");
@@ -2366,6 +2547,27 @@ mod comparison {
         );
         let agreement = compare(&ours, &theirs);
         assert_eq!(agreement.merged_blocks.len(), 1, "{agreement:?}");
+    }
+
+    /// A sentence the reference prints both as a heading and as body text is
+    /// not a boundary our heading crossed: it anchors to the heading copy, and
+    /// the text copy is the reference's own repetition of the same words.
+    #[test]
+    fn a_sentence_the_reference_prints_twice_is_not_a_lost_boundary() {
+        let sentence =
+            "\"Омскводоканал\" первым среди коммунальных компаний получил рейтинг Moody's";
+        let mut ours = document(vec![labelled("section_header", sentence, None)], vec![]);
+        ours["pictures"] = json!([]);
+        let theirs = document(
+            vec![
+                labelled("section_header", sentence, None),
+                labelled("text", sentence, None),
+            ],
+            vec![],
+        );
+        let agreement = compare(&ours, &theirs);
+        assert_eq!(agreement.merged_blocks.len(), 0, "{agreement:?}");
+        assert_eq!(agreement.headings_demoted.len(), 0, "{agreement:?}");
     }
 
     /// A reference fragment too short to be a block is not a lost boundary:
