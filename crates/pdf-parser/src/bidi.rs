@@ -160,22 +160,23 @@ enum Dir {
 /// a run when it is reversed.
 fn resolve(clusters: &[String]) -> Vec<Dir> {
     let mut directions: Vec<Dir> = clusters.iter().map(|c| class_of(c)).collect();
+    // The next cluster with a direction of its own, from the line's end: a long
+    // run of punctuation would otherwise look past itself once per character.
+    let mut after = vec![Dir::Neutral; directions.len()];
+    let mut next = Dir::Neutral;
+    for i in (0..directions.len()).rev() {
+        after[i] = next;
+        if directions[i] != Dir::Neutral {
+            next = directions[i];
+        }
+    }
     for i in 0..directions.len() {
         if directions[i] != Dir::Neutral {
             continue;
         }
-        if clusters[i].chars().all(char::is_whitespace) {
-            directions[i] = Dir::Right;
-            continue;
-        }
-        let before = directions[..i]
-            .iter()
-            .rev()
-            .find(|direction| **direction != Dir::Neutral);
-        let after = directions[i + 1..]
-            .iter()
-            .find(|direction| **direction != Dir::Neutral);
-        directions[i] = if before == Some(&Dir::Left) && after == Some(&Dir::Left) {
+        // Everything before `i` has been given its direction already.
+        let joined = i > 0 && directions[i - 1] == Dir::Left && after[i] == Dir::Left;
+        directions[i] = if joined && !clusters[i].chars().all(char::is_whitespace) {
             Dir::Left
         } else {
             Dir::Right
@@ -278,6 +279,18 @@ mod tests {
 
     fn only(text: &str) -> String {
         read_order(&[run(0.0, text)])
+    }
+
+    /// A long run of punctuation is resolved in one pass over the line.
+    #[test]
+    fn a_long_neutral_run_costs_one_pass() {
+        let mut clusters = vec!["\u{05D0}".to_string()];
+        clusters.extend(std::iter::repeat_n(")".to_string(), 300_000));
+        clusters.push("\u{05D1}".to_string());
+        let started = std::time::Instant::now();
+        let read = read_order(&[GlyphRun::new(0.0, clusters)]);
+        assert_eq!(read.chars().count(), 300_002);
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
     }
 
     #[test]

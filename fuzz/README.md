@@ -23,6 +23,7 @@ mkdir -p fuzz/corpus/drawings fuzz/corpus/legacy_doc fuzz/corpus/flow_text
 cp test-data/images/*.svg fuzz/corpus/drawings/
 cp test-data/*.doc fuzz/corpus/legacy_doc/
 cp test-data/*.rtf test-data/*.html test-data/*.md fuzz/corpus/flow_text/
+mkdir -p fuzz/corpus/mail_book && cp test-data/*.eml test-data/*.epub fuzz/corpus/mail_book/
 cp test-data/*.pdf fuzz/corpus/pdf/
 cp test-data/encrypted*.pdf fuzz/corpus/crypt/
 # The committed crash reproducers seed the pdf target as well, so a run starts
@@ -58,7 +59,7 @@ cargo +nightly fuzz run encrypted -- -max_total_time=60
 
 ## The scheduled smoke
 
-`.github/workflows/fuzz.yml` runs all ten targets for a bounded time every
+`.github/workflows/fuzz.yml` runs all eleven targets for a bounded time every
 Monday (04:43 UTC), and by hand from the Actions page with a `seconds` input —
 60 by default, and 1–600, so a mistyped value cannot hold a runner for hours.
 It is not part of a push: the smoke's value is that the targets still build,

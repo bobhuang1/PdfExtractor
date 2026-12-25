@@ -1343,7 +1343,10 @@ fn convert_pdf(
         // stands as a `checkbox_selected`/`checkbox_unselected` item of its own.
         let mut captions: Vec<CheckboxItem> = Vec::new();
         let mut claimed = vec![false; spans.len()];
+        // Each box is held against every run of its page.
+        let checking = limits.deadline();
         for checkbox in &page.checkboxes {
+            checking.check("reading a form's check boxes")?;
             let (text, bbox, used) =
                 checkbox_caption(&spans, checkbox, &page.checkboxes, wide_widgets);
             for index in used {
@@ -3559,7 +3562,7 @@ fn convert_doc(
                 let picture = image.as_ref().and_then(|image| {
                     image_seq += 1;
                     let name = format!("pg1_{image_seq}");
-                    let (mime, data) = doc_picture_png(image.mime, &image.data);
+                    let (mime, data) = doc_picture_png(image.mime, &image.data, limits);
                     write_image(&mut image_dir, image_base, &name, mime, &data)
                         .map(|uri| describe_image(mime, &data, None, None, uri))
                 });
@@ -4654,11 +4657,13 @@ fn office_media(
 /// DIB the built-in reader takes from a blip is re-encoded here. A picture the
 /// decoder cannot read keeps its own bytes and media type: losing the picture
 /// would be worse than a media type the reference does not write.
-fn doc_picture_png(mime: &'static str, data: &[u8]) -> (&'static str, Vec<u8>) {
+fn doc_picture_png(mime: &'static str, data: &[u8], limits: &Limits) -> (&'static str, Vec<u8>) {
     if mime == "image/png" {
         return (mime, data.to_vec());
     }
-    let Ok(picture) = image::load_from_memory(data) else {
+    // The document's picture, so the run's own image budget decides whether it is
+    // decoded; one over it is written as the document holds it.
+    let Ok(picture) = pdfextractor_image_parser::decode_checked(data, limits) else {
         return (mime, data.to_vec());
     };
     let mut png = Vec::new();
@@ -5050,7 +5055,7 @@ mod tests {
                 .expect("the fixture encodes");
             out
         };
-        let (mime, data) = doc_picture_png("image/jpeg", &jpeg);
+        let (mime, data) = doc_picture_png("image/jpeg", &jpeg, &Limits::default());
         assert_eq!(mime, "image/png");
         assert_eq!(image_dimensions(&data), Some((2, 3)));
     }
@@ -5059,7 +5064,7 @@ mod tests {
     /// rather than disappearing from the document.
     #[test]
     fn a_doc_picture_that_does_not_decode_keeps_its_type() {
-        let (mime, data) = doc_picture_png("image/bmp", b"not a picture");
+        let (mime, data) = doc_picture_png("image/bmp", b"not a picture", &Limits::default());
         assert_eq!(mime, "image/bmp");
         assert_eq!(data, b"not a picture");
     }

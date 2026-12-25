@@ -27,6 +27,8 @@ pdfextractor-metafile = { path = "../crates/metafile" }
 pdfextractor-svg = { path = "../crates/svg" }
 pdfextractor-doc-parser = { path = "../crates/doc-parser" }
 pdfextractor-text-parser = { path = "../crates/text-parser" }
+pdfextractor-eml-parser = { path = "../crates/eml-parser" }
+pdfextractor-epub-parser = { path = "../crates/epub-parser" }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 quick-xml = { version = "0.42", features = ["serialize"] }
 
@@ -94,5 +96,11 @@ doc = false
 [[bin]]
 name = "flow_text"
 path = "fuzz_targets/flow_text.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "mail_book"
+path = "fuzz_targets/mail_book.rs"
 test = false
 doc = false

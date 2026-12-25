@@ -173,11 +173,11 @@ impl DocDocument {
         // name, and the PAPX FKPs give every character position its properties.
         let styles = stylesheet(&table, &fib);
         let papx = papx_runs(&word, &table, &fib, &guard)?;
-        let facts = facts_by_character(&papx, &pieces, fib.ccp_text);
+        let facts = facts_by_character(&papx, &pieces, chars.len(), &guard)?;
         // Character properties are keyed by the byte a run is stored at, so the
         // piece table is what turns them into the position a character sits at.
         let chpx = chpx_runs(&word, &table, &fib, &guard)?;
-        let characters = character_facts_by_position(&chpx, &pieces, fib.ccp_text);
+        let characters = character_facts_by_position(&chpx, &pieces, chars.len(), &guard)?;
 
         // The subdocuments that follow the body share its character stream:
         // footnotes (`ccpFtn`), then headers and footers (`ccpHdd`), then the
@@ -196,7 +196,7 @@ impl DocDocument {
         // picture character's properties name where its own records are, and
         // the OfficeArt record there holds the blip the picture is.
         if let Some(data) = compound.stream("Data") {
-            fill_picture_images(&data, &locations, &mut items);
+            fill_picture_images(&data, &locations, &mut items, &budget, &guard)?;
         }
         if fib.comments > 0 {
             let stories = text_in_range(
@@ -241,7 +241,19 @@ impl DocDocument {
 /// A picture that names no location (a drawn shape) keeps its place without
 /// bytes. A document where no picture names one falls back to the stream's own
 /// order, which is what the reader did before it read the locations.
-fn fill_picture_images(data: &[u8], locations: &[Option<u32>], items: &mut [DocItem]) {
+///
+/// Any number of characters may name one location — a logo repeated down a
+/// document does — so what each location holds is looked for once, and every copy
+/// of it is charged to the document's total.
+fn fill_picture_images(
+    data: &[u8],
+    locations: &[Option<u32>],
+    items: &mut [DocItem],
+    limits: &pdfextractor_limits::Limits,
+    guard: &Guard<'_>,
+) -> pdfextractor_limits::Result<()> {
+    let mut copied = limits.document_budget();
+    let mut found: HashMap<u32, Option<DocImage>> = HashMap::new();
     let named = locations.iter().any(Option::is_some);
     let mut ordered = if named {
         Vec::new().into_iter()
@@ -256,14 +268,24 @@ fn fill_picture_images(data: &[u8], locations: &[Option<u32>], items: &mut [DocI
         let image = if named {
             let location = locations.get(index).copied().flatten();
             index += 1;
-            location.and_then(|at| picture_at(data, at as usize))
+            match location {
+                Some(at) => match found.entry(at) {
+                    std::collections::hash_map::Entry::Occupied(held) => held.get().clone(),
+                    std::collections::hash_map::Entry::Vacant(slot) => {
+                        slot.insert(picture_at(data, at as usize, guard)?).clone()
+                    }
+                },
+                None => None,
+            }
         } else {
             ordered.next().flatten()
         };
         if let Some(image) = image {
+            copied.charge(image.data.len() as u64)?;
             *item = DocItem::Picture { image: Some(image) };
         }
     }
+    Ok(())
 }
 
 /// The `PICF` a picture's location names is 68 bytes, and the OfficeArt record
@@ -280,7 +302,13 @@ const PICTURE_WINDOW: usize = 64 * 1024;
 /// The search is bounded by the picture's own `PICF`, whose first field is the
 /// length of its data. Without that bound a drawn shape — whose data holds no
 /// blip — would read the next picture's blip, the same way a walk in order did.
-fn picture_at(data: &[u8], at: usize) -> Option<DocImage> {
+fn picture_at(
+    data: &[u8],
+    at: usize,
+    guard: &Guard<'_>,
+) -> pdfextractor_limits::Result<Option<DocImage>> {
+    // The container's own length, when it states one that fits; otherwise a window
+    // wide enough for the frame and the drawing around it.
     let own = le32(data, at).unwrap_or(0) as usize;
     let end = if own >= PICF_LENGTH && at.saturating_add(own) <= data.len() {
         at + own
@@ -289,12 +317,15 @@ fn picture_at(data: &[u8], at: usize) -> Option<DocImage> {
     };
     let mut cursor = at;
     while cursor + 8 <= end {
+        if (cursor - at).is_multiple_of(1 << 20) {
+            guard.check("looking for a legacy Word picture")?;
+        }
         if let Some((image, _)) = blip_at(data, cursor) {
-            return image;
+            return Ok(image);
         }
         cursor += 1;
     }
-    None
+    Ok(None)
 }
 
 /// What a blip record says its picture is.
@@ -394,6 +425,8 @@ const OPTIONAL_HYPHEN: char = '\u{001F}';
 const NON_BREAKING_HYPHEN: char = '\u{001E}';
 const NON_BREAKING_SPACE: char = '\u{00A0}';
 const TAB: char = '\u{0009}';
+/// The second position of a character two UTF-16 units long.
+const FILLER: char = '\u{0000}';
 
 /// Resolve the control characters into ordered blocks.
 ///
@@ -517,7 +550,7 @@ fn structure_with(
             _ if fields.iter().any(|field| field.instruction) => {
                 // Inside a field's instruction: it is not the document's text,
                 // but a `HYPERLINK` names its URL there.
-                if let Some(field) = fields.last_mut() {
+                if let Some(field) = fields.last_mut().filter(|_| c != FILLER) {
                     field.text.push(c);
                 }
             }
@@ -757,7 +790,9 @@ impl ParagraphShape {
             size: self
                 .size_chars
                 .iter()
-                .max_by_key(|(_, chars)| **chars)
+                // Two sizes may cover as many characters: the larger is taken, so
+                // the answer is the document's and not the hash map's order.
+                .max_by_key(|(half_points, chars)| (**chars, **half_points))
                 .map(|(half_points, _)| *half_points as f64 / 2.0),
         };
         *self = ParagraphShape::default();
@@ -793,7 +828,12 @@ fn mark_headings(items: &mut [DocItem], shapes: Vec<(usize, DocFormat)>) {
             .entry((size * 2.0).round() as u32)
             .or_default() += chars;
     }
-    let Some((body, _)) = chars_by_size.iter().max_by_key(|(_, chars)| **chars) else {
+    // On a tie the smaller size is the body, for the same reason and because a
+    // heading is what stands above it.
+    let Some((body, _)) = chars_by_size
+        .iter()
+        .max_by_key(|(size, chars)| (**chars, std::cmp::Reverse(**size)))
+    else {
         return;
     };
     let body = *body as f64 / 2.0;
@@ -1145,7 +1185,9 @@ fn papx_runs(word: &[u8], table: &[u8], fib: &Fib, guard: &Guard<'_>) -> Result<
     // the 512-byte FKP page).
     let n = (plc.len() - 4) / 8;
     let mut runs = Vec::new();
-    for index in 0..n {
+    // Each page of properties is named once, so there are no more of them than the
+    // stream has pages: a table that names one page a million times is not read.
+    for index in 0..n.min(word.len() / 512) {
         if index.is_multiple_of(64) {
             guard.check("reading a legacy Word paragraph property")?;
         }
@@ -1231,7 +1273,9 @@ fn chpx_runs(word: &[u8], table: &[u8], fib: &Fib, guard: &Guard<'_>) -> Result<
     // `PlcBteChpx`: n+1 file offsets, then n page numbers.
     let n = (plc.len() - 4) / 8;
     let mut runs = Vec::new();
-    for index in 0..n {
+    // Each page of properties is named once, so there are no more of them than the
+    // stream has pages: a table that names one page a million times is not read.
+    for index in 0..n.min(word.len() / 512) {
         if index.is_multiple_of(64) {
             guard.check("reading a legacy Word character property")?;
         }
@@ -1379,18 +1423,23 @@ fn row_grid(operand: &[u8]) -> Option<RowGrid> {
 
 /// Which of the runs whose `WordDocument` byte ranges are `ranges` covers each
 /// character position. Positions no run describes keep `u32::MAX`.
-fn runs_by_character(ranges: &[(usize, usize)], pieces: &[Piece], ccp: u32) -> Vec<u32> {
-    let mut by_character = vec![u32::MAX; ccp as usize];
-    if ranges.is_empty() {
-        return by_character;
-    }
+fn runs_by_character(
+    ranges: &[(usize, usize)],
+    pieces: &[Piece],
+    characters: usize,
+    guard: &Guard<'_>,
+) -> pdfextractor_limits::Result<Vec<u32>> {
+    let mut by_character = vec![u32::MAX; characters];
+    // Every range is held against every piece, and ranges may overlap: the clock is
+    // read by the work done, not by the range.
+    let mut work = 0usize;
     for (index, &(fc_start, fc_end)) in ranges.iter().enumerate() {
         for piece in pieces {
-            // An FKP's FC is a byte offset in the WordDocument stream, so it
-            // is compared with the piece's own byte offset: one byte to a
-            // character when the piece is 8-bit, two when it is UTF-16. (The
-            // piece table's FC is doubled for 8-bit text; the FKP's is not,
-            // which is why `fc_fc` is not the base here.)
+            work += 1;
+            if work >= 1 << 20 {
+                guard.check("matching legacy Word properties to their text")?;
+                work = 0;
+            }
             let width = if piece.compressed { 1 } else { 2 };
             let piece_end = piece.fc + piece.ccp as usize * width;
             let start = fc_start.max(piece.fc);
@@ -1400,31 +1449,41 @@ fn runs_by_character(ranges: &[(usize, usize)], pieces: &[Piece], ccp: u32) -> V
             }
             let cp_start = piece.cp as usize + (start - piece.fc) / width;
             let cp_end = piece.cp as usize + (end - piece.fc) / width;
-            let length = by_character.len();
-            for slot in by_character
-                .iter_mut()
-                .take(cp_end.min(length))
-                .skip(cp_start.min(length))
-            {
-                *slot = index as u32;
+            let covered = cp_start.min(characters)..cp_end.min(characters);
+            if let Some(slots) = by_character.get_mut(covered) {
+                work += slots.len();
+                slots.fill(index as u32);
             }
         }
     }
-    by_character
+    Ok(by_character)
 }
 
 /// Which PAPX run covers each character position.
-fn facts_by_character(runs: &[PapxRun], pieces: &[Piece], ccp: u32) -> Vec<u32> {
+fn facts_by_character(
+    runs: &[PapxRun],
+    pieces: &[Piece],
+    characters: usize,
+    guard: &Guard<'_>,
+) -> pdfextractor_limits::Result<Vec<u32>> {
     let ranges: Vec<(usize, usize)> = runs.iter().map(|run| (run.fc_start, run.fc_end)).collect();
-    runs_by_character(&ranges, pieces, ccp)
+    runs_by_character(&ranges, pieces, characters, guard)
 }
 
 /// Which CHPX run covers each character position: the piece table turns the
 /// file offsets a run's FKP covers into the positions it sits at.
-fn character_facts_by_position(runs: &[ChpxRun], pieces: &[Piece], ccp: u32) -> Vec<u32> {
+fn character_facts_by_position(
+    runs: &[ChpxRun],
+    pieces: &[Piece],
+    characters: usize,
+    guard: &Guard<'_>,
+) -> pdfextractor_limits::Result<Vec<u32>> {
     let ranges: Vec<(usize, usize)> = runs.iter().map(|run| (run.fc_start, run.fc_end)).collect();
-    runs_by_character(&ranges, pieces, ccp)
+    runs_by_character(&ranges, pieces, characters, guard)
 }
+
+/// Most columns a Word table can have.
+const MAX_COLUMNS: usize = 63;
 
 /// Assemble the rows' cells into one grid: a row's cell widths come from its
 /// boundaries, and a vertical merge's continuation is covered by the cell that
@@ -1450,6 +1509,12 @@ fn build_table(rows: Vec<(Vec<String>, Option<RowGrid>)>) -> DocTable {
                         .max(1);
                     for (slot, width) in spans.iter_mut().zip(widths.iter()) {
                         *slot = ((*width as f64 / narrowest as f64).round() as usize).max(1);
+                    }
+                    // Word draws no more columns than this. A row that seems to need
+                    // more has a sliver of a cell in it — a border's width, a rounding
+                    // — and measuring the others in slivers says nothing.
+                    if spans.iter().sum::<usize>() > MAX_COLUMNS {
+                        spans.fill(1);
                     }
                 }
             }
@@ -1544,6 +1609,15 @@ fn text_in_range(
         }
         let start = from.saturating_sub(piece.cp);
         let end = to.min(piece_end) - piece.cp;
+        // Every character is one byte of the stream or two, so a piece table whose
+        // pieces give more characters than that names the same bytes over and over.
+        let total = chars.len() as u64 + u64::from(end - start);
+        if total > word.len() as u64 {
+            return Err(pdfextractor_limits::LimitError::DocumentTooLarge {
+                actual: total,
+                limit: word.len() as u64,
+            });
+        }
         decode_piece(word, piece, start, end, &mut chars);
     }
     Ok(chars)
@@ -1625,7 +1699,16 @@ fn decode_piece(word: &[u8], piece: &Piece, start: u32, end: u32, out: &mut Vec<
             .iter()
             .map(|c| u16::from_le_bytes(*c))
             .collect();
-        out.extend(String::from_utf16_lossy(&units).chars());
+        // The document's positions count UTF-16 units, and every property is found
+        // by position: a character outside the basic plane is one character and
+        // two positions, so its second is held by a filler no reading keeps.
+        for unit in char::decode_utf16(units) {
+            let c = unit.unwrap_or(char::REPLACEMENT_CHARACTER);
+            out.push(c);
+            if c.len_utf16() == 2 {
+                out.push(FILLER);
+            }
+        }
     }
 }
 
@@ -1837,6 +1920,108 @@ mod tests {
             }
         );
         assert_eq!(items[1], DocItem::Picture { image: None });
+    }
+
+    /// The Fib's character count is a claim, and so is every piece: neither may ask
+    /// for more characters than the stream has bytes.
+    #[test]
+    fn pieces_that_repeat_the_same_bytes_are_refused() {
+        let word = vec![b'a'; 1_000];
+        let pieces: Vec<Piece> = (0..1_000u32)
+            .map(|k| Piece {
+                cp: k * 1_000,
+                fc: 0,
+                ccp: 1_000,
+                compressed: true,
+            })
+            .collect();
+        let error = text_in_range(&word, &pieces, 0, u32::MAX, &Guard::unbudgeted())
+            .expect_err("a million characters from a thousand bytes");
+        assert!(
+            matches!(
+                error,
+                pdfextractor_limits::LimitError::DocumentTooLarge { .. }
+            ),
+            "{error:?}"
+        );
+        let text = text_in_range(&word, &pieces[..1], 0, u32::MAX, &Guard::unbudgeted());
+        assert_eq!(text.expect("one piece").len(), 1_000);
+    }
+
+    /// Properties are found by position, and an emoji is one character and two
+    /// positions: what follows it must still find its own.
+    #[test]
+    fn a_character_of_two_units_keeps_its_two_positions() {
+        let word: Vec<u8> = "a\u{1F600}b"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        let piece = Piece {
+            cp: 0,
+            fc: 0,
+            ccp: 4,
+            compressed: false,
+        };
+        let chars = text_in_range(&word, &[piece], 0, 4, &Guard::unbudgeted()).expect("text");
+        assert_eq!(chars, ['a', '\u{1F600}', FILLER, 'b']);
+        let items = structure(&chars);
+        assert!(
+            matches!(&items[..], [DocItem::Text { text, .. }] if text == "a\u{1F600}b"),
+            "{items:?}"
+        );
+    }
+
+    /// One location named by many characters is found once and charged each time it
+    /// is copied, so a small file cannot repeat a picture past the document's total.
+    #[test]
+    fn a_repeated_picture_is_charged_to_the_document() {
+        let mut data = vec![0u8; PICF_LENGTH];
+        data.extend_from_slice(&(0x6E0u16 << 4).to_le_bytes());
+        data.extend_from_slice(&0xF01Eu16.to_le_bytes());
+        data.extend_from_slice(&1_017u32.to_le_bytes());
+        data.extend(std::iter::repeat_n(7u8, 1_017));
+        let locations = vec![Some(0u32); 100];
+        let blank = || vec![DocItem::Picture { image: None }; 100];
+
+        let mut items = blank();
+        let limits = pdfextractor_limits::Limits::default();
+        fill_picture_images(&data, &locations, &mut items, &limits, &Guard::unbudgeted())
+            .expect("within the budget");
+        assert!(items.iter().all(
+            |item| matches!(item, DocItem::Picture { image: Some(i) } if i.data.len() == 1_000)
+        ));
+
+        let small = pdfextractor_limits::Limits {
+            max_document_bytes: 50_000,
+            ..limits
+        };
+        fill_picture_images(
+            &data,
+            &locations,
+            &mut blank(),
+            &small,
+            &Guard::unbudgeted(),
+        )
+        .expect_err("a hundred copies pass fifty kilobytes");
+    }
+
+    /// A cell one twip wide does not make its neighbours thousands of columns wide.
+    #[test]
+    fn a_sliver_of_a_cell_does_not_widen_the_table() {
+        let row = |boundaries: Vec<i32>| {
+            let cells = vec!["x".to_string(); boundaries.len() - 1];
+            (
+                cells,
+                Some(RowGrid {
+                    boundaries,
+                    flags: Vec::new(),
+                }),
+            )
+        };
+        let table = build_table(vec![row(vec![0, 1, 9_000, 18_000])]);
+        assert_eq!((table.cols, table.cells.len()), (3, 3));
+        let table = build_table(vec![row(vec![0, 1_000, 3_000])]);
+        assert_eq!(table.cols, 3, "a cell twice as wide still spans two");
     }
 
     /// A comment is a story of the character stream; the count from the Fib is
@@ -2175,7 +2360,14 @@ mod tests {
             DocItem::Picture { image: None },
             DocItem::Picture { image: None },
         ];
-        fill_picture_images(&data, &locations, &mut items);
+        fill_picture_images(
+            &data,
+            &locations,
+            &mut items,
+            &pdfextractor_limits::Limits::default(),
+            &Guard::unbudgeted(),
+        )
+        .expect("within the budget");
         assert!(matches!(items[0], DocItem::Picture { image: None }));
         let DocItem::Picture { image: Some(image) } = &items[1] else {
             panic!("expected the raster on the second picture, got {items:#?}");
@@ -2197,7 +2389,14 @@ mod tests {
             DocItem::Picture { image: None },
             DocItem::Picture { image: None },
         ];
-        fill_picture_images(&data, &locations, &mut items);
+        fill_picture_images(
+            &data,
+            &locations,
+            &mut items,
+            &pdfextractor_limits::Limits::default(),
+            &Guard::unbudgeted(),
+        )
+        .expect("within the budget");
         for (index, expected) in [(0, 0xAA), (1, 0xBB), (2, 0xAA)] {
             let DocItem::Picture { image: Some(image) } = &items[index] else {
                 panic!("expected an image on picture {index}, got {items:#?}");
@@ -2216,8 +2415,15 @@ mod tests {
         let next_at = data.len();
         data.extend(raster(0x6E0, 0xF01E, 0xDD));
 
-        assert!(picture_at(&data, 0).is_none(), "the shape owns no blip");
-        let image = picture_at(&data, next_at).expect("the next picture is its own");
+        assert!(
+            picture_at(&data, 0, &Guard::unbudgeted())
+                .expect("in time")
+                .is_none(),
+            "the shape owns no blip"
+        );
+        let image = picture_at(&data, next_at, &Guard::unbudgeted())
+            .expect("in time")
+            .expect("the next picture is its own");
         assert_eq!(image.data[0], 0xDD);
     }
 
@@ -2233,7 +2439,14 @@ mod tests {
             DocItem::Picture { image: None },
             DocItem::Picture { image: None },
         ];
-        fill_picture_images(&data, &[None, None], &mut items);
+        fill_picture_images(
+            &data,
+            &[None, None],
+            &mut items,
+            &pdfextractor_limits::Limits::default(),
+            &Guard::unbudgeted(),
+        )
+        .expect("within the budget");
         for (index, expected) in [(0, 0xAA), (1, 0xBB)] {
             let DocItem::Picture { image: Some(image) } = &items[index] else {
                 panic!("the fallback fills picture {index}, got {items:#?}");
@@ -2246,7 +2459,14 @@ mod tests {
             DocItem::Picture { image: None },
             DocItem::Picture { image: None },
         ];
-        fill_picture_images(&data, &[Some(second_at as u32), None, Some(0)], &mut items);
+        fill_picture_images(
+            &data,
+            &[Some(second_at as u32), None, Some(0)],
+            &mut items,
+            &pdfextractor_limits::Limits::default(),
+            &Guard::unbudgeted(),
+        )
+        .expect("within the budget");
         assert!(matches!(items[1], DocItem::Picture { image: None }));
     }
 }

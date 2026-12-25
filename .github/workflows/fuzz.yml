@@ -1,6 +1,6 @@
 # The fuzz smoke: every target, briefly, on a schedule and by hand.
 #
-# The ten targets live in `fuzz/`, a workspace of their own, and build with
+# The eleven targets live in `fuzz/`, a workspace of their own, and build with
 # cargo-fuzz and libFuzzer on nightly. They are not a per-push gate: a bounded
 # run's value is that the targets still build and still take their seeds, and
 # that a short mutation pass finds nothing immediate; a longer run than this
@@ -16,7 +16,7 @@
 # the only start.
 #
 # The bound is per target, not for the job: with the default 60 s the whole run
-# is ten minutes of fuzzing plus the build, and a manual run can ask for more
+# is eleven minutes of fuzzing plus the build, and a manual run can ask for more
 # (the cap keeps a mistyped value from holding a runner for hours). The job
 # timeout is sized for the cap, and a target that fails does not stop the ones
 # after it: the run's point is every target, so the failure is reported at the
@@ -49,7 +49,7 @@ jobs:
   fuzz:
     name: every target, briefly
     runs-on: ubuntu-24.04
-    # Ten targets at the 600 s maximum is 100 minutes of fuzzing; the build, the
+    # Eleven targets at the 600 s maximum is 110 minutes of fuzzing; the build, the
     # seeding and the artifact upload need the rest. The job's clock must not kill
     # a legitimate manual maximum, so it is larger than the maximum run.
     timeout-minutes: 150
@@ -114,11 +114,12 @@ jobs:
           set -euo pipefail
           mkdir -p fuzz/corpus/pdf fuzz/corpus/zip fuzz/corpus/image \
             fuzz/corpus/xml fuzz/corpus/crypt fuzz/corpus/budgets \
-            fuzz/corpus/encrypted fuzz/corpus/drawings fuzz/corpus/legacy_doc             fuzz/corpus/flow_text
+            fuzz/corpus/encrypted fuzz/corpus/drawings fuzz/corpus/legacy_doc             fuzz/corpus/flow_text fuzz/corpus/mail_book
           cp test-data/*.pdf fuzz/corpus/pdf/
           cp test-data/images/*.svg fuzz/corpus/drawings/
           cp test-data/*.doc fuzz/corpus/legacy_doc/
           cp test-data/*.rtf test-data/*.html test-data/*.md fuzz/corpus/flow_text/
+          cp test-data/*.eml test-data/*.epub fuzz/corpus/mail_book/
           cp test-data/encrypted*.pdf fuzz/corpus/crypt/
           cp fuzz/artifacts/pdf/* fuzz/corpus/pdf/
           cp test-data/*.docx test-data/*.xlsx test-data/*.pptx test-data/*.odt \
@@ -145,7 +146,7 @@ jobs:
         run: |
           set -uo pipefail
           failed=""
-          for target in pdf zip xml image budgets crypt encrypted drawings legacy_doc flow_text; do
+          for target in pdf zip xml image budgets crypt encrypted drawings legacy_doc flow_text mail_book; do
             echo "::group::$target"
             started=$SECONDS
             # No `set -e` here: one target's finding is that target's, and the
