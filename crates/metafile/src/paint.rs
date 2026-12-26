@@ -504,6 +504,10 @@ impl Canvas {
                 if a.y == b.y {
                     continue;
                 }
+                // Neither can an edge to nowhere.
+                if ![a.x, a.y, b.x, b.y].iter().all(|v| v.is_finite()) {
+                    continue;
+                }
                 edges.push((a.x, a.y, b.x, b.y));
             }
         }
@@ -519,7 +523,11 @@ impl Canvas {
             .map(|e| e.1.max(e.3))
             .fold(f64::NEG_INFINITY, f64::max);
         let first = ((y_min - 0.5).ceil() as i32).max(self.clip.top);
-        let last = (((y_max - 0.5).ceil() as i32) - 1).min(self.clip.bottom - 1);
+        // Saturating: an edge billions of units above the canvas is a row no integer
+        // holds, and one less than that.
+        let last = ((y_max - 0.5).ceil() as i32)
+            .saturating_sub(1)
+            .min(self.clip.bottom - 1);
         for y in first..=last {
             let scan = y as f64 + 0.5;
             let mut crossings: Vec<(f64, i32)> = Vec::new();
@@ -715,5 +723,27 @@ impl Canvas {
                 self.store(x, y, out);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A polygon's place is the file's, and may be billions of units away or
+    /// nowhere at all: it draws nothing, and what is on the canvas still draws.
+    #[test]
+    fn a_polygon_far_off_the_canvas_draws_nothing() {
+        let at = |x: f64, y: f64| Point { x, y };
+        let ink = Color { r: 0, g: 0, b: 0 };
+        let mut canvas = Canvas::new(8, 8);
+        for far in [-1e300, 1e300, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let shape = vec![at(0.0, far), at(4.0, far + 1.0), at(8.0, far * 0.5)];
+            canvas.fill_polygons(&[shape], FillRule::Winding, ink);
+        }
+        let square = vec![at(2.0, 2.0), at(6.0, 2.0), at(6.0, 6.0), at(2.0, 6.0)];
+        canvas.fill_polygons(&[square], FillRule::Winding, ink);
+        let under = canvas.color_at(4, 4);
+        assert_eq!((under.r, under.g, under.b), (0, 0, 0));
     }
 }
