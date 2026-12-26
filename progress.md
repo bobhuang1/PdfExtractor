@@ -12992,6 +12992,11 @@ needs the usual fonts installed, since without them `FloatingPictures.doc` break
 elsewhere and falls to 99.3%. The `pdf` fuzz target ran 15 minutes on three processes with
 no finding.
 
+**One more from corrupted copies.** 816 runs over the changed readers found a panic in a PDF
+font's `/W` widths, and beside it a real memory bill: a range is three numbers and set up to
+65,536 entries, uncounted, so a 7 KB file held 821 MB (12 MB now). Ids past 65,535 do not
+exist and are not kept. The three runs after the fix, 2,333 files, were clean.
+
 **The window on Windows.** `ui_process_test` is Linux-only, so its cases and the other
 `--selftest` modes were run by hand against a build of this tree: ready, convert, compare
 (DOCX and PDF), chunks, stop, reveal, and each refusal. All behave as the README says.
