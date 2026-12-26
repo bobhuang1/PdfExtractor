@@ -12945,5 +12945,17 @@ holds the shapes. **After: 1 of 62**, a table of a million cells, which is the s
 limit.
 
 **Cycle 3, 37 further files** (cycles, nesting, numbering, image headers, drawings):
-no crash, no panic, nothing past 1.5 GB; one slide of 1,500 large shapes is slow because
-each is drawn.
+no crash, no panic, nothing past 1.5 GB. A slide of hundreds of large shapes is slow, in
+proportion: each is drawn, at about 0.3 s for the worst shape in a debug build.
+
+**Cycles 4 to 7, by corrupting the repository's own fixtures** (numbers, tags and bytes,
+181 files, every format, overflow checks on). Two panics in 3,258 runs: a preset shape
+whose computed bounds crossed, and a polygon billions of units off the canvas. Both are
+fixed with a test. The three cycles after the last fix were clean: 3,258 further runs
+with three new seeds, and the suites below.
+
+**Checks on the final tree.** Linux with OCR: 1,594 passed and 2 ignored, the one failure
+the count this entry corrects (**1,597** listed); clippy `-D warnings` clean with and
+without default features; rustfmt clean; the compare gate exit 0, every held document at
+or above the ratchet. Windows without OCR: 1,496 passed, 42 ignored. Fuzzing:
+`drawings`, `legacy_doc`, `flow_text`, `mail_book` and `pdf`, 60 s each, no finding.
