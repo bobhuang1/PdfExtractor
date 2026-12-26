@@ -2613,7 +2613,9 @@ pub fn analyze_page_with_headings(
     }
     let body_key = weight
         .iter()
-        .max_by_key(|(_, n)| **n)
+        // The smaller of two equally common sizes, so that a tie reads the same on
+        // every run rather than in the hash map's order.
+        .max_by_key(|(size, n)| (**n, std::cmp::Reverse(**size)))
         .map(|(k, _)| *k)
         .unwrap_or(100);
     let body_size = (body_key as f64 / 10.0).max(1.0);

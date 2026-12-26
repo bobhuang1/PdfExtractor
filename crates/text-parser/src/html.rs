@@ -1303,12 +1303,15 @@ fn parse_tag(inner: &[char]) -> Tag {
 /// A span attribute as a count of cells: a missing, unreadable or zero value
 /// covers the one slot a cell always covers.
 fn span(value: &str) -> usize {
+    // The ceiling is HTML's own for `colspan` rounded up to its one for `rowspan`:
+    // a browser reads nothing larger either.
     value
         .trim()
         .parse::<usize>()
         .ok()
         .filter(|n| *n > 0)
         .unwrap_or(1)
+        .min(65_534)
 }
 
 /// Index just past the `>` of a tag, respecting quoted attribute values.
@@ -1492,16 +1495,18 @@ fn decode_entities(text: &str) -> String {
             i += 1;
             continue;
         }
-        let Some(semi) = chars[i..].iter().position(|c| *c == ';').map(|p| i + p) else {
+        // An entity's name is short, so its `;` is looked for only that far: text of
+        // many ampersands would otherwise be read to its end for each.
+        let Some(semi) = chars[i..]
+            .iter()
+            .take(11)
+            .position(|c| *c == ';')
+            .map(|p| i + p)
+        else {
             out.push('&');
             i += 1;
             continue;
         };
-        if semi - i > 10 {
-            out.push('&');
-            i += 1;
-            continue;
-        }
         let entity: String = chars[i + 1..semi].iter().collect();
         match resolve_entity(&entity) {
             Some(c) => {

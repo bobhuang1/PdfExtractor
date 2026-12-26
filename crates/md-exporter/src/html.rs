@@ -609,7 +609,14 @@ fn table_html(
     for cells in &mut by_row {
         cells.sort_by_key(|cell| cell.start_col_offset_idx);
     }
-    let mut covered = vec![vec![false; cols]; rows];
+    // On a table too sparse to lay out nothing is looked up: every cell is written
+    // where its row holds it.
+    let dense = rows.saturating_mul(cols) <= crate::MAX_DENSE_SLOTS;
+    let mut covered = if dense {
+        vec![vec![false; cols]; rows]
+    } else {
+        Vec::new()
+    };
 
     // A header only when the document claims one — the same rule the Markdown
     // writer obeys, because inventing a `<th>` would claim a header the
@@ -624,7 +631,7 @@ fn table_html(
         let mut line = String::from("<tr>");
         for cell in cells {
             let (r, c) = (cell.start_row_offset_idx, cell.start_col_offset_idx);
-            if covered[r][c] {
+            if covered.get(r).is_some_and(|row| row[c]) {
                 continue;
             }
             let rowspan = cell.row_span.max(1) as usize;

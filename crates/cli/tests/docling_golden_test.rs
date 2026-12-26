@@ -844,6 +844,10 @@ fn an_odp_presentation_with_charts_conforms_to_the_docling_schema() {
 /// A plain image is a page whose origin names the image's own media type —
 /// not `application/pdf`, which is what Docling writes for one.
 #[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
 fn a_plain_image_conforms_to_the_docling_schema() {
     assert_fixture_conforms("invoice_scan.png", "invoice_scan", "image-schema");
 }
@@ -2168,6 +2172,11 @@ fn docling_core_accepts_our_documents() {
         ("master_animations_impress.odp", "master_animations_impress"),
         ("invoice_scan.png", "invoice_scan"),
     ] {
+        // A picture's only text is OCR, and a build without it refuses the picture.
+        if file.ends_with(".png") && !cfg!(feature = "ocr") {
+            println!("{file}: skipped, this build has no `ocr` feature");
+            continue;
+        }
         let input = repository_root().join("test-data").join(file);
         let status = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
             .args([

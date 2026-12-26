@@ -35,6 +35,7 @@
 
 use crate::{decode, Block, TableGrid, TextDocument};
 use pdfextractor_limits::{Guard, Limits, Result};
+use std::collections::HashMap;
 
 /// Split into lines, treating CRLF, CR and LF alike.
 fn lines(text: &str) -> Vec<String> {
@@ -600,6 +601,7 @@ fn push_heading(doc: &mut TextDocument, text: &str, marks: i32) {
 /// caller can tell the two cases apart by looking for a [`Inline::Link`].
 fn inline_pieces(line: &str) -> Vec<Inline> {
     let chars: Vec<char> = line.chars().collect();
+    let closers = Closers::of(&chars);
     let mut pieces = Vec::new();
     let mut words = String::new();
     let mut i = 0usize;
@@ -619,7 +621,7 @@ fn inline_pieces(line: &str) -> Vec<Inline> {
         // around either are their own pieces, so the model can hold them as
         // separate items.
         if chars[i] == '!' {
-            if let Some(image) = image_at(&chars, i) {
+            if let Some(image) = image_at(&chars, i, &closers) {
                 if !words.is_empty() {
                     pieces.push(Inline::Text(std::mem::take(&mut words)));
                 }
@@ -632,7 +634,7 @@ fn inline_pieces(line: &str) -> Vec<Inline> {
             }
         }
         if chars[i] == '[' {
-            if let Some(link) = link_at(&chars, i) {
+            if let Some(link) = link_at(&chars, i, &closers) {
                 if !words.is_empty() {
                     pieces.push(Inline::Text(std::mem::take(&mut words)));
                 }
@@ -667,40 +669,59 @@ struct Image {
     end: usize,
 }
 
-/// The label inside the brackets starting at `start`, which holds `[`, and the
-/// index of its closing `]`. Brackets nest, and a backslash escapes the next
-/// character.
-fn bracketed_label(chars: &[char], start: usize) -> Option<(String, usize)> {
-    if chars.get(start) != Some(&'[') {
-        return None;
-    }
-    let mut depth = 0usize;
-    let mut i = start;
-    while i < chars.len() {
-        match chars[i] {
-            '\\' => {
-                i += 2;
-                continue;
-            }
-            '[' => depth += 1,
-            ']' => {
-                depth -= 1;
-                if depth == 0 {
-                    let label = chars[start + 1..i].iter().collect();
-                    return Some((label, i));
-                }
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    None
+/// Where a line's brackets close, found in one pass.
+///
+/// Looking from each `[` for its own `]`, and from each `(` for a `)`, reads the
+/// rest of the line once per bracket when they are not there: a line of a hundred
+/// thousand `[` would never finish.
+struct Closers {
+    /// The index of the `]` that closes the `[` at each index, where one does.
+    /// Brackets nest, and a backslash escapes the next character.
+    square: HashMap<usize, usize>,
+    /// The last `)` of the line: no destination starts after it.
+    last_round: Option<usize>,
 }
+
+impl Closers {
+    fn of(chars: &[char]) -> Self {
+        let mut square = HashMap::new();
+        let mut open = Vec::new();
+        let mut i = 0usize;
+        while i < chars.len() {
+            match chars[i] {
+                '\\' => i += 1,
+                '[' => open.push(i),
+                ']' => {
+                    if let Some(start) = open.pop() {
+                        square.insert(start, i);
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        Self {
+            square,
+            last_round: chars.iter().rposition(|c| *c == ')'),
+        }
+    }
+}
+
+/// The label inside the brackets starting at `start`, which holds `[`, and the
+/// index of its closing `]`.
+fn bracketed_label(chars: &[char], start: usize, closers: &Closers) -> Option<(String, usize)> {
+    let end = *closers.square.get(&start)?;
+    Some((chars[start + 1..end].iter().collect(), end))
+}
+
+/// Longest destination without a `<…>` around it that is looked for, unless it is
+/// a picture's own bytes: an address, not a page of text a `(` happens to open.
+const MAX_DESTINATION: usize = 8 * 1024;
 
 /// The link starting at `start`, which holds `[`, when there is one: a label
 /// with balanced brackets, then `(destination)` with an optional title.
-fn link_at(chars: &[char], start: usize) -> Option<Link> {
-    let (label, label_end) = bracketed_label(chars, start)?;
+fn link_at(chars: &[char], start: usize, closers: &Closers) -> Option<Link> {
+    let (label, label_end) = bracketed_label(chars, start, closers)?;
     // A link with no words is not a label; leaving it as written says what the
     // file contains rather than inventing an empty text item.
     if label.trim().is_empty() {
@@ -709,22 +730,22 @@ fn link_at(chars: &[char], start: usize) -> Option<Link> {
     if chars.get(label_end + 1) != Some(&'(') {
         return None;
     }
-    let (url, end) = destination(chars, label_end + 2)?;
+    let (url, end) = destination(chars, label_end + 2, closers)?;
     Some(Link { label, url, end })
 }
 
 /// The image starting at `start`, which holds `!`: `![alt](source)`. An image
 /// with no alt text is still a picture, so the empty label is accepted here
 /// where a link's is not.
-fn image_at(chars: &[char], start: usize) -> Option<Image> {
+fn image_at(chars: &[char], start: usize, closers: &Closers) -> Option<Image> {
     if chars.get(start) != Some(&'!') {
         return None;
     }
-    let (alt, label_end) = bracketed_label(chars, start + 1)?;
+    let (alt, label_end) = bracketed_label(chars, start + 1, closers)?;
     if chars.get(label_end + 1) != Some(&'(') {
         return None;
     }
-    let (source, end) = destination(chars, label_end + 2)?;
+    let (source, end) = destination(chars, label_end + 2, closers)?;
     Some(Image { alt, source, end })
 }
 
@@ -735,7 +756,10 @@ fn image_at(chars: &[char], start: usize) -> Option<Image> {
 /// Markdown writer uses when the address itself holds spaces or parentheses.
 /// An optional title after the address is Markdown's, not the document's; it
 /// belongs to no field and is dropped.
-fn destination(chars: &[char], start: usize) -> Option<(String, usize)> {
+fn destination(chars: &[char], start: usize, closers: &Closers) -> Option<(String, usize)> {
+    if closers.last_round.is_none_or(|last| last < start) {
+        return None;
+    }
     let mut i = start;
     while chars.get(i).is_some_and(|c| c.is_whitespace()) {
         i += 1;
@@ -764,7 +788,12 @@ fn destination(chars: &[char], start: usize) -> Option<(String, usize)> {
         i = close_link(chars, i)?;
     } else {
         let mut depth = 0usize;
+        let carried = chars[i..].starts_with(&['d', 'a', 't', 'a', ':']);
+        let from = i;
         loop {
+            if !carried && i - from > MAX_DESTINATION {
+                return None;
+            }
             match chars.get(i)? {
                 '\\' => {
                     i += 1;

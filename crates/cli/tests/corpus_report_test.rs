@@ -1517,9 +1517,10 @@ fn the_whole_corpus_compared_worst_first() {
             &docling
         };
         let report = session.compare(&input.to_string_lossy(), &ours);
+        // Compared as paths: Windows spells one path with either separator.
         assert_eq!(
-            report.reference,
-            reference.display().to_string(),
+            Path::new(&report.reference),
+            reference.as_path(),
             "{stem} was compared with the wrong reference"
         );
         assert!(

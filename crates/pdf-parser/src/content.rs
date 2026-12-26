@@ -23,6 +23,7 @@
 use crate::bidi::GlyphRun;
 use crate::encoding::FontDecoder;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 /// A run of text with an approximate bounding box `[l, t, r, b]` in points,
@@ -325,6 +326,11 @@ fn cluster(boxes: &[[f64; 4]], tol: f64) -> Vec<[f64; 4]> {
 /// depth is treated as the end of the chain rather than trusted forever.
 pub const MAX_FORM_DEPTH: usize = 8;
 
+/// Most forms one page may draw, counting each time one is drawn. The depth alone
+/// does not bound a page: ten forms that each draw the next ten times are a hundred
+/// million walks at the depth above.
+const MAX_FORMS_DRAWN: usize = 100_000;
+
 pub struct ContentParser {
     /// Height of the page, used to flip the y axis.
     page_height: f64,
@@ -342,6 +348,8 @@ pub struct ContentParser {
     forms: Arc<HashMap<String, FormXObject>>,
     /// How deep this walk already is, so [`MAX_FORM_DEPTH`] can end a cycle.
     depth: usize,
+    /// How many forms the page has drawn so far, shared by every form inside it.
+    forms_drawn: Arc<AtomicUsize>,
 }
 
 impl ContentParser {
@@ -352,6 +360,7 @@ impl ContentParser {
             initial_ctm: IDENTITY,
             forms: Arc::new(HashMap::new()),
             depth: 0,
+            forms_drawn: Arc::default(),
         }
     }
 
@@ -958,7 +967,10 @@ impl ContentParser {
                                 // the form's coordinates, then the CTM in
                                 // effect), and keep what it contributes — its
                                 // text as spans, its paths as drawn boxes.
-                                if self.depth < MAX_FORM_DEPTH {
+                                if self.depth < MAX_FORM_DEPTH
+                                    && self.forms_drawn.fetch_add(1, Ordering::Relaxed)
+                                        < MAX_FORMS_DRAWN
+                                {
                                     let inside = self.enter(&form, ctm);
                                     // A form's spans are already final, so they
                                     // carry no runs and never join a line here.
@@ -1239,6 +1251,7 @@ impl ContentParser {
             initial_ctm: mat_mul(form.matrix, ctm),
             forms: form.forms.clone(),
             depth: self.depth + 1,
+            forms_drawn: self.forms_drawn.clone(),
         }
         .extract_page(&form.content)
     }

@@ -904,6 +904,12 @@ pub(crate) fn pipe_table_with(
         return None;
     }
 
+    // A ragged table — two hundred thousand short rows and one long one — has far
+    // more empty slots than cells: it is written row by row with what each holds.
+    if rows.saturating_mul(cols) > MAX_DENSE_SLOTS {
+        return Some(sparse_table(table, extra));
+    }
+
     // The grid, by cell start position; a spanning cell's text sits at its
     // top-left and the cells it covers stay empty (flattened, as Markdown
     // has no merged cells).
@@ -914,21 +920,7 @@ pub(crate) fn pipe_table_with(
         if r >= rows || c >= cols {
             continue;
         }
-        let mut content = cell
-            .text
-            .replace('|', "\\|")
-            .lines()
-            .map(str::trim)
-            .collect::<Vec<_>>()
-            .join(" ");
-        let held = extra(cell);
-        if !held.is_empty() {
-            if !content.is_empty() {
-                content.push(' ');
-            }
-            content.push_str(&held);
-        }
-        grid[r][c] = content;
+        grid[r][c] = pipe_cell(cell, &extra);
         if cell.column_header && header_row.is_none() {
             header_row = Some(r);
         }
@@ -942,7 +934,7 @@ pub(crate) fn pipe_table_with(
     // marks none still gets an empty header row, so it parses as a table.
     let header = header_row;
 
-    let width: Vec<usize> = (0..cols)
+    let mut width: Vec<usize> = (0..cols)
         .map(|c| {
             // Every row takes part in the width, header included: a wide
             // heading must not push its column's text off the padding.
@@ -953,12 +945,22 @@ pub(crate) fn pipe_table_with(
                 .max(1)
         })
         .collect();
+    // The padding only lines the source up. A column one cell makes a million
+    // characters wide would write that many spaces into every other row.
+    if width.iter().sum::<usize>().saturating_mul(rows) > MAX_PADDED_CHARS {
+        width.fill(1);
+    }
 
     let mut out = String::new();
     let push_row = |out: &mut String, cells: &[String]| {
         out.push('|');
         for (c, cell) in cells.iter().enumerate() {
-            out.push_str(&format!(" {:width$} |", cell, width = width[c]));
+            // Padded by hand: a format width stops at 65,535 and panics past it.
+            out.push(' ');
+            out.push_str(cell);
+            let padding = width[c].saturating_sub(cell.chars().count());
+            out.extend(std::iter::repeat_n(' ', padding));
+            out.push_str(" |");
         }
         out.push('\n');
     };
@@ -976,6 +978,60 @@ pub(crate) fn pipe_table_with(
         push_row(&mut out, &grid[row]);
     }
     Some(out.trim_end().to_string())
+}
+
+/// Most slots a writer lays a table out on a full grid for.
+pub(crate) const MAX_DENSE_SLOTS: usize = 10_000_000;
+
+/// Most characters a Markdown table is padded to.
+const MAX_PADDED_CHARS: usize = 16 * 1024 * 1024;
+
+/// One cell's words as a pipe table holds them, and whatever else it holds.
+fn pipe_cell(
+    cell: &pdfextractor_core::TableCell,
+    extra: impl Fn(&pdfextractor_core::TableCell) -> String,
+) -> String {
+    let mut content = cell
+        .text
+        .replace('|', "\\|")
+        .lines()
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let held = extra(cell);
+    if !held.is_empty() {
+        if !content.is_empty() {
+            content.push(' ');
+        }
+        content.push_str(&held);
+    }
+    content
+}
+
+/// A table too sparse to lay out: each row's cells in column order, unpadded, with
+/// no slot written for a cell the row does not have.
+fn sparse_table(
+    table: &TableItem,
+    extra: impl Fn(&pdfextractor_core::TableCell) -> String,
+) -> String {
+    let mut cells: Vec<_> = table.data.table_cells.iter().collect();
+    cells.sort_by_key(|cell| (cell.start_row_offset_idx, cell.start_col_offset_idx));
+    let mut out = String::new();
+    for row in cells.chunk_by(|a, b| a.start_row_offset_idx == b.start_row_offset_idx) {
+        out.push('|');
+        for cell in row {
+            out.push(' ');
+            out.push_str(&pipe_cell(cell, &extra));
+            out.push_str(" |");
+        }
+        out.push('\n');
+        if out.lines().take(2).count() == 1 {
+            out.push('|');
+            out.push_str(&" - |".repeat(row.len()));
+            out.push('\n');
+        }
+    }
+    out.trim_end().to_string()
 }
 
 /// A text as a paragraph of Markdown: one line, so a stray newline in the
@@ -1087,6 +1143,53 @@ pub(crate) fn is_bullet_glyph(marker: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn table_of(cells: &[(usize, usize, &str)], num_rows: usize, num_cols: usize) -> TableItem {
+        let cells: Vec<serde_json::Value> = cells
+            .iter()
+            .map(|(row, col, text)| {
+                serde_json::json!({
+                    "text": text, "row_span": 1, "col_span": 1,
+                    "start_row_offset_idx": row, "end_row_offset_idx": row + 1,
+                    "start_col_offset_idx": col, "end_col_offset_idx": col + 1,
+                    "column_header": *row == 0, "row_header": false, "row_section": false
+                })
+            })
+            .collect();
+        serde_json::from_value(serde_json::json!({
+            "self_ref": "#/tables/0", "parent": {"$ref": "#/body"}, "children": [],
+            "content_layer": "body", "label": "table", "prov": [], "captions": [],
+            "references": [], "footnotes": [],
+            "data": {"num_rows": num_rows, "num_cols": num_cols, "table_cells": cells}
+        }))
+        .expect("a table")
+    }
+
+    /// A format width stops at 65,535 and panics past it; a cell does not.
+    #[test]
+    fn a_cell_longer_than_a_format_width_is_written() {
+        let long = "x".repeat(70_000);
+        let table = table_of(&[(0, 0, "h"), (1, 0, &long), (2, 0, "y")], 3, 1);
+        let text = pipe_table_with(&table, |_| String::new()).expect("a table");
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 4);
+        assert!(lines[2].contains(&long));
+        assert_eq!(
+            lines[3].chars().count(),
+            70_000 + 4,
+            "a short table is padded"
+        );
+    }
+
+    /// Two hundred thousand short rows and one long one are forty thousand million
+    /// slots and four hundred thousand cells: the cells are what is written.
+    #[test]
+    fn a_ragged_table_is_written_without_its_empty_slots() {
+        let cells = [(0, 0, "h"), (1, 0, "a|b"), (199_999, 199_999, "last")];
+        let table = table_of(&cells, 200_000, 200_000);
+        let text = pipe_table_with(&table, |_| String::new()).expect("a table");
+        assert_eq!(text, "| h |\n| - |\n| a\\|b |\n| last |");
+    }
 
     /// A link the document states is written only when it leads to another
     /// document: script and data schemes leave the text plain, in either case

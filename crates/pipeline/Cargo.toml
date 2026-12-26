@@ -34,6 +34,7 @@ pdfextractor-md-exporter = { path = "../md-exporter" }
 pdfextractor-ocr-engine = { path = "../ocr-engine", default-features = false }
 
 [dev-dependencies]
+zip.workspace = true
 # The comparison is the ratchet's own code: the test at the foot of `lib.rs`
 # builds `irs_f1040` with the wide-widget claim and without it, and holds both
 # readings to the reference, so the note's claim about the cut cannot be a hand

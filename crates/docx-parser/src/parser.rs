@@ -45,6 +45,10 @@ use quick_xml::XmlVersion;
 use std::collections::HashMap;
 use std::io::Cursor;
 
+/// Most grid columns one cell may span, or one row may skip. Word draws at most
+/// sixty-three.
+const MAX_SPAN: usize = 1024;
+
 /// English Metric Units per point (914400 EMU per inch, 72 points per inch).
 const EMU_PER_POINT: f64 = 12700.0;
 /// Twentieths of a point per point (twips).
@@ -1994,7 +1998,8 @@ impl<'a> Extractor<'a> {
                 // in WordprocessingML.
                 let columns = attr_local(e, b"val")
                     .and_then(|v| v.parse::<usize>().ok())
-                    .unwrap_or(1);
+                    .unwrap_or(1)
+                    .min(MAX_SPAN);
                 if let Some(row) = self.current_row_mut() {
                     if name == b"gridBefore" {
                         row.grid_before = columns;
@@ -2008,7 +2013,7 @@ impl<'a> Extractor<'a> {
                     if let Some(columns) =
                         attr_local(e, b"val").and_then(|v| v.parse::<usize>().ok())
                     {
-                        cell.col_span = columns.max(1);
+                        cell.col_span = columns.clamp(1, MAX_SPAN);
                     }
                 }
             }
@@ -2313,7 +2318,12 @@ impl<'a> Extractor<'a> {
                 .entry((size * 2.0).round() as u32)
                 .or_default() += chars;
         }
-        let Some((body, _)) = chars_by_size.iter().max_by_key(|(_, chars)| **chars) else {
+        // On a tie the smaller size is the body, so the answer is the document's and
+        // not the hash map's order.
+        let Some((body, _)) = chars_by_size
+            .iter()
+            .max_by_key(|(size, chars)| (**chars, std::cmp::Reverse(**size)))
+        else {
             return;
         };
         let body = *body as f64 / 2.0;
@@ -2344,7 +2354,7 @@ impl<'a> Extractor<'a> {
         let size_pt = self
             .para_size_chars
             .iter()
-            .max_by_key(|(_, chars)| **chars)
+            .max_by_key(|(half_points, chars)| (**chars, **half_points))
             .map(|(half_points, _)| *half_points as f64 / 2.0);
         let mark = self.items.len();
         self.para_runs = 0;

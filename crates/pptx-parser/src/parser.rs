@@ -1786,7 +1786,12 @@ fn span(value: Option<&str>) -> usize {
         .and_then(|value| value.parse::<usize>().ok())
         .filter(|value| *value > 0)
         .unwrap_or(1)
+        .min(MAX_SPAN)
 }
+
+/// Most columns or rows one cell of a slide's table may span. PowerPoint draws at
+/// most seventy-five of either.
+const MAX_SPAN: usize = 1024;
 
 fn truthy(value: &str) -> bool {
     matches!(value, "1") || value.eq_ignore_ascii_case("true")

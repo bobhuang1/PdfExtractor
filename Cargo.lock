@@ -3604,6 +3604,7 @@ dependencies = [
  "pdfextractor-limits",
  "pdfextractor-picture-formats",
  "quick-xml",
+ "tracing",
  "zip",
 ]
 
@@ -3687,6 +3688,7 @@ dependencies = [
  "pdfextractor-xlsx-parser",
  "serde_json",
  "tracing",
+ "zip",
 ]
 
 [[package]]

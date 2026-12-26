@@ -602,8 +602,13 @@ pub fn parse_type1_encoding(data: &[u8]) -> HashMap<u8, String> {
     map
 }
 
+/// Most codes the ranges of one `/ToUnicode` map may name between them: sixteen
+/// times a two-byte font's whole code space.
+const MAX_RANGED_CODES: usize = 1 << 20;
+
 /// Parse a `/ToUnicode` CMap stream into a code -> text map.
 pub fn parse_to_unicode(data: &[u8]) -> HashMap<u32, String> {
+    let mut ranged = 0usize;
     let mut map = HashMap::new();
     let tokens = cmap_tokens(data);
 
@@ -651,14 +656,19 @@ pub fn parse_to_unicode(data: &[u8]) -> HashMap<u32, String> {
                                             map.insert(code, text);
                                         }
                                     }
-                                    code += 1;
+                                    code = code.wrapping_add(1);
                                     j += 1;
                                 }
                                 i = j;
                             } else if let Some(dst) = hex_token(&tokens[i + 2]) {
                                 // A single destination, incremented per code.
                                 let base = utf16be(&dst);
-                                if !base.is_empty() {
+                                // The ranges of one map cover its codes once; a map
+                                // that names the same range over and over is read as
+                                // far as a font could need and no further.
+                                let codes = (hi - lo + 1) as usize;
+                                if !base.is_empty() && ranged + codes <= MAX_RANGED_CODES {
+                                    ranged += codes;
                                     for k in 0..=(hi - lo) {
                                         map.insert(lo + k, increment_last(&base, k));
                                     }

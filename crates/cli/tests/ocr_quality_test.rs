@@ -1980,6 +1980,10 @@ fn a_lost_scanline_costs_a_character_and_no_pass_brings_it_back() {
 /// line per row, which used to give five items for nine lines, two of them
 /// holding a left line and the right line beside it.
 #[test]
+#[cfg_attr(
+    not(feature = "ocr"),
+    ignore = "reads text by OCR: needs the `ocr` feature (Tesseract)"
+)]
 fn a_scanned_two_column_page_is_read_as_whole_lines() {
     let source = repository_root().join("test-data/photos/10_columns.png");
     let scratch = Scratch::new("columns");

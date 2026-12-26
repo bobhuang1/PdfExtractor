@@ -22,6 +22,14 @@ const EMU_PER_POINT: f64 = 12_700.0;
 /// A repeated row or cell above this is filler, not content.
 const MAX_REPEAT: usize = 1024;
 
+/// Most cells one table may hold once its repeats are written out: two repeats of a
+/// thousand are a million cells from one line of the file.
+const MAX_TABLE_CELLS: usize = 1_000_000;
+
+/// Most spaces one `text:s` stands for. The count is the file's, and writing it out
+/// is the one place a few bytes of it become as many characters as it likes.
+const MAX_SPACES: usize = 100;
+
 /// A parsed presentation.
 #[derive(Debug, Clone)]
 pub struct OdpDocument {
@@ -681,7 +689,7 @@ fn inline_text(node: &Node, out: &mut String) {
                     continue;
                 };
                 match child.name.as_str() {
-                    "s" => out.push_str(&" ".repeat(count(child, "c"))),
+                    "s" => out.push_str(&" ".repeat(count(child, "c").min(MAX_SPACES))),
                     "tab" => out.push('\t'),
                     "line-break" => out.push('\n'),
                     "image" | "frame" | "note" | "annotation" => {}
@@ -922,7 +930,7 @@ fn picture(node: &Node, bbox: [f64; 4], media: &HashMap<String, Vec<u8>>) -> Opt
 fn parse_table(node: &Node) -> Table {
     let mut rows = Vec::new();
     let mut declared_cols = 0usize;
-    collect_rows(node, &mut rows, &mut declared_cols);
+    collect_rows(node, &mut rows, &mut declared_cols, &mut 0);
 
     let placed = rows
         .iter()
@@ -938,16 +946,29 @@ fn parse_table(node: &Node) -> Table {
     }
 }
 
-fn collect_rows(node: &Node, rows: &mut Vec<Vec<TableCell>>, declared_cols: &mut usize) {
+fn collect_rows(
+    node: &Node,
+    rows: &mut Vec<Vec<TableCell>>,
+    declared_cols: &mut usize,
+    held: &mut usize,
+) {
     for child in &node.children {
         match child.name.as_str() {
-            "table-header-rows" | "table-rows" => collect_rows(child, rows, declared_cols),
+            "table-header-rows" | "table-rows" => collect_rows(child, rows, declared_cols, held),
             "table-row" => {
                 let repeat = count(child, "number-rows-repeated").min(MAX_REPEAT);
                 for _ in 0..repeat {
                     // Each copy is a row of its own, so its cells carry the
                     // index a reader gives that row.
-                    rows.push(parse_row(child, rows.len()));
+                    let row = parse_row(child, rows.len());
+                    *held = held.saturating_add(row.len());
+                    if *held > MAX_TABLE_CELLS {
+                        tracing::warn!(
+                            "a slide's table repeats past {MAX_TABLE_CELLS} cells; the rest is not read"
+                        );
+                        return;
+                    }
+                    rows.push(row);
                 }
             }
             "table-column" => {
@@ -965,8 +986,8 @@ fn parse_row(node: &Node, row: usize) -> Vec<TableCell> {
     for child in &node.children {
         match child.name.as_str() {
             "table-cell" => {
-                let col_span = count(child, "number-columns-spanned");
-                let row_span = count(child, "number-rows-spanned");
+                let col_span = count(child, "number-columns-spanned").min(MAX_REPEAT);
+                let row_span = count(child, "number-rows-spanned").min(MAX_REPEAT);
                 let repeat = count(child, "number-columns-repeated").min(MAX_REPEAT);
                 let text = cell_text(child);
                 for _ in 0..repeat {

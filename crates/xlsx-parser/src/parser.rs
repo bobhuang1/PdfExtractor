@@ -187,7 +187,7 @@ impl XlsxDocument {
             sheets.push(Sheet {
                 name: name.clone(),
                 hidden: !sheet.state.eq_ignore_ascii_case("visible"),
-                tables: raw_sheets[index].tables(),
+                tables: raw_sheets[index].tables(&guard)?,
                 pictures: drawing.pictures,
                 charts: drawing.charts,
             });
@@ -1176,12 +1176,6 @@ struct Merge {
     max_col: usize,
 }
 
-impl Merge {
-    fn contains(&self, row: usize, col: usize) -> bool {
-        (self.min_row..=self.max_row).contains(&row) && (self.min_col..=self.max_col).contains(&col)
-    }
-}
-
 /// What a worksheet part held before it was cut into tables.
 #[derive(Debug, Default)]
 struct RawSheet {
@@ -1203,13 +1197,20 @@ impl RawSheet {
     /// is four-directional and has no tolerance for gaps — the reading Docling
     /// uses by default — so one empty row between two blocks leaves them two
     /// tables.
-    fn tables(&self) -> Vec<SheetTable> {
+    fn tables(&self, guard: &limits::Guard<'_>) -> Result<Vec<SheetTable>> {
         let mut content: HashSet<(usize, usize)> = self.cells.keys().copied().collect();
-        for merge in &self.merges {
+        let merges = self.bounded_merges();
+        // The slots a merge covers, its own corner aside: they are no cell.
+        let mut covered: HashSet<(usize, usize)> = HashSet::new();
+        for merge in &merges {
             for row in merge.min_row..=merge.max_row {
                 for col in merge.min_col..=merge.max_col {
                     content.insert((row, col));
+                    if (row, col) != (merge.min_row, merge.min_col) {
+                        covered.insert((row, col));
+                    }
                 }
+                guard.check_flow_blocks(content.len())?;
             }
         }
 
@@ -1222,9 +1223,37 @@ impl RawSheet {
                 continue;
             }
             let (min_row, min_col, max_row, max_col) = self.region(start, &content, &mut seen);
-            tables.push(self.table(min_row, min_col, max_row, max_col));
+            tables.push(self.table(
+                (min_row, min_col),
+                (max_row, max_col),
+                &merges,
+                &covered,
+                guard,
+            )?);
         }
-        tables
+        Ok(tables)
+    }
+
+    /// The sheet's merges, one of enormous extent cut to the part of the sheet that
+    /// is used: a merge down a whole column is a million slots of which the sheet
+    /// may fill ten.
+    fn bounded_merges(&self) -> Vec<Merge> {
+        const LARGE: usize = 100_000;
+        let last_row = self.cells.keys().map(|(row, _)| *row).max().unwrap_or(0);
+        let last_col = self.cells.keys().map(|(_, col)| *col).max().unwrap_or(0);
+        self.merges
+            .iter()
+            .map(|merge| {
+                let rows = (merge.max_row - merge.min_row).saturating_add(1);
+                let cols = (merge.max_col - merge.min_col).saturating_add(1);
+                let mut bounded = *merge;
+                if rows.saturating_mul(cols) > LARGE {
+                    bounded.max_row = merge.max_row.min(last_row.max(merge.min_row));
+                    bounded.max_col = merge.max_col.min(last_col.max(merge.min_col));
+                }
+                bounded
+            })
+            .collect()
     }
 
     /// The bounding box of the content connected to `start`, marking every cell
@@ -1261,9 +1290,16 @@ impl RawSheet {
 
     /// Lay the region out on its grid: every slot of the bounding box is a
     /// cell except the slots a merge covers, which its spanning cell holds.
-    fn table(&self, min_row: usize, min_col: usize, max_row: usize, max_col: usize) -> SheetTable {
+    fn table(
+        &self,
+        (min_row, min_col): (usize, usize),
+        (max_row, max_col): (usize, usize),
+        merges: &[Merge],
+        covered: &HashSet<(usize, usize)>,
+        guard: &limits::Guard<'_>,
+    ) -> Result<SheetTable> {
         let mut anchors: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
-        for merge in &self.merges {
+        for merge in merges {
             anchors.entry((merge.min_row, merge.min_col)).or_insert((
                 merge.max_row - merge.min_row + 1,
                 merge.max_col - merge.min_col + 1,
@@ -1271,10 +1307,10 @@ impl RawSheet {
         }
         let mut cells = Vec::new();
         for row in min_row..=max_row {
+            // The gaps a region encloses are cells too.
+            guard.check_flow_blocks(cells.len())?;
             for col in min_col..=max_col {
-                if self.merges.iter().any(|merge| {
-                    merge.contains(row, col) && (row, col) != (merge.min_row, merge.min_col)
-                }) {
+                if covered.contains(&(row, col)) {
                     continue;
                 }
                 let (row_span, col_span) = anchors.get(&(row, col)).copied().unwrap_or((1, 1));
@@ -1287,12 +1323,12 @@ impl RawSheet {
                 });
             }
         }
-        SheetTable {
+        Ok(SheetTable {
             anchor: (min_col, min_row),
             num_rows: max_row - min_row + 1,
             num_cols: max_col - min_col + 1,
             cells,
-        }
+        })
     }
 }
 
@@ -1614,6 +1650,10 @@ fn iso_date_to_text(raw: &str) -> String {
 
 // --- references -----------------------------------------------------------
 
+/// The rows and columns an Excel sheet has: a reference past them names no cell.
+const MAX_ROWS: usize = 1_048_576;
+const MAX_COLUMNS: usize = 16_384;
+
 /// Parse an A1 reference: `B5` is row 4, column 1 (both 0-based).
 fn parse_reference(text: &str) -> Option<(usize, usize)> {
     let mut col = 0usize;
@@ -1623,19 +1663,23 @@ fn parse_reference(text: &str) -> Option<(usize, usize)> {
     for c in text.chars() {
         match c {
             'A'..='Z' | 'a'..='z' if !digits => {
-                col = col * 26 + (c.to_ascii_uppercase() as usize - 'A' as usize + 1);
+                col = col
+                    .saturating_mul(26)
+                    .saturating_add(c.to_ascii_uppercase() as usize - 'A' as usize + 1);
                 letters += 1;
             }
             '0'..='9' => {
                 digits = true;
-                row = row * 10 + (c as usize - '0' as usize);
+                row = row
+                    .saturating_mul(10)
+                    .saturating_add(c as usize - '0' as usize);
             }
             // A `$` (an absolute reference) names the same cell.
             '$' => {}
             _ => return None,
         }
     }
-    if letters == 0 || row == 0 {
+    if letters == 0 || row == 0 || row > MAX_ROWS || col > MAX_COLUMNS {
         return None;
     }
     Some((row - 1, col - 1))

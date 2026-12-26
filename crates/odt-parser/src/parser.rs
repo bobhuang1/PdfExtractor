@@ -35,6 +35,14 @@ const DEFAULT_PAGE_HEIGHT: f64 = 841.89;
 /// writes a sheet's remaining rows and columns as one repeated cell.
 const MAX_REPEAT: usize = 1024;
 
+/// Most cells one table may hold once its repeats are written out: two repeats of a
+/// thousand are a million cells from one line of the file.
+const MAX_TABLE_CELLS: usize = 1_000_000;
+
+/// Most spaces one `text:s` stands for. The count is the file's, and writing it out
+/// is the one place a few bytes of it become as many characters as it likes.
+const MAX_SPACES: usize = 100;
+
 /// One block of document content, in document order.
 #[derive(Debug, Clone)]
 pub enum OdtItem {
@@ -592,7 +600,9 @@ impl Walker<'_> {
                 Tok::Text(text) | Tok::CData(text) => inline.text.push_str(&text),
                 Tok::Start { name, attrs } => match name.as_str() {
                     "s" => {
-                        inline.text.push_str(&" ".repeat(count(&attrs, "c")));
+                        inline
+                            .text
+                            .push_str(&" ".repeat(count(&attrs, "c").min(MAX_SPACES)));
                         depth += 1;
                     }
                     "tab" => {
@@ -619,7 +629,9 @@ impl Walker<'_> {
                     _ => depth += 1,
                 },
                 Tok::Empty { name, attrs } => match name.as_str() {
-                    "s" => inline.text.push_str(&" ".repeat(count(&attrs, "c"))),
+                    "s" => inline
+                        .text
+                        .push_str(&" ".repeat(count(&attrs, "c").min(MAX_SPACES))),
                     "tab" => inline.text.push('\t'),
                     "line-break" => inline.text.push('\n'),
                     "a" => {
@@ -799,7 +811,7 @@ impl Walker<'_> {
                         depth += 1;
                     }
                     "s" => {
-                        text.push_str(&" ".repeat(count(&attrs, "c")));
+                        text.push_str(&" ".repeat(count(&attrs, "c").min(MAX_SPACES)));
                         depth += 1;
                     }
                     "tab" => {
@@ -813,7 +825,7 @@ impl Walker<'_> {
                     _ => depth += 1,
                 },
                 Tok::Empty { name, attrs } => match name.as_str() {
-                    "s" => text.push_str(&" ".repeat(count(&attrs, "c"))),
+                    "s" => text.push_str(&" ".repeat(count(&attrs, "c").min(MAX_SPACES))),
                     "tab" => text.push('\t'),
                     "line-break" => text.push('\n'),
                     _ => {}
@@ -844,6 +856,7 @@ impl Walker<'_> {
     fn table(&mut self) -> Result<OdtTable> {
         let mut rows: Vec<Vec<OdtCell>> = Vec::new();
         let mut declared_cols = 0usize;
+        let mut held = 0usize;
         let mut header_row = false;
         let mut depth = 0usize;
         loop {
@@ -856,16 +869,20 @@ impl Walker<'_> {
                     "table-row" => {
                         let repeat = count(&attrs, "number-rows-repeated").min(MAX_REPEAT);
                         let row = self.row(header_row)?;
+                        held = held.saturating_add(row.len().saturating_mul(repeat));
+                        if held > MAX_TABLE_CELLS {
+                            anyhow::bail!("a table of more than {MAX_TABLE_CELLS} cells");
+                        }
                         push_rows(&mut rows, row, repeat);
                     }
                     "table-column" => {
-                        declared_cols += count(&attrs, "number-columns-repeated");
+                        declared_cols += count(&attrs, "number-columns-repeated").min(MAX_REPEAT);
                     }
                     _ => depth += 1,
                 },
                 Tok::Empty { name, attrs } => {
                     if name == "table-column" {
-                        declared_cols += count(&attrs, "number-columns-repeated");
+                        declared_cols += count(&attrs, "number-columns-repeated").min(MAX_REPEAT);
                     }
                 }
                 Tok::End { name } => {
@@ -919,8 +936,8 @@ impl Walker<'_> {
             match self.pull.next()? {
                 Tok::Start { name, attrs } => match name.as_str() {
                     "table-cell" => {
-                        let col_span = count(&attrs, "number-columns-spanned");
-                        let row_span = count(&attrs, "number-rows-spanned");
+                        let col_span = count(&attrs, "number-columns-spanned").min(MAX_REPEAT);
+                        let row_span = count(&attrs, "number-rows-spanned").min(MAX_REPEAT);
                         let repeat = count(&attrs, "number-columns-repeated").min(MAX_REPEAT);
                         let cell = self.cell(col, col_span, row_span, false, header)?;
                         let empty = cell_is_empty(&cell);
@@ -964,8 +981,8 @@ impl Walker<'_> {
                 },
                 Tok::Empty { name, attrs } => match name.as_str() {
                     "table-cell" => {
-                        let col_span = count(&attrs, "number-columns-spanned");
-                        let row_span = count(&attrs, "number-rows-spanned");
+                        let col_span = count(&attrs, "number-columns-spanned").min(MAX_REPEAT);
+                        let row_span = count(&attrs, "number-rows-spanned").min(MAX_REPEAT);
                         let repeat = count(&attrs, "number-columns-repeated").min(MAX_REPEAT);
                         for _ in 0..repeat {
                             cells.push(OdtCell {

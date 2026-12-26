@@ -46,6 +46,13 @@ mod chart;
 /// Calc writes the rest of a sheet as one repeated empty cell or row.
 const MAX_REPEAT: usize = 1024;
 
+/// The columns a Calc sheet has: no cell spans more.
+const MAX_COLUMNS: usize = 16_384;
+
+/// Most spaces one `text:s` stands for. The count is the file's, and writing it out
+/// is the one place a few bytes of it become as many characters as it likes.
+const MAX_SPACES: usize = 100;
+
 /// A picture or chart frame is placed in cells: one cell is Calc's default
 /// 64-pixel column by 20-pixel row, the same grid the XLSX reader places a
 /// drawing on. A frame states its size and offset in inches.
@@ -258,8 +265,14 @@ fn read_sheet(
                 }
                 for copy in 0..repeat {
                     for cell in &cells {
+                        // What the merge covers is priced before it is written down.
+                        let slots = cell.row_span.saturating_mul(cell.col_span);
+                        guard.check_flow_blocks(covered.len().saturating_add(slots))?;
                         place(&mut grid, &mut covered, row + copy, cell);
                     }
+                    // A few repeated rows of repeated or merged cells are millions of
+                    // slots, so what the sheet holds is priced as it grows.
+                    guard.check_flow_blocks(grid.len().saturating_add(covered.len()))?;
                     for frame in &row_frames {
                         let mut frame = frame.clone();
                         frame.row += copy;
@@ -290,7 +303,7 @@ fn read_sheet(
         Sheet {
             name,
             hidden,
-            tables: tables(&grid, &covered),
+            tables: tables(&grid, &covered, guard)?,
             pictures: Vec::new(),
             charts: Vec::new(),
         },
@@ -469,8 +482,8 @@ fn read_row(
         match pull.next()? {
             Tok::Start { name, attrs } => match name.as_str() {
                 "table-cell" => {
-                    let row_span = count(&attrs, "number-rows-spanned");
-                    let col_span = count(&attrs, "number-columns-spanned");
+                    let row_span = count(&attrs, "number-rows-spanned").min(MAX_REPEAT);
+                    let col_span = count(&attrs, "number-columns-spanned").min(MAX_COLUMNS);
                     let repeat = count(&attrs, "number-columns-repeated");
                     let mut cell_frames = Vec::new();
                     let mut cell_annotations = Vec::new();
@@ -521,8 +534,8 @@ fn read_row(
             },
             Tok::Empty { name, attrs } => match name.as_str() {
                 "table-cell" => {
-                    let row_span = count(&attrs, "number-rows-spanned");
-                    let col_span = count(&attrs, "number-columns-spanned");
+                    let row_span = count(&attrs, "number-rows-spanned").min(MAX_REPEAT);
+                    let col_span = count(&attrs, "number-columns-spanned").min(MAX_COLUMNS);
                     let repeat = count(&attrs, "number-columns-repeated");
                     // A cell written with no paragraphs still states its value
                     // in its attributes; only a cell with neither is a slot
@@ -585,7 +598,7 @@ fn read_cell(
                     let text = read_inline(pull)?;
                     paragraphs.push(text);
                 }
-                "s" => loose.push_str(&" ".repeat(count(&attrs, "c"))),
+                "s" => loose.push_str(&" ".repeat(count(&attrs, "c").min(MAX_SPACES))),
                 "tab" => loose.push('\t'),
                 "line-break" => loose.push('\n'),
                 // A cell's comment is not its text: it is read as the remark
@@ -607,7 +620,7 @@ fn read_cell(
                 _ => {}
             },
             Tok::Empty { name, attrs } => match name.as_str() {
-                "s" => loose.push_str(&" ".repeat(count(&attrs, "c"))),
+                "s" => loose.push_str(&" ".repeat(count(&attrs, "c").min(MAX_SPACES))),
                 "tab" => loose.push('\t'),
                 "line-break" => loose.push('\n'),
                 _ => {}
@@ -801,7 +814,7 @@ fn read_inline(pull: &mut Pull<'_>) -> Result<String> {
             Tok::Text(chunk) | Tok::CData(chunk) => text.push_str(&chunk),
             Tok::Start { name, attrs } => match name.as_str() {
                 "s" => {
-                    text.push_str(&" ".repeat(count(&attrs, "c")));
+                    text.push_str(&" ".repeat(count(&attrs, "c").min(MAX_SPACES)));
                     depth += 1;
                 }
                 "tab" => {
@@ -817,7 +830,7 @@ fn read_inline(pull: &mut Pull<'_>) -> Result<String> {
                 _ => depth += 1,
             },
             Tok::Empty { name, attrs } => match name.as_str() {
-                "s" => text.push_str(&" ".repeat(count(&attrs, "c"))),
+                "s" => text.push_str(&" ".repeat(count(&attrs, "c").min(MAX_SPACES))),
                 "tab" => text.push('\t'),
                 "line-break" => text.push('\n'),
                 _ => {}
@@ -844,7 +857,8 @@ fn read_inline(pull: &mut Pull<'_>) -> Result<String> {
 fn tables(
     grid: &HashMap<(usize, usize), Cell>,
     covered: &HashSet<(usize, usize)>,
-) -> Vec<SheetTable> {
+    guard: &limits::Guard<'_>,
+) -> Result<Vec<SheetTable>> {
     let mut content: HashSet<(usize, usize)> = grid.keys().copied().collect();
     content.extend(covered.iter().copied());
 
@@ -857,9 +871,10 @@ fn tables(
             continue;
         }
         let (min_row, min_col, max_row, max_col) = region(start, &content, &mut seen);
-        tables.push(table_of(grid, covered, min_row, min_col, max_row, max_col));
+        let table = table_of(grid, covered, min_row, min_col, max_row, max_col, guard)?;
+        tables.push(table);
     }
-    tables
+    Ok(tables)
 }
 
 /// The bounding box of the content connected to `start`, marking every cell of
@@ -901,9 +916,13 @@ fn table_of(
     min_col: usize,
     max_row: usize,
     max_col: usize,
-) -> SheetTable {
+    guard: &limits::Guard<'_>,
+) -> Result<SheetTable> {
     let mut cells = Vec::new();
     for row in min_row..=max_row {
+        // The gaps a region encloses are cells too, and it can enclose far more of
+        // them than it has content.
+        guard.check_flow_blocks(cells.len())?;
         // A row ends at its last cell: the empty slots after it are the grid's
         // padding, which Docling does not report as cells. An empty slot with a
         // cell after it stays, because the sheet drew a gap there, and a slot a
@@ -931,12 +950,12 @@ fn table_of(
             });
         }
     }
-    SheetTable {
+    Ok(SheetTable {
         anchor: (min_col, min_row),
         num_rows: max_row - min_row + 1,
         num_cols: max_col - min_col + 1,
         cells,
-    }
+    })
 }
 
 /// One XML token, with local names: `table:table-cell` is a `table-cell` and

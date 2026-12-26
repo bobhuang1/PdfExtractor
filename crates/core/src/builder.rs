@@ -1076,9 +1076,6 @@ impl DocumentBuilder {
     }
 }
 
-/// A table's cells placed on its grid, ready for the document.
-///
-/// Shared by the table list and by a chart's metadata: a chart's plotted
 /// A rectangular table's rows placed on its grid: one cell per slot, the first
 /// row a header and the first column a row label, unless a reader placed spans
 /// explicitly.
@@ -1108,22 +1105,49 @@ fn grid_from_rows(rows: &[Vec<String>]) -> GridTable {
     }
 }
 
+/// Most slots a table's grid is described with. A sheet of ten thousand rows and a
+/// thousand columns fits; a span that claims four thousand million does not.
+const MAX_GRID_SLOTS: usize = 10_000_000;
+
+/// A table's cells placed on its grid, ready for the document.
+///
+/// Shared by the table list and by a chart's metadata: a chart's plotted
 /// numbers are a table too, and the two must place their cells the same way.
+///
+/// A span and a declared column count are the file's claims, and every writer
+/// downstream sizes something by them. A grid past [`MAX_GRID_SLOTS`] is cut to
+/// the slots its cells start in, and no span leaves the grid it is part of; a
+/// table within the limit is described exactly as its reader read it.
 fn table_data(table: &GridTable) -> TableData {
+    let (mut num_rows, mut num_cols) = (table.num_rows, table.num_cols);
+    let oversized = num_rows.saturating_mul(num_cols) > MAX_GRID_SLOTS;
+    if oversized {
+        let used = |last: Option<usize>| last.map_or(0, |last| last.saturating_add(1));
+        num_rows = num_rows.min(used(table.cells.iter().map(|cell| cell.start_row).max()));
+        num_cols = num_cols.min(used(table.cells.iter().map(|cell| cell.start_col).max()));
+    }
+    let end = |start: usize, span: usize, edge: usize| {
+        let end = start.saturating_add(span.max(1));
+        if oversized {
+            end.min(edge.max(start.saturating_add(1)))
+        } else {
+            end.min(start.saturating_add(MAX_GRID_SLOTS))
+        }
+    };
     let cells = table
         .cells
         .iter()
         .map(|cell| {
-            let row_span = cell.row_span.max(1);
-            let col_span = cell.col_span.max(1);
+            let end_row = end(cell.start_row, cell.row_span, num_rows);
+            let end_col = end(cell.start_col, cell.col_span, num_cols);
             TableCell {
                 text: cell.text.clone(),
                 start_row_offset_idx: cell.start_row,
-                end_row_offset_idx: cell.start_row + row_span,
+                end_row_offset_idx: end_row,
                 start_col_offset_idx: cell.start_col,
-                end_col_offset_idx: cell.start_col + col_span,
-                row_span: row_span as i32,
-                col_span: col_span as i32,
+                end_col_offset_idx: end_col,
+                row_span: (end_row - cell.start_row) as i32,
+                col_span: (end_col - cell.start_col) as i32,
                 column_header: cell.column_header,
                 row_header: cell.row_header,
                 row_section: false,
@@ -1133,8 +1157,8 @@ fn table_data(table: &GridTable) -> TableData {
         })
         .collect();
     TableData {
-        num_rows: table.num_rows,
-        num_cols: table.num_cols,
+        num_rows,
+        num_cols,
         orientation: None,
         table_cells: cells,
     }

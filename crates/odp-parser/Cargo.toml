@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+tracing.workspace = true
 # An ODP is an OpenDocument ZIP package: content.xml holds the slides and
 # styles.xml holds the page layouts their size comes from.
 zip.workspace = true
