@@ -926,6 +926,9 @@ fn run() -> anyhow::Result<()> {
         }));
     }
 
+    // Documents converted side by side hold no more input between them than one
+    // document may on its own; the rest wait their turn.
+    let admission = pdfextractor_limits::workers::Admission::new(limits.max_input_bytes);
     let done = AtomicUsize::new(0);
     // Reporting is serialised so the stream stays ordered. A consumer reads
     // `done` as a count of finished documents, and a bar built from it must not
@@ -937,6 +940,9 @@ fn run() -> anyhow::Result<()> {
             .par_iter()
             .zip(outputs.par_iter())
             .map(|(path, output)| {
+                let bytes = std::fs::metadata(path).map_or(0, |file| file.len());
+                let _held = admission.enter(bytes);
+                let _core = pdfextractor_limits::workers::Cores::take(1);
                 let result = convert_one(path, output, &args, &formats, &chunks, &limits);
                 // Each document is reported the moment it finishes rather than
                 // being collected and printed at the end: that is what makes the

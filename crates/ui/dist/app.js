@@ -143,6 +143,11 @@ function whole(value, fallback) {
 // refused rather than rounded into a budget nobody asked for. An empty box is
 // the CLI's own default, which `whole` reads it as.
 function countProblem(box, label) {
+  // A number box holding something that is no number, like `1e`, says its value is
+  // empty; only its validity tells that from a box left alone.
+  if (box.validity && box.validity.badInput) {
+    return `The ${label} must be a whole number.`;
+  }
   const raw = String(box.value).trim();
   if (raw === "") return null;
   const n = Number(raw);

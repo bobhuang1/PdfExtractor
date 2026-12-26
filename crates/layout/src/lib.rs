@@ -384,32 +384,27 @@ fn to_rows(spans: &[Span]) -> Vec<Row> {
             )
     });
 
-    let mut rows: Vec<Vec<&Span>> = Vec::new();
+    // Each row with the band it covers so far, so a long row is not measured again
+    // for every span that joins it. A row's spans all share one direction.
+    let mut rows: Vec<(Vec<&Span>, f64, f64)> = Vec::new();
     for span in ordered {
-        let joined = rows.last_mut().is_some_and(|row| {
-            let top = row.iter().map(|s| s.bbox[1]).fold(f64::INFINITY, f64::min);
-            let bottom = row
-                .iter()
-                .map(|s| s.bbox[3])
-                .fold(f64::NEG_INFINITY, f64::max);
+        if let Some((row, top, bottom)) = rows.last_mut() {
+            // Two spans share a row when they overlap vertically by more than half of
+            // the smaller one, and read the same way.
             let overlap = bottom.min(span.bbox[3]) - top.max(span.bbox[1]);
-            let smallest = (bottom - top).min(span.bbox[3] - span.bbox[1]);
-            // A sideways run crosses a line of body text without being part of
-            // it, however much their boxes overlap: only runs drawn the same way
-            // share a row.
-            overlap > 0.5 * smallest
-                && overlap > 0.0
-                && row.iter().all(|s| s.rotated == span.rotated)
-        });
-        if joined {
-            rows.last_mut().expect("checked").push(span);
-        } else {
-            rows.push(vec![span]);
+            let smallest = (*bottom - *top).min(span.bbox[3] - span.bbox[1]);
+            if overlap > 0.5 * smallest && overlap > 0.0 && row[0].rotated == span.rotated {
+                *top = top.min(span.bbox[1]);
+                *bottom = bottom.max(span.bbox[3]);
+                row.push(span);
+                continue;
+            }
         }
+        rows.push((vec![span], span.bbox[1], span.bbox[3]));
     }
 
     rows.into_iter()
-        .map(|mut row| {
+        .map(|(mut row, _, _)| {
             row.sort_by(|a, b| {
                 a.bbox[0]
                     .partial_cmp(&b.bbox[0])
@@ -1478,46 +1473,35 @@ fn find_split(blocks: &[&Block], axis: Axis, min_gap: f64) -> Option<(Vec<usize>
         Axis::X => (0, 2),
         Axis::Y => (1, 3),
     };
-    let mut bands: Vec<(f64, f64)> = Vec::new();
-    for a in blocks {
-        for b in blocks {
-            let (far, near) = (a.bbox[end], b.bbox[start]);
-            if far < near && near - far >= min_gap {
-                bands.push((far, near));
+    // A clear band runs from the furthest end so far to the next start, so one walk
+    // over the blocks in order of their starts finds every one of them.
+    let mut order: Vec<usize> = (0..blocks.len()).collect();
+    order.sort_by(|a, b| blocks[*a].bbox[start].total_cmp(&blocks[*b].bbox[start]));
+    let mut widest: Option<(f64, usize, f64)> = None;
+    // The furthest end, and the first block in the page's own order that has it.
+    let mut far = (f64::NEG_INFINITY, usize::MAX);
+    for index in order {
+        let near = blocks[index].bbox[start];
+        let gap = near - far.0;
+        if far.1 != usize::MAX && far.0 < near && gap >= min_gap {
+            // Of two bands as wide as each other, the one after the earlier block.
+            let better = widest
+                .is_none_or(|(width, first, _)| gap > width || (gap == width && far.1 < first));
+            if better {
+                widest = Some((gap, far.1, (far.0 + near) / 2.0));
             }
         }
-    }
-    // Widest band first: a column gutter beats an incidental gap.
-    bands.sort_by(|a, b| {
-        (b.1 - b.0)
-            .partial_cmp(&(a.1 - a.0))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    for (lo, hi) in bands {
-        // The band has to be *uncovered*: no block may straddle it. Without this
-        // check a band measured between two non-adjacent rows would cut a
-        // paragraph in half at a gap no whitespace actually occupies.
-        if blocks
-            .iter()
-            .any(|b| b.bbox[start] < hi && b.bbox[end] > lo)
-        {
-            continue;
-        }
-        let mid = (lo + hi) / 2.0;
-        let mut before = Vec::new();
-        let mut after = Vec::new();
-        for (i, block) in blocks.iter().enumerate() {
-            if block.bbox[end] <= mid {
-                before.push(i);
-            } else if block.bbox[start] >= mid {
-                after.push(i);
-            }
-        }
-        if !before.is_empty() && !after.is_empty() && before.len() + after.len() == blocks.len() {
-            return Some((before, after));
+        let last = blocks[index].bbox[end];
+        if last > far.0 {
+            far = (last, index);
+        } else if last == far.0 {
+            far.1 = far.1.min(index);
         }
     }
-    None
+    let (_, _, mid) = widest?;
+    let (before, after): (Vec<usize>, Vec<usize>) =
+        (0..blocks.len()).partition(|index| blocks[*index].bbox[end] <= mid);
+    (!before.is_empty() && !after.is_empty()).then_some((before, after))
 }
 
 #[derive(Clone, Copy)]
@@ -2850,6 +2834,99 @@ pub fn analyze_page_with_headings(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn block_at(bbox: [f64; 4]) -> Block {
+        Block {
+            bbox,
+            kind: BlockKind::Table {
+                rows: Vec::new(),
+                grid: None,
+            },
+        }
+    }
+
+    /// The split by its definition: every pair of blocks' gap, widest first, taken
+    /// when nothing stands in it.
+    fn split_by_definition(
+        blocks: &[&Block],
+        axis: Axis,
+        min_gap: f64,
+    ) -> Option<(Vec<usize>, Vec<usize>)> {
+        let (start, end) = match axis {
+            Axis::X => (0, 2),
+            Axis::Y => (1, 3),
+        };
+        let mut bands: Vec<(f64, f64)> = Vec::new();
+        for a in blocks {
+            for b in blocks {
+                let (far, near) = (a.bbox[end], b.bbox[start]);
+                if far < near && near - far >= min_gap {
+                    bands.push((far, near));
+                }
+            }
+        }
+        // Widest band first: a column gutter beats an incidental gap.
+        bands.sort_by(|a, b| {
+            (b.1 - b.0)
+                .partial_cmp(&(a.1 - a.0))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        for (lo, hi) in bands {
+            // The band has to be *uncovered*: no block may straddle it. Without this
+            // check a band measured between two non-adjacent rows would cut a
+            // paragraph in half at a gap no whitespace actually occupies.
+            if blocks
+                .iter()
+                .any(|b| b.bbox[start] < hi && b.bbox[end] > lo)
+            {
+                continue;
+            }
+            let mid = (lo + hi) / 2.0;
+            let mut before = Vec::new();
+            let mut after = Vec::new();
+            for (i, block) in blocks.iter().enumerate() {
+                if block.bbox[end] <= mid {
+                    before.push(i);
+                } else if block.bbox[start] >= mid {
+                    after.push(i);
+                }
+            }
+            if !before.is_empty() && !after.is_empty() && before.len() + after.len() == blocks.len()
+            {
+                return Some((before, after));
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn a_split_is_what_comparing_every_pair_gives() {
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = |below: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % below) as f64
+        };
+        let mut splits = 0;
+        for round in 0..3_000 {
+            let blocks: Vec<Block> = (0..2 + round % 9)
+                .map(|_| {
+                    let (x, y) = (next(40), next(40));
+                    block_at([x, y, x + next(9), y + next(9)])
+                })
+                .collect();
+            let refs: Vec<&Block> = blocks.iter().collect();
+            for axis in [Axis::X, Axis::Y] {
+                for gap in [0.0, 1.0, 4.0] {
+                    let expected = split_by_definition(&refs, axis, gap);
+                    splits += usize::from(expected.is_some());
+                    assert_eq!(find_split(&refs, axis, gap), expected);
+                }
+            }
+        }
+        assert!(splits > 1_000, "only {splits} pages had a band to find");
+    }
 
     fn span(text: &str, l: f64, t: f64, r: f64, b: f64, size: f64) -> Span {
         Span {

@@ -3,6 +3,10 @@ use pdfextractor_core::DoclingDocument;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
+/// Written to the file in pieces this large: a table of a million cells is
+/// hundreds of megabytes of JSON, and the default piece is 8 KiB.
+const WRITE_BUFFER: usize = 1 << 20;
+
 /// Write `doc` as pretty JSON to `path`.
 ///
 /// The bytes land in a sibling temporary file that is renamed into place, so a
@@ -18,7 +22,7 @@ use std::path::{Path, PathBuf};
 /// planted under it) is never followed or overwritten.
 pub fn export_to_file(doc: &DoclingDocument, path: &Path) -> anyhow::Result<()> {
     write_beside(path, |file| {
-        let mut writer = BufWriter::new(file);
+        let mut writer = BufWriter::with_capacity(WRITE_BUFFER, file);
         serde_json::to_writer_pretty(&mut writer, doc)?;
         writer.flush()?;
         Ok(())

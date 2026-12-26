@@ -1082,7 +1082,16 @@ fn convert_pdf(
         );
     }
 
+    // What each page's layout is worked out from, set aside so that the pages can be
+    // laid out side by side once all of them have been read.
+    struct ToLayOut {
+        spans: Vec<LayoutSpan>,
+        picture_boxes: Vec<[f64; 4]>,
+        headings: Vec<pdfextractor_layout::HeadingHint>,
+    }
+
     let mut analysed: Vec<Analysed> = Vec::new();
+    let mut to_lay_out: Vec<ToLayOut> = Vec::new();
     for page in &pages {
         let mut rows: Vec<preview::OverlayItem> = Vec::new();
 
@@ -1378,32 +1387,45 @@ fn convert_pdf(
                 level: entry.depth + 1,
             })
             .collect();
-        let elements = pdfextractor_layout::analyze_page_with_headings(
-            &spans,
-            pdfextractor_layout::Page {
-                size: [page.width, page.height],
-                number: page.page_no,
-                pictures: &picture_boxes,
-                rules: &page.rules,
-                vertical_rules: &page.vertical_rules,
-            },
-            &headings,
-            pdfextractor_layout::DocumentHints {
-                title: document_title.as_deref(),
-                names_headings,
-            },
-        );
+        to_lay_out.push(ToLayOut {
+            spans,
+            picture_boxes,
+            headings,
+        });
         analysed.push(Analysed {
             page_no: page.page_no,
             width: page.width,
             height: page.height,
             pictures,
-            elements,
+            elements: Vec::new(),
             rules: page.rules.clone(),
             links: page.links.clone(),
             checkbox_items: captions,
             overlay: rows,
         });
+    }
+
+    let laid_out = pdfextractor_limits::workers::map_in_order(&to_lay_out, |index, work| {
+        let page = &pages[index];
+        pdfextractor_layout::analyze_page_with_headings(
+            &work.spans,
+            pdfextractor_layout::Page {
+                size: [page.width, page.height],
+                number: page.page_no,
+                pictures: &work.picture_boxes,
+                rules: &page.rules,
+                vertical_rules: &page.vertical_rules,
+            },
+            &work.headings,
+            pdfextractor_layout::DocumentHints {
+                title: document_title.as_deref(),
+                names_headings,
+            },
+        )
+    });
+    drop(to_lay_out);
+    for (page, elements) in analysed.iter_mut().zip(laid_out) {
+        page.elements = elements;
     }
 
     // Give the document's own furniture its shape: the running heads, the

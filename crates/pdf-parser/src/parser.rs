@@ -8,9 +8,33 @@ use crate::lexer::{Lexer, SpannedToken, Token};
 use crate::objects::{ObjId, PdfValue};
 use pdfextractor_limits::{Deadline, LimitError, Limits};
 use std::borrow::Cow;
-use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+/// Something the pages of a document share while they are read side by side.
+///
+/// Held only for a look or a change, never across the work that produces a value,
+/// so one page cannot make another wait for its fonts or its streams.
+#[derive(Debug)]
+struct Shared<T>(Mutex<T>);
+
+impl<T> Shared<T> {
+    fn new(value: T) -> Self {
+        Self(Mutex::new(value))
+    }
+
+    fn lock(&self) -> MutexGuard<'_, T> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl<T: Default> Shared<T> {
+    fn take(&self) -> T {
+        std::mem::take(&mut *self.lock())
+    }
+}
 
 /// An image XObject together with where the content stream actually put it.
 ///
@@ -146,14 +170,14 @@ pub struct PdfDocument {
     /// budget in each phase separately.
     deadline: Deadline,
     /// The first stream that exceeded its budget, returned by extraction.
-    limit_hit: RefCell<Option<LimitError>>,
+    limit_hit: Shared<Option<LimitError>>,
     /// Every distinct stream this document has expanded and every byte of
     /// plaintext its decryption produced, so a file of many streams each
     /// inside its own ceiling cannot expand or allocate without bound.
-    document_bytes: Cell<u64>,
+    document_bytes: AtomicU64,
     /// The streams already charged to it: read again, a stream is the same
     /// bytes, not new ones.
-    charged_streams: RefCell<HashSet<usize>>,
+    charged_streams: Shared<HashSet<usize>>,
     /// The streams already decoded for this document, by payload address.
     ///
     /// Extraction asks for the same stream over and over: `math_gan.pdf` holds
@@ -163,8 +187,8 @@ pub struct PdfDocument {
     /// stream's identity for the document's life — the same key the whole
     /// document total uses — so a stream is inflated once and handed back.
     /// Capped per stream and in total, so reuse cannot become a memory bill.
-    decoded: RefCell<HashMap<usize, Vec<u8>>>,
-    decoded_bytes: Cell<usize>,
+    decoded: Shared<HashMap<usize, Arc<Vec<u8>>>>,
+    decoded_bytes: AtomicUsize,
     /// How many streams this document actually inflated, so a test can hold the
     /// reuse to its promise.
     /// The font decoders already built, by the font dictionary's object id.
@@ -175,9 +199,9 @@ pub struct PdfDocument {
     /// encoding is where that time goes. A decoder depends on its font
     /// dictionary alone, so building it once is byte-identical and leaves the
     /// walk its structure.
-    font_decoders: RefCell<HashMap<ObjId, std::sync::Arc<FontDecoder>>>,
+    font_decoders: Shared<HashMap<ObjId, std::sync::Arc<FontDecoder>>>,
     #[cfg(test)]
-    decodes: Cell<usize>,
+    decodes: AtomicUsize,
 }
 
 /// The fonts in force, with the `/Resources` value they were built for, so a form
@@ -377,14 +401,14 @@ impl PdfDocument {
             info,
             limits,
             deadline,
-            limit_hit: RefCell::new(None),
-            document_bytes: Cell::new(stream_bytes),
-            charged_streams: RefCell::new(HashSet::new()),
-            decoded: RefCell::new(HashMap::new()),
-            decoded_bytes: Cell::new(0),
-            font_decoders: RefCell::new(HashMap::new()),
+            limit_hit: Shared::new(None),
+            document_bytes: AtomicU64::new(stream_bytes),
+            charged_streams: Shared::new(HashSet::new()),
+            decoded: Shared::new(HashMap::new()),
+            decoded_bytes: AtomicUsize::new(0),
+            font_decoders: Shared::new(HashMap::new()),
             #[cfg(test)]
-            decodes: Cell::new(0),
+            decodes: AtomicUsize::new(0),
         };
         doc.honour_stream_lengths(data);
         doc.deadline.check("honouring stream lengths")?;
@@ -500,7 +524,7 @@ impl PdfDocument {
                 total.saturating_add(crate::crypt::SecurityHandler::rebuilt_string_bytes(value))
             });
         self.charge_document(rebuilt, None);
-        if self.limit_hit.borrow().is_some() {
+        if self.limit_hit.lock().is_some() {
             return;
         }
         for (&(num, gen), value) in self.objects.iter_mut() {
@@ -508,7 +532,7 @@ impl PdfDocument {
             // inside it: a file of many ciphered objects would otherwise spend
             // the whole timeout here, past the checks around the pass.
             if let Err(error) = self.deadline.check("decrypting PDF objects") {
-                *self.limit_hit.borrow_mut() = Some(error);
+                *self.limit_hit.lock() = Some(error);
                 return;
             }
             // The `/Encrypt` dictionary's own strings (`/O`, `/U`) are never
@@ -548,7 +572,7 @@ impl PdfDocument {
             // The payload's own buffer is reused, so a longer declared
             // `/Length` allocates only the growth: charge it before it is made.
             self.charge_document((end - offset).saturating_sub(found) as u64, None);
-            if self.limit_hit.borrow().is_some() {
+            if self.limit_hit.lock().is_some() {
                 continue;
             }
             if let Some(PdfValue::Stream(_, slot)) = self.objects.get_mut(&id) {
@@ -594,7 +618,7 @@ impl PdfDocument {
 
         for id in stream_ids {
             self.deadline.check("expanding an object stream")?;
-            if self.limit_hit.borrow().is_some() {
+            if self.limit_hit.lock().is_some() {
                 break;
             }
             // Read out of the store rather than cloned: decoding borrows the
@@ -1083,177 +1107,183 @@ impl PdfDocument {
         }
         self.limits.check_pages(page_nodes.len())?;
 
-        let mut pages = Vec::new();
-        for (idx, node) in page_nodes.iter().enumerate() {
-            if idx % 16 == 0 {
-                self.deadline.check("extracting PDF pages")?;
-            }
-            if pages.len() >= self.limits.max_pages {
-                return Err(LimitError::TooManyPages {
-                    actual: pages.len() + 1,
-                    limit: self.limits.max_pages,
-                }
-                .into());
-            }
-            let dict = match self.resolve(node).and_then(|v| v.as_dict()) {
-                Some(d) => d,
-                None => continue,
-            };
-
-            // MediaBox: [x0 y0 x1 y1], possibly inherited from a parent; default US Letter.
-            let (mut width, mut height) = (612.0_f64, 792.0_f64);
-            if let Some(mb) = dict
-                .get("MediaBox")
-                .and_then(|v| self.resolve(v))
-                .and_then(|v| v.as_array())
-            {
-                if mb.len() == 4 {
-                    let nums: Vec<f64> = mb
-                        .iter()
-                        .filter_map(|v| self.resolve(v).and_then(|v| v.as_number()))
-                        .collect();
-                    if nums.len() == 4 {
-                        width = (nums[2] - nums[0]).abs();
-                        height = (nums[3] - nums[1]).abs();
-                    }
-                }
-            }
-
-            // Contents may be a single stream or an array of streams.
-            let mut content_bytes: Vec<u8> = Vec::new();
-            if let Some(contents) = dict.get("Contents") {
-                let resolved = self.resolve(contents);
-                match resolved {
-                    Some(PdfValue::Array(items)) => {
-                        for (index, item) in items.iter().enumerate() {
-                            if index.is_multiple_of(1024) {
-                                self.deadline.check("reading a page's content streams")?;
-                            }
-                            if let Some(v) = self.resolve(item) {
-                                content_bytes.extend(self.decode_stream(v));
-                                content_bytes.push(b'\n');
-                            }
-                        }
-                    }
-                    Some(v) => {
-                        content_bytes.extend(self.decode_stream(v));
-                    }
-                    None => {}
-                }
-            }
-            self.cap_stream(&mut content_bytes);
-
-            // `/Rotate` turns the page clockwise before the viewer shows it
-            // (PDF 1.7, 7.7.3) and is inheritable like `/MediaBox`. The
-            // content stream's coordinates are unrotated, so the page is
-            // turned here — once — and everything downstream sees the page
-            // as displayed.
-            let rotation = self
-                .inherited(dict, "Rotate")
-                .and_then(|v| self.resolve(v))
-                .and_then(|v| v.as_number())
-                .map(|degrees| {
-                    let snapped = (degrees.round() as i32).rem_euclid(360);
-                    // The spec requires a multiple of 90; anything else is
-                    // ignored rather than guessed at.
-                    if snapped % 90 == 0 {
-                        snapped
-                    } else {
-                        0
-                    }
-                })
-                .unwrap_or(0);
-
-            let (resources, fonts) = self.page_fonts(dict);
-            let forms = self.forms_of(
-                resources,
-                resources,
-                &mut Vec::new(),
-                resources.map(|value| (value, fonts.clone())),
-            );
-            let parser = ContentParser::with_height(height)
-                .with_shared_fonts(fonts)
-                .with_forms(forms);
-            let content = parser.extract_page(&content_bytes);
-
-            let images = self.page_images(dict);
-            // Keep a placement for every `Do` that names an image we decoded.
-            let placed_images: Vec<PlacedImage> = content
-                .xobjects
-                .iter()
-                .filter_map(|x| {
-                    images.get(&x.name).map(|img| PlacedImage {
-                        bbox: x.bbox,
-                        image: img.clone(),
-                    })
-                })
-                .collect();
-
-            // A figure drawn behind a raster image is that image's clip or
-            // border, not a separate picture.
-            let figures = content
-                .figures
-                .into_iter()
-                .filter(|f| !placed_images.iter().any(|p| mostly_covers(f, &p.bbox)))
-                .collect();
-            let rules = content.rules;
-            let vertical_rules = content.vertical_rules;
-
-            // A `/Link` annotation is a fact about the page, not about its
-            // content stream, so it is read from the page dict and flipped out
-            // of PDF's bottom-left origin here.
-            let mut links = self.page_links(dict, &page_nodes, height);
-            let mut checkboxes = self.page_checkboxes(dict, height);
-
-            let mut spans = content.spans;
-            let mut placed_images = placed_images;
-            let mut figures: Vec<[f64; 4]> = figures;
-            let mut rules = rules;
-            if rotation != 0 {
-                for span in &mut spans {
-                    span.bbox = turn_box(span.bbox, rotation, width, height);
-                    // The run no longer reads along the page's own reading
-                    // direction — it is sideways text now, and layout keeps
-                    // such runs out of the horizontal lines it builds.
-                    span.rotated = true;
-                }
-                for placed in &mut placed_images {
-                    placed.bbox = turn_box(placed.bbox, rotation, width, height);
-                }
-                for bbox in figures.iter_mut().chain(rules.iter_mut()) {
-                    *bbox = turn_box(*bbox, rotation, width, height);
-                }
-                for link in &mut links {
-                    link.rect = turn_box(link.rect, rotation, width, height);
-                }
-                for checkbox in &mut checkboxes {
-                    checkbox.rect = turn_box(checkbox.rect, rotation, width, height);
-                }
-                if rotation == 90 || rotation == 270 {
-                    std::mem::swap(&mut width, &mut height);
-                }
-            }
-
-            pages.push(ExtractedPage {
-                page_no: (idx + 1) as i32,
-                width,
-                height,
-                spans,
-                images: images.into_values().collect(),
-                placed_images,
-                figures,
-                rules,
-                vertical_rules,
-                rotation,
-                links,
-                checkboxes,
-            });
+        // The pages are independent of each other, so they are read side by side on
+        // whatever cores are free and come back in the document's order.
+        let read = pdfextractor_limits::workers::map_in_order(&page_nodes, |idx, node| {
+            self.extract_one(idx, node, &page_nodes)
+        });
+        let mut pages = Vec::with_capacity(read.len());
+        for page in read {
+            pages.extend(page?);
         }
 
         if let Some(error) = self.limit_hit.take() {
             return Err(error.into());
         }
         Ok(pages)
+    }
+
+    /// One page of the document, or `None` when its node is no page.
+    fn extract_one(
+        &self,
+        idx: usize,
+        node: &PdfValue,
+        page_nodes: &[&PdfValue],
+    ) -> anyhow::Result<Option<ExtractedPage>> {
+        self.deadline.check("extracting PDF pages")?;
+        let dict = match self.resolve(node).and_then(|v| v.as_dict()) {
+            Some(d) => d,
+            None => return Ok(None),
+        };
+
+        // MediaBox: [x0 y0 x1 y1], possibly inherited from a parent; default US Letter.
+        let (mut width, mut height) = (612.0_f64, 792.0_f64);
+        if let Some(mb) = dict
+            .get("MediaBox")
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_array())
+        {
+            if mb.len() == 4 {
+                let nums: Vec<f64> = mb
+                    .iter()
+                    .filter_map(|v| self.resolve(v).and_then(|v| v.as_number()))
+                    .collect();
+                if nums.len() == 4 {
+                    width = (nums[2] - nums[0]).abs();
+                    height = (nums[3] - nums[1]).abs();
+                }
+            }
+        }
+
+        // Contents may be a single stream or an array of streams.
+        let mut content_bytes: Vec<u8> = Vec::new();
+        if let Some(contents) = dict.get("Contents") {
+            let resolved = self.resolve(contents);
+            match resolved {
+                Some(PdfValue::Array(items)) => {
+                    for (index, item) in items.iter().enumerate() {
+                        if index.is_multiple_of(1024) {
+                            self.deadline.check("reading a page's content streams")?;
+                        }
+                        if let Some(v) = self.resolve(item) {
+                            content_bytes.extend(self.decode_stream(v));
+                            content_bytes.push(b'\n');
+                        }
+                    }
+                }
+                Some(v) => {
+                    content_bytes.extend(self.decode_stream(v));
+                }
+                None => {}
+            }
+        }
+        self.cap_stream(&mut content_bytes);
+
+        // `/Rotate` turns the page clockwise before the viewer shows it
+        // (PDF 1.7, 7.7.3) and is inheritable like `/MediaBox`. The
+        // content stream's coordinates are unrotated, so the page is
+        // turned here — once — and everything downstream sees the page
+        // as displayed.
+        let rotation = self
+            .inherited(dict, "Rotate")
+            .and_then(|v| self.resolve(v))
+            .and_then(|v| v.as_number())
+            .map(|degrees| {
+                let snapped = (degrees.round() as i32).rem_euclid(360);
+                // The spec requires a multiple of 90; anything else is
+                // ignored rather than guessed at.
+                if snapped % 90 == 0 {
+                    snapped
+                } else {
+                    0
+                }
+            })
+            .unwrap_or(0);
+
+        let (resources, fonts) = self.page_fonts(dict);
+        let forms = self.forms_of(
+            resources,
+            resources,
+            &mut Vec::new(),
+            resources.map(|value| (value, fonts.clone())),
+        );
+        let parser = ContentParser::with_height(height)
+            .with_shared_fonts(fonts)
+            .with_forms(forms);
+        let content = parser.extract_page(&content_bytes);
+
+        let images = self.page_images(dict);
+        // Keep a placement for every `Do` that names an image we decoded.
+        let placed_images: Vec<PlacedImage> = content
+            .xobjects
+            .iter()
+            .filter_map(|x| {
+                images.get(&x.name).map(|img| PlacedImage {
+                    bbox: x.bbox,
+                    image: img.clone(),
+                })
+            })
+            .collect();
+
+        // A figure drawn behind a raster image is that image's clip or
+        // border, not a separate picture.
+        let figures = content
+            .figures
+            .into_iter()
+            .filter(|f| !placed_images.iter().any(|p| mostly_covers(f, &p.bbox)))
+            .collect();
+        let rules = content.rules;
+        let vertical_rules = content.vertical_rules;
+
+        // A `/Link` annotation is a fact about the page, not about its
+        // content stream, so it is read from the page dict and flipped out
+        // of PDF's bottom-left origin here.
+        let mut links = self.page_links(dict, page_nodes, height);
+        let mut checkboxes = self.page_checkboxes(dict, height);
+
+        let mut spans = content.spans;
+        let mut placed_images = placed_images;
+        let mut figures: Vec<[f64; 4]> = figures;
+        let mut rules = rules;
+        if rotation != 0 {
+            for span in &mut spans {
+                span.bbox = turn_box(span.bbox, rotation, width, height);
+                // The run no longer reads along the page's own reading
+                // direction — it is sideways text now, and layout keeps
+                // such runs out of the horizontal lines it builds.
+                span.rotated = true;
+            }
+            for placed in &mut placed_images {
+                placed.bbox = turn_box(placed.bbox, rotation, width, height);
+            }
+            for bbox in figures.iter_mut().chain(rules.iter_mut()) {
+                *bbox = turn_box(*bbox, rotation, width, height);
+            }
+            for link in &mut links {
+                link.rect = turn_box(link.rect, rotation, width, height);
+            }
+            for checkbox in &mut checkboxes {
+                checkbox.rect = turn_box(checkbox.rect, rotation, width, height);
+            }
+            if rotation == 90 || rotation == 270 {
+                std::mem::swap(&mut width, &mut height);
+            }
+        }
+
+        Ok(Some(ExtractedPage {
+            page_no: (idx + 1) as i32,
+            width,
+            height,
+            spans,
+            images: images.into_values().collect(),
+            placed_images,
+            figures,
+            rules,
+            vertical_rules,
+            rotation,
+            links,
+            checkboxes,
+        }))
     }
 
     /// An inheritable name (`/FT`, `/V`) as `/Annots` fields state it: on the
@@ -1602,12 +1632,12 @@ impl PdfDocument {
     fn cap_stream(&self, data: &mut Vec<u8>) {
         let limit = self.limits.max_decoded_stream_bytes;
         if data.len() as u64 > limit {
-            if self.limit_hit.borrow().is_none() {
-                *self.limit_hit.borrow_mut() = Some(LimitError::DecodedStreamTooLarge {
+            self.limit_hit
+                .lock()
+                .get_or_insert(LimitError::DecodedStreamTooLarge {
                     actual: data.len() as u64,
                     limit,
                 });
-            }
             data.truncate(limit.min(usize::MAX as u64) as usize);
         }
     }
@@ -1628,17 +1658,19 @@ impl PdfDocument {
     /// before it is allocated.
     fn charge_document(&self, bytes: u64, key: Option<usize>) {
         if let Some(key) = key {
-            if !self.charged_streams.borrow_mut().insert(key) {
+            if !self.charged_streams.lock().insert(key) {
                 return;
             }
         }
-        let total = self.document_bytes.get().saturating_add(bytes);
-        self.document_bytes.set(total);
-        if total > self.limits.max_document_bytes && self.limit_hit.borrow().is_none() {
-            *self.limit_hit.borrow_mut() = Some(LimitError::DocumentTooLarge {
-                actual: total,
-                limit: self.limits.max_document_bytes,
-            });
+        let held = self.document_bytes.fetch_add(bytes, Ordering::Relaxed);
+        let total = held.saturating_add(bytes);
+        if total > self.limits.max_document_bytes {
+            self.limit_hit
+                .lock()
+                .get_or_insert(LimitError::DocumentTooLarge {
+                    actual: total,
+                    limit: self.limits.max_document_bytes,
+                });
         }
     }
 
@@ -1872,14 +1904,13 @@ impl PdfDocument {
         id: Option<ObjId>,
         font: &HashMap<String, PdfValue>,
     ) -> std::sync::Arc<FontDecoder> {
-        if let Some(id) = id {
-            if let Some(cached) = self.font_decoders.borrow().get(&id).cloned() {
-                return cached;
-            }
+        let cached = id.and_then(|id| self.font_decoders.lock().get(&id).cloned());
+        if let Some(cached) = cached {
+            return cached;
         }
         let built = std::sync::Arc::new(self.build_font_decoder(font));
         if let Some(id) = id {
-            self.font_decoders.borrow_mut().insert(id, built.clone());
+            self.font_decoders.lock().insert(id, built.clone());
         }
         built
     }
@@ -2477,12 +2508,15 @@ impl PdfDocument {
     /// all name the same fonts does not inflate them again.
     fn decode_stream(&self, value: &PdfValue) -> Vec<u8> {
         let key = Self::stream_key(value);
-        if let Some(cached) = key.and_then(|key| self.decoded.borrow().get(&key).cloned()) {
-            return cached;
+        let cached = key.and_then(|key| self.decoded.lock().get(&key).cloned());
+        if let Some(cached) = cached {
+            // Copied after the cache is let go, so pages read side by side do not
+            // wait for each other's copies.
+            return cached.to_vec();
         }
         let data = self.decode_stream_uncapped(value);
         #[cfg(test)]
-        self.decodes.set(self.decodes.get() + 1);
+        self.decodes.fetch_add(1, Ordering::Relaxed);
         // Charged before it is owned: a chain that cannot run hands the stored
         // bytes back, and taking them is a copy that may not precede the check.
         self.charge_document(data.len() as u64, key);
@@ -2492,12 +2526,16 @@ impl PdfDocument {
             // whenever that is the smaller of the two.
             let budget = usize::try_from(self.limits.max_document_bytes).unwrap_or(usize::MAX);
             let cap = DECODED_CACHE_BYTES.min(budget);
-            let held = self.decoded_bytes.get();
-            if data.len() <= DECODED_CACHE_STREAM_BYTES && held + data.len() <= cap {
-                let mut decoded = self.decoded.borrow_mut();
-                if let std::collections::hash_map::Entry::Vacant(entry) = decoded.entry(key) {
-                    entry.insert(data.to_vec());
-                    self.decoded_bytes.set(held + data.len());
+            if data.len() <= DECODED_CACHE_STREAM_BYTES {
+                // The total is read and changed only while the cache is held.
+                let mut decoded = self.decoded.lock();
+                let held = self.decoded_bytes.load(Ordering::Relaxed);
+                if held + data.len() <= cap {
+                    if let std::collections::hash_map::Entry::Vacant(entry) = decoded.entry(key) {
+                        entry.insert(Arc::new(data.to_vec()));
+                        self.decoded_bytes
+                            .store(held + data.len(), Ordering::Relaxed);
+                    }
                 }
             }
         }
@@ -2948,14 +2986,14 @@ mod tests {
             info: None,
             limits: Limits::default(),
             deadline: Limits::default().deadline(),
-            limit_hit: RefCell::new(None),
-            document_bytes: Cell::new(0),
-            charged_streams: RefCell::new(HashSet::new()),
-            decoded: RefCell::new(HashMap::new()),
-            decoded_bytes: Cell::new(0),
-            font_decoders: RefCell::new(HashMap::new()),
+            limit_hit: Shared::new(None),
+            document_bytes: AtomicU64::new(0),
+            charged_streams: Shared::new(HashSet::new()),
+            decoded: Shared::new(HashMap::new()),
+            decoded_bytes: AtomicUsize::new(0),
+            font_decoders: Shared::new(HashMap::new()),
             #[cfg(test)]
-            decodes: Cell::new(0),
+            decodes: AtomicUsize::new(0),
         }
     }
 
@@ -3016,7 +3054,7 @@ mod tests {
         }
         .deadline();
         doc.decrypt(&trailer_of(bytes), None);
-        let hit = doc.limit_hit.borrow();
+        let hit = doc.limit_hit.lock();
         match hit.as_ref() {
             Some(LimitError::Timeout { stage, .. }) => {
                 assert_eq!(stage, "decrypting PDF objects", "{stage}")
@@ -3035,9 +3073,9 @@ mod tests {
         assert_eq!(doc.decode_stream(&stream).len(), 2_000);
         assert_eq!(doc.decode_stream(&stream).len(), 2_000);
         assert!(
-            doc.limit_hit.borrow().is_none(),
+            doc.limit_hit.lock().is_none(),
             "a repeated read of one stream was charged twice: {:?}",
-            doc.limit_hit.borrow()
+            doc.limit_hit.lock()
         );
     }
 
@@ -3050,7 +3088,11 @@ mod tests {
         let stream = PdfValue::Stream(HashMap::new(), vec![b'A'; 64]);
         assert_eq!(doc.decode_stream(&stream).len(), 64);
         assert_eq!(doc.decode_stream(&stream).len(), 64);
-        assert_eq!(doc.decodes.get(), 1, "the second read inflated again");
+        assert_eq!(
+            doc.decodes.load(Ordering::Relaxed),
+            1,
+            "the second read inflated again"
+        );
     }
 
     /// The cache is memory the run holds on a document's behalf, so a run that
@@ -3065,11 +3107,11 @@ mod tests {
         assert_eq!(doc.decode_stream(&first).len(), 700);
         assert_eq!(doc.decode_stream(&second).len(), 700);
         assert_eq!(
-            doc.decoded_bytes.get(),
+            doc.decoded_bytes.load(Ordering::Relaxed),
             700,
             "the second decode was kept past the document budget"
         );
-        assert_eq!(doc.decoded.borrow().len(), 1);
+        assert_eq!(doc.decoded.lock().len(), 1);
     }
 
     /// Two streams are two expansions: the free re-read is for the same stream
@@ -3085,14 +3127,14 @@ mod tests {
         assert_eq!(doc.decode_stream(&second).len(), 2_000);
         assert!(
             matches!(
-                doc.limit_hit.borrow().as_ref(),
+                doc.limit_hit.lock().as_ref(),
                 Some(LimitError::DocumentTooLarge {
                     actual: 4_000,
                     limit: 2_500
                 })
             ),
             "the second stream was not charged: {:?}",
-            doc.limit_hit.borrow()
+            doc.limit_hit.lock()
         );
     }
 
@@ -3127,7 +3169,7 @@ mod tests {
         doc.expand_object_streams()
             .expect("the object stream expands");
         assert_eq!(
-            doc.document_bytes.get(),
+            doc.document_bytes.load(Ordering::Relaxed),
             7,
             "the expansion is charged once, for its own 7-byte payload"
         );

@@ -936,17 +936,21 @@ fn place(rows: &[Vec<Cell>]) -> TableGrid {
 /// declared header, and a table that names its columns below a caption row now
 /// declares the row that does.
 fn header_rows(num_rows: usize, said: &[(usize, usize, Header)]) -> Vec<usize> {
-    (0..num_rows)
-        .filter(|row| {
-            let of_row = || said.iter().filter(|(r, _, _)| r == row);
-            let data_beside = of_row().any(|(_, _, header)| *header == Header::Data);
-            of_row().any(|(_, col, header)| match header {
-                Header::Column => true,
-                Header::Unstated => *col > 0 || !data_beside,
-                Header::Row | Header::Data => false,
-            })
-        })
-        .collect()
+    // Two walks over the cells, whatever the number of rows: the first finds the
+    // rows with a data cell in them, the second the rows a header cell names.
+    let mut data_beside = vec![false; num_rows];
+    for (row, _, header) in said {
+        data_beside[*row] |= *header == Header::Data;
+    }
+    let mut heads = vec![false; num_rows];
+    for (row, col, header) in said {
+        heads[*row] |= match header {
+            Header::Column => true,
+            Header::Unstated => *col > 0 || !data_beside[*row],
+            Header::Row | Header::Data => false,
+        };
+    }
+    (0..num_rows).filter(|row| heads[*row]).collect()
 }
 
 struct Tag {

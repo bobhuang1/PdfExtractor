@@ -12959,3 +12959,39 @@ the count this entry corrects (**1,597** listed); clippy `-D warnings` clean wit
 without default features; rustfmt clean; the compare gate exit 0, every held document at
 or above the ratchet. Windows without OCR: 1,496 passed, 42 ignored. Fuzzing:
 `drawings`, `legacy_doc`, `flow_text`, `mail_book` and `pdf`, 60 s each, no finding.
+
+## 2026-12-25 — the slow spots, the shared bounds, and the window
+
+What the review cycles had left as known and slow, measured in a **release** build on
+Windows before and after:
+
+| Case | Before | After | What changed |
+|---|---:|---:|---|
+| 400-page PDF | 1.64 s | 0.44 s | pages are read and laid out side by side |
+| HTML table of 20,000 rows | 3.49 s | 0.69 s | header rows are found in two walks, not one per row |
+| 20,000 nested HTML tables | 1.11 s | 0.31 s | the same: it was the rows, not the nesting |
+| table of 1,000,000 cells, as JSON | 4.6 to 6.1 s | 2.9 to 3.7 s | the 365 MB file is written in 1 MiB pieces |
+| slide of 240 large stars | 1.83 s | 1.70 s | a solid fill lays its row down at once |
+| PDF page of 30,000 text runs | 0.49 s | 0.39 s | rows and column gaps are found in one walk |
+
+The machine was busy throughout, so single runs vary. The JSON and Markdown of every
+document under `test-data`, 949 files with their pictures, are byte for byte the same
+before and after.
+
+- **One pool of cores** (`limits::workers`). A document takes only cores nobody holds and
+  never waits for one, so `--parallel` runs do not oversubscribe the machine.
+- **A bound on input across documents.** Documents converted side by side hold no more
+  input between them than one file may (`max_input_bytes`); the rest wait. It counts the
+  files' own bytes, not what they expand to: that stays each document's own budget.
+- **The window.** The number boxes for the token budget and overlap took `1e` for an empty
+  box and ran with the default; it is refused now. Checked by typing it into the page.
+
+**Real LibreOffice** (24.2.7, in the container): two `report.doc` in different folders keep
+their own text. All 37 documents hold the compare ratchet, the four `.doc` among them; that
+needs the usual fonts installed, since without them `FloatingPictures.doc` breaks its pages
+elsewhere and falls to 99.3%. The `pdf` fuzz target ran 15 minutes on three processes with
+no finding.
+
+**The window on Windows.** `ui_process_test` is Linux-only, so its cases and the other
+`--selftest` modes were run by hand against a build of this tree: ready, convert, compare
+(DOCX and PDF), chunks, stop, reveal, and each refusal. All behave as the README says.

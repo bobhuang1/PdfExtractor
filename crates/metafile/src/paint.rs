@@ -326,6 +326,13 @@ pub struct Canvas {
     drew: bool,
 }
 
+/// What a polygon is filled with: one opaque colour, or one that depends on where
+/// the pixel is.
+enum Ink<'a> {
+    Solid(Color),
+    Shaded(&'a mut dyn FnMut(f64, f64) -> (Color, f64)),
+}
+
 impl Canvas {
     /// A white canvas, the colour a metafile is played onto.
     pub fn new(width: u32, height: u32) -> Canvas {
@@ -472,7 +479,7 @@ impl Canvas {
 
     /// Fill the polygons in `contours`, each implicitly closed.
     pub fn fill_polygons(&mut self, contours: &[Vec<Point>], rule: FillRule, color: Color) {
-        self.fill_polygons_shaded(contours, rule, &mut |_, _| (color, 1.0));
+        self.fill_polygons_with(contours, rule, &mut Ink::Solid(color));
     }
 
     /// Fill the polygons with the colour that belongs at each pixel.
@@ -488,6 +495,10 @@ impl Canvas {
         rule: FillRule,
         shade: &mut dyn FnMut(f64, f64) -> (Color, f64),
     ) {
+        self.fill_polygons_with(contours, rule, &mut Ink::Shaded(shade));
+    }
+
+    fn fill_polygons_with(&mut self, contours: &[Vec<Point>], rule: FillRule, ink: &mut Ink<'_>) {
         if self.clip.is_empty() {
             return;
         }
@@ -550,7 +561,7 @@ impl Canvas {
                 FillRule::Alternate => {
                     for pair in crossings.chunks(2) {
                         if let [from, to] = pair {
-                            self.fill_shaded_span(y, from.0, to.0, shade);
+                            self.fill_shaded_span(y, from.0, to.0, ink);
                         }
                     }
                 }
@@ -563,7 +574,7 @@ impl Canvas {
                         }
                         winding += direction;
                         if winding == 0 {
-                            self.fill_shaded_span(y, from, x, shade);
+                            self.fill_shaded_span(y, from, x, ink);
                         }
                     }
                 }
@@ -573,19 +584,36 @@ impl Canvas {
 
     /// Fill from `x0` up to but not including `x1`, on the row whose centre is
     /// `y + 0.5`, with the colour `shade` gives each pixel.
-    fn fill_shaded_span(
-        &mut self,
-        y: i32,
-        x0: f64,
-        x1: f64,
-        shade: &mut dyn FnMut(f64, f64) -> (Color, f64),
-    ) {
+    fn fill_shaded_span(&mut self, y: i32, x0: f64, x1: f64, ink: &mut Ink<'_>) {
         if y < self.clip.top || y >= self.clip.bottom {
             return;
         }
         // A pixel is inside the span when its centre is.
         let first = ((x0 - 0.5).ceil() as i32).max(self.clip.left);
         let after = ((x1 - 0.5).ceil() as i32).min(self.clip.right);
+        if first >= after {
+            return;
+        }
+        let shade = match ink {
+            // One opaque colour laid straight down is the same four bytes along the
+            // row; the clip has already bounded it to the canvas.
+            Ink::Solid(color) if matches!(self.rop, Rop::SrcCopy | Rop::PatCopy) => {
+                let row = (y as usize) * (self.width as usize);
+                let bytes = (row + first as usize) * 4..(row + after as usize) * 4;
+                for pixel in self.pixels[bytes].as_chunks_mut::<4>().0 {
+                    *pixel = [color.r, color.g, color.b, 255];
+                }
+                self.drew = true;
+                return;
+            }
+            Ink::Solid(color) => {
+                for x in first..after {
+                    self.put_pixel(x, y, *color);
+                }
+                return;
+            }
+            Ink::Shaded(shade) => shade,
+        };
         let scan = y as f64 + 0.5;
         for x in first..after {
             let (color, alpha) = shade(x as f64 + 0.5, scan);
@@ -745,5 +773,36 @@ mod tests {
         canvas.fill_polygons(&[square], FillRule::Winding, ink);
         let under = canvas.color_at(4, 4);
         assert_eq!((under.r, under.g, under.b), (0, 0, 0));
+    }
+
+    /// A solid fill takes a shorter way than a shaded one, and has to come out the
+    /// same whatever the shape, the clip or the raster operation.
+    #[test]
+    fn a_solid_fill_is_the_shaded_fill_of_one_colour() {
+        let at = |x: f64, y: f64| Point { x, y };
+        let ink = Color {
+            r: 9,
+            g: 120,
+            b: 200,
+        };
+        let star = vec![
+            at(-3.0, 4.2),
+            at(30.5, 6.0),
+            at(2.0, 27.7),
+            at(14.0, -5.0),
+            at(25.0, 33.0),
+        ];
+        for rule in [FillRule::Alternate, FillRule::Winding] {
+            for rop in [Rop::SrcCopy, Rop::PatCopy, Rop::Blackness, Rop::Whiteness] {
+                let (mut solid, mut shaded) = (Canvas::new(24, 24), Canvas::new(24, 24));
+                solid.rop = rop;
+                shaded.rop = rop;
+                solid.fill_polygons(std::slice::from_ref(&star), rule, ink);
+                shaded.fill_polygons_shaded(std::slice::from_ref(&star), rule, &mut |_, _| {
+                    (ink, 1.0)
+                });
+                assert_eq!(solid.into_pixels(), shaded.into_pixels());
+            }
+        }
     }
 }

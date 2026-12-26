@@ -19,6 +19,8 @@ use std::time::{Duration, Instant};
 use quick_xml::events::{BytesRef, Event};
 use quick_xml::Reader;
 
+pub mod workers;
+
 /// Largest input byte slice any reader will accept.
 pub const MAX_INPUT_BYTES: u64 = 256 * 1024 * 1024;
 /// Most pages a paginated document may claim.
