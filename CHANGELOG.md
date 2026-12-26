@@ -6,11 +6,26 @@ for users, and the numbers the release was measured at.
 
 ## 0.3.3
 
-Prepared 2026-12-11 for tag `v0.3.3`, not published yet. The full notes are
+Released 2026-12-25, tag `v0.3.3`. The full notes are
 [docs/release-notes-v0.3.3.md](docs/release-notes-v0.3.3.md).
+
+### Security
+
+- An SVG can no longer copy a local picture file into the output, and an LZW stream or
+  a PDF font's widths can no longer take all memory. v0.3.0 to v0.3.2 lack these fixes.
+- Spans, repeats, counts and references stated by a file are bounded in every format.
+
+### Fixed
+
+- Two legacy Office files of one name in a folder run could be read as each other. Make
+  the outputs of such folders again.
+- E-mail subjects and bodies, dropped EPUB chapters, a Markdown panic on a very long table
+  cell, `.doc` formatting after an emoji, and headings that varied from run to run.
 
 ### Changed
 
+- The pages of one PDF are read side by side, and files converted together hold at most
+  256 MB of input between them.
 - `--ocr-deskew`'s turn reads the page's own pixels from the raw buffer, with the
   slower path kept for the page's edge: the turn fell 285.2 → 233.9 ms and
   391.5 → 261.1 ms in two interleaved pairs, and the turned page's pixels are
@@ -25,7 +40,7 @@ Prepared 2026-12-11 for tag `v0.3.3`, not published yet. The full notes are
 
 ### The numbers
 
-- Suite: **1,547** tests.
+- Suite: **1,603** tests on Linux.
 - Deskew pass: decode 15.0 ms, estimate 50.6 ms, turn 233.4 ms, encode 5.3 ms,
   pass 331.5–371.7 ms (nine runs, median, release).
 - Turned fax pages: 8/8 lines at every turn, stored and deskewed; the 2.0 degree

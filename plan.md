@@ -1375,8 +1375,8 @@ Four things, and none of them is code:
 
 1. **The push.** `main` is ahead of `origin/main`. The owner pushes, and the push
    runs the four gates.
-2. **The release.** v0.3.3 is prepared and not tagged. Tagging and publishing is
-   the owner's decision.
+2. **The release.** Decided 2026-12-25: `main` takes the review branch and is tagged
+   v0.3.3.
 3. **The Windows leg and code signing.** Both need a Windows host and signing
    identities.
 4. **The `.doc` metafiles.** No EMF/WMF renderer is in the build or in CI.

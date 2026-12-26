@@ -1,7 +1,7 @@
 # Release notes — v0.3.3
 
-*Prepared 2026-12-11 for `v0.3.3`. This is a patch release: no new format, no
-new flag.*
+*Prepared 2026-12-11 for `v0.3.3` and completed 2026-12-25 with the security and
+reliability work. This is a patch release: no new format, no new flag.*
 
 <!-- release-body:start -->
 
@@ -13,6 +13,43 @@ workflow compares the tag with those files and with the `VERSION` inside every
 archive. It refuses a tag that disagrees, so the tag must be **v0.3.3**.
 
 ## What changed for users
+
+### Security: upgrade if you convert files you did not make
+
+v0.3.0, v0.3.1 and v0.3.2 do not have these fixes.
+
+- An SVG drawing could name a picture file on your computer and have it copied
+  into the output.
+- A small PDF could take all of a machine's memory, through an LZW stream or
+  through a font's list of character widths (a 7 KB file held 821 MB).
+- Tables, repeats, spans, counts and cell references in a file are no longer
+  taken at their word. Of 62 small hostile files over every format, 28 crashed,
+  hung or ran out of memory before; one, a table of a million cells, is slow now.
+
+### Convert these again: old Office files that share a name
+
+Converting a folder that held two legacy files of one name, such as
+`2024/report.doc` and `2025/report.doc`, or `report.doc` beside `report.wps`,
+could give one the other's text, and the cache kept it. That is fixed and the old
+cache entries are ignored. **Outputs made from such folders should be made again.**
+
+### Wrong or missing content
+
+- E-mail: a subject that opens with an accent or an emoji, boundaries that share a
+  prefix, and an HTML footer that replaced the message.
+- EPUB: a chapter could be dropped without an error.
+- Markdown: a table cell past 65,535 characters stopped the conversion.
+- Legacy `.doc`: an emoji shifted the formatting of everything after it.
+- `.doc`, DOCX and PDF headings no longer vary from run to run when two font sizes
+  are equally common.
+- `--no-bridge` is honoured for a folder of two or more legacy files.
+- The window refuses a token budget such as `1e` instead of using the default.
+
+### Faster on large documents
+
+The pages of one PDF are read side by side: a 400-page file fell from **1.64 s to
+0.44 s**, and an HTML table of 20,000 rows from **3.49 s to 0.69 s**. Files
+converted together hold at most 256 MB of input between them.
 
 ### The deskew turn is faster
 
@@ -64,7 +101,7 @@ undo that, and the page reads its six lines whole (C313).
 
 ## The numbers
 
-- Suite: **1,552** tests; the local full gate is the release check.
+- Suite: **1,603** tests on Linux; the same suite runs at the tag.
 - Turn: 285.2 → **233.9 ms** and 391.5 → **261.1 ms** (interleaved pairs).
 - Whole deskew pass: decode 15.0 ms, estimate 50.6 ms, turn 233.4 ms, encode
   5.3 ms, pass 331.5–371.7 ms (nine runs, median, release build).

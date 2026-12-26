@@ -130,12 +130,14 @@ jobs:
           toolchain: 1.99.0
 
       # Same libraries as the gate job: the CLI this test converts the corpus
-      # through links the Tesseract bindings.
-      - name: The native libraries the bindings need
+      # through links the Tesseract bindings. The report reads the scanned rows
+      # too, so it needs the English OCR data beside them.
+      - name: The native libraries and OCR data the report needs
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
-            libtesseract-dev libleptonica-dev libclang-dev
+            libtesseract-dev libleptonica-dev libclang-dev \
+            tesseract-ocr tesseract-ocr-eng
 
       - name: Cache the build
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
