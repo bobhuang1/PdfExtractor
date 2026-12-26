@@ -16,6 +16,22 @@ use pdfextractor_metafile::Color;
 
 use crate::paint::{self, ellipse, polygon, rounded, Contour, Frame, Node, Op, Space};
 
+/// Holding a value between two bounds that are themselves worked out from the file.
+///
+/// `f64::clamp` panics when the bounds cross or one is not a number, and a shape's
+/// adjustments and proportions can make them do either. Here the lower bound wins,
+/// and a value that is not a number is the lower bound.
+trait Within {
+    fn within(self, low: f64, high: f64) -> f64;
+}
+
+impl Within for f64 {
+    fn within(self, low: f64, high: f64) -> f64 {
+        let low = if low.is_nan() { 0.0 } else { low };
+        self.max(low).min(high.max(low))
+    }
+}
+
 /// An EMU is 1/12700 of a point; the drawing's lengths are written in it.
 const EMU_PER_POINT: f64 = 12700.0;
 
@@ -1079,7 +1095,7 @@ fn plain_outline(name: &str, frame: Frame, adjust: &Adjustments) -> Option<Vec<C
         }
         // A multiplication sign is the plus turned on its diagonal.
         "mathMultiply" => {
-            let t = (adjust.get(&["adj"], 0.2) * w.min(h)).clamp(0.0, w.min(h) / 3.0);
+            let t = (adjust.get(&["adj"], 0.2) * w.min(h)).within(0.0, w.min(h) / 3.0);
             let (cx, cy) = frame.center();
             let mut contour = polygon(&[
                 (cx - t / 2.0, y),
@@ -1110,7 +1126,7 @@ fn plain_outline(name: &str, frame: Frame, adjust: &Adjustments) -> Option<Vec<C
         // rather than a region, so it is stroked and never filled.
         "leftBracket" | "rightBracket" => {
             let thick = (adjust.get(&["adj1"], 0.08333) * w).clamp(0.0, w / 2.0);
-            let reach = (adjust.get(&["adj2"], 0.5) * w).clamp(thick, w);
+            let reach = (adjust.get(&["adj2"], 0.5) * w).within(thick, w);
             let step = if name == "leftBracket" { 1.0 } else { -1.0 };
             let spine = if name == "leftBracket" { x } else { x + w };
             let arm = spine + step * reach;
@@ -1629,7 +1645,7 @@ fn curved_right_arrow(frame: Frame, adjust: &Adjustments) -> Vec<Contour> {
     let (x, y, w, h) = (frame.left, frame.top, frame.width, frame.height);
     let ss = w.min(h);
     let max_adj2 = 50_000.0 * h / ss;
-    let a2 = percent(adjust, "adj2", 0.5).clamp(0.0, max_adj2);
+    let a2 = percent(adjust, "adj2", 0.5).within(0.0, max_adj2);
     let a1 = percent(adjust, "adj1", 0.25).clamp(0.0, a2);
     let thickness = ss * a1 / 100_000.0;
     let aw = ss * a2 / 100_000.0;
@@ -1640,7 +1656,7 @@ fn curved_right_arrow(frame: Frame, adjust: &Adjustments) -> Vec<Contour> {
     let q7 = hr * 2.0;
     let idx = root(q7 * q7 - thickness * thickness) * w / q7;
     let max_adj3 = 100_000.0 * idx / ss;
-    let a3 = percent(adjust, "adj3", 0.25).clamp(0.0, max_adj3);
+    let a3 = percent(adjust, "adj3", 0.25).within(0.0, max_adj3);
     let reach = ss * a3 / 100_000.0;
 
     // Where the band's edges leave the ellipse, and how far apart the head's
@@ -1707,7 +1723,7 @@ fn curved_bowl(frame: Frame, adjust: &Adjustments, upward: bool) -> Vec<Contour>
     let (x, y, w, h) = (frame.left, frame.top, frame.width, frame.height);
     let ss = w.min(h);
     let a1 = percent(adjust, "adj1", 0.25).clamp(0.0, 100_000.0);
-    let a2 = percent(adjust, "adj2", 0.5).clamp(0.0, 50_000.0 * w / ss);
+    let a2 = percent(adjust, "adj2", 0.5).within(0.0, 50_000.0 * w / ss);
     let a3 = percent(adjust, "adj3", 0.25).clamp(0.0, 50_000.0);
     let thickness = ss * a1 / 100_000.0;
     let aw = ss * a2 / 100_000.0;
@@ -1773,9 +1789,9 @@ fn uturn_arrow(frame: Frame, adjust: &Adjustments) -> Vec<Contour> {
     let a1 = percent(adjust, "adj1", 0.25).clamp(0.0, 2.0 * a2);
     let q2 = a1 * ss / h;
     let max_adj3 = (100_000.0 - q2) * h / ss;
-    let a3 = percent(adjust, "adj3", 0.25).clamp(0.0, max_adj3);
+    let a3 = percent(adjust, "adj3", 0.25).within(0.0, max_adj3);
     let min_adj5 = (a3 + a1) * ss / h;
-    let a5 = percent(adjust, "adj5", 0.75).clamp(min_adj5, 100_000.0);
+    let a5 = percent(adjust, "adj5", 0.75).within(min_adj5, 100_000.0);
 
     let thickness = ss * a1 / 100_000.0;
     let arm = ss * a2 / 100_000.0;
@@ -1786,7 +1802,7 @@ fn uturn_arrow(frame: Frame, adjust: &Adjustments) -> Vec<Contour> {
     let y4 = y5 - head;
     let x9 = w - inset;
     let max_adj4 = (x9 / 2.0).min(y4) * 100_000.0 / ss;
-    let a4 = percent(adjust, "adj4", 0.4375).clamp(0.0, max_adj4);
+    let a4 = percent(adjust, "adj4", 0.4375).within(0.0, max_adj4);
     let corner = ss * a4 / 100_000.0;
     let inner = (corner - thickness).max(0.0);
 
@@ -1881,7 +1897,7 @@ fn swoosh_arrow(frame: Frame, adjust: &Adjustments) -> Contour {
     let ss = w.min(h);
     let a1 = percent(adjust, "adj1", 0.25).clamp(1.0, 75_000.0);
     let max_adj2 = 70_000.0 * w / ss;
-    let a2 = percent(adjust, "adj2", 0.16667).clamp(0.0, max_adj2);
+    let a2 = percent(adjust, "adj2", 0.16667).within(0.0, max_adj2);
     let depth = h * a1 / 100_000.0;
     let inset = ss * a2 / 100_000.0;
 
@@ -1961,7 +1977,7 @@ fn corner_shape(frame: Frame, corners: [Corner; 4]) -> Contour {
     let limit = w.min(h) / 2.0;
     let size = |corner: Corner| match corner {
         Corner::Square => 0.0,
-        Corner::Round(r) | Corner::Snip(r) => r.clamp(0.0, limit),
+        Corner::Round(r) | Corner::Snip(r) => r.within(0.0, limit),
     };
     let [tl, tr, br, bl] = corners.map(size);
     let mut points = Vec::new();
@@ -3050,6 +3066,17 @@ fn find<'a>(node: &'a Node, name: &str) -> Option<&'a Node> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Bounds worked out from a file can cross or be no number at all; that is a
+    /// shape drawn at its lower bound, not a panic.
+    #[test]
+    fn bounds_that_cross_are_the_lower_one() {
+        assert_eq!(5.0f64.within(0.0, 3.0), 3.0);
+        assert_eq!(5.0f64.within(4.0, 3.0), 4.0);
+        assert_eq!(5.0f64.within(0.0, f64::NAN), 0.0);
+        assert_eq!(f64::NAN.within(1.0, 3.0), 1.0);
+        assert_eq!(2.0f64.within(f64::NAN, 3.0), 2.0);
+    }
 
     /// A minimal Office theme: dark and light, and one accent.
     const THEME: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
