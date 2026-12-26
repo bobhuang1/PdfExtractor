@@ -14449,11 +14449,10 @@ fn a_legacy_doc_reads_its_headings_and_table_without_libreoffice() {
     let input = ws.write("legacy_brief.doc", &bytes);
     let output = ws.join("legacy_brief.json");
 
-    // A `PATH` with nothing on it is how the fallback is asked for: the bridge
-    // looks `soffice` up there and finds none. The cache is this test's own and empty:
-    // a conversion cached by another test, or by an earlier run on this machine, would
-    // be served instead of the fallback being asked, and the test would pass on a
-    // reading it never made.
+    // `--no-bridge` is how the fallback is asked for, whatever this machine has
+    // installed. The cache is this test's own and empty: a conversion cached by another
+    // test, or by an earlier run on this machine, would be served instead of the
+    // fallback being asked, and the test would pass on a reading it never made.
     let out = Command::new(env!("CARGO_BIN_EXE_pdfextractor-cli"))
         .args([
             "-i",
@@ -14462,8 +14461,8 @@ fn a_legacy_doc_reads_its_headings_and_table_without_libreoffice() {
             output.to_str().unwrap(),
             "--ocr",
             "never",
+            "--no-bridge",
         ])
-        .env("PATH", "/nonexistent")
         .env("PDFE_CACHE_DIR", ws.join("cache"))
         .output()
         .expect("run the CLI");
@@ -14549,8 +14548,8 @@ fn a_legacy_doc_reads_a_headline_by_its_formatting_without_libreoffice() {
             output.to_str().unwrap(),
             "--ocr",
             "never",
+            "--no-bridge",
         ])
-        .env("PATH", "/nonexistent")
         .output()
         .expect("run the CLI");
     assert!(out.status.success(), "CLI failed: {}", stderr_of(&out));
@@ -14587,8 +14586,8 @@ fn a_legacy_doc_reads_a_headline_by_its_formatting_without_libreoffice() {
             "md",
             "--ocr",
             "never",
+            "--no-bridge",
         ])
-        .env("PATH", "/nonexistent")
         .output()
         .expect("run the CLI");
     assert!(out.status.success(), "CLI failed: {}", stderr_of(&out));

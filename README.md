@@ -218,6 +218,24 @@ picture walk named `MetadataExt::volume_serial_number` and `file_index`, still b
 the unstable `windows_by_handle` feature, so a Windows build could not compile it; it
 now compares `same-file` handles, which read the same two values through a stable API.
 
+**The whole suite on Windows, with OCR and the window.** Tesseract comes from
+[vcpkg](https://github.com/microsoft/vcpkg) (`vcpkg install tesseract:x64-windows`, about
+an hour from source) and the bindings need LLVM's `libclang.dll`. In a Visual Studio
+developer prompt, so that the C headers are found:
+
+```powershell
+$env:VCPKG_ROOT = "C:\path\to\vcpkg"
+$env:VCPKGRS_DYNAMIC = "1"
+$env:LIBCLANG_PATH = "C:\Program Files\LLVM\bin"
+$env:TESSDATA_PREFIX = "C:\Program Files\Tesseract-OCR\tessdata"
+$env:PATH = "$env:VCPKG_ROOT\installed\x64-windows\bin;$env:PATH"
+cargo test --workspace
+```
+
+The recorded OCR readings are those of the Linux distribution's Tesseract. vcpkg's 5.5.6
+reads one comma for a full stop in `03_backlit.png`, so `ocr_quality_test` and
+`corpus_report_test` each report that one photograph.
+
 ```bash
 ./scripts/test.sh                         # changed crates only
 ./scripts/test.sh --since origin/main    # changes on this branch, not upstream

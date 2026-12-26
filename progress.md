@@ -13000,3 +13000,17 @@ exist and are not kept. The three runs after the fix, 2,333 files, were clean.
 **The window on Windows.** `ui_process_test` is Linux-only, so its cases and the other
 `--selftest` modes were run by hand against a build of this tree: ready, convert, compare
 (DOCX and PDF), chunks, stop, reveal, and each refusal. All behave as the README says.
+
+**OCR on Windows, for the first time.** Built against vcpkg's Tesseract 5.5.6, with every
+feature on. Two things kept it from running, both in the project and not in this work:
+
+- A build of the whole workspace could not link: for the window, Tauri puts an empty
+  `msvcrt.lib` on the link path, which reached the command line and its tests. A debug
+  build no longer asks for that static runtime; a release build, which is what ships, does.
+- Two legacy-document tests blanked `PATH` to hide LibreOffice. The program does not look
+  for it there, and on Windows it hid Tesseract's DLL instead. They pass `--no-bridge` now.
+
+**Result: 1,555 passed and 2 ignored** in the full run, and the two tests above, with the
+test-count check (which collides with other running tests, and passes alone), pass since.
+Two tests still report one photograph, `03_backlit.png`, where this newer Tesseract reads a
+comma for a full stop. The floors were left as they are.

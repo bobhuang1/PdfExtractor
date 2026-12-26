@@ -15,7 +15,7 @@ default = ["desktop"]
 desktop = ["dep:tauri", "dep:rfd", "dep:pdfextractor-md-exporter"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.7", features = [] }
 
 [dependencies]
 # Tauri wraps the system webview (WebKitGTK / WebView2 / WKWebView), so the
