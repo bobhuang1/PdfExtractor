@@ -6,7 +6,7 @@ for users, and the numbers the release was measured at.
 
 ## 0.3.3
 
-Released 2026-12-25, tag `v0.3.3`. The full notes are
+Released 2026-12-26, tag `v0.3.3`. The full notes are
 [docs/release-notes-v0.3.3.md](docs/release-notes-v0.3.3.md).
 
 ### Security

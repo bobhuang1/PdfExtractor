@@ -1371,15 +1371,12 @@ round is committed when it is green.
 
 ## What is left
 
-Four things, and none of them is code:
+The push and the release are done: `main` is on GitHub, and **v0.3.3 was published on
+2026-12-26** from `af2a41b`. The Windows leg has run too, with OCR and the window
+(progress.md, 2026-12-25). What remains:
 
-1. **The push.** `main` is ahead of `origin/main`. The owner pushes, and the push
-   runs the four gates.
-2. **The release.** Decided 2026-12-25: `main` takes the review branch and is tagged
-   v0.3.3.
-3. **The Windows leg and code signing.** Both need a Windows host and signing
-   identities.
-4. **The `.doc` metafiles.** No EMF/WMF renderer is in the build or in CI.
+1. **Code signing.** It needs signing identities.
+2. **The `.doc` metafiles.** No EMF/WMF renderer is in the build or in CI.
 
 The two-column splice is fixed (C290): a page with a column band is cut there
 before recognition, and its nine lines read whole. A page of **three or more**
@@ -2049,7 +2046,7 @@ overlap crosses both.
    columns, a table in a scan, a checkbox form, a watermark, 100 dpi, colour,
    handwriting, a page turned 90° read with deskew.
 9. **Owner decisions.** Push (four gates), the v0.3.3 tag and publish, the
-   Windows leg. These wait on the owner.
+   Windows leg. *Done 2026-12-26: v0.3.3 is published; code signing is still open.*
 
 ## C293 — the size of a turned line, refused; the column cut measured (2026-12-13)
 

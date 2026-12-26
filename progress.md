@@ -16,9 +16,8 @@ the known limitations — is [docs/history/progress-2026-11-19.md](docs/history/
 | WS6 | The window's password | done | `the_pdf_password_travels_in_the_environment_only`, `no_password_adds_nothing_to_the_environment`, `the_page_sends_the_password_as_pdf_password` pass; field in `dist/index.html`, sent as `PDFE_PDF_PASSWORD` through `Job::spawn_with_env` |
 | WS7 | Documentation reset | done | plan.md, progress.md, README rows; `documentation_test` passes on both platforms (counts 1,105 / 128 / 35 / 49) |
 
-All workstreams finished. What is left is listed in plan.md under *What is left*:
-the owner's push, the v0.3.3 release, the Windows leg and code signing, and the
-`.doc` metafiles.
+All workstreams finished, and v0.3.3 was published on 2026-12-26. What is left is
+listed in plan.md under *What is left*: code signing and the `.doc` metafiles.
 
 ## Log
 
@@ -13014,3 +13013,19 @@ feature on. Two things kept it from running, both in the project and not in this
 test-count check (which collides with other running tests, and passes alone), pass since.
 Two tests still report one photograph, `03_backlit.png`, where this newer Tesseract reads a
 comma for a full stop. The floors were left as they are.
+
+## 2026-12-26 — v0.3.3 is published
+
+`main` took the review branch as a fast-forward and the release was built from `af2a41b`:
+seven packages and their checksums, with the suite run again at the tag.
+
+- **The compare gate** had failed on `main`: its corpus report reads scanned pages and the
+  workflow installed no English OCR data. It does now, and the gate passes.
+- **The first release build failed** on the Windows installer: the action that installs the
+  Tauri bundler needs `unzip`, which the runner did not have. Cargo builds the bundler there
+  now. The draft was deleted and the tag moved from `ecf0b59` before anything was published.
+- **The second waited for macOS runners** GitHub did not have free; those jobs were run again.
+
+The Windows installer was built and unpacked on a PC, and its command line and window read a
+three-page scan. The published packages have not been installed, and nothing was run by hand
+on macOS.
