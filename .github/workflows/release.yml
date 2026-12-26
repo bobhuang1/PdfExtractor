@@ -392,7 +392,14 @@ jobs:
             cp "$VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin/"*.dll target/release/
           fi
 
+      # On Windows the action below unpacks its download with `unzip`, which the
+      # runner's shell did not have at the v0.3.3 tag, so Cargo builds the bundler.
+      - name: Install the Tauri bundler (Windows)
+        if: runner.os == 'Windows'
+        run: cargo install tauri-cli --version "^2" --locked
+
       - name: Install the Tauri bundler
+        if: runner.os != 'Windows'
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
         with:
           tool: tauri-cli@2
