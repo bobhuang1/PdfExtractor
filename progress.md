@@ -12912,3 +12912,38 @@ turns of 0 / 0.8 / 1.0 / 1.5 / 2.0 / 4.0 / 10.0. `fax_200dpi_g3_skewed.pdf` (1.0
   Checks: ocr-engine lib 23 passed, 1 ignored; clippy and rustfmt clean; both
   PDFs regenerate byte for byte; doc gate 4 + suite count 1; full gate exit 0,
   108 targets, 1,550 passed, 0 failed, 2 ignored; suite 1,552.
+
+### 2026-12-25 — review cycles over the merged tree
+
+The 2026-11-28 review round had never reached origin, so v0.3.0 to v0.3.2 shipped
+without it (the SVG file read and the LZW ceiling among it). It is merged here with the
+353 commits after `c9115cb`, and the tree was then read and attacked in cycles.
+
+**Cycle 1, by reading the code added since** (each fixed with a test that failed first):
+
+- *Wrong content.* A folder's legacy documents went to one LibreOffice run with one
+  output directory, named by stem: `2024/report.doc` and `2025/report.doc`, or
+  `report.doc` beside `report.wps`, were read as each other, and the disk cache kept
+  the answer for a month. No batch holds two of one stem now, a failed batch keeps
+  nothing, and the cache's key moved on. `--no-bridge` did not stop this step; it does.
+- *E-mail.* Subjects that open with an accent or an emoji, boundaries that share a
+  prefix, unpadded base64, and a later HTML part replacing the message.
+- *EPUB.* A chapter dropped silently when the package budget ran out, pictures whose
+  name holds `&`, and a scan that cost the square of the picture count.
+- *Legacy `.doc`.* A stated character count sized two arrays (gigabytes from a small
+  file); an emoji shifted the formatting of everything after it.
+- *Ties.* The most common font size was picked in hash order in the `.doc`, DOCX and
+  layout readers, so a tie could read differently from run to run.
+- *OCR preprocessing* held every ink pixel of a dark page; right-to-left lines cost
+  the square of a run of punctuation.
+
+**Cycle 2, by running 62 small hostile files through the command line** with every
+output format: 28 crashed, hung or took all memory. Spans, repeats, space counts and
+cell references are bounded where they are read, and the grid where it is built; the
+Markdown writer no longer panics on a cell past 65,535 characters. `claims_test.rs`
+holds the shapes. **After: 1 of 62**, a table of a million cells, which is the stated
+limit.
+
+**Cycle 3, 37 further files** (cycles, nesting, numbering, image headers, drawings):
+no crash, no panic, nothing past 1.5 GB; one slide of 1,500 large shapes is slow because
+each is drawn.
