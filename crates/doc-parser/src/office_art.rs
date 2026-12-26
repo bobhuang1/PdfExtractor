@@ -10,9 +10,9 @@
 //! table stream's drawing records; a floating picture there names its bytes by an
 //! index into the document's blip store.
 //!
-//! Drawn: rectangles, rounded rectangles, ellipses, lines, groups of them, and
-//! WordArt. Any other outline is left out, and a drawing with nothing in it that
-//! is understood stays a picture without an image.
+//! A shape names its outline by the number VML knows it by too, or states one of its
+//! own as points and the segments between them. A drawing with nothing in it that is
+//! understood stays a picture without an image.
 
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -43,6 +43,16 @@ const FSP: u16 = 0xF00A;
 const FOPT: u16 = 0xF00B;
 const CHILD_ANCHOR: u16 = 0xF00F;
 const TERTIARY_FOPT: u16 = 0xF122;
+
+/// The arrays of a shape's own outline: its points, and how they are joined.
+const VERTICES: u16 = 0x0145;
+const SEGMENTS: u16 = 0x0146;
+/// Every property that is an array.
+const ARRAYS: [u16; 11] = [
+    VERTICES, SEGMENTS, 0x0151, 0x0152, 0x0155, 0x0156, 0x0157, 0x0197, 0x01CF, 0x0383, 0x03A0,
+];
+/// Most points an outline of the shape's own may have.
+const MAX_VERTICES: usize = 20_000;
 
 /// `msosptTextBox`.
 const TEXT_BOX: u16 = 202;
@@ -104,6 +114,8 @@ struct Shape {
     /// The simple properties by their number, and the WordArt string.
     properties: HashMap<u16, u32>,
     wordart: Option<String>,
+    /// The arrays an outline of the shape's own is stated in.
+    arrays: HashMap<u16, Vec<u8>>,
     /// Where a child sits, in its group's coordinates.
     anchor: Option<Edges>,
     /// A group's own coordinates.
@@ -149,7 +161,19 @@ impl Shape {
                 self.properties.insert(id, value);
                 continue;
             }
-            let end = complex.saturating_add(value as usize);
+            let mut length = value as usize;
+            // Some writers leave an array's six-byte header out of its length.
+            if ARRAYS.contains(&id) && length > 0 {
+                let size = array(body.get(complex..).unwrap_or_default());
+                if size.is_some_and(|(count, size, _)| count * size == length) {
+                    length += 6;
+                }
+            }
+            let end = complex.saturating_add(length);
+            if [VERTICES, SEGMENTS].contains(&id) {
+                let value = body.get(complex..end).unwrap_or_default();
+                self.arrays.insert(id, value.to_vec());
+            }
             // `gtextUNICODE`: the words of a WordArt.
             if id == 0x00C0 {
                 let units: Vec<u16> = body
@@ -170,11 +194,13 @@ impl Shape {
 
     /// One bit of a boolean property: its value sits in the low half, and the same
     /// bit of the high half says whether the shape states it.
+    fn stated(&self, group: u16, bit: u32) -> Option<bool> {
+        let value = self.properties.get(&group)?;
+        (value >> (16 + bit) & 1 == 1).then_some(value >> bit & 1 == 1)
+    }
+
     fn flag(&self, group: u16, bit: u32, default: bool) -> bool {
-        match self.properties.get(&group) {
-            Some(value) if value >> (16 + bit) & 1 == 1 => value >> bit & 1 == 1,
-            _ => default,
-        }
+        self.stated(group, bit).unwrap_or(default)
     }
 
     /// An `OfficeArtCOLORREF` as `#rrggbb`. One that names a scheme or a system
@@ -198,12 +224,36 @@ impl Shape {
             .or_else(|| self.children.iter().find_map(Shape::blip))
     }
 
-    /// The shape as VML, its box given by `style`.
-    fn write(&self, style: &str, line: (&str, &str), out: &mut String) {
+    /// The shape as VML, in `edges` of the unit `unit`.
+    fn write(&self, edges: [f64; 4], unit: &str, out: &mut String) {
         // `fHidden`.
         if self.flag(0x03BF, 1, false) {
             return;
         }
+        let [mut left, mut top, mut right, mut bottom] = edges;
+        // `rotation`, in 65,536ths of a degree.
+        let angle = self.properties.get(&0x0004).copied().unwrap_or(0) as i32;
+        let rotation = f64::from(angle) / 65_536.0;
+        // The box of a shape nearer to its side than to its foot is the one it fills
+        // turned; VML states the one it fills upright.
+        if matches!(rotation.rem_euclid(180.0), 45.0..135.0) {
+            let (x, y) = ((left + right) / 2.0, (top + bottom) / 2.0);
+            let (half_width, half_height) = ((bottom - top) / 2.0, (right - left) / 2.0);
+            (left, right) = (x - half_width, x + half_width);
+            (top, bottom) = (y - half_height, y + half_height);
+        }
+        let flip = match (self.flip_h, self.flip_v) {
+            (false, false) => "",
+            (true, false) => ";flip:x",
+            (false, true) => ";flip:y",
+            (true, true) => ";flip:xy",
+        };
+        let style = format!(
+            "left:{left}{unit};top:{top}{unit};width:{}{unit};height:{}{unit};\
+             rotation:{rotation}{flip}",
+            right - left,
+            bottom - top
+        );
         if let Some(space) = self.space {
             if space.width() <= 0 || space.height() <= 0 {
                 return;
@@ -217,29 +267,45 @@ impl Shape {
                 space.height()
             );
             for child in &self.children {
-                child.write_child(out);
+                if let Some(Edges(edges)) = child.anchor {
+                    child.write(edges.map(f64::from), "", out);
+                }
             }
             out.push_str("</v:group>");
             return;
         }
-        let (name, extra) = match self.kind {
+        let (name, outline) = match self.kind {
             _ if self.wordart.is_some() => ("shape", String::new()),
-            1 | TEXT_BOX => ("rect", String::new()),
+            TEXT_BOX => ("rect", String::new()),
             2 => {
                 // The corner is stated in 21,600ths of the shorter side.
-                let corner = self.properties.get(&0x0147).copied().unwrap_or(5_400);
+                let corner = self.properties.get(&0x0147).copied().unwrap_or(3_600);
                 let share = f64::from(corner.min(10_800)) / 21_600.0;
                 ("roundrect", format!(" arcsize=\"{share}\""))
             }
-            3 => ("oval", String::new()),
-            20 | 32 => ("line", format!(" from=\"{}\" to=\"{}\"", line.0, line.1)),
-            _ => return,
+            // A straight line is a type VML has an element for, not a path.
+            20 | 32 => (
+                "shape",
+                " coordsize=\"21600,21600\" path=\"m,l21600,21600e\"".into(),
+            ),
+            _ if self.arrays.contains_key(&VERTICES) => match self.outline() {
+                Some(outline) => ("shape", outline),
+                None => return,
+            },
+            kind => {
+                let handles: Vec<String> = (0x0147..=0x014E)
+                    .map(|id| match self.properties.get(&id) {
+                        Some(value) => (*value as i32).to_string(),
+                        None => String::new(),
+                    })
+                    .collect();
+                (
+                    "shape",
+                    format!(" type=\"#_x0000_t{kind}\" adj=\"{}\"", handles.join(",")),
+                )
+            }
         };
-        let _ = write!(
-            out,
-            "<v:{name} style=\"{style}\"{extra}{}>",
-            self.paint(name)
-        );
+        let _ = write!(out, "<v:{name} style=\"{style}\"{outline}{}>", self.paint());
         if let Some(words) = &self.wordart {
             let _ = write!(
                 out,
@@ -263,40 +329,107 @@ impl Shape {
         );
     }
 
-    /// A child, in its group's coordinates.
-    fn write_child(&self, out: &mut String) {
-        let Some(anchor) = self.anchor else {
-            return;
+    /// The outline a shape states itself, as VML's `path` and the space and formulas
+    /// it is written in.
+    fn outline(&self) -> Option<String> {
+        let geo = |id: u16, default: i32| {
+            let value = self.properties.get(&id);
+            value.map_or(default, |value| *value as i32)
         };
-        let Edges([left, top, right, bottom]) = anchor;
-        let style = format!(
-            "left:{left};top:{top};width:{};height:{}",
-            anchor.width(),
-            anchor.height()
-        );
-        let (from_x, to_x) = if self.flip_h {
-            (right, left)
-        } else {
-            (left, right)
+        let (left, top) = (geo(0x0140, 0), geo(0x0141, 0));
+        let width = i64::from(geo(0x0142, 21_600)) - i64::from(left);
+        let height = i64::from(geo(0x0143, 21_600)) - i64::from(top);
+        if width <= 0 || height <= 0 {
+            return None;
+        }
+
+        let (count, size, data) = array(self.arrays.get(&VERTICES)?)?;
+        if count > MAX_VERTICES {
+            return None;
+        }
+        // Four bytes a point, or eight.
+        let coordinate = |raw: &[u8]| match raw.len() {
+            2 => le16(raw, 0).map(|value| i32::from(value as i16)),
+            _ => le32(raw, 0).map(|value| value as i32),
         };
-        let (from_y, to_y) = if self.flip_v {
-            (bottom, top)
-        } else {
-            (top, bottom)
+        let mut placed: Vec<String> = Vec::with_capacity(count);
+        for point in data.chunks_exact(size.max(1)).take(count) {
+            let (x, y) = point.split_at_checked(size / 2)?;
+            let (x, y) = (coordinate(x)?, coordinate(y)?);
+            // A point Word could not work out is written as the least number there is.
+            // It stays, as the point before it, so the segments still count right.
+            placed.push(match placed.last() {
+                Some(before) if x.min(y) < i32::MIN + 0x10000 => before.clone(),
+                _ => format!("{x},{y}"),
+            });
+        }
+        let mut points = placed.into_iter();
+        let mut path = String::new();
+        let mut run = |command: &str, points: Vec<String>| {
+            path.push_str(command);
+            path.push_str(&points.join(","));
         };
-        self.write(
-            &style,
-            (&format!("{from_x},{from_y}"), &format!("{to_x},{to_y}")),
-            out,
-        );
+        match self.arrays.get(&SEGMENTS).and_then(|raw| array(raw)) {
+            // Points with nothing said of them are a polygon.
+            None => {
+                run("m", points.collect());
+                run("xe", Vec::new());
+            }
+            Some((count, _, segments)) => {
+                for index in 0..count.min(MAX_VERTICES) {
+                    let Some(segment) = le16(segments, index * 2) else {
+                        break;
+                    };
+                    let many = usize::from(segment & 0x1FFF);
+                    // The low byte of an escape counts its points.
+                    let escaped = usize::from(segment & 0xFF);
+                    let (command, taken) = match segment >> 13 {
+                        0 => ("l", many.max(1)),
+                        1 => ("c", many.max(1) * 3),
+                        2 => ("m", 1),
+                        3 => ("x", 0),
+                        4 => ("e", 0),
+                        5 => match segment >> 8 & 0x1F {
+                            1 => ("ae", escaped),
+                            2 => ("al", escaped),
+                            3 => ("at", escaped),
+                            4 => ("ar", escaped),
+                            5 => ("wa", escaped),
+                            6 => ("wr", escaped),
+                            7 => ("qx", escaped),
+                            8 => ("qy", escaped),
+                            9 => ("qb", escaped),
+                            10 => ("nf", 0),
+                            11 => ("ns", 0),
+                            _ => continue,
+                        },
+                        _ => continue,
+                    };
+                    run(command, points.by_ref().take(taken).collect());
+                }
+            }
+        }
+
+        // An outline that never closes is a line, unless the shape says it is filled.
+        let open = !path.contains('x') && self.stated(0x01BF, 4).is_none();
+        let filled = if open { " filled=\"f\"" } else { "" };
+        Some(format!(
+            "{filled} coordorigin=\"{left},{top}\" coordsize=\"{width},{height}\" \
+             path=\"{path}\""
+        ))
     }
 
-    /// The fill and line attributes. The defaults are the format's: a white fill
-    /// and a black line three quarters of a point wide.
-    fn paint(&self, name: &str) -> String {
+    /// The fill and line attributes. What the shape does not state is its type's to
+    /// say; the format's defaults are a white fill and a black line three quarters of
+    /// a point wide.
+    fn paint(&self) -> String {
         let hex = |[r, g, b]: [u8; 3]| format!("#{r:02x}{g:02x}{b:02x}");
-        let filled = self.flag(0x01BF, 4, true) && name != "line";
-        let stroked = self.flag(0x01FF, 3, true);
+        let mut out = String::new();
+        for (name, group, bit) in [("filled", 0x01BF, 4), ("stroked", 0x01FF, 3)] {
+            if let Some(value) = self.stated(group, bit) {
+                let _ = write!(out, " {name}=\"{}\"", if value { "t" } else { "f" });
+            }
+        }
         let line = self.color(0x01C0).unwrap_or([0; 3]);
         let mut fill = self.color(0x0181).unwrap_or([255; 3]);
         if self.wordart.is_some() {
@@ -309,19 +442,19 @@ impl Shape {
                     *channel = ((u16::from(*channel) + u16::from(other)) / 2) as u8;
                 }
             }
-            if stroked && fill == [255; 3] {
+            if self.flag(0x01FF, 3, true) && fill == [255; 3] {
                 fill = line;
             }
         }
         let width = self.properties.get(&0x01CB).copied().unwrap_or(9_525);
-        format!(
-            " filled=\"{}\" fillcolor=\"{}\" stroked=\"{}\" strokecolor=\"{}\" strokeweight=\"{}pt\"",
-            if filled { "t" } else { "f" },
+        let _ = write!(
+            out,
+            " fillcolor=\"{}\" strokecolor=\"{}\" strokeweight=\"{}pt\"",
             hex(fill),
-            if stroked { "t" } else { "f" },
             hex(line),
             f64::from(width) / EMU_PER_POINT
-        )
+        );
+        out
     }
 
     /// The drawing painted into a PNG, `width` by `height` points.
@@ -337,20 +470,21 @@ impl Shape {
         if self.count() > MAX_SHAPES {
             return None;
         }
-        let x = |far: bool| if far { width } else { 0.0 };
-        let y = |far: bool| if far { height } else { 0.0 };
         let mut markup = String::from("<w:pict xmlns:w=\"w\" xmlns:v=\"v\">");
-        self.write(
-            &format!("width:{width}pt;height:{height}pt"),
-            (
-                &format!("{},{}", x(self.flip_h), y(self.flip_v)),
-                &format!("{},{}", x(!self.flip_h), y(!self.flip_v)),
-            ),
-            &mut markup,
-        );
+        self.write([0.0, 0.0, width, height], "pt", &mut markup);
         markup.push_str("</w:pict>");
         vml::render(markup.as_bytes()).map(|picture| picture.png)
     }
+}
+
+/// An array: how many elements it has, the bytes of each, and the elements.
+fn array(raw: &[u8]) -> Option<(usize, usize, &[u8])> {
+    // A point of two short numbers is written as this size.
+    let size = match le16(raw, 4)? {
+        0xFFF0 => 4,
+        size => usize::from(size),
+    };
+    Some((usize::from(le16(raw, 0)?), size, raw.get(6..)?))
 }
 
 /// `words` as an attribute's value. A control character is not XML at all.
@@ -589,11 +723,11 @@ mod tests {
     }
 
     #[test]
-    fn a_placeholder_and_an_unknown_outline_are_not_drawn() {
+    fn a_placeholder_and_an_unknown_type_are_not_drawn() {
         let pseudo = shape(75, 1, 0, &[(0x053F, 0x0001_0001)], &[]);
         assert_eq!(inline(&picf(&pseudo)), Inline::Placeholder);
-        let gear = shape(172, 1, 0, &[], &[]);
-        assert_eq!(inline(&picf(&gear)), Inline::Unknown);
+        let none = shape(1_000, 1, 0, &[], &[]);
+        assert_eq!(inline(&picf(&none)), Inline::Unknown);
         assert_eq!(inline(&[]), Inline::Unknown);
     }
 

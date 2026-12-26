@@ -88,6 +88,9 @@ fn the_presets_are_drawn_as_their_own_outlines() {
     // colour and a line inside a shape stays visible against its fill.
     let accent = [0x4F, 0x81, 0xBD, 255];
     let line = [0x48, 0x7B, 0xB7, 255];
+    // Some presets state a face as a lighter or darker shade of the fill.
+    let light = [114, 154, 202, 255];
+    let dark = [63, 103, 151, 255];
 
     // `round1Rect` rounds one corner, the top right: the box is fill out to
     // its other three corners.
@@ -113,22 +116,21 @@ fn the_presets_are_drawn_as_their_own_outlines() {
     assert!(white(frame.get_pixel(90, 50).0), "the window");
     assert_eq!(frame.get_pixel(90, 4).0, accent, "the band");
 
-    // A brace is a line rather than a region: almost none of its cell is
-    // inked, where a filled brace would cover half of it.
+    // A brace is filled on its inner side, as Office fills it, and is a line on
+    // the other: about half of its cell is inked.
     let brace = &pictures[22];
     let inked = brace.pixels().filter(|pixel| !white(pixel.0)).count();
     let cell = (brace.width() * brace.height()) as usize;
     assert!(
-        inked * 10 < cell,
-        "a brace was filled: {inked} of {cell} pixels"
+        (cell * 2 / 5..cell * 3 / 5).contains(&inked),
+        "a brace is filled on one side: {inked} of {cell} pixels"
     );
-    assert!(inked > 0, "a brace put no ink down at all");
 
     // A cube states its depth: the cell above its top face is empty, and the
-    // top face and front face are fill.
+    // top face is a lighter shade of the front one.
     let cube = &pictures[27];
     assert!(white(cube.get_pixel(2, 2).0), "above the top face");
-    assert_eq!(cube.get_pixel(90, 10).0, accent, "the top face");
+    assert_eq!(cube.get_pixel(90, 10).0, light, "the top face");
     assert_eq!(cube.get_pixel(90, 60).0, accent, "the front face");
 
     // A cylinder's rim closes its cap below the top edge; the body is fill.
@@ -140,7 +142,7 @@ fn the_presets_are_drawn_as_their_own_outlines() {
     assert_eq!(can.get_pixel(90, 80).0, accent, "the body");
 
     // The flowchart's document dips along its bottom edge: its lowest ink
-    // near the left of the cell stands higher than near the right.
+    // near the left of the cell stands lower than near the right.
     let document = &pictures[32];
     let lowest = |x: u32| {
         (0..document.height())
@@ -149,7 +151,7 @@ fn the_presets_are_drawn_as_their_own_outlines() {
             .unwrap_or(0)
     };
     assert!(
-        lowest(20) + 6 < lowest(140),
+        lowest(140) + 6 < lowest(20),
         "the bottom edge is not a wave: {} against {}",
         lowest(20),
         lowest(140)
@@ -195,7 +197,7 @@ fn the_presets_are_drawn_as_their_own_outlines() {
     let curved_left = &pictures[49];
     assert_eq!(
         curved_left.get_pixel(175, 40).0,
-        accent,
+        dark,
         "the band at the right edge"
     );
     assert!(
@@ -206,12 +208,12 @@ fn the_presets_are_drawn_as_their_own_outlines() {
     // The up arrow is a bowl: both arms are inked at the top and the mouth
     // between them is not, while the down arrow is that bowl turned over.
     let curved_up = &pictures[50];
-    assert_eq!(curved_up.get_pixel(6, 4).0, accent, "the left arm");
+    assert_eq!(curved_up.get_pixel(6, 4).0, dark, "the left arm");
     assert_eq!(curved_up.get_pixel(157, 4).0, accent, "the head");
     assert!(white(curved_up.get_pixel(90, 30).0), "the bowl's mouth");
 
     let curved_down = &pictures[51];
-    assert_eq!(curved_down.get_pixel(6, 95).0, accent, "the left arm");
+    assert_eq!(curved_down.get_pixel(6, 95).0, dark, "the left arm");
     assert_eq!(curved_down.get_pixel(157, 95).0, accent, "the head");
     assert_eq!(curved_down.get_pixel(145, 40).0, accent, "the right arm");
     assert!(white(curved_down.get_pixel(90, 70).0), "the bowl's mouth");
@@ -230,8 +232,8 @@ fn the_presets_are_drawn_as_their_own_outlines() {
     // A swoosh leaves its tail at the bottom left and sweeps up into the head
     // at the top right, with the space below the band empty.
     let swoosh = &pictures[54];
-    assert_eq!(swoosh.get_pixel(2, 95).0, accent, "the tail");
-    assert_eq!(swoosh.get_pixel(176, 30).0, accent, "the head");
+    assert_eq!(swoosh.get_pixel(2, 95).0, line, "the tail");
+    assert_eq!(swoosh.get_pixel(176, 23).0, accent, "the head");
     assert!(white(swoosh.get_pixel(90, 90).0), "below the band");
 
     // The elbow is a line, not a region: the two segments are drawn and the

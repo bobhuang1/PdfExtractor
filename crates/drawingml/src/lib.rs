@@ -44,14 +44,16 @@
 //! that, a real shape would paint black or not at all.
 //!
 //! Not drawn: patterns, 3-D, the effects other than an outer shadow (a glow, a
-//! reflection, a bevel) and any preset outline not in
-//! `shape::preset_outline`. A shape that puts no ink down is no picture rather
+//! reflection, a bevel). Every preset outline the format defines is drawn, from its
+//! own definition (`geometry`). A shape that puts no ink down is no picture rather
 //! than a blank one.
 
 pub mod paint;
 pub mod vml;
 
+mod geometry;
 mod shape;
+mod vml_path;
 
 pub use shape::{
     paints_a_picture_fill, render, render_node, render_node_with, render_with, Media, NoMedia,

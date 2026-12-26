@@ -17,7 +17,7 @@ the known limitations — is [docs/history/progress-2026-11-19.md](docs/history/
 | WS7 | Documentation reset | done | plan.md, progress.md, README rows; `documentation_test` passes on both platforms (counts 1,105 / 128 / 35 / 49) |
 
 All workstreams finished, and v0.3.3 was published on 2026-12-26. What is left is
-listed in plan.md under *What is left*: code signing and the remaining `.doc` shape outlines.
+listed in plan.md under *What is left*: code signing and the shading of a few old shapes.
 
 ## Log
 
@@ -13062,3 +13062,30 @@ Without LibreOffice, `testPictures.doc` left its shape and its WordArt empty and
 
 Every picture in the four real `.doc` files has an image now, as many as the reference has.
 The WordArt is drawn in the built-in font and one colour, the mean of its shading.
+
+## 2026-12-26 — every shape outline, in `.doc`, `.docx` and `.pptx`
+
+The painter knew some presets by hand-made outlines, and a legacy `.doc` drew three. It now
+evaluates the definitions Office itself uses:
+
+- **`presets.txt`**, the 187 presets of ECMA-376, and **`vml_presets.txt`**, 146 numbered VML
+  types, are made by `scripts/make_shape_presets.py`. About 1,700 lines of outlines went.
+- **A `.doc` shape** is written as VML with its type number and handles, and a freeform with
+  its own points. Rotation and mirroring are read too.
+- **A `.docx` with many shapes** in one paragraph painted all of them again at each new one.
+  Only the shape just read is checked now.
+
+Word 2013 saved one of every shape, and its PDF was the reference. `.doc` went from 3 images
+of 137 to 137. The modern set of 182 is complete as `.docx` and as `.doc`.
+
+**Before and after**, over 100 files without LibreOffice: six differ, all in shapes, and each
+changed picture was looked at. 623 damaged `.doc` files ran with no crash or hang.
+
+**Limits.** An old shape's lighter and darker faces are one colour, and words inside a shape
+are not painted.
+
+**Checks.** Lint is clean. The Windows suite gave 1,525 passed, 1 failed and 42 ignored; the
+failure was a test that expected the old outline of the flowchart document, corrected and
+passing since. `a_zero_deadline_is_a_parser_timeout_with_a_stage_name` failed once in an
+earlier run and passed in the two after it: a zero deadline is only over once the clock has
+moved, so the test depends on the clock's precision.

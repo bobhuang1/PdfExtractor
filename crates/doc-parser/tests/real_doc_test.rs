@@ -389,3 +389,58 @@ fn every_picture_has_an_image() {
         assert_eq!((drawn, pictures(&doc)), (expected, expected), "{name}");
     }
 }
+
+/// The images of a document Word drew, from `test-data`.
+fn drawings(name: &str) -> Vec<image::RgbaImage> {
+    let path = PathBuf::from("../../test-data").join(name);
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let doc = DocDocument::parse_bytes(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
+    doc.items
+        .iter()
+        .filter_map(|item| match item {
+            DocItem::Picture { image } => Some(image.as_ref().expect("a drawn shape")),
+            _ => None,
+        })
+        .map(|image| {
+            image::load_from_memory(&image.data)
+                .expect("a PNG")
+                .to_rgba8()
+        })
+        .collect()
+}
+
+/// `word_shapes.doc` holds one of every autoshape Word 97-2003 offers.
+#[test]
+fn every_autoshape_word_offers_is_drawn() {
+    assert_eq!(drawings("word_shapes.doc").len(), 137);
+}
+
+/// `word_shape_variants.doc` holds shapes turned, mirrored and adjusted, freeforms,
+/// connectors and a group, the last drawn first.
+#[test]
+fn shapes_are_turned_mirrored_and_joined_as_word_shows_them() {
+    let drawings = drawings("word_shape_variants.doc");
+    assert_eq!(drawings.len(), 18);
+    const BLUE: [u8; 4] = [68, 114, 196, 255];
+    // How much of a row, counted from the top in hundredths, is the fill.
+    let filled = |index: usize, share: u32| {
+        let image: &image::RgbaImage = &drawings[index];
+        let y = image.height() * share / 100;
+        (0..image.width())
+            .filter(|x| image.get_pixel(*x, y).0 == BLUE)
+            .count()
+    };
+    // A right arrow turned a quarter points down; mirrored as well, it points up.
+    assert!(drawings[16].height() > drawings[16].width());
+    assert!(filled(16, 80) > filled(16, 20), "down");
+    assert!(filled(11, 20) > filled(11, 80), "up");
+    // A closed freeform is filled and an open one is a line.
+    assert!(filled(5, 50) > 40, "closed");
+    assert!((0..100).all(|share| filled(4, share) == 0), "open");
+    // A line drawn from bottom left to top right climbs.
+    let line = &drawings[1];
+    let (right, bottom) = (line.width() - 8, line.height() - 6);
+    let dark = |x: u32, y: u32| (0..6).any(|dy| line.get_pixel(x, y + dy).0[0] < 128);
+    assert!(dark(right, 0) && dark(7, bottom), "the line climbs");
+    assert!(!dark(7, 0) && !dark(right, bottom));
+}

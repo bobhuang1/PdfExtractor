@@ -259,7 +259,8 @@ pub enum Op {
     /// A soft shadow under a shape: its silhouette, moved by `offset`, blurred
     /// by `blur` and laid down at `alpha` before the shape itself is painted.
     Shadow {
-        contours: Vec<Vec<metafile::Point>>,
+        /// The silhouette, a path at a time: what one covers another does not clear.
+        layers: Vec<Vec<Vec<metafile::Point>>>,
         offset: (f64, f64),
         blur: f64,
         color: Color,
@@ -337,7 +338,7 @@ pub struct GradientStop {
 }
 
 /// A gradient fill: its stops in ramp order, and the geometry they run across.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Gradient {
     pub stops: Vec<GradientStop>,
     pub kind: GradientKind,
@@ -455,20 +456,277 @@ fn mix(from: Color, to: Color, factor: f64) -> Color {
 }
 
 /// A subpath of a shape's outline, in the drawing's points.
+#[derive(Debug, Clone)]
 pub struct Contour {
     pub points: Vec<metafile::Point>,
     pub closed: bool,
-    /// Whether the contour is a region to fill, or only a line of the drawing.
-    /// A cube's back edge and a cylinder's rim are part of the picture and part
-    /// of its stroke, but filling them would paint a band across the shape.
-    pub filled: bool,
+}
+
+/// One path of a shape's outline: subpaths that are filled together, so one inside
+/// another is a hole. A shape is several of them when its parts are painted apart —
+/// a cube's faces, or the crease of a folded corner that is only a line.
+#[derive(Debug, Clone)]
+pub struct Layer {
+    pub contours: Vec<Contour>,
+    /// Whether the path is filled, and how much lighter (above zero) or darker than
+    /// the shape's own fill it is.
+    pub fill: Option<f64>,
+    pub stroke: bool,
+}
+
+impl Layer {
+    /// A path that is filled and stroked as the shape says.
+    pub fn new(contours: Vec<Contour>) -> Layer {
+        Layer {
+            contours,
+            fill: Some(0.0),
+            stroke: true,
+        }
+    }
+
+    fn polygons(&self) -> Vec<Vec<metafile::Point>> {
+        self.contours
+            .iter()
+            .map(|contour| contour.points.clone())
+            .collect()
+    }
+}
+
+/// How a shape is mirrored and turned about its own middle: mirrored first, then
+/// turned clockwise by `rotation` degrees.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Turn {
+    pub flip_h: bool,
+    pub flip_v: bool,
+    pub rotation: f64,
+}
+
+impl Turn {
+    pub fn point(&self, point: metafile::Point, frame: Frame) -> metafile::Point {
+        let (cx, cy) = frame.center();
+        let dx = (point.x - cx) * if self.flip_h { -1.0 } else { 1.0 };
+        let dy = (point.y - cy) * if self.flip_v { -1.0 } else { 1.0 };
+        let (sin, cos) = self.rotation.to_radians().sin_cos();
+        metafile::pt(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos)
+    }
+
+    pub fn is_none(&self) -> bool {
+        !self.flip_h && !self.flip_v && self.rotation == 0.0
+    }
+
+    /// Mirror and turn a shape's outline.
+    pub fn layers(&self, layers: &mut [Layer], frame: Frame) {
+        if self.is_none() {
+            return;
+        }
+        for contour in layers.iter_mut().flat_map(|layer| &mut layer.contours) {
+            for point in &mut contour.points {
+                *point = self.point(*point, frame);
+            }
+        }
+    }
+
+    /// Mirror and turn what a group has drawn.
+    pub fn ops(&self, ops: &mut [Op], frame: Frame) {
+        if self.is_none() {
+            return;
+        }
+        let turn = |points: &mut Vec<metafile::Point>| {
+            for point in points {
+                *point = self.point(*point, frame);
+            }
+        };
+        for op in ops {
+            match op {
+                Op::Fill { contours, .. } | Op::GradientFill { contours, .. } => {
+                    contours.iter_mut().for_each(turn)
+                }
+                Op::Shadow { layers, .. } => layers.iter_mut().flatten().for_each(turn),
+                Op::Picture { contours, quad, .. } => {
+                    contours.iter_mut().for_each(turn);
+                    *quad = quad.map(|point| self.point(point, frame));
+                }
+                Op::Stroke { points, .. } => turn(points),
+                Op::Text { .. } => {}
+            }
+        }
+    }
+}
+
+/// What a shape is filled with.
+pub enum Ink {
+    Solid(Color),
+    Gradient(Gradient),
+    /// A picture, and the box it is stretched across.
+    Picture(Image, [metafile::Point; 4]),
+}
+
+/// The line a shape is drawn with, and the heads on its ends.
+#[derive(Debug, Clone, Copy)]
+pub struct Line {
+    pub width: f64,
+    pub color: Color,
+    pub head: Option<ArrowEnd>,
+    pub tail: Option<ArrowEnd>,
+}
+
+/// `color`, lighter by the share `shade` or darker by it when it is below zero.
+fn shaded(color: Color, shade: f64) -> Color {
+    let end = if shade > 0.0 {
+        Color::WHITE
+    } else {
+        Color::BLACK
+    };
+    mix(color, end, shade.abs())
+}
+
+/// The silhouette of a shape, a path at a time.
+pub fn silhouette(layers: &[Layer]) -> Vec<Vec<Vec<metafile::Point>>> {
+    layers
+        .iter()
+        .filter(|layer| layer.fill.is_some())
+        .map(Layer::polygons)
+        .collect()
+}
+
+/// Paint a shape's outline: each path's fill, then its line.
+pub fn draw(layers: &[Layer], ink: Option<&Ink>, line: Option<&Line>) -> Vec<Op> {
+    let mut ops = Vec::new();
+    for layer in layers {
+        if let (Some(shade), Some(ink)) = (layer.fill, ink) {
+            let contours = layer.polygons();
+            ops.push(match ink {
+                Ink::Solid(color) => Op::Fill {
+                    contours,
+                    color: shaded(*color, shade),
+                },
+                Ink::Gradient(gradient) => {
+                    let mut gradient = gradient.clone();
+                    for stop in &mut gradient.stops {
+                        stop.color = shaded(stop.color, shade);
+                    }
+                    Op::GradientFill { contours, gradient }
+                }
+                Ink::Picture(image, quad) => Op::Picture {
+                    contours,
+                    image: image.clone(),
+                    quad: *quad,
+                },
+            });
+        }
+        let Some(line) = line.filter(|_| layer.stroke) else {
+            continue;
+        };
+        for contour in &layer.contours {
+            // An arrowhead sits at the end of an open line, tip on the line's own
+            // last point, and the stroke stops at its base: run to the tip, it
+            // would show through a concave head.
+            ops.push(Op::Stroke {
+                points: if contour.closed {
+                    contour.points.clone()
+                } else {
+                    shortened(&contour.points, line.head, line.tail)
+                },
+                closed: contour.closed,
+                width: line.width,
+                color: line.color,
+            });
+            let points = &contour.points;
+            if contour.closed || points.len() < 2 {
+                continue;
+            }
+            let ends = [
+                (line.head, points[1], points[0]),
+                (
+                    line.tail,
+                    points[points.len() - 2],
+                    points[points.len() - 1],
+                ),
+            ];
+            for (end, before, tip) in ends {
+                if let (Some(end), Some(direction)) = (end, unit(before, tip)) {
+                    ops.extend(arrowhead(tip, direction, end, line.color));
+                }
+            }
+        }
+    }
+    ops
+}
+
+/// The box a shape's ink occupies: its frame, and whatever reaches past it — a
+/// callout's tail, a turned corner. Less than a pixel past it is the rounding of the
+/// outline (a cloud's puffs), which the frame cuts as it cuts half the line. A turned shape's frame is not where it is, and
+/// a straight line's has no area, so there it is the ink alone.
+pub fn ink_box(layers: &[Layer], frame: Frame, turn: &Turn, line: Option<&Line>) -> Frame {
+    let points: Vec<metafile::Point> = layers
+        .iter()
+        .flat_map(|layer| &layer.contours)
+        .flat_map(|contour| contour.points.iter().copied())
+        .collect();
+    if points.is_empty() {
+        return frame;
+    }
+    let width = line.map_or(0.0, |line| line.width.max(0.0));
+    let flat = frame.width <= 0.0 || frame.height <= 0.0;
+    let mut ink = if flat || turn.rotation != 0.0 {
+        ink_frame(&points, width)
+    } else {
+        let reach = ink_frame(&points, 0.0);
+        let pixel = 72.0 / DPI;
+        let inside = reach.left >= frame.left - pixel
+            && reach.top >= frame.top - pixel
+            && reach.right() <= frame.right() + pixel
+            && reach.bottom() <= frame.bottom() + pixel;
+        if inside {
+            frame
+        } else {
+            frame.union(ink_frame(&points, width))
+        }
+    };
+    // An arrowhead reaches past the line it is on.
+    let head = line
+        .into_iter()
+        .flat_map(|line| [line.head, line.tail])
+        .flatten()
+        .map(|end| end.width)
+        .fold(0.0f64, f64::max);
+    if head > 0.0 {
+        ink = Frame {
+            left: ink.left - head,
+            top: ink.top - head,
+            width: ink.width + head * 2.0,
+            height: ink.height + head * 2.0,
+        };
+    }
+    ink
+}
+
+/// The point `t` of the way along a cubic curve.
+pub fn cubic(
+    from: (f64, f64),
+    c1: (f64, f64),
+    c2: (f64, f64),
+    to: (f64, f64),
+    t: f64,
+) -> (f64, f64) {
+    let u = 1.0 - t;
+    let on = |a: f64, b: f64, c: f64, d: f64| {
+        u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
+    };
+    (on(from.0, c1.0, c2.0, to.0), on(from.1, c1.1, c2.1, to.1))
+}
+
+/// The point `t` of the way along a quadratic curve.
+pub fn quadratic(from: (f64, f64), control: (f64, f64), to: (f64, f64), t: f64) -> (f64, f64) {
+    let u = 1.0 - t;
+    let on = |a: f64, b: f64, c: f64| u * u * a + 2.0 * u * t * b + t * t * c;
+    (on(from.0, control.0, to.0), on(from.1, control.1, to.1))
 }
 
 pub fn polygon(points: &[(f64, f64)]) -> Contour {
     Contour {
         points: points.iter().map(|(x, y)| metafile::pt(*x, *y)).collect(),
         closed: true,
-        filled: true,
     }
 }
 
@@ -496,7 +754,6 @@ pub fn rounded(frame: Frame, radius: f64) -> Contour {
     Contour {
         points,
         closed: true,
-        filled: true,
     }
 }
 
@@ -515,7 +772,6 @@ pub fn ellipse(frame: Frame) -> Contour {
     Contour {
         points,
         closed: true,
-        filled: true,
     }
 }
 
@@ -888,35 +1144,35 @@ pub fn rasterize(ops: &[Op], bounds: Option<Frame>) -> Option<(Vec<u8>, f64, f64
                 );
             }
             Op::Shadow {
-                contours,
+                layers,
                 offset,
                 blur,
                 color,
                 alpha,
             } => {
-                let moved: Vec<Vec<metafile::Point>> = contours
-                    .iter()
-                    .map(|contour| {
-                        contour
-                            .iter()
-                            .map(|point| map(metafile::pt(point.x + offset.0, point.y + offset.1)))
-                            .collect()
-                    })
-                    .collect();
-                if moved.iter().all(|contour| contour.len() < 2) || *alpha <= 0.0 {
+                if *alpha <= 0.0 {
                     continue;
                 }
+                let moved = |point: &metafile::Point| {
+                    map(metafile::pt(point.x + offset.0, point.y + offset.1))
+                };
                 // The silhouette is cut into an alpha mask on a canvas of the
                 // same size — black where the shape will be, white elsewhere —
                 // then blurred and laid down under the ink. A shadow is the
                 // shape's own outline seen through a soft edge, which is what a
                 // mask is.
                 let mut silhouette = metafile::Canvas::new(width as u32, height as u32);
-                silhouette.fill_polygons(
-                    &moved,
-                    metafile::FillRule::Alternate,
-                    metafile::Color::BLACK,
-                );
+                for contours in layers {
+                    let contours: Vec<Vec<metafile::Point>> = contours
+                        .iter()
+                        .map(|contour| contour.iter().map(moved).collect())
+                        .collect();
+                    silhouette.fill_polygons(
+                        &contours,
+                        metafile::FillRule::Alternate,
+                        metafile::Color::BLACK,
+                    );
+                }
                 let pixels = silhouette.into_pixels();
                 let mut mask: Vec<f32> = pixels
                     .as_chunks::<4>()

@@ -481,3 +481,17 @@ fn count_tables(items: &[DocxItem]) -> usize {
         })
         .sum()
 }
+
+/// `word_shapes_vml.docx` holds one of every autoshape Word 97-2003 offers, as the VML
+/// that Word writes for a document in compatibility mode.
+#[test]
+fn every_vml_autoshape_word_writes_is_drawn() {
+    let bytes = std::fs::read("../../test-data/word_shapes_vml.docx").expect("the fixture");
+    let doc = DocxDocument::parse_bytes(&bytes).expect("it parses");
+    let drawn = doc
+        .items
+        .iter()
+        .filter(|item| matches!(item, DocxItem::Picture { data, .. } if !data.is_empty()))
+        .count();
+    assert_eq!(drawn, 137);
+}

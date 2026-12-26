@@ -46,8 +46,10 @@ use pdfextractor_metafile as metafile;
 use pdfextractor_metafile::Color;
 
 use crate::paint::{
-    self, ellipse, ink_frame, polygon, rounded, ArrowEnd, Contour, Frame, Node, Op, Space,
+    self, ellipse, ink_frame, polygon, rounded, ArrowEnd, Contour, Frame, Ink, Layer, Line, Node,
+    Op, Space, Turn,
 };
+use crate::vml_path::{self, ShapeType, Values};
 
 /// The stroke a shape has when it names no width: VML's hairline.
 const DEFAULT_STROKE_PT: f64 = 0.75;
@@ -56,12 +58,6 @@ const DEFAULT_STROKE_PT: f64 = 0.75;
 /// (`weight="9360"` is its hairline). Word states points (`strokeweight="1.5pt"`),
 /// which takes the other branch.
 const EMU_PER_POINT: f64 = 12700.0;
-
-/// How a shape is filled: one colour, or a ramp through two.
-enum VmlFill {
-    Solid(Color),
-    Gradient(paint::Gradient),
-}
 
 /// A shape's shadow, as its `v:shadow` states it.
 struct VmlShadow {
@@ -161,13 +157,13 @@ impl Renderer {
         // The group's frame is the picture's frame: its children are placed in
         // it, and a child that reaches past the frame is clipped by Word too, so
         // their own frames are not what the group as a whole is measured by.
+        self.bounds = bounds;
         if self.ops.len() > drawn {
-            self.bounds = Some(match bounds {
-                Some(bounds) => bounds.union(group),
-                None => group,
-            });
-        } else {
-            self.bounds = bounds;
+            let turn = turn_of(node);
+            turn.ops(&mut self.ops[drawn..], group);
+            let mut frame = vec![Layer::new(vec![rectangle(group)])];
+            turn.layers(&mut frame, group);
+            self.include(paint::ink_box(&frame, group, &turn, None));
         }
     }
 
@@ -177,10 +173,19 @@ impl Renderer {
             return;
         }
         let frame = frame_of(node, space);
-        let preset = node
+        let name = node
             .attr("type")
-            .and_then(|name| types.get(name.trim_start_matches('#')))
-            .copied();
+            .unwrap_or_default()
+            .trim_start_matches('#');
+        let preset = types.get(name).copied();
+        // A type the document does not define is known by the number in its name.
+        let kind = match preset {
+            Some(preset) => ShapeType::of(preset),
+            None => name
+                .rsplit_once("_t")
+                .and_then(|(_, number)| ShapeType::numbered(number))
+                .unwrap_or_default(),
+        };
 
         if let Some(textpath) = text_node(node, preset) {
             if let Some(text) = textpath.attr("string").or_else(|| node.attr("string")) {
@@ -209,28 +214,36 @@ impl Renderer {
             }
         }
 
-        let Some(drawing) = geometry(node, preset, space, frame) else {
+        let Some((mut layers, frame)) = geometry(node, preset, &kind, space, frame) else {
             return;
         };
-        let Geometry {
-            contours,
-            closed,
-            frame,
-        } = drawing;
-        let shadow = shadow(node);
-        let arrows = arrow_ends(node, stroke_width(node));
-        let mut drew = false;
+        let turn = turn_of(node);
+        turn.layers(&mut layers, frame);
+        let ink = (node.is("filled").or(kind.filled) != Some(false))
+            .then(|| shape_fill(node, frame))
+            .flatten();
+        let line = (node.is("stroked").or(kind.stroked) != Some(false))
+            .then(|| stroke_color(node))
+            .flatten()
+            .map(|color| {
+                let width = stroke_width(node);
+                let (head, tail) = arrow_ends(node, width);
+                Line {
+                    width,
+                    color,
+                    head,
+                    tail,
+                }
+            });
+        let drawn = self.ops.len();
 
         // The shadow goes down first: it is behind everything the shape shows.
+        let shadow = shadow(node);
         if let Some(shadow) = &shadow {
-            let silhouette: Vec<Vec<metafile::Point>> = contours
-                .iter()
-                .filter(|contour| contour.filled)
-                .map(|contour| contour.points.clone())
-                .collect();
-            if !silhouette.is_empty() {
+            let layers = paint::silhouette(&layers);
+            if !layers.is_empty() {
                 self.ops.push(Op::Shadow {
-                    contours: silhouette,
+                    layers,
                     offset: shadow.offset,
                     // A VML shadow states no blur: its edge is as hard as the
                     // silhouette it was cut from.
@@ -238,106 +251,18 @@ impl Renderer {
                     color: shadow.color,
                     alpha: shadow.alpha,
                 });
-                drew = true;
             }
         }
-
-        if let Some(fill) = shape_fill(node, frame) {
-            let polygons: Vec<Vec<metafile::Point>> = contours
-                .iter()
-                .filter(|contour| contour.filled)
-                .map(|contour| contour.points.clone())
-                .collect();
-            if !polygons.is_empty() {
-                self.ops.push(match fill {
-                    VmlFill::Solid(color) => Op::Fill {
-                        contours: polygons,
-                        color,
-                    },
-                    VmlFill::Gradient(gradient) => Op::GradientFill {
-                        contours: polygons,
-                        gradient,
-                    },
-                });
-                drew = true;
-            }
-        }
-        if let Some(color) = stroke_color(node) {
-            let width = stroke_width(node);
-            for contour in &contours {
-                if contour.points.len() < 2 {
-                    continue;
-                }
-                let closes = contour.closed && closed;
-                // A stroke under an arrowhead would show through the concave
-                // heads, so it stops at the head's base; the head is drawn from
-                // the line's own end point.
-                let points = if closes {
-                    contour.points.clone()
-                } else {
-                    paint::shortened(&contour.points, arrows.0, arrows.1)
-                };
-                self.ops.push(Op::Stroke {
-                    points,
-                    closed: closes,
-                    width,
-                    color,
-                });
-                if !closes {
-                    self.arrowheads(&contour.points, arrows, color);
-                }
-                drew = true;
-            }
-        }
-        if drew {
-            let mut ink = frame;
-            // A shadow and an arrowhead reach past the shape's own box, and the
-            // canvas is only as large as the ink it holds.
+        self.ops
+            .extend(paint::draw(&layers, ink.as_ref(), line.as_ref()));
+        if self.ops.len() > drawn {
+            let mut ink = paint::ink_box(&layers, frame, &turn, line.as_ref());
+            // A shadow reaches past the shape's own box, and the canvas is only as
+            // large as the ink it holds.
             if let Some(shadow) = shadow {
-                ink = ink.union(shadow.frame(frame));
-            }
-            let reach = [arrows.0, arrows.1]
-                .into_iter()
-                .flatten()
-                .map(|end| end.width)
-                .fold(0.0f64, f64::max);
-            if reach > 0.0 {
-                ink = ink.union(Frame {
-                    left: ink.left - reach,
-                    top: ink.top - reach,
-                    width: ink.width + reach * 2.0,
-                    height: ink.height + reach * 2.0,
-                });
+                ink = ink.union(shadow.frame(ink));
             }
             self.include(ink);
-        }
-    }
-
-    /// The ink of a line's arrowheads: a head at each end of an open line.
-    fn arrowheads(
-        &mut self,
-        points: &[metafile::Point],
-        ends: (Option<ArrowEnd>, Option<ArrowEnd>),
-        color: Color,
-    ) {
-        if points.len() < 2 {
-            return;
-        }
-        let (first, second) = (points[0], points[1]);
-        let (last, before) = (points[points.len() - 1], points[points.len() - 2]);
-        // Each end's direction points out of the line, so the head's tip is the
-        // line's own end point and its base is a length back inside.
-        if let Some(head) = ends.0 {
-            if let Some(direction) = paint::unit(second, first) {
-                self.ops
-                    .extend(paint::arrowhead(first, direction, head, color));
-            }
-        }
-        if let Some(tail) = ends.1 {
-            if let Some(direction) = paint::unit(before, last) {
-                self.ops
-                    .extend(paint::arrowhead(last, direction, tail, color));
-            }
         }
     }
 
@@ -513,102 +438,107 @@ fn coordorigin(node: &Node) -> (f64, f64) {
     (x, y)
 }
 
-/// A shape's outline, the frame it was drawn in, and whether the outline closes.
-struct Geometry {
-    contours: Vec<Contour>,
-    closed: bool,
-    frame: Frame,
+/// How a shape's `style` mirrors and turns it.
+fn turn_of(node: &Node) -> Turn {
+    let style = node.attr("style").unwrap_or_default();
+    let flip = style_value(style, "flip").unwrap_or_default();
+    let rotation = style_value(style, "rotation").unwrap_or_default();
+    // Degrees, or 65,536ths of one with `fd` after it.
+    let (number, unit) = match rotation.strip_suffix("fd") {
+        Some(number) => (number, 65_536.0),
+        None => (rotation, 1.0),
+    };
+    let rotation = number.trim().parse::<f64>().unwrap_or(0.0) / unit;
+    let rotation = if rotation.is_finite() { rotation } else { 0.0 };
+    let (flip_h, flip_v) = (flip.contains('x'), flip.contains('y'));
+    Turn {
+        flip_h,
+        flip_v,
+        // The mirror is over the turned shape, so one of them turns it the other way.
+        rotation: if flip_h != flip_v {
+            -rotation
+        } else {
+            rotation
+        },
+    }
 }
 
+fn rectangle(frame: Frame) -> Contour {
+    polygon(&[
+        (frame.left, frame.top),
+        (frame.right(), frame.top),
+        (frame.right(), frame.bottom()),
+        (frame.left, frame.bottom()),
+    ])
+}
+
+/// A shape's outline, and the frame it is drawn in.
 fn geometry(
     node: &Node,
     preset: Option<&Node>,
+    kind: &ShapeType,
     space: &Space,
     frame: Option<Frame>,
-) -> Option<Geometry> {
+) -> Option<(Vec<Layer>, Frame)> {
+    let whole = |contour| vec![Layer::new(vec![contour])];
     match node.name.as_str() {
         "rect" => {
             let frame = frame?;
-            Some(Geometry {
-                contours: vec![polygon(&[
-                    (frame.left, frame.top),
-                    (frame.right(), frame.top),
-                    (frame.right(), frame.bottom()),
-                    (frame.left, frame.bottom()),
-                ])],
-                closed: true,
-                frame,
-            })
+            Some((whole(rectangle(frame)), frame))
         }
         "roundrect" => {
             let frame = frame?;
             let radius = roundness(node) * frame.width.min(frame.height);
-            Some(Geometry {
-                contours: vec![rounded(frame, radius)],
-                closed: true,
-                frame,
-            })
+            Some((whole(rounded(frame, radius)), frame))
         }
         "oval" => {
             let frame = frame?;
-            Some(Geometry {
-                contours: vec![ellipse(frame)],
-                closed: true,
-                frame,
-            })
+            Some((whole(ellipse(frame)), frame))
         }
-        "line" => {
+        "line" | "polyline" => {
             let space = shape_space(node, preset, frame).unwrap_or(*space);
-            let points = vec![
-                point_attr(node.attr("from")?, &space)?,
-                point_attr(node.attr("to")?, &space)?,
-            ];
+            let points: Vec<metafile::Point> = if node.name == "line" {
+                vec![
+                    point_attr(node.attr("from")?, &space)?,
+                    point_attr(node.attr("to")?, &space)?,
+                ]
+            } else {
+                node.attr("points")?
+                    .split_whitespace()
+                    .filter_map(|pair| point_attr(pair, &space))
+                    .collect()
+            };
+            if points.len() < 2 {
+                return None;
+            }
             // A line Word gives no frame — the group-space lines of a picture
             // placeholder are written that way — is as big as the ink it draws.
             let frame = frame.unwrap_or_else(|| ink_frame(&points, stroke_width(node)));
-            Some(Geometry {
-                contours: vec![Contour {
-                    points,
-                    closed: false,
-                    filled: true,
-                }],
+            let contour = Contour {
+                points,
                 closed: false,
-                frame,
-            })
-        }
-        "polyline" => {
-            let space = shape_space(node, preset, frame).unwrap_or(*space);
-            let points: Vec<metafile::Point> = node
-                .attr("points")?
-                .split_whitespace()
-                .filter_map(|pair| point_attr(pair, &space))
-                .collect();
-            (points.len() >= 2).then(|| Geometry {
-                frame: frame.unwrap_or_else(|| ink_frame(&points, stroke_width(node))),
-                contours: vec![Contour {
-                    points,
-                    closed: false,
-                    filled: true,
-                }],
-                closed: false,
-            })
+            };
+            Some((whole(contour), frame))
         }
         _ => {
             let frame = frame?;
-            // A preset's path first, then the shape's own (which overrides it).
-            let path = node
-                .attr("path")
-                .or_else(|| preset.and_then(|preset| preset.attr("path")))?;
+            // The shape's own path, or its type's.
+            let path = node.attr("path").or(kind.path)?;
             let (size, origin) = coordsize(node)
                 .map(|size| (size, coordorigin(node)))
                 .or_else(|| {
-                    preset.map(|preset| {
-                        (
-                            coordsize(preset).unwrap_or((21600.0, 21600.0)),
-                            coordorigin(preset),
-                        )
-                    })
-                })?;
+                    let preset = preset?;
+                    Some((coordsize(preset)?, coordorigin(preset)))
+                })
+                .unwrap_or_else(|| {
+                    // The format's own default, and the space its types are in.
+                    let side = if node.attr("path").is_some() {
+                        1_000.0
+                    } else {
+                        21_600.0
+                    };
+                    ((side, side), (0.0, 0.0))
+                });
             let path_space = Space {
                 sx: frame.width / size.0,
                 sy: frame.height / size.1,
@@ -617,13 +547,9 @@ fn geometry(
                 dx: frame.left,
                 dy: frame.top,
             };
-            let adjust = Adjust::new(preset, node, size);
-            let contours = parse_path(path, &adjust, &path_space);
-            (!contours.is_empty()).then_some(Geometry {
-                contours,
-                closed: true,
-                frame,
-            })
+            let values = Values::new(kind, node.attr("adj"), size);
+            let layers = vml_path::outline(path, &values, &path_space);
+            (!layers.is_empty()).then_some((layers, frame))
         }
     }
 }
@@ -645,10 +571,12 @@ fn shape_space(node: &Node, preset: Option<&Node>, frame: Option<Frame>) -> Opti
 }
 
 fn point_attr(raw: &str, space: &Space) -> Option<metafile::Point> {
-    let mut parts = raw.split(',');
-    let x: f64 = parts.next()?.trim().parse().ok()?;
-    let y: f64 = parts.next()?.trim().parse().ok()?;
-    Some(space.point(x, y))
+    let mut parts = raw.split(',').map(parse_length);
+    let (x, y) = (parts.next()??, parts.next()??);
+    Some(metafile::pt(
+        place(space, Some(x), true),
+        place(space, Some(y), false),
+    ))
 }
 
 /// The corner radius a `v:roundrect` asks for, as a fraction of its shorter side.
@@ -670,236 +598,6 @@ fn roundness(node: &Node) -> f64 {
     fraction.clamp(0.0, 0.5)
 }
 
-/// The `@` and `#` values a preset's path is written in.
-///
-/// `#n` is the `n`th adjustment handle (`adj="18462"`), `@n` the `n`th formula
-/// of the preset (`<v:f eqn="prod #0 4 3"/>`), evaluated in order. Width and
-/// height are the preset's own `coordsize`, which is what its formulas are
-/// written against.
-struct Adjust {
-    handles: Vec<f64>,
-    formulas: Vec<f64>,
-    size: (f64, f64),
-}
-
-impl Adjust {
-    fn new(preset: Option<&Node>, node: &Node, size: (f64, f64)) -> Adjust {
-        let raw = node
-            .attr("adj")
-            .or_else(|| preset.and_then(|preset| preset.attr("adj")));
-        let handles = raw
-            .map(|raw| {
-                raw.split(',')
-                    .map(|part| part.trim().parse::<f64>().unwrap_or(0.0))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let mut adjust = Adjust {
-            handles,
-            formulas: Vec::new(),
-            size,
-        };
-        if let Some(formulas) = preset.and_then(|preset| preset.child("formulas")) {
-            for formula in formulas.children.iter().filter(|child| child.name == "f") {
-                let Some(equation) = formula.attr("eqn") else {
-                    continue;
-                };
-                let value = adjust.evaluate(equation);
-                adjust.formulas.push(value.unwrap_or(0.0));
-            }
-        }
-        adjust
-    }
-
-    fn evaluate(&self, equation: &str) -> Option<f64> {
-        let mut words = equation.split_whitespace();
-        let operation = words.next()?;
-        let arguments: Vec<f64> = words.filter_map(|word| self.operand(word)).collect();
-        let sum = || arguments.iter().sum::<f64>();
-        Some(match operation {
-            "val" => *arguments.first()?,
-            "sum" => sum(),
-            "prod" => arguments.iter().product(),
-            "mid" => (arguments.first()? + arguments.get(1)?) / 2.0,
-            "abs" => arguments.first()?.abs(),
-            "min" => arguments.iter().copied().fold(f64::INFINITY, f64::min),
-            "max" => arguments.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-            // VML's `mod` is the modulus of up to three numbers, not a remainder.
-            "mod" => arguments
-                .iter()
-                .map(|value| value * value)
-                .sum::<f64>()
-                .sqrt(),
-            _ => return None,
-        })
-    }
-
-    fn operand(&self, word: &str) -> Option<f64> {
-        if let Some(index) = word.strip_prefix('#') {
-            return self.handles.get(index.parse::<usize>().ok()?).copied();
-        }
-        if let Some(index) = word.strip_prefix('@') {
-            return self.formulas.get(index.parse::<usize>().ok()?).copied();
-        }
-        match word {
-            "width" => Some(self.size.0),
-            "height" => Some(self.size.1),
-            _ => word.parse().ok(),
-        }
-    }
-}
-
-/// Read a VML `path` into subpaths placed in the drawing.
-///
-/// The grammar is a command letter and the numbers it takes: `m` moves (and
-/// lines to further pairs), `l` lines, `r` lines relatively, `c` and `q` curve,
-/// `x` closes the subpath, `e` ends. A repeated number is optional and reads as
-/// zero, which is how Word writes `m,l,21600r21600,l21600,xe` for a rectangle.
-fn parse_path(path: &str, adjust: &Adjust, space: &Space) -> Vec<Contour> {
-    let mut contours: Vec<Contour> = Vec::new();
-    let mut current: Option<Contour> = None;
-    let mut cursor = (0.0f64, 0.0f64);
-
-    for (command, raw) in commands(path) {
-        let values: Vec<f64> = raw
-            .split(',')
-            .flat_map(|part| {
-                let mut words: Vec<&str> = part.split_whitespace().collect();
-                if words.is_empty() {
-                    // An empty slot between separators: the coordinate is zero.
-                    words.push("");
-                }
-                words
-            })
-            .map(|word| resolve(word, adjust).unwrap_or(0.0))
-            .collect();
-
-        match command {
-            'e' => break,
-            'x' => {
-                if let Some(contour) = current.as_mut() {
-                    contour.closed = true;
-                }
-            }
-            'm' => {
-                let mut index = 0;
-                while index + 1 < values.len() {
-                    cursor = (values[index], values[index + 1]);
-                    if index == 0 {
-                        if let Some(done) = current.take() {
-                            contours.push(done);
-                        }
-                        current = Some(Contour {
-                            points: vec![space.point(cursor.0, cursor.1)],
-                            closed: false,
-                            filled: true,
-                        });
-                    } else if let Some(contour) = current.as_mut() {
-                        contour.points.push(space.point(cursor.0, cursor.1));
-                    }
-                    index += 2;
-                }
-            }
-            'l' | 'r' => {
-                let relative = command == 'r';
-                let mut index = 0;
-                while index + 1 < values.len() {
-                    cursor = if relative {
-                        (cursor.0 + values[index], cursor.1 + values[index + 1])
-                    } else {
-                        (values[index], values[index + 1])
-                    };
-                    if let Some(contour) = current.as_mut() {
-                        contour.points.push(space.point(cursor.0, cursor.1));
-                    }
-                    index += 2;
-                }
-            }
-            'c' => {
-                let mut index = 0;
-                while index + 5 < values.len() {
-                    let from = cursor;
-                    let control1 = (values[index], values[index + 1]);
-                    let control2 = (values[index + 2], values[index + 3]);
-                    let to = (values[index + 4], values[index + 5]);
-                    if let Some(contour) = current.as_mut() {
-                        for step in 1..=8 {
-                            let point = cubic(from, control1, control2, to, step as f64 / 8.0);
-                            contour.points.push(space.point(point.0, point.1));
-                        }
-                    }
-                    cursor = to;
-                    index += 6;
-                }
-            }
-            'q' => {
-                let mut index = 0;
-                while index + 3 < values.len() {
-                    let from = cursor;
-                    let control = (values[index], values[index + 1]);
-                    let to = (values[index + 2], values[index + 3]);
-                    if let Some(contour) = current.as_mut() {
-                        for step in 1..=8 {
-                            let point = quadratic(from, control, to, step as f64 / 8.0);
-                            contour.points.push(space.point(point.0, point.1));
-                        }
-                    }
-                    cursor = to;
-                    index += 4;
-                }
-            }
-            _ => {}
-        }
-    }
-    if let Some(done) = current.take() {
-        contours.push(done);
-    }
-    contours.retain(|contour| contour.points.len() >= 2);
-    contours
-}
-
-/// Split a path into its commands and the text after each.
-fn commands(path: &str) -> Vec<(char, String)> {
-    let mut out: Vec<(char, String)> = Vec::new();
-    let mut current: Option<(char, String)> = None;
-    for character in path.chars() {
-        if character.is_ascii_alphabetic() {
-            if let Some(done) = current.take() {
-                out.push(done);
-            }
-            current = Some((character.to_ascii_lowercase(), String::new()));
-        } else if let Some((_, raw)) = current.as_mut() {
-            raw.push(character);
-        }
-    }
-    if let Some(done) = current {
-        out.push(done);
-    }
-    out
-}
-
-fn resolve(word: &str, adjust: &Adjust) -> Option<f64> {
-    if word.trim().is_empty() {
-        return Some(0.0);
-    }
-    adjust.operand(word.trim())
-}
-
-fn cubic(from: (f64, f64), c1: (f64, f64), c2: (f64, f64), to: (f64, f64), t: f64) -> (f64, f64) {
-    let u = 1.0 - t;
-    let x = u * u * u * from.0 + 3.0 * u * u * t * c1.0 + 3.0 * u * t * t * c2.0 + t * t * t * to.0;
-    let y = u * u * u * from.1 + 3.0 * u * u * t * c1.1 + 3.0 * u * t * t * c2.1 + t * t * t * to.1;
-    (x, y)
-}
-
-fn quadratic(from: (f64, f64), control: (f64, f64), to: (f64, f64), t: f64) -> (f64, f64) {
-    let u = 1.0 - t;
-    (
-        u * u * from.0 + 2.0 * u * t * control.0 + t * t * to.0,
-        u * u * from.1 + 2.0 * u * t * control.1 + t * t * to.1,
-    )
-}
-
 /// The fill a shape states: one colour, or the ramp its `v:fill` describes.
 ///
 /// VML's gradient is two colours — `color` and `color2` — running across the
@@ -907,7 +605,7 @@ fn quadratic(from: (f64, f64), control: (f64, f64), to: (f64, f64), t: f64) -> (
 /// middle of the blend, and out from `focusposition` for
 /// `type="gradientRadial"`, with `focussize` sizing the region its first stop
 /// fills. A fill that names no type is a solid colour, as it always was.
-fn shape_fill(node: &Node, frame: Frame) -> Option<VmlFill> {
+fn shape_fill(node: &Node, frame: Frame) -> Option<Ink> {
     if node.is("filled") == Some(false) {
         return None;
     }
@@ -922,14 +620,14 @@ fn shape_fill(node: &Node, frame: Frame) -> Option<VmlFill> {
             .to_ascii_lowercase();
         if matches!(kind.as_str(), "gradient" | "gradientradial") {
             if let Some(gradient) = gradient(fill, node, frame, kind == "gradientradial") {
-                return Some(VmlFill::Gradient(gradient));
+                return Some(Ink::Gradient(gradient));
             }
         }
         if let Some(color) = fill.attr("color").and_then(parse_color) {
-            return Some(VmlFill::Solid(color));
+            return Some(Ink::Solid(color));
         }
     }
-    Some(VmlFill::Solid(
+    Some(Ink::Solid(
         node.attr("fillcolor")
             .and_then(parse_color)
             .unwrap_or(Color::WHITE),
@@ -1612,40 +1310,54 @@ mod tests {
         assert!(parse_length("wide").is_none());
     }
 
-    /// A path's omitted coordinates are zero, which is how Word writes the
-    /// rectangle `m,l,21600r21600,l21600,xe`, and a relative command moves the
-    /// pen.
+    /// A shape names its type by number, and the handles it moves by their place.
     #[test]
-    fn a_path_reads_omitted_coordinates_as_zero() {
-        let adjust = Adjust {
-            handles: Vec::new(),
-            formulas: Vec::new(),
-            size: (21600.0, 21600.0),
+    fn a_type_the_document_does_not_define_is_known_by_its_number() {
+        let arrow = render(&pict(
+            r##"<v:shape type="#_x0000_t13" adj="10800" style="width:40pt;height:20pt" fillcolor="#ff0000" stroked="f"/>"##,
+        ))
+        .expect("an arrow");
+        // Its head starts half way along, and its shaft is half as thick as it.
+        assert_eq!(at(&arrow, 20, 20), [255, 0, 0, 255]);
+        assert_eq!(at(&arrow, 20, 4), [255; 4]);
+        assert_eq!(at(&arrow, 44, 6), [255, 0, 0, 255]);
+        let bracket =
+            pict(r##"<v:shape type="#_x0000_t85" style="width:9pt;height:40pt" stroked="f"/>"##);
+        assert!(render(&bracket).is_none(), "a bracket is not filled");
+    }
+
+    /// `flip` and `rotation` turn a shape about its middle, and a line with it.
+    #[test]
+    fn a_shape_is_mirrored_and_turned() {
+        let triangle = |style: &str| {
+            render(&pict(&format!(
+                r##"<v:shape type="#_x0000_t6" style="width:40pt;height:40pt;{style}" fillcolor="#ff0000" stroked="f"/>"##
+            )))
+            .expect("a triangle")
         };
-        let space = Space {
-            sx: 1.0,
-            sy: 1.0,
-            ox: 0.0,
-            oy: 0.0,
-            dx: 0.0,
-            dy: 0.0,
-        };
-        let contours = parse_path("m,l,21600r21600,l21600,xe", &adjust, &space);
-        assert_eq!(contours.len(), 1);
-        let points: Vec<(f64, f64)> = contours[0]
-            .points
-            .iter()
-            .map(|point| (point.x, point.y))
-            .collect();
-        assert_eq!(
-            points,
-            vec![
-                (0.0, 0.0),
-                (0.0, 21600.0),
-                (21600.0, 21600.0),
-                (21600.0, 0.0)
-            ]
-        );
-        assert!(contours[0].closed);
+        const RED: [u8; 4] = [255, 0, 0, 255];
+        for (style, inked) in [
+            ("", (10, 70)),
+            ("flip:x", (70, 70)),
+            ("flip:y", (10, 10)),
+            ("rotation:90", (10, 10)),
+            ("rotation:5898240fd", (10, 10)),
+            ("rotation:90;flip:x", (70, 10)),
+        ] {
+            let picture = triangle(style);
+            assert_eq!(at(&picture, inked.0, inked.1), RED, "{style}");
+            assert_eq!(
+                at(&picture, 79 - inked.0, 79 - inked.1),
+                [255; 4],
+                "{style}"
+            );
+        }
+        // Word states a line's ends from its top left, in points, and mirrors it.
+        let line = render(&pict(
+            r#"<v:line style="flip:y" from="50pt,50pt" to="90pt,90pt" strokeweight="4pt"/>"#,
+        ))
+        .expect("a line");
+        assert_eq!(at(&line, 70, 18), [0, 0, 0, 255]);
+        assert_eq!(at(&line, 18, 18), [255; 4]);
     }
 }

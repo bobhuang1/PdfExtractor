@@ -1207,7 +1207,7 @@ struct Extractor<'a> {
 
     /// Pictures in the paragraph when each open `mc:AlternateContent` began:
     /// how the fallback knows whether the choice drew anything.
-    alternate_pictures: Vec<usize>,
+    alternate_pictures: Vec<(usize, usize)>,
 
     // Table stack: the tables being read, each with its rows and grid.
     tables: Vec<TableState>,
@@ -1418,7 +1418,7 @@ impl<'a> Extractor<'a> {
                                 let drew_something = self
                                     .alternate_pictures
                                     .last()
-                                    .is_some_and(|before| self.claimed_pictures() > *before);
+                                    .is_some_and(|before| self.claimed_since(*before));
                                 if drew_something {
                                     self.skip_depth = Some(1);
                                 } else {
@@ -1427,7 +1427,8 @@ impl<'a> Extractor<'a> {
                             }
                             None => {
                                 if is_alternate_content(&e) {
-                                    self.alternate_pictures.push(self.claimed_pictures());
+                                    self.alternate_pictures
+                                        .push((self.para_pictures.len(), self.claimed_outside));
                                 }
                                 // A `w:pict` is drawn from its own markup, so
                                 // where it starts is remembered: quick-xml hands
@@ -2042,12 +2043,14 @@ impl<'a> Extractor<'a> {
     /// the same shape a second time. A drawing that paints nothing (a text box
     /// with no fill, or a preset this reader does not know) claims nothing, and
     /// the copy is still read — it may be the only drawing the file has.
-    fn claimed_pictures(&self) -> usize {
-        self.para_pictures
-            .iter()
-            .filter(|picture| self.picture_is_produced(picture))
-            .count()
-            + self.claimed_outside
+    fn claimed_since(&self, (pictures, outside): (usize, usize)) -> bool {
+        // Only the pictures since: to know whether one draws is to draw it, and a
+        // paragraph can anchor every shape of its page.
+        self.para_pictures.get(pictures..).is_some_and(|since| {
+            since
+                .iter()
+                .any(|picture| self.picture_is_produced(picture))
+        }) || self.claimed_outside > outside
     }
 
     /// Whether this reader can turn a pending picture into a picture of the
