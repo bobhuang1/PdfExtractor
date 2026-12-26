@@ -168,7 +168,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,603 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only). The count is held by `suite_facts_test`, beside `documentation_test`: listing the tests builds every target they are in, so that check runs in the full gate where the build is already paid, and the documentation gate alone reads only the files.
+The workspace builds with zero warnings, and the suite holds 1,607 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only). The count is held by `suite_facts_test`, beside `documentation_test`: listing the tests builds every target they are in, so that check runs in the full gate where the build is already paid, and the documentation gate alone reads only the files.
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -1376,7 +1376,9 @@ The push and the release are done: `main` is on GitHub, and **v0.3.3 was publish
 (progress.md, 2026-12-25). What remains:
 
 1. **Code signing.** It needs signing identities.
-2. **The `.doc` metafiles.** No EMF/WMF renderer is in the build or in CI.
+2. **The `.doc` drawn shapes.** The metafiles are drawn now (progress.md, 2026-12-26).
+   Without LibreOffice a shape or a WordArt that Word draws itself is still empty, and
+   `FloatingPictures.doc` gives 18 pictures where the reference has 20.
 
 The two-column splice is fixed (C290): a page with a column band is cut there
 before recognition, and its nine lines read whole. A page of **three or more**

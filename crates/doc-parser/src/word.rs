@@ -30,7 +30,9 @@
 
 use anyhow::{bail, Context, Result};
 use pdfextractor_limits::Guard;
+use pdfextractor_metafile as metafile;
 use std::collections::HashMap;
+use std::io::Read;
 
 use crate::cfb::CompoundFile;
 
@@ -56,7 +58,7 @@ pub enum DocItem {
     /// merge covers is left out, its slots held by the spanning cell.
     Table { table: DocTable },
     /// An inline picture: the bytes and media type the OfficeArt records at
-    /// its `sprmCPicLocation` hold, when they hold a raster.
+    /// its `sprmCPicLocation` hold: a raster, or a metafile played into one.
     Picture {
         /// The picture's own bytes and the media type they are in; `None`
         /// when the records carry none this reads.
@@ -65,7 +67,7 @@ pub enum DocItem {
 }
 
 /// A picture's own bytes and the media type they are in, from an OfficeArt
-/// blip: a PNG or a JPEG as itself, a DIB, or a metafile named by its type.
+/// blip: a PNG or a JPEG as itself, a DIB, or a metafile played into a PNG.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DocImage {
     pub mime: &'static str,
@@ -272,13 +274,20 @@ fn fill_picture_images(
                 Some(at) => match found.entry(at) {
                     std::collections::hash_map::Entry::Occupied(held) => held.get().clone(),
                     std::collections::hash_map::Entry::Vacant(slot) => {
-                        slot.insert(picture_at(data, at as usize, guard)?).clone()
+                        let image = match picture_at(data, at as usize, guard)? {
+                            Some(found) => found.image(limits, guard)?,
+                            None => None,
+                        };
+                        slot.insert(image).clone()
                     }
                 },
                 None => None,
             }
         } else {
-            ordered.next().flatten()
+            match ordered.next() {
+                Some(found) => found.image(limits, guard)?,
+                None => None,
+            }
         };
         if let Some(image) = image {
             copied.charge(image.data.len() as u64)?;
@@ -296,8 +305,7 @@ const PICF_LENGTH: usize = 68;
 /// `PICF`'s `lcb` is what bounds it, and this is only the fallback.
 const PICTURE_WINDOW: usize = 64 * 1024;
 
-/// The blip the picture at `at` carries: the image it holds, or `None` when it
-/// holds a metafile, which has no pixels this reads.
+/// The blip the picture at `at` carries, or `None` when it carries none.
 ///
 /// The search is bounded by the picture's own `PICF`, whose first field is the
 /// length of its data. Without that bound a drawn shape — whose data holds no
@@ -306,7 +314,7 @@ fn picture_at(
     data: &[u8],
     at: usize,
     guard: &Guard<'_>,
-) -> pdfextractor_limits::Result<Option<DocImage>> {
+) -> pdfextractor_limits::Result<Option<Found>> {
     // The container's own length, when it states one that fits; otherwise a window
     // wide enough for the frame and the drawing around it.
     let own = le32(data, at).unwrap_or(0) as usize;
@@ -320,8 +328,8 @@ fn picture_at(
         if (cursor - at).is_multiple_of(1 << 20) {
             guard.check("looking for a legacy Word picture")?;
         }
-        if let Some((image, _)) = blip_at(data, cursor) {
-            return Ok(image);
+        if let Some((found, _)) = blip_at(data, cursor) {
+            return Ok(Some(found));
         }
         cursor += 1;
     }
@@ -332,12 +340,8 @@ fn picture_at(
 ///
 /// A raster is carried: its bytes are the image after the entry's `rgbUid`
 /// (one, or two when the instance's low bit is set) and its one-byte tag — 17
-/// bytes, or 33. A metafile (`0xF01A` EMF, `0xF01B` WMF) is named but not
-/// carried: its `OfficeArtMetafileHeader` states the picture's box in device
-/// units and millimetres, not the pixel size the model needs, and the
-/// reference writes such a picture as a raster of its own rendering. Its
-/// record is still recognised, so the scan steps over it whole instead of
-/// searching the bytes inside it, where a shape can look like a blip header.
+/// bytes, or 33. A metafile (`0xF01A` EMF, `0xF01B` WMF) is a drawing rather than
+/// pixels, stored after an `OfficeArtMetafileHeader`; see [`Metafile`].
 #[derive(Clone, Copy)]
 enum Blip {
     Raster(&'static str),
@@ -354,35 +358,121 @@ fn blip(kind: u16, instance: u16) -> Option<Blip> {
     }
 }
 
-/// The blips the Data stream carries, in order, one entry per picture: the
-/// image when the blip is a raster, `None` when it is a metafile, which holds
-/// the picture's place without bytes.
+/// A blip found in the Data stream.
+#[derive(Debug, Clone, PartialEq)]
+enum Found {
+    Raster(DocImage),
+    Metafile(Metafile),
+}
+
+/// A drawing as its blip stores it. It is played only for a picture that uses it.
+#[derive(Debug, Clone, PartialEq)]
+struct Metafile {
+    /// The size the document draws it at, in points.
+    size_pt: (f64, f64),
+    deflated: bool,
+    /// The records, still deflated when `deflated` says so.
+    data: Vec<u8>,
+}
+
+/// `OfficeArtMetafileHeader`: the inflated size, the bounds, the size in EMU, the
+/// stored size, the compression and the filter.
+const METAFILE_HEADER: usize = 34;
+
+impl Found {
+    /// The picture's image; `None` for a drawing that cannot be played.
+    fn image(
+        self,
+        limits: &pdfextractor_limits::Limits,
+        guard: &Guard<'_>,
+    ) -> pdfextractor_limits::Result<Option<DocImage>> {
+        match self {
+            Found::Raster(image) => Ok(Some(image)),
+            Found::Metafile(drawing) => {
+                guard.check("drawing a legacy Word picture")?;
+                drawing.to_png(limits)
+            }
+        }
+    }
+}
+
+impl Metafile {
+    /// The drawing in a blip's `body`, which starts at the `rgbUid`.
+    fn read(body: &[u8], ids: usize) -> Option<Metafile> {
+        let header = body.get(ids..ids + METAFILE_HEADER)?;
+        let points = |at| le32(header, at).map(|emu| f64::from(emu as i32) / 12_700.0);
+        let stored = le32(header, 28)? as usize;
+        let data = &body[ids + METAFILE_HEADER..];
+        Some(Metafile {
+            size_pt: (points(20)?, points(24)?),
+            deflated: header[32] == 0,
+            data: data[..stored.min(data.len())].to_vec(),
+        })
+    }
+
+    /// The drawing played into a PNG at the size the document draws it.
+    ///
+    /// `None` when it cannot be played or paints nothing: the picture then keeps
+    /// its place without an image, as a DOCX drawing does.
+    fn to_png(
+        &self,
+        limits: &pdfextractor_limits::Limits,
+    ) -> pdfextractor_limits::Result<Option<DocImage>> {
+        let mut inflated = Vec::new();
+        let records = if self.deflated {
+            // One byte past the bound is enough to know it is passed, whatever
+            // size the header states.
+            let ceiling = limits.max_decoded_stream_bytes.saturating_add(1);
+            let mut reader = flate2::read::ZlibDecoder::new(&self.data[..]).take(ceiling);
+            if reader.read_to_end(&mut inflated).is_err() {
+                return Ok(None);
+            }
+            limits.check_decoded_stream(inflated.len())?;
+            &inflated
+        } else {
+            &self.data
+        };
+        let options = metafile::Options::default().at_size(self.size_pt.0, self.size_pt.1);
+        let Ok(raster) = metafile::rasterize(records, options) else {
+            return Ok(None);
+        };
+        if raster.inked_pixels() == 0 {
+            return Ok(None);
+        }
+        Ok(raster.to_png().ok().map(|data| DocImage {
+            mime: "image/png",
+            data,
+        }))
+    }
+}
+
+/// The blips the Data stream carries, in order, one entry per picture.
 ///
 /// The record header is the format's own (instance, type, length). The scan
 /// has no tree to walk — Word writes the OfficeArt records into the stream
 /// without the containers that would say where each one begins — so it reads
 /// a header at each byte and steps over the record it names. A body shorter
 /// than a hundred bytes is a false start rather than a picture.
-fn pictures_in(data: &[u8]) -> Vec<Option<DocImage>> {
+fn pictures_in(data: &[u8]) -> Vec<Found> {
     let mut images = Vec::new();
     let mut at = 0usize;
     while at + 8 <= data.len() && images.len() < 64 {
-        let Some((image, end)) = blip_at(data, at) else {
+        let Some((found, end)) = blip_at(data, at) else {
             at += 1;
             continue;
         };
-        images.push(image);
+        images.push(found);
         at = end;
     }
     images
 }
 
-/// The blip record at `at`: the image it carries (`None` for a metafile, which
-/// holds the picture's place without bytes) and the byte the record ends at.
+/// The blip record at `at` and the byte it ends at. A metafile is stepped over
+/// whole like any other: a shape inside it can look like a blip header.
 ///
 /// A header that names no blip, a record that runs past the stream, or a raster
 /// body too short to be an image is not a record at this byte.
-fn blip_at(data: &[u8], at: usize) -> Option<(Option<DocImage>, usize)> {
+fn blip_at(data: &[u8], at: usize) -> Option<(Found, usize)> {
     let header = le16(data, at)?;
     let kind = le16(data, at + 2)?;
     let length = le32(data, at + 4)? as usize;
@@ -391,16 +481,18 @@ fn blip_at(data: &[u8], at: usize) -> Option<(Option<DocImage>, usize)> {
     let end = at
         .checked_add(8 + length)
         .filter(|end| *end <= data.len())?;
+    let ids = if instance & 1 == 1 { 32 } else { 16 };
     let Blip::Raster(mime) = blip else {
-        return Some((None, end));
+        let drawing = Metafile::read(data.get(at + 8..end)?, ids)?;
+        return Some((Found::Metafile(drawing), end));
     };
-    let skip = if instance & 1 == 1 { 33 } else { 17 };
+    let skip = ids + 1;
     let body = data.get(at + 8 + skip..end)?;
     if body.len() < 100 {
         return None;
     }
     Some((
-        Some(DocImage {
+        Found::Raster(DocImage {
             mime,
             data: body.to_vec(),
         }),
@@ -2328,21 +2420,88 @@ mod tests {
 
         let blips = pictures_in(&data);
         assert_eq!(blips.len(), 3);
-        assert_eq!(blips[0].as_ref().unwrap().data[0], 0xAA);
-        assert!(blips[1].is_none(), "the metafile holds its place");
-        assert_eq!(blips[2].as_ref().unwrap().data[0], 0xCC);
+        assert_eq!(raster_byte(&blips[0]), 0xAA);
+        assert!(matches!(blips[1], Found::Metafile(_)), "it holds its place");
+        assert_eq!(raster_byte(&blips[2]), 0xCC);
+    }
+
+    fn raster_byte(found: &Found) -> u8 {
+        match found {
+            Found::Raster(image) => image.data[0],
+            Found::Metafile(_) => panic!("expected a raster"),
+        }
+    }
+
+    /// A WMF blip holding `drawing` deflated, 72 points square.
+    fn wmf_blip(drawing: &[u8]) -> Vec<u8> {
+        use std::io::Write;
+        let mut encoder =
+            flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(drawing).unwrap();
+        let stored = encoder.finish().unwrap();
+        let mut body = vec![0u8; 16 + METAFILE_HEADER];
+        body[36..40].copy_from_slice(&914_400u32.to_le_bytes());
+        body[40..44].copy_from_slice(&914_400u32.to_le_bytes());
+        body[44..48].copy_from_slice(&(stored.len() as u32).to_le_bytes());
+        body.extend(stored);
+        record(0x216, 0xF01B, &body)
+    }
+
+    /// A WMF that fills a rectangle with the default brush and pen.
+    fn wmf_rectangle() -> Vec<u8> {
+        let words: [&[u16]; 5] = [
+            &[1, 9, 0x0300, 0, 0, 0, 0, 0, 0],
+            &[5, 0, 0x020B, 0, 0],
+            &[5, 0, 0x020C, 100, 100],
+            &[7, 0, 0x041B, 80, 80, 20, 20],
+            &[3, 0, 0],
+        ];
+        words
+            .concat()
+            .iter()
+            .flat_map(|word| word.to_le_bytes())
+            .collect()
     }
 
     #[test]
-    fn a_metafile_alone_is_not_a_picture() {
-        // Its box is in device units and millimetres, not pixels, so there is
-        // no image to carry; the item keeps the picture's place without one.
-        let mut body = vec![0u8; 16];
-        body.extend_from_slice(&[0u8; 34]);
-        body.extend_from_slice(&[0x78, 0x9C, 0x00, 0x00]);
-        let blips = pictures_in(&record(0x3D4, 0xF01A, &body));
-        assert_eq!(blips.len(), 1);
-        assert!(blips[0].is_none());
+    fn a_metafile_is_played_into_a_png() {
+        let mut items = vec![DocItem::Picture { image: None }];
+        fill_picture_images(
+            &wmf_blip(&wmf_rectangle()),
+            &[Some(0)],
+            &mut items,
+            &pdfextractor_limits::Limits::default(),
+            &Guard::unbudgeted(),
+        )
+        .expect("in budget");
+        let DocItem::Picture { image: Some(image) } = &items[0] else {
+            panic!("the drawing has no image: {items:?}");
+        };
+        assert_eq!(image.mime, "image/png");
+        // 72 points at 144 dpi: the PNG header's width and height.
+        assert_eq!(image.data[16..24], [0, 0, 0, 144, 0, 0, 0, 144]);
+    }
+
+    #[test]
+    fn a_metafile_that_cannot_be_played_keeps_its_place() {
+        let limits = pdfextractor_limits::Limits::default();
+        for drawing in [&b"not a drawing"[..], &wmf_rectangle()[..18]] {
+            let found = pictures_in(&wmf_blip(drawing)).remove(0);
+            assert_eq!(found.image(&limits, &Guard::unbudgeted()).unwrap(), None);
+        }
+    }
+
+    /// What a deflated drawing grows to is bounded, whatever its header states.
+    #[test]
+    fn a_metafile_that_inflates_past_the_limit_is_refused() {
+        let limits = pdfextractor_limits::Limits {
+            max_decoded_stream_bytes: 10_000,
+            ..Default::default()
+        };
+        let found = pictures_in(&wmf_blip(&vec![0u8; 1_000_000])).remove(0);
+        found
+            .image(&limits, &Guard::unbudgeted())
+            .expect_err("a megabyte is past ten kilobytes");
     }
 
     #[test]
@@ -2424,7 +2583,7 @@ mod tests {
         let image = picture_at(&data, next_at, &Guard::unbudgeted())
             .expect("in time")
             .expect("the next picture is its own");
-        assert_eq!(image.data[0], 0xDD);
+        assert_eq!(raster_byte(&image), 0xDD);
     }
 
     #[test]

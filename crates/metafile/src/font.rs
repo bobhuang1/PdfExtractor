@@ -18,12 +18,13 @@ use crate::paint::{pt, Canvas, Color, FillRule, Point};
 
 /// Columns in a glyph's cell.
 const GLYPH_COLS: usize = 5;
-/// Rows in a glyph's cell: five for the body, two for descenders.
+/// Rows in a glyph's cell. The font has no descenders: a `g` or a `p` is drawn
+/// inside the same seven rows as a capital.
 const GLYPH_ROWS: usize = 7;
 /// Columns the pen moves per character, the glyph plus its gap.
 const ADVANCE: usize = 6;
-/// The row the baseline sits on: rows 5 and 6 hang below it.
-const BASELINE_ROW: f64 = 5.0;
+/// The baseline is the foot of the cell, which every letter stands on.
+const BASELINE_ROW: f64 = GLYPH_ROWS as f64;
 
 /// Where the reference point of a text record sits in the string.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

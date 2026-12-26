@@ -151,6 +151,8 @@ struct Dc {
     world: Transform,
     fill_rule: FillRule,
     align: TextAlign,
+    /// `TA_UPDATECP`: text starts at the current position and moves it.
+    update_current: bool,
     text_color: Color,
     bk_color: Color,
     bk_transparent: bool,
@@ -171,6 +173,7 @@ impl Default for Dc {
             world: Transform::IDENTITY,
             fill_rule: FillRule::Alternate,
             align: TextAlign::default(),
+            update_current: false,
             text_color: Color::BLACK,
             bk_color: Color::WHITE,
             bk_transparent: false,
@@ -487,6 +490,7 @@ impl<'a> Player<'a> {
     fn set_text_align(&mut self, record: &[u8]) {
         if let Some(value) = read_u32(record, 8) {
             self.dc.align = decode_align(value);
+            self.dc.update_current = value & 1 != 0;
         }
     }
 
@@ -997,8 +1001,10 @@ impl<'a> Player<'a> {
                 .collect();
             String::from_utf16_lossy(&units)
         };
-        let align = decode_align(options & 0xffff);
-        let reference = if options & 1 != 0 {
+        // The alignment is the device context's; the record's own options say how
+        // its rectangle is used, not where the text stands.
+        let align = self.dc.align;
+        let reference = if self.dc.update_current {
             // `TA_UPDATECP`: the current position is the reference point, and
             // the call leaves it after the text it drew.
             let reference = self.dc.current;

@@ -17,7 +17,7 @@ the known limitations — is [docs/history/progress-2026-11-19.md](docs/history/
 | WS7 | Documentation reset | done | plan.md, progress.md, README rows; `documentation_test` passes on both platforms (counts 1,105 / 128 / 35 / 49) |
 
 All workstreams finished, and v0.3.3 was published on 2026-12-26. What is left is
-listed in plan.md under *What is left*: code signing and the `.doc` metafiles.
+listed in plan.md under *What is left*: code signing and the `.doc` drawn shapes.
 
 ## Log
 
@@ -13029,3 +13029,21 @@ seven packages and their checksums, with the suite run again at the tag.
 The Windows installer was built and unpacked on a PC, and its command line and window read a
 three-page scan. The published packages have not been installed, and nothing was run by hand
 on macOS.
+
+## 2026-12-26 — the `.doc` metafiles are drawn
+
+Without LibreOffice, an EMF or WMF picture in a legacy `.doc` was left empty, and the plan
+said no renderer was in the build. `crates/metafile` had been one for DOCX and RTF all along:
+the reader now inflates the blip, within `max_decoded_stream_bytes`, and plays it at the size
+its header states. A drawing is played once for each place in the Data stream, however many
+characters name it, and only when a picture uses it.
+
+Drawing `equation.doc` showed two faults in the text position, for every format:
+
+- An EMF text record took its alignment from its own options, not from `SetTextAlign`.
+- The built-in font's baseline sat two rows above the foot of its letters.
+
+**Before and after**, over 100 office, mail and book files without LibreOffice: four differ.
+`equation.doc`, `FloatingPictures.doc` and `testPictures.doc` gained their drawing, and the
+equation in `mathtype.docx`, which was cut to a fragment, reads *a = b/c*. The month names in
+`FloatingPictures.doc` overlap, as the built-in font is wider than the one named.

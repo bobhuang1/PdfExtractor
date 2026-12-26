@@ -269,3 +269,60 @@ fn a_metafile_of_too_many_records_is_refused() {
     // The same drawing at its real size still plays.
     assert!(metafile::rasterize(&bar_drawing(), Options::default().at_size(100.0, 10.0)).is_ok());
 }
+
+/// An EMF 100 units square that writes one opaque `H` at y 50 under `align`.
+fn emf_text(align: u32) -> Vec<u8> {
+    fn record(kind: u32, body: &[u8]) -> Vec<u8> {
+        let mut out = kind.to_le_bytes().to_vec();
+        out.extend_from_slice(&(body.len() as u32 + 8).to_le_bytes());
+        out.extend_from_slice(body);
+        out
+    }
+    fn words(values: &[i32]) -> Vec<u8> {
+        values.iter().flat_map(|v| v.to_le_bytes()).collect()
+    }
+    // Bounds and frame, the signature, then the device: 100 pixels in 100 mm.
+    let mut header = words(&[0, 0, 99, 99, 0, 0, 10_000, 10_000]);
+    header.extend_from_slice(b" EMF");
+    header.extend(words(&[0x10000, 0, 6, 1, 0, 0, 0, 100, 100, 100, 100]));
+
+    let mut font = words(&[1, -20, 0, 0, 0, 400, 0, 0]);
+    font.resize(4 + 92, 0);
+
+    // Bounds, mode, scales, reference point, count, offset, options (none),
+    // rectangle, the advances' offset, and the string.
+    let mut text = words(&[0, 0, 0, 0, 1, 0, 0, 40, 50, 1, 76, 0, 0, 0, 0, 0, 0]);
+    text.extend_from_slice(&[b'H', 0, 0, 0]);
+
+    let mut out = record(1, &header);
+    out.extend(record(82, &font));
+    out.extend(record(37, &words(&[1])));
+    out.extend(record(18, &words(&[1])));
+    out.extend(record(22, &align.to_le_bytes()));
+    out.extend(record(84, &text));
+    out.extend(record(14, &words(&[0, 0, 20])));
+    out
+}
+
+/// Where text stands is what `SetTextAlign` said, not the text record's options:
+/// a baseline-aligned line was drawn below its baseline and cut at the edge.
+#[test]
+fn emf_text_stands_where_the_alignment_puts_it() {
+    let rows = |align: u32| {
+        let raster = metafile::rasterize(&emf_text(align), Options::default()).expect("rasterises");
+        let middle = raster.height as usize / 2;
+        let inked = |from: usize, to: usize| {
+            (from..to).any(|y| {
+                (0..raster.width as usize)
+                    .any(|x| raster.pixels[(y * raster.width as usize + x) * 4] != 255)
+            })
+        };
+        (
+            inked(0, middle - 1),
+            inked(middle + 1, raster.height as usize),
+        )
+    };
+    assert_eq!(rows(0), (false, true), "top: the text hangs from the point");
+    assert_eq!(rows(24), (true, false), "baseline: it stands on the point");
+    assert_eq!(rows(8), (true, false), "bottom: it stands above the point");
+}

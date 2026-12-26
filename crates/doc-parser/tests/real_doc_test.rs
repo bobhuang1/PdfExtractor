@@ -369,3 +369,21 @@ fn a_legacy_picture_carries_its_own_bytes_and_media_type() {
         second.data.len()
     );
 }
+
+/// The metafiles these documents hold are played into pictures: the equation, the
+/// table and the dinosaur. What stays empty is drawn by shape records.
+#[test]
+fn metafile_pictures_are_drawn() {
+    for (name, empty) in [
+        ("equation.doc", 0),
+        ("FloatingPictures.doc", 0),
+        ("testPictures.doc", 2),
+    ] {
+        let left = parse(name)
+            .items
+            .iter()
+            .filter(|item| matches!(item, DocItem::Picture { image: None }))
+            .count();
+        assert_eq!(left, empty, "{name}");
+    }
+}

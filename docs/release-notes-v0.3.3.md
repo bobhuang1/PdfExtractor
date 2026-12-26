@@ -145,8 +145,8 @@ for confirmation at the first launch.
   cut finds one band down the middle, so a page of three columns is still joined
   where it crosses the others.
 
-- The seven `.doc` pictures that are metafiles or drawn shapes: no renderer is
-  in the build, so they are still empty.
+- The seven `.doc` pictures that are metafiles or drawn shapes: without LibreOffice
+  the reader does not draw them, so they are still empty.
 - The Windows desktop leg and code signing: they need a Windows host and signing
   identities.
 - Model-based layout: it needs a model dependency, which the plan keeps out.

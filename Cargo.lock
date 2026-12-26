@@ -3441,7 +3441,9 @@ name = "pdfextractor-doc-parser"
 version = "0.3.3"
 dependencies = [
  "anyhow",
+ "flate2",
  "pdfextractor-limits",
+ "pdfextractor-metafile",
 ]
 
 [[package]]

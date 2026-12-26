@@ -4,6 +4,14 @@ The full notes for a release are in `docs/release-notes-v<version>.md`, and the
 release page carries the same body. This file is the short record: what changed
 for users, and the numbers the release was measured at.
 
+## Unreleased
+
+### Fixed
+
+- Without LibreOffice, an EMF or WMF picture in a legacy `.doc` is drawn; it was left empty.
+- Text in an EMF drawing stands where the drawing aligns it, in every format that carries
+  one. Text aligned on its baseline was drawn low and could be cut at the edge, in WMF too.
+
 ## 0.3.3
 
 Released 2026-12-26, tag `v0.3.3`. The full notes are

@@ -11,6 +11,10 @@ anyhow.workspace = true
 # A legacy `.doc` is a container a stranger wrote: the shared budgets bound the
 # input, the blocks it may produce and the time the walk through it may take.
 pdfextractor-limits = { path = "../limits" }
+# A picture may be a metafile, which Docling cannot name: it is played into a PNG.
+pdfextractor-metafile = { path = "../metafile" }
+# A metafile blip is stored deflated.
+flate2.workspace = true
 
 [lints]
 workspace = true
