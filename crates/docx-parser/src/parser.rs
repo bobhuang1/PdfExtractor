@@ -31,9 +31,9 @@
 //! edited, so no page can be claimed.
 
 use crate::drawing;
-use crate::vml;
 // A shape Word paints itself is drawn by the painter the deck reader uses too:
 // the shape markup is the same DrawingML under either prefix.
+use pdfextractor_drawingml::vml;
 use pdfextractor_drawingml::{
     paints_a_picture_fill, render as render_drawing, render_with as render_drawing_with, Media,
     Theme,

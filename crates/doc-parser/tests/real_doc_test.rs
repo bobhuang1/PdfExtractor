@@ -370,20 +370,22 @@ fn a_legacy_picture_carries_its_own_bytes_and_media_type() {
     );
 }
 
-/// The metafiles these documents hold are played into pictures: the equation, the
-/// table and the dinosaur. What stays empty is drawn by shape records.
+/// Every picture the reference has is here with an image: rasters, metafiles, the
+/// pictures that float, and the shapes Word draws from their records.
 #[test]
-fn metafile_pictures_are_drawn() {
-    for (name, empty) in [
-        ("equation.doc", 0),
-        ("FloatingPictures.doc", 0),
-        ("testPictures.doc", 2),
+fn every_picture_has_an_image() {
+    for (name, expected) in [
+        ("equation.doc", 1),
+        ("FloatingPictures.doc", 20),
+        ("testPictures.doc", 8),
+        ("two_images.doc", 2),
     ] {
-        let left = parse(name)
+        let doc = parse(name);
+        let drawn = doc
             .items
             .iter()
-            .filter(|item| matches!(item, DocItem::Picture { image: None }))
+            .filter(|item| matches!(item, DocItem::Picture { image: Some(_) }))
             .count();
-        assert_eq!(left, empty, "{name}");
+        assert_eq!((drawn, pictures(&doc)), (expected, expected), "{name}");
     }
 }

@@ -5,6 +5,7 @@
 //! [`cfb`] for the container reader.
 
 pub mod cfb;
+mod office_art;
 pub mod word;
 
 pub use cfb::CompoundFile;

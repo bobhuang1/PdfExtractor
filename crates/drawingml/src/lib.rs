@@ -49,6 +49,7 @@
 //! than a blank one.
 
 pub mod paint;
+pub mod vml;
 
 mod shape;
 

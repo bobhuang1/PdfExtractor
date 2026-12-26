@@ -17,7 +17,7 @@ the known limitations — is [docs/history/progress-2026-11-19.md](docs/history/
 | WS7 | Documentation reset | done | plan.md, progress.md, README rows; `documentation_test` passes on both platforms (counts 1,105 / 128 / 35 / 49) |
 
 All workstreams finished, and v0.3.3 was published on 2026-12-26. What is left is
-listed in plan.md under *What is left*: code signing and the `.doc` drawn shapes.
+listed in plan.md under *What is left*: code signing and the remaining `.doc` shape outlines.
 
 ## Log
 
@@ -13047,3 +13047,18 @@ Drawing `equation.doc` showed two faults in the text position, for every format:
 `equation.doc`, `FloatingPictures.doc` and `testPictures.doc` gained their drawing, and the
 equation in `mathtype.docx`, which was cut to a fragment, reads *a = b/c*. The month names in
 `FloatingPictures.doc` overlap, as the built-in font is wider than the one named.
+
+## 2026-12-26 — the shapes and floating pictures of a `.doc`
+
+Without LibreOffice, `testPictures.doc` left its shape and its WordArt empty and
+`FloatingPictures.doc` gave 18 pictures of the reference's 20. Three causes:
+
+- **Several pictures in one paragraph** kept only the last. All are kept now.
+- **A drawing that floats** is in the table stream, found by its character position in
+  `PlcfSpaMom`. That was never read, so its picture took the wrong bytes or none.
+- **A shape or a WordArt has no picture behind it.** Its OfficeArt properties are the ones
+  VML writes as attributes, so `office_art.rs` writes it as VML and the DOCX reader's own
+  renderer paints it. That renderer moved to `crates/drawingml`.
+
+Every picture in the four real `.doc` files has an image now, as many as the reference has.
+The WordArt is drawn in the built-in font and one colour, the mean of its shading.

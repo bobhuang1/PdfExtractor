@@ -9,6 +9,9 @@ for users, and the numbers the release was measured at.
 ### Fixed
 
 - Without LibreOffice, an EMF or WMF picture in a legacy `.doc` is drawn; it was left empty.
+- So are its lines, rectangles, ellipses, groups of them and WordArt, and its floating
+  pictures are found where they are anchored.
+- A legacy `.doc` paragraph that holds several pictures keeps them all, not only the last.
 - Text in an EMF drawing stands where the drawing aligns it, in every format that carries
   one. Text aligned on its baseline was drawn low and could be cut at the edge, in WMF too.
 

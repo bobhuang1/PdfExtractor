@@ -45,7 +45,7 @@ use std::collections::HashMap;
 use pdfextractor_metafile as metafile;
 use pdfextractor_metafile::Color;
 
-use pdfextractor_drawingml::paint::{
+use crate::paint::{
     self, ellipse, ink_frame, polygon, rounded, ArrowEnd, Contour, Frame, Node, Op, Space,
 };
 
@@ -85,15 +85,15 @@ impl VmlShadow {
 }
 
 /// A `w:pict` drawn into pixels, and the size it was drawn at.
-pub(crate) struct VmlPicture {
-    pub(crate) png: Vec<u8>,
-    pub(crate) width_pt: f64,
-    pub(crate) height_pt: f64,
+pub struct VmlPicture {
+    pub png: Vec<u8>,
+    pub width_pt: f64,
+    pub height_pt: f64,
 }
 
 /// Draw the `w:pict` in `pict`, or `None` when it is nothing a picture can be
 /// made of: no shape this understands, no size, or no ink.
-pub(crate) fn render(pict: &[u8]) -> Option<VmlPicture> {
+pub fn render(pict: &[u8]) -> Option<VmlPicture> {
     let root = paint::parse(pict)?;
     let mut renderer = Renderer::default();
     renderer.draw_pict(&root);

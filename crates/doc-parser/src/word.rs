@@ -35,6 +35,7 @@ use std::collections::HashMap;
 use std::io::Read;
 
 use crate::cfb::CompoundFile;
+use crate::office_art::{self, Drawings, Floating, Inline};
 
 /// One block of document content, in document order.
 #[derive(Debug, Clone, PartialEq)]
@@ -197,9 +198,20 @@ impl DocDocument {
         // A picture's bytes are beside the text, in the Data stream: each
         // picture character's properties name where its own records are, and
         // the OfficeArt record there holds the blip the picture is.
-        if let Some(data) = compound.stream("Data") {
-            fill_picture_images(&data, &locations, &mut items, &budget, &guard)?;
-        }
+        // A drawing that floats is in the table stream instead.
+        let data = compound.stream("Data").unwrap_or_default();
+        let part = |fc: u32, lcb: u32| {
+            table
+                .get(fc as usize..(fc as usize).saturating_add(lcb as usize))
+                .unwrap_or_default()
+        };
+        let drawings = Drawings::read(part(fib.fc_spa, fib.lcb_spa), part(fib.fc_dgg, fib.lcb_dgg));
+        let streams = Streams {
+            data: &data,
+            word: &word,
+            drawings: &drawings,
+        };
+        fill_picture_images(&streams, &locations, &mut items, &budget, &guard)?;
         if fib.comments > 0 {
             let stories = text_in_range(
                 &word,
@@ -240,61 +252,136 @@ impl DocDocument {
 /// both read it — which a walk of the stream in order cannot do: it fills a
 /// reused blip once and gives every picture after it the next one's.
 ///
-/// A picture that names no location (a drawn shape) keeps its place without
-/// bytes. A document where no picture names one falls back to the stream's own
-/// order, which is what the reader did before it read the locations.
+/// A floating drawing is looked up by its character position instead, and a
+/// character that only keeps the place of one in the line is no picture: its item
+/// is dropped. A document where no picture names a location falls back to the Data
+/// stream's own order, which is what the reader did before it read the locations.
 ///
 /// Any number of characters may name one location — a logo repeated down a
 /// document does — so what each location holds is looked for once, and every copy
 /// of it is charged to the document's total.
 fn fill_picture_images(
-    data: &[u8],
-    locations: &[Option<u32>],
-    items: &mut [DocItem],
+    streams: &Streams<'_>,
+    locations: &[Place],
+    items: &mut Vec<DocItem>,
     limits: &pdfextractor_limits::Limits,
     guard: &Guard<'_>,
 ) -> pdfextractor_limits::Result<()> {
     let mut copied = limits.document_budget();
-    let mut found: HashMap<u32, Option<DocImage>> = HashMap::new();
-    let named = locations.iter().any(Option::is_some);
+    let mut found: HashMap<Place, Content> = HashMap::new();
+    let named = locations.iter().any(|at| matches!(at, Place::Data(_)));
     let mut ordered = if named {
         Vec::new().into_iter()
     } else {
-        pictures_in(data).into_iter()
+        pictures_in(streams.data).into_iter()
     };
-    let mut index = 0usize;
-    for item in items.iter_mut() {
+    let mut places = locations.iter().copied();
+    let mut dropped = Vec::new();
+    for (index, item) in items.iter_mut().enumerate() {
         let DocItem::Picture { image: None } = item else {
             continue;
         };
-        let image = if named {
-            let location = locations.get(index).copied().flatten();
-            index += 1;
-            match location {
-                Some(at) => match found.entry(at) {
+        let content = match places.next().unwrap_or(Place::Unnamed) {
+            Place::Unnamed => match ordered.next() {
+                Some(blip) => Content::of(blip.image(limits, guard)?),
+                None => Content::Empty,
+            },
+            place => {
+                // Two characters can show one floating shape, as they can one blip.
+                let key = match place {
+                    Place::Floating(cp) => match streams.drawings.shape_at(cp) {
+                        Some(id) => Place::Floating(id),
+                        None => continue,
+                    },
+                    place => place,
+                };
+                match found.entry(key) {
                     std::collections::hash_map::Entry::Occupied(held) => held.get().clone(),
                     std::collections::hash_map::Entry::Vacant(slot) => {
-                        let image = match picture_at(data, at as usize, guard)? {
-                            Some(found) => found.image(limits, guard)?,
-                            None => None,
-                        };
-                        slot.insert(image).clone()
+                        slot.insert(streams.content(place, limits, guard)?).clone()
                     }
-                },
-                None => None,
-            }
-        } else {
-            match ordered.next() {
-                Some(found) => found.image(limits, guard)?,
-                None => None,
+                }
             }
         };
-        if let Some(image) = image {
-            copied.charge(image.data.len() as u64)?;
-            *item = DocItem::Picture { image: Some(image) };
+        match content {
+            Content::Image(image) => {
+                copied.charge(image.data.len() as u64)?;
+                *item = DocItem::Picture { image: Some(image) };
+            }
+            Content::Placeholder => dropped.push(index),
+            Content::Empty => {}
         }
     }
+    let mut dropped = dropped.into_iter().peekable();
+    let mut index = 0usize;
+    items.retain(|_| {
+        let keep = dropped.next_if_eq(&index).is_none();
+        index += 1;
+        keep
+    });
     Ok(())
+}
+
+/// What a picture character turned out to show.
+#[derive(Clone)]
+enum Content {
+    Image(DocImage),
+    /// The place in the line of a drawing that floats, which is its own picture.
+    Placeholder,
+    Empty,
+}
+
+impl Content {
+    fn of(image: Option<DocImage>) -> Content {
+        image.map_or(Content::Empty, Content::Image)
+    }
+
+    fn drawn(png: Vec<u8>) -> Content {
+        Content::Image(DocImage {
+            mime: "image/png",
+            data: png,
+        })
+    }
+}
+
+/// The streams a picture's records are in.
+struct Streams<'a> {
+    data: &'a [u8],
+    word: &'a [u8],
+    drawings: &'a Drawings,
+}
+
+impl Streams<'_> {
+    fn content(
+        &self,
+        place: Place,
+        limits: &pdfextractor_limits::Limits,
+        guard: &Guard<'_>,
+    ) -> pdfextractor_limits::Result<Content> {
+        guard.check("drawing a legacy Word picture")?;
+        Ok(match place {
+            Place::Data(at) => {
+                let at = at as usize;
+                match picture_at(self.data, at, guard)? {
+                    Some(blip) => Content::of(blip.image(limits, guard)?),
+                    None => match office_art::inline(picture_records(self.data, at)) {
+                        Inline::Drawn(png) => Content::drawn(png),
+                        Inline::Placeholder => Content::Placeholder,
+                        Inline::Unknown => Content::Empty,
+                    },
+                }
+            }
+            Place::Floating(cp) => match self.drawings.at(cp) {
+                Some(Floating::Drawn(png)) => Content::drawn(png),
+                Some(Floating::Blip(at)) => match blip_at(self.word, at as usize) {
+                    Some((blip, _)) => Content::of(blip.image(limits, guard)?),
+                    None => Content::Empty,
+                },
+                None => Content::Empty,
+            },
+            Place::Unnamed => Content::Empty,
+        })
+    }
 }
 
 /// The `PICF` a picture's location names is 68 bytes, and the OfficeArt record
@@ -304,6 +391,19 @@ const PICF_LENGTH: usize = 68;
 /// How far the search reaches when a location states no usable length: the
 /// `PICF`'s `lcb` is what bounds it, and this is only the fallback.
 const PICTURE_WINDOW: usize = 64 * 1024;
+
+/// The `PICF` at `at` and the records after it: the container's own length, when it
+/// states one that fits; otherwise a window wide enough for the frame and the
+/// drawing around it.
+fn picture_records(data: &[u8], at: usize) -> &[u8] {
+    let own = le32(data, at).unwrap_or(0) as usize;
+    let end = if own >= PICF_LENGTH && at.saturating_add(own) <= data.len() {
+        at + own
+    } else {
+        at.saturating_add(PICTURE_WINDOW).min(data.len())
+    };
+    data.get(at..end).unwrap_or_default()
+}
 
 /// The blip the picture at `at` carries, or `None` when it carries none.
 ///
@@ -315,14 +415,7 @@ fn picture_at(
     at: usize,
     guard: &Guard<'_>,
 ) -> pdfextractor_limits::Result<Option<Found>> {
-    // The container's own length, when it states one that fits; otherwise a window
-    // wide enough for the frame and the drawing around it.
-    let own = le32(data, at).unwrap_or(0) as usize;
-    let end = if own >= PICF_LENGTH && at.saturating_add(own) <= data.len() {
-        at + own
-    } else {
-        at.saturating_add(PICTURE_WINDOW).min(data.len())
-    };
+    let end = at + picture_records(data, at).len();
     let mut cursor = at;
     while cursor + 8 <= end {
         if (cursor - at).is_multiple_of(1 << 20) {
@@ -554,7 +647,7 @@ fn structure_with(
     characters: &[u32],
     styles: &[StyleFacts],
     guard: &Guard<'_>,
-) -> pdfextractor_limits::Result<(Vec<DocItem>, Vec<Option<u32>>)> {
+) -> pdfextractor_limits::Result<(Vec<DocItem>, Vec<Place>)> {
     let mut items = Vec::new();
     let mut text = String::new();
     let mut pictures = Pictures::default();
@@ -715,7 +808,11 @@ fn structure_with(
                 let location = chpx
                     .get(run as usize)
                     .and_then(|run| run.facts.pic_location);
-                pictures.begin(location);
+                pictures.pending.push(match location {
+                    _ if c == DRAWN_OBJECT => Place::Floating(index as u32),
+                    Some(at) => Place::Data(at),
+                    None => Place::Unnamed,
+                });
             }
             FOOTNOTE_REF => {}
             OPTIONAL_HYPHEN => {}
@@ -744,26 +841,30 @@ fn structure_with(
     Ok((items, pictures.locations))
 }
 
-/// The pictures the walk has seen: the one waiting for the block it stands in
-/// to be committed, and the location each committed picture item named.
+/// Where a picture character says its picture is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Place {
+    /// At this offset in the Data stream.
+    Data(u32),
+    /// It is the floating drawing anchored at this character position.
+    Floating(u32),
+    /// It does not say.
+    Unnamed,
+}
+
+/// The pictures the walk has seen: those waiting for the block they stand in to
+/// be committed, and the place each committed picture item named.
 #[derive(Default)]
 struct Pictures {
-    /// `Some(location)` for a picture whose character names one, `Some(None)`
-    /// for one that names none.
-    pending: Option<Option<u32>>,
+    pending: Vec<Place>,
     /// One entry per picture item pushed, in that order.
-    locations: Vec<Option<u32>>,
+    locations: Vec<Place>,
 }
 
 impl Pictures {
-    /// A picture character begins a picture; its block is committed later.
-    fn begin(&mut self, location: Option<u32>) {
-        self.pending = Some(location);
-    }
-
-    /// Commit the pending picture, if there is one, after its block's words.
+    /// Commit the pending pictures after their block's words.
     fn commit(&mut self, items: &mut Vec<DocItem>) {
-        if let Some(location) = self.pending.take() {
+        for location in self.pending.drain(..) {
             items.push(DocItem::Picture { image: None });
             self.locations.push(location);
         }
@@ -771,7 +872,7 @@ impl Pictures {
 }
 
 /// Commit the words collected so far as a block, with its label, heading depth,
-/// list marker or link, and the picture that stood among them after it.
+/// list marker or link, and the pictures that stood among them after it.
 fn commit(
     items: &mut Vec<DocItem>,
     text: &mut String,
@@ -1079,6 +1180,12 @@ struct Fib {
     /// Where the character-property FKPs live (`PlcfBteChpx`).
     fc_chpx: u32,
     lcb_chpx: u32,
+    /// Where the body's floating drawings are anchored (`PlcfSpaMom`), and the
+    /// drawing records themselves (`OfficeArtContent`).
+    fc_spa: u32,
+    lcb_spa: u32,
+    fc_dgg: u32,
+    lcb_dgg: u32,
 }
 
 impl Fib {
@@ -1119,15 +1226,29 @@ impl Fib {
         let ccp_text = ccp(3);
 
         // FibRgFcLcb97 pairs: `fcPlcfandRef` 4, `fcStshf` 1,
-        // `fcPlcfbteChpx` 12, `fcPlcfbtePapx` 13, `fcClx` 33.
+        // `fcPlcfbteChpx` 12, `fcPlcfbtePapx` 13, `fcClx` 33, `fcPlcSpaMom` 40,
+        // `fcDggInfo` 50.
         const FC_PLCFANDREF_INDEX: usize = 4;
         const FC_STSHF_INDEX: usize = 1;
         const FC_PLCFBTECHPLX_INDEX: usize = 12;
         const FC_PLCFBTEPAPX_INDEX: usize = 13;
         const FC_CLX_INDEX: usize = 33;
+        const FC_PLCSPAMOM_INDEX: usize = 40;
+        const FC_DGGINFO_INDEX: usize = 50;
         if cb_rg_fc_lcb <= FC_CLX_INDEX {
             bail!("document has no piece table (Clx)");
         }
+        // An older Fib ends before the drawings' entries.
+        let pair = |index: usize| {
+            if index < cb_rg_fc_lcb {
+                let at = offset + index * 8;
+                (le32(word, at).unwrap_or(0), le32(word, at + 4).unwrap_or(0))
+            } else {
+                (0, 0)
+            }
+        };
+        let (fc_spa, lcb_spa) = pair(FC_PLCSPAMOM_INDEX);
+        let (fc_dgg, lcb_dgg) = pair(FC_DGGINFO_INDEX);
         let at = offset + FC_CLX_INDEX * 8;
         let annotations = offset + FC_PLCFANDREF_INDEX * 8;
         // `PlcfandRef` is a character position per comment followed by a 30-byte
@@ -1152,6 +1273,10 @@ impl Fib {
             lcb_papx: le32(word, offset + FC_PLCFBTEPAPX_INDEX * 8 + 4).unwrap_or(0),
             fc_chpx: le32(word, offset + FC_PLCFBTECHPLX_INDEX * 8).unwrap_or(0),
             lcb_chpx: le32(word, offset + FC_PLCFBTECHPLX_INDEX * 8 + 4).unwrap_or(0),
+            fc_spa,
+            lcb_spa,
+            fc_dgg,
+            lcb_dgg,
         })
     }
 
@@ -1870,13 +1995,13 @@ fn cp1252(byte: u8) -> char {
     }
 }
 
-fn le16(data: &[u8], offset: usize) -> Option<u16> {
+pub(crate) fn le16(data: &[u8], offset: usize) -> Option<u16> {
     Some(u16::from_le_bytes(
         data.get(offset..offset + 2)?.try_into().ok()?,
     ))
 }
 
-fn le32(data: &[u8], offset: usize) -> Option<u32> {
+pub(crate) fn le32(data: &[u8], offset: usize) -> Option<u32> {
     Some(u32::from_le_bytes(
         data.get(offset..offset + 4)?.try_into().ok()?,
     ))
@@ -2072,13 +2197,12 @@ mod tests {
         data.extend_from_slice(&0xF01Eu16.to_le_bytes());
         data.extend_from_slice(&1_017u32.to_le_bytes());
         data.extend(std::iter::repeat_n(7u8, 1_017));
-        let locations = vec![Some(0u32); 100];
+        let locations = vec![Place::Data(0); 100];
         let blank = || vec![DocItem::Picture { image: None }; 100];
 
         let mut items = blank();
         let limits = pdfextractor_limits::Limits::default();
-        fill_picture_images(&data, &locations, &mut items, &limits, &Guard::unbudgeted())
-            .expect("within the budget");
+        fill(&data, &locations, &mut items, &limits).expect("within the budget");
         assert!(items.iter().all(
             |item| matches!(item, DocItem::Picture { image: Some(i) } if i.data.len() == 1_000)
         ));
@@ -2087,14 +2211,8 @@ mod tests {
             max_document_bytes: 50_000,
             ..limits
         };
-        fill_picture_images(
-            &data,
-            &locations,
-            &mut blank(),
-            &small,
-            &Guard::unbudgeted(),
-        )
-        .expect_err("a hundred copies pass fifty kilobytes");
+        fill(&data, &locations, &mut blank(), &small)
+            .expect_err("a hundred copies pass fifty kilobytes");
     }
 
     /// A cell one twip wide does not make its neighbours thousands of columns wide.
@@ -2425,6 +2543,32 @@ mod tests {
         assert_eq!(raster_byte(&blips[2]), 0xCC);
     }
 
+    /// Fill `items` from a Data stream alone.
+    fn fill(
+        data: &[u8],
+        locations: &[Place],
+        items: &mut Vec<DocItem>,
+        limits: &pdfextractor_limits::Limits,
+    ) -> pdfextractor_limits::Result<()> {
+        let streams = Streams {
+            data,
+            word: &[],
+            drawings: &Drawings::default(),
+        };
+        fill_picture_images(&streams, locations, items, limits, &Guard::unbudgeted())
+    }
+
+    /// Two pictures in one paragraph are two pictures: only the last was kept.
+    #[test]
+    fn every_picture_of_a_paragraph_is_kept() {
+        let items = structure(&['a', PICTURE, DRAWN_OBJECT, PICTURE, PARAGRAPH]);
+        let pictures = items
+            .iter()
+            .filter(|item| matches!(item, DocItem::Picture { .. }))
+            .count();
+        assert_eq!(pictures, 3, "{items:?}");
+    }
+
     fn raster_byte(found: &Found) -> u8 {
         match found {
             Found::Raster(image) => image.data[0],
@@ -2466,12 +2610,11 @@ mod tests {
     #[test]
     fn a_metafile_is_played_into_a_png() {
         let mut items = vec![DocItem::Picture { image: None }];
-        fill_picture_images(
+        fill(
             &wmf_blip(&wmf_rectangle()),
-            &[Some(0)],
+            &[Place::Data(0)],
             &mut items,
             &pdfextractor_limits::Limits::default(),
-            &Guard::unbudgeted(),
         )
         .expect("in budget");
         let DocItem::Picture { image: Some(image) } = &items[0] else {
@@ -2514,17 +2657,16 @@ mod tests {
         let mut data = record(0x216, 0xF01B, &wmf);
         let raster_at = data.len();
         data.extend(raster(0x46A, 0xF01D, 0xCC));
-        let locations = vec![Some(0), Some(raster_at as u32)];
+        let locations = vec![Place::Data(0), Place::Data(raster_at as u32)];
         let mut items = vec![
             DocItem::Picture { image: None },
             DocItem::Picture { image: None },
         ];
-        fill_picture_images(
+        fill(
             &data,
             &locations,
             &mut items,
             &pdfextractor_limits::Limits::default(),
-            &Guard::unbudgeted(),
         )
         .expect("within the budget");
         assert!(matches!(items[0], DocItem::Picture { image: None }));
@@ -2542,18 +2684,21 @@ mod tests {
         let mut data = raster(0x46A, 0xF01D, 0xAA);
         let second_at = data.len();
         data.extend(raster(0x6E0, 0xF01E, 0xBB));
-        let locations = vec![Some(0), Some(second_at as u32), Some(0)];
+        let locations = vec![
+            Place::Data(0),
+            Place::Data(second_at as u32),
+            Place::Data(0),
+        ];
         let mut items = vec![
             DocItem::Picture { image: None },
             DocItem::Picture { image: None },
             DocItem::Picture { image: None },
         ];
-        fill_picture_images(
+        fill(
             &data,
             &locations,
             &mut items,
             &pdfextractor_limits::Limits::default(),
-            &Guard::unbudgeted(),
         )
         .expect("within the budget");
         for (index, expected) in [(0, 0xAA), (1, 0xBB), (2, 0xAA)] {
@@ -2598,12 +2743,11 @@ mod tests {
             DocItem::Picture { image: None },
             DocItem::Picture { image: None },
         ];
-        fill_picture_images(
+        fill(
             &data,
-            &[None, None],
+            &[Place::Unnamed, Place::Unnamed],
             &mut items,
             &pdfextractor_limits::Limits::default(),
-            &Guard::unbudgeted(),
         )
         .expect("within the budget");
         for (index, expected) in [(0, 0xAA), (1, 0xBB)] {
@@ -2618,12 +2762,15 @@ mod tests {
             DocItem::Picture { image: None },
             DocItem::Picture { image: None },
         ];
-        fill_picture_images(
+        fill(
             &data,
-            &[Some(second_at as u32), None, Some(0)],
+            &[
+                Place::Data(second_at as u32),
+                Place::Unnamed,
+                Place::Data(0),
+            ],
             &mut items,
             &pdfextractor_limits::Limits::default(),
-            &Guard::unbudgeted(),
         )
         .expect("within the budget");
         assert!(matches!(items[1], DocItem::Picture { image: None }));

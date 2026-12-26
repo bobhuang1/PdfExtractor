@@ -13,8 +13,13 @@ anyhow.workspace = true
 pdfextractor-limits = { path = "../limits" }
 # A picture may be a metafile, which Docling cannot name: it is played into a PNG.
 pdfextractor-metafile = { path = "../metafile" }
+# A shape or a WordArt has no picture behind it: it is painted from its records.
+pdfextractor-drawingml = { path = "../drawingml" }
 # A metafile blip is stored deflated.
 flate2.workspace = true
+
+[dev-dependencies]
+image.workspace = true
 
 [lints]
 workspace = true

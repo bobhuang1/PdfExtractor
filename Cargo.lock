@@ -3442,6 +3442,8 @@ version = "0.3.3"
 dependencies = [
  "anyhow",
  "flate2",
+ "image",
+ "pdfextractor-drawingml",
  "pdfextractor-limits",
  "pdfextractor-metafile",
 ]

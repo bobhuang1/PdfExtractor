@@ -3,7 +3,6 @@
 
 mod drawing;
 pub mod parser;
-mod vml;
 
 pub use parser::{DocxCell, DocxDocument, DocxItem, DocxPicture, DocxTable};
 
