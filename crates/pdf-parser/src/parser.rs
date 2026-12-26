@@ -13,6 +13,13 @@ use std::io::Read;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+/// Largest character id a composite font can name (PDF 1.7, annex C).
+const MAX_CID: u32 = 65_535;
+
+/// Most widths the ranges of one font may set between them: every id there is,
+/// sixteen times over.
+const MAX_RANGED_WIDTHS: usize = 1 << 20;
+
 /// Something the pages of a document share while they are read side by side.
 ///
 /// Held only for a look or a change, never across the work that produces a value,
@@ -2109,6 +2116,7 @@ impl PdfDocument {
                 return out;
             };
             let mut i = 0usize;
+            let mut ranged = 0usize;
             while i < w.len() {
                 let Some(first) = self.resolve(&w[i]).and_then(|v| v.as_number()) else {
                     break;
@@ -2123,7 +2131,11 @@ impl PdfDocument {
                     Some(PdfValue::Array(_)) => {
                         let widths = next.map(numbers).unwrap_or_default();
                         for (k, width) in widths.iter().enumerate() {
-                            out.insert(first as u32 + k as u32, *width);
+                            let code = (first as u32).saturating_add(k as u32);
+                            if code > MAX_CID {
+                                break;
+                            }
+                            out.insert(code, *width);
                         }
                         i += 1;
                     }
@@ -2137,8 +2149,13 @@ impl PdfDocument {
                             .and_then(|v| v.as_number());
                         i += 1;
                         if let Some(width) = width {
-                            let last = (last as u32).min(first as u32 + 65_535);
-                            for code in first as u32..=last {
+                            // A range costs its file three numbers however many
+                            // ids it names, so what all of them set is counted.
+                            for code in first as u32..=(last as u32).min(MAX_CID) {
+                                if ranged == MAX_RANGED_WIDTHS {
+                                    break;
+                                }
+                                ranged += 1;
                                 out.insert(code, width);
                             }
                         }
@@ -2160,7 +2177,7 @@ impl PdfDocument {
         {
             for (k, item) in widths.iter().enumerate() {
                 if let Some(width) = self.resolve(item).and_then(|v| v.as_number()) {
-                    out.insert(first_char + k as u32, width);
+                    out.insert(first_char.saturating_add(k as u32), width);
                 }
             }
         }
@@ -2892,6 +2909,37 @@ fn pdf_text_string(raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A `/W` range is three numbers whatever it covers, and a first code can be any
+    /// number at all: neither sizes a table, and the ids that exist keep their widths.
+    #[test]
+    fn a_fonts_widths_stop_at_the_ids_there_are() {
+        let number = PdfValue::Number;
+        let mut widths = vec![number(65.0), number(66.0), number(700.0)];
+        widths.extend([
+            number(4_294_967_295.0),
+            PdfValue::Array(vec![number(1.0); 3]),
+        ]);
+        for block in 1..2_000 {
+            let first = f64::from(block) * 65_536.0;
+            widths.extend([number(first), number(first + 65_535.0), number(500.0)]);
+        }
+        let descendant = HashMap::from([("W".to_string(), PdfValue::Array(widths))]);
+        let font = HashMap::from([(
+            "DescendantFonts".to_string(),
+            PdfValue::Array(vec![PdfValue::Dictionary(descendant)]),
+        )]);
+        let doc = PdfDocument::parse(b"%PDF-1.4\n1 0 obj<<>>endobj\n").expect("a document");
+        let read = doc.font_widths(&font, true);
+        assert_eq!(read.len(), 2, "widths for ids that do not exist");
+        assert_eq!(read.get(&65), Some(&700.0));
+
+        let simple = HashMap::from([
+            ("FirstChar".to_string(), number(4_294_967_295.0)),
+            ("Widths".to_string(), PdfValue::Array(vec![number(1.0); 3])),
+        ]);
+        assert!(doc.font_widths(&simple, false).len() <= 3);
+    }
     use flate2::write::ZlibEncoder;
     use flate2::Compression;
     use std::io::Write as _;
