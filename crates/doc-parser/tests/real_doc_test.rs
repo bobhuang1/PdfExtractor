@@ -507,3 +507,67 @@ fn parse_fixture(name: &str) -> DocDocument {
     let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     DocDocument::parse_bytes(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
+
+/// `word_header_boxes.doc` has a text box in each header and footer, one in the body,
+/// and running heads beside them. The header's drawing comes before the body's in it.
+#[test]
+fn text_boxes_in_headers_are_read() {
+    let doc = parse_fixture("word_header_boxes.doc");
+    let read = |items: &[DocItem]| -> Vec<String> {
+        let text = |item: &DocItem| match item {
+            DocItem::Text { text, .. } => text.clone(),
+            DocItem::Picture { image } => format!("picture {}", image.is_some()),
+            DocItem::Table { .. } => "table".to_string(),
+        };
+        items.iter().map(text).collect()
+    };
+    assert_eq!(
+        read(&doc.items),
+        [
+            "The body of the first section.",
+            "picture true",
+            "A box in the body",
+            "The body of the second section.",
+        ]
+    );
+    assert_eq!(
+        read(&doc.furniture),
+        [
+            "First running head",
+            "picture true",
+            "Case number 4471",
+            "Sealed copy",
+            "Foot of the page",
+            "picture true",
+            "Draft of March",
+            "Second running head",
+            "Appendix B",
+        ]
+    );
+}
+
+/// `word_wordart.doc` holds a WordArt of each of the 40 types, from 136 to 175.
+#[test]
+fn wordart_is_bent_as_its_type_says() {
+    let drawings = drawings("word_wordart.doc");
+    assert_eq!(drawings.len(), 40);
+    // How far down the picture, of its height, the ink starts in a share of its width.
+    let top = |kind: usize, share: f64| {
+        let image = &drawings[kind - 136];
+        let (width, height) = image.dimensions();
+        let from = (f64::from(width) * share) as u32;
+        let columns = from..(from + width / 6).min(width);
+        let inked = |y: &u32| {
+            columns
+                .clone()
+                .any(|x| image.get_pixel(x, *y).0[2] > 150 && image.get_pixel(x, *y).0[0] < 120)
+        };
+        f64::from((0..height).find(inked).unwrap_or(height)) / f64::from(height)
+    };
+    assert!(top(136, 0.0) < 0.05 && top(136, 0.8) < 0.05, "level");
+    assert!(top(138, 0.0) > top(138, 0.5) + 0.2, "a peak in the middle");
+    assert!(top(172, 0.0) > top(172, 0.8) + 0.2, "climbing");
+    assert!(top(173, 0.8) > top(173, 0.0) + 0.2, "falling");
+    // Letters on an arch reach out of the shape's frame.
+    assert!(drawings[8].width() > drawings[0].width());
+}

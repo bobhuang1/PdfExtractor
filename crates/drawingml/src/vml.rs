@@ -26,11 +26,12 @@
 //! The words in a shape's `v:textbox` are the document's own text, reported where
 //! they stand, and painted in the shape as the page shows them (`text`); a box with
 //! nothing else to show stays text. A WordArt's string lives only in `v:textpath`,
-//! in an attribute no text item ever sees, and is drawn stretched to the shape. Both
-//! are set in the family the file names, or the nearest the host has.
+//! in an attribute no text item ever sees, and is drawn stretched to the shape and bent
+//! as its type says. Both are set in the family the file names, or the nearest the host
+//! has.
 //!
-//! Not drawn: a WordArt's bend (a wave, an arch), patterns, 3-D, the shadow types other than a single offset copy,
-//! and anything whose markup this does not understand. A shape with `o:hr` is a horizontal
+//! Not drawn: patterns, 3-D, the shadow types other than a single offset copy, and
+//! anything whose markup this does not understand. A shape with `o:hr` is a horizontal
 //! rule — a paragraph's line, which Word draws as a border — and is left out on
 //! purpose. A drawing that puts no ink on the canvas is no picture, rather than
 //! a blank one.
@@ -207,13 +208,21 @@ impl Renderer<'_> {
                     let is = |key: &str, value: &str| {
                         style_value(style, key).is_some_and(|v| v.eq_ignore_ascii_case(value))
                     };
+                    let guides = Some(&kind)
+                        .filter(|kind| kind.guides)
+                        .and_then(|kind| geometry(node, preset, kind, space, Some(frame)))
+                        .and_then(|(layers, ..)| layers.into_iter().next())
+                        .map(|layer| layer.contours)
+                        .unwrap_or_default();
                     let turn = turn_of(node);
                     let mut art = [text::wordart(
                         text,
                         family.trim_matches(['"', '\'']),
                         (is("font-weight", "bold"), is("font-style", "italic")),
                         frame,
-                        textpath.is("fitshape") == Some(true)
+                        &guides,
+                        !guides.is_empty()
+                            || textpath.is("fitshape") == Some(true)
                             || textpath.is("xscale") == Some(true),
                         style_value(style, "font-size")
                             .and_then(parse_length)
@@ -223,15 +232,26 @@ impl Renderer<'_> {
                         fill_color(node).unwrap_or(Color::BLACK),
                     )];
                     turn.ops(&mut art, frame);
-                    self.ops.extend(art);
                     let mut edge = vec![Layer::new(vec![rectangle(frame)])];
                     turn.layers(&mut edge, frame);
                     self.include(paint::ink_box(&edge, frame, &turn, None));
+                    // Letters that stand on a line reach out of the frame.
+                    if let [Op::Letters { contours, .. }] = &art {
+                        let points: Vec<_> = contours.iter().flatten().copied().collect();
+                        if guides.len() % 2 == 1 && !points.is_empty() {
+                            self.include(ink_frame(&points, 0.0));
+                        }
+                    }
+                    self.ops.extend(art);
                 }
                 return;
             }
         }
 
+        // The lines of a WordArt without words, which are not drawn.
+        if kind.guides && preset.is_none() {
+            return;
+        }
         let Some((mut layers, frame, area)) = geometry(node, preset, &kind, space, frame) else {
             return;
         };
@@ -608,6 +628,18 @@ fn geometry(
                     };
                     ((side, side), (0.0, 0.0))
                 });
+            // A type with a `limo` keeps its unit square: the longer side is longer.
+            let shorter = frame.width.min(frame.height);
+            let pulled = node.attr("path").is_none() && !kind.limo.is_empty() && shorter > 0.0;
+            let side = size;
+            let size = if pulled {
+                (
+                    size.0 * frame.width / shorter,
+                    size.1 * frame.height / shorter,
+                )
+            } else {
+                size
+            };
             let path_space = Space {
                 sx: frame.width / size.0,
                 sy: frame.height / size.1,
@@ -616,7 +648,12 @@ fn geometry(
                 dx: frame.left,
                 dy: frame.top,
             };
-            let values = Values::new(kind, node.attr("adj"), size);
+            let adj = node.attr("adj");
+            let values = if pulled {
+                Values::pulled(kind, adj, side, size)
+            } else {
+                Values::new(kind, adj, size)
+            };
             let mut layers = vml_path::outline(path, &values, &path_space);
             if node.attr("path").is_none() {
                 vml_path::shade(&mut layers, kind.shades);

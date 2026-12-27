@@ -3525,6 +3525,19 @@ fn convert_doc(
     // Legacy `.doc` is flow-based too, and its section table is not read, so
     // there is no page geometry to report at all.
 
+    // The OfficeArt blip a picture's character named: its own bytes and media
+    // type, written beside the JSON the way the DOCX reader writes a media part.
+    // The reference writes every picture of a legacy document as PNG, so a JPEG or
+    // a DIB is re-encoded to that type here.
+    let mut written = |image: &Option<pdfextractor_doc_parser::DocImage>, prefix: &str| {
+        let image = image.as_ref()?;
+        image_seq += 1;
+        let name = format!("{prefix}{image_seq}");
+        let (mime, data) = doc_picture_png(image.mime, &image.data, limits);
+        write_image(&mut image_dir, image_base, &name, mime, &data)
+            .map(|uri| describe_image(mime, &data, None, None, uri))
+    };
+
     for item in &parsed.items {
         match item {
             pdfextractor_doc_parser::DocItem::Text {
@@ -3553,41 +3566,10 @@ fn convert_doc(
                 });
             }
             pdfextractor_doc_parser::DocItem::Table { table } => {
-                builder.add_table_grid(&GridTable {
-                    num_rows: table.rows,
-                    num_cols: table.cols,
-                    cells: table
-                        .cells
-                        .iter()
-                        .map(|cell| GridCell {
-                            text: cell.text.clone(),
-                            start_row: cell.row,
-                            start_col: cell.col,
-                            row_span: cell.row_span,
-                            col_span: cell.col_span,
-                            // A Word table's first row is its header row, as
-                            // the DOCX reader reads the same markup.
-                            column_header: cell.row == 0,
-                            row_header: false,
-                            pictures: Vec::new(),
-                            tables: Vec::new(),
-                        })
-                        .collect(),
-                });
+                builder.add_table_grid(&doc_grid(table));
             }
             pdfextractor_doc_parser::DocItem::Picture { image } => {
-                // The OfficeArt blip the picture's character named: its own
-                // bytes and media type, written beside the JSON the way the
-                // DOCX reader writes a media part. The reference writes every
-                // picture of a legacy document as PNG, so a JPEG or a DIB is
-                // re-encoded to that type here.
-                let picture = image.as_ref().and_then(|image| {
-                    image_seq += 1;
-                    let name = format!("pg1_{image_seq}");
-                    let (mime, data) = doc_picture_png(image.mime, &image.data, limits);
-                    write_image(&mut image_dir, image_base, &name, mime, &data)
-                        .map(|uri| describe_image(mime, &data, None, None, uri))
-                });
+                let picture = written(image, "pg1_");
                 builder.add_picture_plain("picture", picture);
             }
         }
@@ -3601,18 +3583,43 @@ fn convert_doc(
             pdfextractor_doc_parser::DocItem::Text { text, label, .. } => {
                 furniture.push(builder.add_furniture_text(text, label));
             }
-            pdfextractor_doc_parser::DocItem::Table { .. } => {}
-
-            // A header or footer picture's blip is not read yet: the
-            // furniture keeps the picture's place, without pixels.
-            pdfextractor_doc_parser::DocItem::Picture { image: _ } => {
-                furniture.push(builder.add_furniture_picture("picture", None));
+            pdfextractor_doc_parser::DocItem::Table { table } => {
+                furniture.push(builder.add_furniture_table_grid(&doc_grid(table)));
+            }
+            pdfextractor_doc_parser::DocItem::Picture { image } => {
+                let picture = written(image, "furniture_");
+                furniture.push(builder.add_furniture_picture("picture", picture));
             }
         }
     }
     builder.set_furniture(furniture);
 
     Ok(builder.build())
+}
+
+/// A legacy Word table as the builder's grid.
+fn doc_grid(table: &pdfextractor_doc_parser::DocTable) -> GridTable {
+    GridTable {
+        num_rows: table.rows,
+        num_cols: table.cols,
+        cells: table
+            .cells
+            .iter()
+            .map(|cell| GridCell {
+                text: cell.text.clone(),
+                start_row: cell.row,
+                start_col: cell.col,
+                row_span: cell.row_span,
+                col_span: cell.col_span,
+                // A Word table's first row is its header row, as
+                // the DOCX reader reads the same markup.
+                column_header: cell.row == 0,
+                row_header: false,
+                pictures: Vec::new(),
+                tables: Vec::new(),
+            })
+            .collect(),
+    }
 }
 
 /// Build a `DoclingDocument` from a flow-based text format.

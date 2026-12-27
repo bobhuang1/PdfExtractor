@@ -1106,6 +1106,29 @@ enum ParagraphPiece {
     Link { uri: String, text: String },
 }
 
+/// A paragraph that waits while a text box anchored in it is read: the box holds
+/// paragraphs of its own, and the words after it are still this one's.
+struct OpenParagraph {
+    text: String,
+    has_plain_text: bool,
+    label: String,
+    style: Option<String>,
+    runs: usize,
+    bold_runs: usize,
+    size_chars: HashMap<u32, usize>,
+    in_run: bool,
+    in_run_properties: usize,
+    run_bold: Option<bool>,
+    run_size: Option<f64>,
+    run_counted: bool,
+    pieces: Vec<ParagraphPiece>,
+    notes: Vec<(NoteKind, i64)>,
+    num_id: Option<i32>,
+    level: Option<i32>,
+    pictures: Vec<PendingPicture>,
+    hyperlink: Option<String>,
+}
+
 /// The state machine that walks one XML part in document order.
 struct Extractor<'a> {
     /// Image bytes keyed by package part name.
@@ -1123,8 +1146,9 @@ struct Extractor<'a> {
 
     items: Vec<DocxItem>,
 
-    // Current paragraph.
+    // Current paragraph, and those a text box in them interrupts.
     in_paragraph: bool,
+    outer: Vec<OpenParagraph>,
     para_text: String,
     para_has_plain_text: bool,
     para_label: String,
@@ -1203,9 +1227,9 @@ struct Extractor<'a> {
     /// their words were already read from the choice.
     fallback: Option<usize>,
 
-    /// Pictures already materialised outside a paragraph, because a text box
-    /// inside the drawing ended the paragraph first. They count as claimed, so
-    /// the VML copy beside the drawing is not painted a second time.
+    /// Pictures already materialised outside a paragraph, where a damaged part
+    /// can state a drawing. They count as claimed, so the VML copy beside the
+    /// drawing is not painted a second time.
     claimed_outside: usize,
 
     /// Pictures in the paragraph when each open `mc:AlternateContent` began:
@@ -1333,6 +1357,7 @@ impl<'a> Extractor<'a> {
             limits: budget.clone(),
             items: Vec::new(),
             in_paragraph: false,
+            outer: Vec::new(),
             para_text: String::new(),
             para_has_plain_text: false,
             para_label: "paragraph".to_string(),
@@ -1515,7 +1540,11 @@ impl<'a> Extractor<'a> {
             }
             buf.clear();
         }
+        // A part cut short leaves its paragraphs open.
         self.finish_paragraph();
+        while self.resume_paragraph() {
+            self.finish_paragraph();
+        }
         self.mark_headings();
         Ok(())
     }
@@ -1548,25 +1577,26 @@ impl<'a> Extractor<'a> {
                 self.math = Some(MathBuilder::new());
             }
             b"p" => {
-                if !self.in_paragraph {
-                    self.in_paragraph = true;
-                    self.para_text.clear();
-                    self.para_has_plain_text = false;
-                    self.para_label = "paragraph".to_string();
-                    self.para_style = None;
-                    self.para_runs = 0;
-                    self.para_bold_runs = 0;
-                    self.para_size_chars.clear();
-                    self.in_run = false;
-                    self.in_run_properties = 0;
-                    self.run_bold = None;
-                    self.run_size = None;
-                    self.run_counted = false;
-                    self.para_pieces.clear();
-                    self.para_pictures.clear();
-                    self.para_num_id = None;
-                    self.para_level = None;
+                if self.in_paragraph {
+                    self.pause_paragraph();
                 }
+                self.in_paragraph = true;
+                self.para_text.clear();
+                self.para_has_plain_text = false;
+                self.para_label = "paragraph".to_string();
+                self.para_style = None;
+                self.para_runs = 0;
+                self.para_bold_runs = 0;
+                self.para_size_chars.clear();
+                self.in_run = false;
+                self.in_run_properties = 0;
+                self.run_bold = None;
+                self.run_size = None;
+                self.run_counted = false;
+                self.para_pieces.clear();
+                self.para_pictures.clear();
+                self.para_num_id = None;
+                self.para_level = None;
             }
             b"pPr" => self.in_paragraph_properties += 1,
             b"pStyle" => {
@@ -1884,7 +1914,10 @@ impl<'a> Extractor<'a> {
             }
             b"hyperlink" => self.hyperlink = None,
             b"pPr" => self.in_paragraph_properties = self.in_paragraph_properties.saturating_sub(1),
-            b"p" => self.finish_paragraph(),
+            b"p" => {
+                self.finish_paragraph();
+                self.resume_paragraph();
+            }
             b"drawing" => {
                 // The whole drawing is kept for the shapes it paints: a
                 // DrawingML shape has no image part, so its own `wps:spPr` is
@@ -1906,8 +1939,7 @@ impl<'a> Extractor<'a> {
                     if self.in_paragraph {
                         self.para_pictures.push(d);
                     } else if let Some(item) = self.materialise(d) {
-                        // A text box inside the run ends the paragraph before
-                        // the drawing does, and the shape still stands where
+                        // A drawing outside every paragraph still stands where
                         // the file wrote it.
                         self.claimed_outside += 1;
                         self.items.push(item);
@@ -1939,9 +1971,7 @@ impl<'a> Extractor<'a> {
                     if self.in_paragraph {
                         self.para_pictures.push(d);
                     } else if let Some(item) = self.materialise(d) {
-                        // A shape can close after its paragraph did — a textbox
-                        // inside the run ends the paragraph early — and it still
-                        // stands where the file wrote it.
+                        // As a drawing outside every paragraph does.
                         self.items.push(item);
                     }
                 }
@@ -2345,6 +2375,59 @@ impl<'a> Extractor<'a> {
                 }
             }
         }
+    }
+
+    /// Set the open paragraph aside for one of a text box in it.
+    fn pause_paragraph(&mut self) {
+        self.outer.push(OpenParagraph {
+            text: std::mem::take(&mut self.para_text),
+            has_plain_text: self.para_has_plain_text,
+            label: std::mem::take(&mut self.para_label),
+            style: self.para_style.take(),
+            runs: self.para_runs,
+            bold_runs: self.para_bold_runs,
+            size_chars: std::mem::take(&mut self.para_size_chars),
+            in_run: self.in_run,
+            in_run_properties: self.in_run_properties,
+            run_bold: self.run_bold,
+            run_size: self.run_size,
+            run_counted: self.run_counted,
+            pieces: std::mem::take(&mut self.para_pieces),
+            notes: std::mem::take(&mut self.para_notes),
+            num_id: self.para_num_id,
+            level: self.para_level,
+            pictures: std::mem::take(&mut self.para_pictures),
+            hyperlink: self.hyperlink.take(),
+        });
+    }
+
+    /// Go on with the paragraph a text box interrupted, once the box's own has closed.
+    /// `false` when none waits.
+    fn resume_paragraph(&mut self) -> bool {
+        let Some(outer) = self.outer.pop() else {
+            return false;
+        };
+        self.in_paragraph = true;
+        self.para_text = outer.text;
+        self.para_has_plain_text = outer.has_plain_text;
+        self.para_label = outer.label;
+        self.para_style = outer.style;
+        self.para_runs = outer.runs;
+        self.para_bold_runs = outer.bold_runs;
+        self.para_size_chars = outer.size_chars;
+        self.in_run = outer.in_run;
+        self.in_run_properties = outer.in_run_properties;
+        self.run_bold = outer.run_bold;
+        self.run_size = outer.run_size;
+        self.run_counted = outer.run_counted;
+        self.para_pieces = outer.pieces;
+        // A box in a table's cell leaves its marks for the next body paragraph.
+        self.para_notes.splice(0..0, outer.notes);
+        self.para_num_id = outer.num_id;
+        self.para_level = outer.level;
+        self.para_pictures = outer.pictures;
+        self.hyperlink = outer.hyperlink;
+        true
     }
 
     fn finish_paragraph(&mut self) {
@@ -5212,6 +5295,49 @@ mod tests {
             })
             .collect();
         assert_eq!(texts, vec!["Shape text", "Standalone callout"]);
+    }
+
+    /// A text box is anchored in a paragraph, and holds paragraphs of its own. The words
+    /// on both sides of it are the anchoring paragraph's, with its style.
+    #[test]
+    fn a_paragraph_keeps_its_words_around_a_text_box() {
+        let text_box = |words: &str| {
+            format!(
+                "<w:r><w:pict><v:shape><v:textbox><w:txbxContent><w:p><w:r><w:t>{words}</w:t>\
+                 </w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r>"
+            )
+        };
+        let doc = format!(
+            r#"<w:document {W} {V}><w:body>
+                 <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Before </w:t></w:r>{}
+                   <w:r><w:t>after</w:t></w:r></w:p>
+                 <w:tbl><w:tr><w:tc><w:p>{}<w:r><w:t>In the cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+                 <w:p>{}<w:r><w:t>Cut short"#,
+            text_box("Boxed"),
+            text_box("Cell box"),
+            text_box("Last box"),
+        );
+        let parsed = DocxDocument::parse_bytes(&package(&doc, "", &[])).expect("parse");
+        let found: Vec<(String, String)> = parsed
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                DocxItem::Text { text, label, .. } => Some((label.clone(), text.clone())),
+                DocxItem::Table(table) => Some(("table".into(), table.rows[0][0].text.clone())),
+                _ => None,
+            })
+            .collect();
+        let found: Vec<(&str, &str)> = found.iter().map(|(a, b)| (&a[..], &b[..])).collect();
+        assert_eq!(
+            found,
+            [
+                ("paragraph", "Boxed"),
+                ("section_header", "Before after"),
+                ("table", "Cell box\nIn the cell"),
+                ("paragraph", "Last box"),
+                ("paragraph", "Cut short"),
+            ]
+        );
     }
 
     /// An older Word file states its shapes in VML, with no image part behind

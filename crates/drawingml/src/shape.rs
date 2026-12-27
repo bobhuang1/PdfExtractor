@@ -383,15 +383,14 @@ impl Renderer<'_> {
         }
     }
 
-    /// The words of a shape, and which way their lines run. A placeholder's are its
-    /// layout's to size, and are left to the text they are reported as.
+    /// The words of a shape, and which way their lines run. What a placeholder's
+    /// inherit is in its own list style by now: the reader of the deck puts it there.
     fn words(&self, node: &Node) -> Option<(text::Words, f64)> {
         let reference = node.child("style").and_then(|style| style.child("fontRef"));
         let referred = reference.and_then(|reference| first_color(reference, self.theme));
         let slide = node.child("txBody");
         let body = match slide {
-            Some(body) if find(node, "ph").is_none() => body.child("bodyPr"),
-            Some(_) => return None,
+            Some(body) => body.child("bodyPr"),
             None => node.child("bodyPr"),
         };
         let paragraphs = match slide {

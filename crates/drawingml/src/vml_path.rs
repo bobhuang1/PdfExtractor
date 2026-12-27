@@ -9,7 +9,8 @@
 //! Word paints some types a part at a time — a cube's top is lighter than its front —
 //! and VML does not say so. The path of such a type states its parts apart, and a
 //! sixth field says how much lighter or darker each of them is. The seventh is the box
-//! the shape's words are set in.
+//! the shape's words are set in, and the last its `limo` or `textpath` (see
+//! [`ShapeType`]).
 
 use crate::geometry::MAX_POINTS;
 use crate::paint::{cubic, quadratic, Contour, Frame, Layer, Node, Space};
@@ -29,6 +30,11 @@ pub(crate) struct ShapeType<'a> {
     pub(crate) shades: &'a str,
     /// The box the shape's words are set in, in the path's own space.
     pub(crate) words: &'a str,
+    /// Whether the paths are the lines a WordArt's letters stand between or on.
+    pub(crate) guides: bool,
+    /// `limo`: the point a shape that is not square is pulled out at, so that its
+    /// corners and its icon keep their proportions.
+    pub(crate) limo: &'a str,
     handles: &'a str,
     formulas: Vec<&'a str>,
 }
@@ -50,13 +56,15 @@ impl<'a> ShapeType<'a> {
         let formulas = node
             .child("formulas")
             .map_or(&[][..], |list| &list.children);
+        let path = node.child("path");
         ShapeType {
             filled: node.is("filled"),
             stroked: node.is("stroked"),
             path: node.attr("path"),
             shades: "",
-            words: node
-                .child("path")
+            guides: path.and_then(|path| path.is("textpathok")) == Some(true),
+            limo: path.and_then(|path| path.attr("limo")).unwrap_or_default(),
+            words: path
                 .and_then(|path| path.attr("textboxrect"))
                 .and_then(|boxes| boxes.split(';').next())
                 .unwrap_or_default(),
@@ -73,7 +81,10 @@ impl<'a> ShapeType<'a> {
         let mut fields = definition.split('|');
         let (filled, stroked) = fields.next()?.split_once(',')?;
         let flag = |raw: &str| (raw == "f").then_some(false);
+        let last = definition.split('|').nth(6).unwrap_or_default();
         Some(ShapeType {
+            guides: last == "textpath",
+            limo: if last == "textpath" { "" } else { last },
             filled: flag(filled),
             stroked: flag(stroked),
             handles: fields.next()?,
@@ -90,6 +101,8 @@ pub(crate) struct Values {
     handles: Vec<f64>,
     formulas: Vec<f64>,
     size: (f64, f64),
+    /// Past which number of a path, across and down, what is written moves, and how far.
+    pull: [(f64, f64); 2],
 }
 
 impl Values {
@@ -113,12 +126,41 @@ impl Values {
             handles,
             formulas: Vec::new(),
             size,
+            pull: [(0.0, 0.0); 2],
         };
         for formula in &kind.formulas {
             let value = values.evaluate(formula);
             values.formulas.push(value);
         }
         values
+    }
+
+    /// The values of a type with a `limo`, which is written in a square of `side` and
+    /// drawn in the longer space `size`. Its formulas ask how long that is; a number
+    /// the path itself states past the limit is measured from the far side.
+    pub(crate) fn pulled(
+        kind: &ShapeType,
+        adj: Option<&str>,
+        side: (f64, f64),
+        size: (f64, f64),
+    ) -> Values {
+        let mut values = Values::new(kind, adj, size);
+        let limits = numbers(kind.limo, &values);
+        if let &[x, y] = limits.as_slice() {
+            values.pull = [(x, size.0 - side.0), (y, size.1 - side.1)];
+        }
+        values
+    }
+
+    /// The number a path states, across when `index` is even and down when it is odd.
+    fn stated(&self, word: &str, index: usize) -> f64 {
+        let value = self.value(word);
+        let (limit, more) = self.pull[index % 2];
+        if more > 0.0 && !word.starts_with(['@', '#']) && value.abs() > limit {
+            value + more.copysign(value)
+        } else {
+            value
+        }
     }
 
     fn evaluate(&self, formula: &str) -> f64 {
@@ -449,12 +491,12 @@ pub(crate) fn numbers(raw: &str, values: &Values) -> Vec<f64> {
         let mut start = 0;
         for (at, c) in part.char_indices() {
             if at > start && matches!(c, '@' | '#' | '-' | ' ') {
-                out.push(values.value(part[start..at].trim()));
+                out.push(values.stated(part[start..at].trim(), out.len()));
                 start = at + usize::from(c == ' ');
             }
         }
         if start < part.len() {
-            out.push(values.value(part[start..].trim()));
+            out.push(values.stated(part[start..].trim(), out.len()));
         }
     }
     out
@@ -508,6 +550,23 @@ mod tests {
             ..ShapeType::default()
         };
         assert_eq!(values(&kind, ",3").handles, [7.0, 3.0, 9.0]);
+    }
+
+    /// A bevel twice as wide as it is high keeps its rim as wide as it is deep.
+    #[test]
+    fn a_type_is_pulled_out_at_its_limo() {
+        let kind = ShapeType::numbered("189").expect("a blank action button");
+        assert_eq!(kind.limo, "10800,10800");
+        let side = (21_600.0, 21_600.0);
+        let values = Values::pulled(&kind, Some("1000"), side, (43_200.0, 21_600.0));
+        assert_eq!(
+            numbers("21600,21600,-21600", &values),
+            [43_200.0, 21_600.0, -43_200.0]
+        );
+        assert_eq!(
+            numbers("10800@1@2", &values),
+            [10_800.0, 42_200.0, 20_600.0]
+        );
     }
 
     #[test]

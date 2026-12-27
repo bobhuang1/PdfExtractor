@@ -23,6 +23,15 @@ for users, and the numbers the release was measured at.
 - The words in a shape are painted in its picture, and WordArt is drawn in the font the file
   names, in `.doc`, `.docx` and `.pptx`. An older shape has the lighter and darker faces Word
   gives it.
+- The words in the text boxes of a legacy `.doc`'s headers and footers are read, and the
+  pictures there are kept. The body's own shapes are no longer missed when a header has one.
+- A `.docx` paragraph with a text box in it keeps its own words. Those after the box were
+  lost, and those before it ran into the box's first line.
+- WordArt in an older `.docx` or a `.doc` is bent as Word bends it: waves, arches, rings and
+  the rest of the 40 types. The icons, rims and corners of older shapes keep their
+  proportions in a wide or a tall shape.
+- A slide placeholder with a fill is drawn with its words, set as its layout and master say,
+  and is drawn even when only the layout says where it is.
 - Text in an EMF drawing stands where the drawing aligns it, in every format that carries
   one. Text aligned on its baseline was drawn low and could be cut at the edge, in WMF too.
 

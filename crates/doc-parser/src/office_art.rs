@@ -297,6 +297,8 @@ impl Shape {
             return;
         }
         let (name, outline) = match self.kind {
+            // Its type says how it is bent.
+            136..=175 if self.wordart.is_some() => ("shape", self.numbered()),
             _ if self.wordart.is_some() => ("shape", String::new()),
             TEXT_BOX => ("rect", String::new()),
             2 => {
@@ -314,18 +316,7 @@ impl Shape {
                 Some(outline) => ("shape", outline),
                 None => return,
             },
-            kind => {
-                let handles: Vec<String> = (0x0147..=0x014E)
-                    .map(|id| match self.properties.get(&id) {
-                        Some(value) => (*value as i32).to_string(),
-                        None => String::new(),
-                    })
-                    .collect();
-                (
-                    "shape",
-                    format!(" type=\"#_x0000_t{kind}\" adj=\"{}\"", handles.join(",")),
-                )
-            }
+            _ => ("shape", self.numbered()),
         };
         let _ = write!(out, "<v:{name} style=\"{style}\"{outline}{}>", self.paint());
         if let Some(words) = &self.wordart {
@@ -381,6 +372,21 @@ impl Shape {
             head(0x01D0),
             head(0x01D1)
         );
+    }
+
+    /// The shape's type and where its handles are.
+    fn numbered(&self) -> String {
+        let handles: Vec<String> = (0x0147..=0x014E)
+            .map(|id| match self.properties.get(&id) {
+                Some(value) => (*value as i32).to_string(),
+                None => String::new(),
+            })
+            .collect();
+        format!(
+            " type=\"#_x0000_t{}\" adj=\"{}\"",
+            self.kind,
+            handles.join(",")
+        )
     }
 
     /// The outline a shape states itself, as VML's `path` and the space and formulas
@@ -618,7 +624,7 @@ pub(crate) enum Floating {
     Blip(u32),
 }
 
-/// The body's floating drawings.
+/// The floating drawings of the body, or of the headers and footers.
 #[derive(Debug, Default)]
 pub(crate) struct Drawings {
     /// The shape each character position shows, and its size in points.
@@ -631,8 +637,9 @@ pub(crate) struct Drawings {
 }
 
 impl Drawings {
-    /// Read `PlcfSpaMom` and the drawing records (`OfficeArtContent`).
-    pub(crate) fn read(anchors: &[u8], content: &[u8]) -> Drawings {
+    /// Read `PlcfSpaMom` or `PlcfSpaHdr`, and its drawing in the records of both
+    /// (`OfficeArtContent`).
+    pub(crate) fn read(anchors: &[u8], content: &[u8], header: bool) -> Drawings {
         let mut drawings = Drawings::default();
         // Character positions, one more than there are 26-byte `Spa` records.
         let count = anchors.len().saturating_sub(4) / 30;
@@ -666,17 +673,23 @@ impl Drawings {
                 })
                 .collect();
         }
-        // The body's drawing follows, after a byte that says it is the body's.
-        let at = 8 + group.body.len();
-        if content.get(at) != Some(&0) {
-            return drawings;
-        }
-        let Some(drawing) = records(&content[at + 1..]).next() else {
-            return drawings;
+        // The drawings follow, each after a byte that says whose it is.
+        let mut at = 8 + group.body.len();
+        let drawing = loop {
+            let Some(owner) = content.get(at) else {
+                return drawings;
+            };
+            let Some(drawing) = records(&content[at + 1..]).next() else {
+                return drawings;
+            };
+            if drawing.kind != DG_CONTAINER {
+                return drawings;
+            }
+            if *owner == u8::from(header) {
+                break drawing;
+            }
+            at += 9 + drawing.body.len();
         };
-        if drawing.kind != DG_CONTAINER {
-            return drawings;
-        }
         // The patriarch: a group of every shape on the page, each a drawing.
         for patriarch in records(drawing.body).filter(|record| record.kind == SPGR_CONTAINER) {
             for shape in shapes(patriarch.body, 0).into_iter().skip(1) {
@@ -840,14 +853,14 @@ mod tests {
         let page = record(15, 0, SPGR_CONTAINER, &page);
         content.extend(record(15, 0, DG_CONTAINER, &page));
         assert!(matches!(
-            Drawings::read(&anchors, &content).at(5),
+            Drawings::read(&anchors, &content, false).at(5),
             Some(Floating::Drawn(_))
         ));
         for cut in 0..content.len() {
-            assert_eq!(Drawings::read(&anchors, &content[..cut]).at(5), None);
+            assert_eq!(Drawings::read(&anchors, &content[..cut], false).at(5), None);
         }
         for cut in 0..anchors.len() {
-            assert_eq!(Drawings::read(&anchors[..cut], &content).at(5), None);
+            assert_eq!(Drawings::read(&anchors[..cut], &content, false).at(5), None);
         }
     }
 }

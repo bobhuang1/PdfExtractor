@@ -33,7 +33,7 @@ const MAX_AREA: u64 = 16 * 1024 * 1024;
 
 /// An element, reduced to what a drawing needs: its name, its attributes
 /// (prefixes stripped) and its children.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Node {
     pub name: String,
     pub attrs: Vec<(String, String)>,

@@ -12,7 +12,7 @@ use pdfextractor_metafile as metafile;
 use pdfextractor_metafile::Color;
 use pdfextractor_svg::letters::{Face, Letter};
 
-use crate::paint::{ink_frame, Frame, Node, Op, Turn};
+use crate::paint::{ink_frame, Contour, Frame, Node, Op, Turn};
 
 /// Most letters one shape's words are drawn with.
 const MAX_LETTERS: usize = 20_000;
@@ -63,6 +63,12 @@ pub(crate) struct Paragraph {
     pub(crate) line: f64,
     /// How high an empty paragraph is, in points.
     pub(crate) size: f64,
+    /// How far in its lines start, in points, and how much further its first does.
+    pub(crate) left: f64,
+    pub(crate) first: f64,
+    /// The bullet, which stands where the first line starts; the words after it start
+    /// with the rest.
+    pub(crate) marker: Option<Run>,
     pub(crate) runs: Vec<Run>,
 }
 
@@ -100,45 +106,193 @@ fn built_in(character: char) -> Letter {
     }
 }
 
-/// `text` as WordArt draws it: one line, stretched to fill `frame` where `stretch`
-/// says so and otherwise `size` points high in the middle of it.
+/// `text` as WordArt draws it: stretched to fill `frame` where `stretch` says so and
+/// otherwise `size` points high in the middle of it.
+///
+/// `guides` are the lines a bent WordArt states. In twos, they are the top and the foot
+/// of a line of words, whose letters are bent to reach from one to the other; one alone
+/// is a line the letters stand on. Words of more lines than that share the last.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn wordart(
     text: &str,
     family: &str,
     (bold, italic): (bool, bool),
     frame: Frame,
+    guides: &[Contour],
     stretch: bool,
     size: f64,
     color: Color,
 ) -> Op {
     let text: String = text.chars().take(MAX_LETTERS).collect();
-    let (letters, ascent, descent) = letters(&text, family, bold, italic);
-    let width: f64 = letters.iter().map(|letter| letter.advance).sum();
-    let height = ascent + descent;
-    let mut pen = frame.left + (frame.width - width * size) / 2.0;
-    let base = frame.top + (frame.height - height * size) / 2.0 + ascent * size;
-    let mut contours = Vec::new();
-    for letter in letters {
-        place(&letter, (pen, base), (size, size), &mut contours);
-        pen += letter.advance * size;
+    let mut lines: Vec<(Vec<Letter>, f64)> = Vec::new();
+    let mut high = (0.0, 0.0);
+    for line in text.lines() {
+        let (letters, ascent, descent) = letters(line, family, bold, italic);
+        let width = letters.iter().map(|letter| letter.advance).sum();
+        lines.push((letters, width));
+        high = (ascent, descent);
     }
-    if stretch {
-        // Word fits the ink of the letters to the shape, not the line they stand in.
-        let points: Vec<metafile::Point> = contours.iter().flatten().copied().collect();
-        if !points.is_empty() {
-            let ink = ink_frame(&points, 0.0);
-            let sx = frame.width / ink.width.max(1e-6);
-            let sy = frame.height / ink.height.max(1e-6);
-            for point in contours.iter_mut().flatten() {
-                point.x = frame.left + (point.x - ink.left) * sx;
-                point.y = frame.top + (point.y - ink.top) * sy;
+    let (ascent, descent) = high;
+    let mut contours = Vec::new();
+    if guides.len() % 2 == 1 {
+        // Word stands the middle of the letters' em on the line, and lines that share a
+        // guide on both sides of it.
+        let last = guides.len() - 1;
+        let shared = lines.len().saturating_sub(last).max(1) as f64;
+        for (index, (letters, width)) in lines.iter().enumerate() {
+            let row = if index < last {
+                0.0
+            } else {
+                (index - last) as f64 - (shared - 1.0) / 2.0
+            };
+            let below = 0.5 - descent + row * (ascent + descent);
+            let line = Course::of(&guides[index.min(last)]);
+            stand(letters, *width, &line, below, &mut contours);
+        }
+    } else {
+        // The lines that have guides of their own; the rest are one block.
+        let alone = (guides.len() / 2).saturating_sub(1).min(lines.len());
+        let mut blocks: Vec<&[(Vec<Letter>, f64)]> = lines[..alone].chunks(1).collect();
+        blocks.push(&lines[alone..]);
+        for (index, block) in blocks.into_iter().enumerate() {
+            let widest = block.iter().map(|line| line.1).fold(0.0, f64::max);
+            let height = (ascent + descent) * block.len() as f64;
+            let mut set = Vec::new();
+            for (row, (letters, width)) in block.iter().enumerate() {
+                let mut pen = (widest - width) / 2.0;
+                let base = (ascent + descent) * row as f64 + ascent;
+                for letter in letters {
+                    place(letter, (pen, base), (1.0, 1.0), &mut set);
+                    pen += letter.advance;
+                }
             }
+            // Word fits the ink of the letters to the shape, not the line they stand in.
+            let points: Vec<metafile::Point> = set.iter().flatten().copied().collect();
+            if points.is_empty() {
+                continue;
+            }
+            let ink = ink_frame(&points, 0.0);
+            let (wide, tall) = (ink.width.max(1e-6), ink.height.max(1e-6));
+            if let Some([top, foot]) = guides.chunks(2).nth(index) {
+                bend(&mut set, ink, &Course::of(top), &Course::of(foot));
+            } else {
+                for point in set.iter_mut().flatten() {
+                    *point = if stretch {
+                        metafile::pt(
+                            frame.left + (point.x - ink.left) / wide * frame.width,
+                            frame.top + (point.y - ink.top) / tall * frame.height,
+                        )
+                    } else {
+                        metafile::pt(
+                            frame.left + frame.width / 2.0 + (point.x - widest / 2.0) * size,
+                            frame.top + frame.height / 2.0 + (point.y - height / 2.0) * size,
+                        )
+                    };
+                }
+            }
+            contours.append(&mut set);
         }
     }
     Op::Letters {
         contours,
         color,
         words: false,
+    }
+}
+
+/// A line of points, by how far along it each stands.
+struct Course<'a> {
+    points: &'a [metafile::Point],
+    reached: Vec<f64>,
+}
+
+impl Course<'_> {
+    fn of(line: &Contour) -> Course<'_> {
+        let mut far = 0.0;
+        let mut reached = vec![0.0];
+        for pair in line.points.windows(2) {
+            far += (pair[1].x - pair[0].x).hypot(pair[1].y - pair[0].y);
+            reached.push(far);
+        }
+        Course {
+            points: &line.points,
+            reached,
+        }
+    }
+
+    fn length(&self) -> f64 {
+        self.reached.last().copied().unwrap_or(0.0)
+    }
+
+    /// The point `share` of the way along, and which way the line runs there.
+    fn at(&self, share: f64) -> (metafile::Point, (f64, f64)) {
+        let far = share * self.length();
+        let after = self.reached.partition_point(|reached| *reached < far);
+        let after = after.clamp(1, self.points.len().max(2) - 1);
+        let (Some(a), Some(b)) = (self.points.get(after - 1), self.points.get(after)) else {
+            return (metafile::pt(0.0, 0.0), (1.0, 0.0));
+        };
+        let piece = self.reached[after] - self.reached[after - 1];
+        if piece <= 0.0 {
+            return (*a, (1.0, 0.0));
+        }
+        let way = ((b.x - a.x) / piece, (b.y - a.y) / piece);
+        let past = far - self.reached[after - 1];
+        (metafile::pt(a.x + way.0 * past, a.y + way.1 * past), way)
+    }
+}
+
+/// Set letters along a line, each upright on it and as large as fills its length.
+fn stand(
+    letters: &[Letter],
+    width: f64,
+    line: &Course,
+    below: f64,
+    out: &mut Vec<Vec<metafile::Point>>,
+) {
+    if width <= 0.0 {
+        return;
+    }
+    let size = line.length() / width;
+    let mut pen = 0.0;
+    for letter in letters {
+        let middle = pen + letter.advance / 2.0;
+        let (foot, (x, y)) = line.at(middle / width);
+        let first = out.len();
+        place(letter, (-letter.advance / 2.0, below), (1.0, 1.0), out);
+        for point in out[first..].iter_mut().flatten() {
+            let (along, down) = (point.x * size, point.y * size);
+            *point = metafile::pt(foot.x + along * x - down * y, foot.y + along * y + down * x);
+        }
+        pen += letter.advance;
+    }
+}
+
+/// Bend the letters in `ink` so that they reach from `top` to `foot`.
+fn bend(set: &mut [Vec<metafile::Point>], ink: Frame, top: &Course, foot: &Course) {
+    // How much of the width an edge crosses before it is parted, so as to bend.
+    const PIECE: f64 = 1.0 / 128.0;
+    for contour in set {
+        let mut bent = Vec::with_capacity(contour.len());
+        let mut last = contour.last().copied();
+        for &to in contour.iter() {
+            let from = last.replace(to).unwrap_or(to);
+            let steps = ((to.x - from.x).abs() / ink.width.max(1e-6) / PIECE).ceil();
+            let steps = steps.clamp(1.0, 256.0) as u32;
+            for step in 1..=steps {
+                let part = f64::from(step) / f64::from(steps);
+                let x = from.x + (to.x - from.x) * part;
+                let y = from.y + (to.y - from.y) * part;
+                let share = (x - ink.left) / ink.width.max(1e-6);
+                let down = (y - ink.top) / ink.height.max(1e-6);
+                let ((a, _), (b, _)) = (top.at(share), foot.at(share));
+                bent.push(metafile::pt(
+                    a.x + (b.x - a.x) * down,
+                    a.y + (b.y - a.y) * down,
+                ));
+            }
+        }
+        *contour = bent;
     }
 }
 
@@ -216,7 +370,11 @@ pub(crate) fn set(words: &Words, area: Frame) -> Vec<Op> {
     let mut left_over = MAX_LETTERS;
     let mut set: Vec<(usize, SetLine)> = Vec::new();
     for (index, paragraph) in words.paragraphs.iter().enumerate() {
-        let wrap = if words.wrap { area.width } else { f64::MAX };
+        let wrap = if words.wrap {
+            (area.width - paragraph.left).max(0.0)
+        } else {
+            f64::MAX
+        };
         for line in break_lines(paragraph, wrap, &mut left_over) {
             set.push((index, line));
         }
@@ -250,7 +408,28 @@ pub(crate) fn set(words: &Words, area: Frame) -> Vec<Op> {
             break;
         }
         let base = y + high - line.descent;
-        let mut pen = area.left + (area.width - line.width) * paragraph.align;
+        let room = area.width - paragraph.left - line.width;
+        let mut pen = area.left + paragraph.left + room * paragraph.align;
+        if at == 0 || set[at - 1].0 != *index {
+            match &paragraph.marker {
+                Some(run) if !line.pieces.is_empty() => {
+                    let (letters, ..) = letters(&run.text, &run.family, run.bold, run.italic);
+                    let mut contours = Vec::new();
+                    // One with no room before the words is not put over them.
+                    let mut at = pen + paragraph.first.min(-run.size * 0.5);
+                    for letter in &letters {
+                        place(letter, (at, base), (run.size, run.size), &mut contours);
+                        at += letter.advance * run.size;
+                    }
+                    ops.push(Op::Letters {
+                        contours,
+                        color: run.color,
+                        words: true,
+                    });
+                }
+                _ => pen += paragraph.first * (1.0 - paragraph.align),
+            }
+        }
         for piece in &line.pieces {
             let run = &paragraph.runs[piece.run];
             let mut contours = Vec::new();
@@ -422,6 +601,7 @@ pub(crate) fn word_paragraphs(
                 },
                 size: defaults.size,
                 runs: Vec::new(),
+                ..Paragraph::default()
             };
             let mut found = Vec::new();
             runs(node, &mut found);
@@ -524,36 +704,47 @@ pub(crate) fn slide_paragraphs(
 ) -> Vec<Paragraph> {
     let properties = body.child("bodyPr");
     let fit = properties.and_then(|properties| properties.child("normAutofit"));
-    let shrink = number(fit.and_then(|fit| fit.attr("fontScale"))).map_or(1.0, |v| v / 100_000.0);
-    // What the body's own list style says of its first level.
-    let style = body
-        .child("lstStyle")
-        .and_then(|style| style.child("lvl1pPr"));
-    let style_run = style.and_then(|style| style.child("defRPr"));
+    let share = |name: &str| number(fit.and_then(|fit| fit.attr(name))).map(|v| v / 100_000.0);
+    let shrink = share("fontScale").unwrap_or(1.0);
+    let closer = share("lnSpcReduction").unwrap_or(0.0);
     let paragraphs = body.children.iter().filter(|child| child.name == "p");
     paragraphs
         .map(|node| {
             let properties = node.child("pPr");
+            // What the body's list style says of the paragraph's level.
+            let level = number(properties.and_then(|properties| properties.attr("lvl")));
+            let level = format!("lvl{}pPr", level.unwrap_or(0.0).clamp(0.0, 8.0) + 1.0);
+            let style = body.child("lstStyle").and_then(|style| style.child(&level));
+            let style_run = style.and_then(|style| style.child("defRPr"));
             let stated = |name: &str| {
                 let own = properties.and_then(|properties| properties.attr(name));
                 own.or_else(|| style.and_then(|style| style.attr(name)))
             };
-            let spacing = |name: &str| {
+            let points = |name: &str| number(stated(name)).map_or(0.0, |emu| emu / 12_700.0);
+            let high = size(style_run.and_then(|run| run.attr("sz")), 100.0).unwrap_or(18.0);
+            let spacing = |name: &str, whole: f64| {
                 let of = |node: Option<&Node>| {
                     let spacing = node?.child(name)?;
-                    let percent = spacing.child("spcPct").and_then(|pct| pct.attr("val"));
-                    number(percent).map(|percent| percent / 100_000.0)
+                    let value = |kind| number(spacing.child(kind)?.attr("val"));
+                    let share = value("spcPct").map(|share| share / 100_000.0 * whole);
+                    share.or_else(|| value("spcPts").map(|points| points / 100.0 * shrink))
                 };
                 of(properties).or_else(|| of(style))
             };
+            // A space between lines that is stated in points is not a share of one.
+            let line = spacing("lnSpc", 1.0).filter(|line| *line < 5.0);
             let mut paragraph = Paragraph {
                 align: match stated("algn") {
                     Some("ctr") => 0.5,
                     Some("r") => 1.0,
                     _ => 0.0,
                 },
-                line: spacing("lnSpc").unwrap_or(1.0),
-                size: 18.0 * shrink,
+                before: spacing("spcBef", high * shrink).unwrap_or(0.0),
+                after: spacing("spcAft", high * shrink).unwrap_or(0.0),
+                line: line.unwrap_or(1.0) - closer,
+                size: high * shrink,
+                left: points("marL"),
+                first: points("indent"),
                 ..Paragraph::default()
             };
             for run in &node.children {
@@ -587,10 +778,33 @@ pub(crate) fn slide_paragraphs(
                     color: inner("solidFill").and_then(color_of).unwrap_or(color),
                 });
             }
+            let marked = properties.is_some_and(|own| own.child_of(&BULLETS).is_some());
+            let bullet = if marked { properties } else { style };
+            let bullet = bullet
+                .and_then(|properties| properties.child("buChar"))
+                .and_then(|bullet| bullet.attr("char"));
+            if let (Some(bullet), Some(run)) = (bullet, paragraph.runs.first()) {
+                // A symbol font's letters are not the marks they show.
+                let plain = bullet.chars().all(|c| "•–—-*◦○▪■►→".contains(c));
+                let font = [properties, style]
+                    .iter()
+                    .find_map(|node| node.as_ref()?.child("buFont")?.attr("typeface"));
+                paragraph.marker = Some(Run {
+                    text: if plain { bullet } else { "•" }.to_string(),
+                    family: match font {
+                        Some(name) if plain && !name.starts_with('+') => name.to_string(),
+                        _ => run.family.clone(),
+                    },
+                    ..run.clone()
+                });
+            }
             paragraph
         })
         .collect()
 }
+
+/// What says how a slide's paragraph is marked, one at a time.
+const BULLETS: [&str; 4] = ["buNone", "buChar", "buAutoNum", "buBlip"];
 
 #[cfg(test)]
 mod tests {
@@ -672,12 +886,111 @@ mod tests {
     #[test]
     fn wordart_fills_its_frame() {
         let fonts = (false, false);
-        let op = wordart("HH", "Arial", fonts, AREA, true, 12.0, Color::BLACK);
+        let op = wordart("HH", "Arial", fonts, AREA, &[], true, 12.0, Color::BLACK);
         let Op::Letters { contours, .. } = op else {
             panic!("letters");
         };
         let xs = || contours.iter().flatten().map(|point| point.x);
         assert!(xs().fold(f64::MAX, f64::min) < 108.0);
         assert!(xs().fold(f64::MIN, f64::max) > 172.0);
+    }
+
+    fn art(text: &str, guides: &[Contour]) -> [f64; 4] {
+        let fonts = (false, false);
+        let op = wordart(text, "Arial", fonts, AREA, guides, true, 12.0, Color::BLACK);
+        let Op::Letters { contours, .. } = op else {
+            panic!("letters");
+        };
+        let points: Vec<metafile::Point> = contours.into_iter().flatten().collect();
+        let ink = ink_frame(&points, 0.0);
+        [ink.left, ink.top, ink.right(), ink.bottom()]
+    }
+
+    fn line(points: &[(f64, f64)]) -> Contour {
+        Contour {
+            points: points.iter().map(|p| metafile::pt(p.0, p.1)).collect(),
+            closed: false,
+        }
+    }
+
+    /// A slide's paragraph takes what it does not say from its level of the list style.
+    #[test]
+    fn a_slides_paragraph_is_set_by_its_level() {
+        let body = crate::paint::parse(
+            br#"<p:txBody xmlns:p="p" xmlns:a="a"><a:bodyPr><a:normAutofit fontScale="50000"
+              lnSpcReduction="20000"/></a:bodyPr><a:lstStyle>
+              <a:lvl1pPr algn="ctr"><a:defRPr sz="4000" b="1"/></a:lvl1pPr>
+              <a:lvl2pPr marL="254000" indent="-127000"><a:spcBef><a:spcPts val="600"/></a:spcBef>
+              <a:buFont typeface="Wingdings"/><a:buChar char="&#167;"/><a:defRPr sz="2000"/>
+              </a:lvl2pPr></a:lstStyle>
+              <a:p><a:r><a:t>One</a:t></a:r></a:p>
+              <a:p><a:pPr lvl="1"/><a:r><a:rPr sz="3000"/><a:t>Two</a:t></a:r></a:p>
+              <a:p><a:pPr lvl="1"><a:buNone/></a:pPr><a:r><a:t>Three</a:t></a:r></a:p>
+              </p:txBody>"#
+                .as_slice(),
+        )
+        .expect("xml");
+        let set = slide_paragraphs(&body, "Arial", Color::BLACK, &|_| None, &|_| None);
+        let first = &set[0].runs[0];
+        assert_eq!((first.size, first.bold, set[0].align), (20.0, true, 0.5));
+        assert_eq!((set[0].line, set[0].marker.is_none()), (0.8, true));
+        assert_eq!(
+            (set[1].left, set[1].first, set[1].before),
+            (20.0, -10.0, 3.0)
+        );
+        assert_eq!(set[1].runs[0].size, 15.0);
+        let marker = set[1].marker.as_ref().expect("a bullet");
+        assert_eq!((&*marker.text, &*marker.family), ("•", "Arial"));
+        assert!(set[2].marker.is_none() && set[2].runs[0].size == 10.0);
+    }
+
+    /// A bullet stands before the words, which start where the paragraph does.
+    #[test]
+    fn a_bullet_hangs_before_its_words() {
+        let mut hung = words("Hi", 0.0, 0.0);
+        let plain = ink(&hung);
+        hung.paragraphs[0].left = 30.0;
+        assert!((ink(&hung)[0] - plain[0] - 30.0).abs() < 0.01);
+        hung.paragraphs[0].first = -20.0;
+        let mut dash = hung.paragraphs[0].runs[0].clone();
+        dash.text = "-".to_string();
+        hung.paragraphs[0].marker = Some(dash);
+        let marked = ink(&hung);
+        assert!((marked[0] - plain[0] - 10.0).abs() < 2.0, "{marked:?}");
+        assert!((marked[2] - plain[2] - 30.0).abs() < 0.01, "{marked:?}");
+    }
+
+    /// Letters reach from the one line to the other, and a second line of words goes
+    /// between the next two.
+    #[test]
+    fn wordart_is_bent_between_two_lines() {
+        let top = line(&[(0.0, 50.0), (50.0, 0.0), (100.0, 50.0)]);
+        let foot = line(&[(0.0, 60.0), (100.0, 60.0)]);
+        let bent = art("HHHHH", &[top, foot]);
+        for (found, expected) in bent.iter().zip([0.0, 3.0, 100.0, 60.0]) {
+            assert!((found - expected).abs() < 6.0, "{bent:?}");
+        }
+        // The first letter is as short as the guides are close there.
+        let slope = line(&[(0.0, 50.0), (100.0, 0.0)]);
+        let foot = line(&[(0.0, 60.0), (100.0, 60.0)]);
+        let first = art("H                    .", &[slope, foot]);
+        assert!(first[1] > 30.0, "{first:?}");
+        let pair = |y: f64| line(&[(0.0, y), (100.0, y)]);
+        let guides = [pair(0.0), pair(10.0), pair(50.0), pair(60.0)];
+        assert!(art("HHH", &guides)[3] < 10.5);
+        assert!(art("HHH\nHHH", &guides)[3] > 59.5);
+    }
+
+    /// Letters on one line are as large as fills it, and stand across it.
+    #[test]
+    fn wordart_stands_on_a_line() {
+        let down = line(&[(50.0, 0.0), (50.0, 100.0)]);
+        let one = art("HHHH", std::slice::from_ref(&down));
+        assert!(one[1] > -1.0 && one[3] < 101.0, "{one:?}");
+        assert!(one[0] < 48.0 && one[2] > 55.0, "both sides of it: {one:?}");
+        let two = art("HHHH\nHHHH", std::slice::from_ref(&down));
+        assert!(two[0] < one[0] - 5.0 && two[2] > one[2] + 5.0, "{two:?}");
+        let nothing = line(&[(50.0, 50.0), (50.0, 50.0)]);
+        assert!(art("H", &[nothing]).iter().all(|side| side.is_finite()));
     }
 }

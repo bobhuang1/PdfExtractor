@@ -177,56 +177,88 @@ impl DocDocument {
         // name, and the PAPX FKPs give every character position its properties.
         let styles = stylesheet(&table, &fib);
         let papx = papx_runs(&word, &table, &fib, &guard)?;
-        let facts = facts_by_character(&papx, &pieces, chars.len(), &guard)?;
-        // Character properties are keyed by the byte a run is stored at, so the
-        // piece table is what turns them into the position a character sits at.
         let chpx = chpx_runs(&word, &table, &fib, &guard)?;
-        let characters = character_facts_by_position(&chpx, &pieces, chars.len(), &guard)?;
 
         // The subdocuments that follow the body share its character stream:
         // footnotes (`ccpFtn`), then headers and footers (`ccpHdd`), then the
-        // story that holds comments. Their lengths are in the Fib.
-        let after_footnotes = fib.ccp_text.saturating_add(fib.ccp_ftn);
-        let header_start = after_footnotes;
+        // story that holds comments, the endnotes, and the words in the shapes of
+        // the body and of the headers. Their lengths are in the Fib.
+        let header_start = fib.ccp_text.saturating_add(fib.ccp_ftn);
         let header_end = header_start.saturating_add(fib.ccp_hdd);
-        let furniture = structure_checked(
-            &text_in_range(&word, &pieces, header_start, header_end, &guard)?,
-            &guard,
-        )?;
+        let boxes = header_end
+            .saturating_add(fib.ccp_atn)
+            .saturating_add(fib.ccp_edn);
+        let header_boxes = boxes.saturating_add(fib.ccp_txbx);
+        let part = |(fc, lcb): (u32, u32)| {
+            table
+                .get(fc as usize..(fc as usize).saturating_add(lcb as usize))
+                .unwrap_or_default()
+        };
+        let body_stories = text_boxes::stories(part(fib.boxes), fib.ccp_txbx);
+        let header_stories = text_boxes::stories(part(fib.header_boxes), fib.ccp_hdr_txbx);
+
+        // Character properties are keyed by the byte a run is stored at, so the
+        // piece table is what turns them into the position a character sits at.
+        let end = if !header_stories.is_empty() {
+            header_boxes.saturating_add(fib.ccp_hdr_txbx)
+        } else if !body_stories.is_empty() {
+            header_boxes
+        } else {
+            header_end
+        };
+        // A character is a byte or two, so a longer text than the stream is false.
+        let end = Some(end as usize).filter(|end| *end <= word.len());
+        let end = end.unwrap_or(0).max(chars.len());
+        let facts = facts_by_character(&papx, &pieces, end, &guard)?;
+        let characters = character_facts_by_position(&chpx, &pieces, end, &guard)?;
 
         let (mut items, locations) =
             structure_with(&chars, &papx, &facts, &chpx, &characters, &styles, &guard)?;
+        let (mut furniture, mut header_locations) = structure_with(
+            &text_in_range(&word, &pieces, header_start, header_end, &guard)?,
+            &[],
+            &[],
+            &chpx,
+            characters.get(header_start as usize..).unwrap_or_default(),
+            &[],
+            &guard,
+        )?;
+        for item in &mut furniture {
+            // A running head is one however it is set.
+            if let DocItem::Text {
+                label, formatting, ..
+            } = item
+            {
+                *label = "paragraph".to_string();
+                *formatting = DocFormat::default();
+            }
+        }
+        for place in &mut header_locations {
+            // The Data stream's order is the body's: it says nothing of these.
+            if *place == Place::Unnamed {
+                *place = Place::Data(u32::MAX);
+            }
+        }
         // A picture's bytes are beside the text, in the Data stream: each
         // picture character's properties name where its own records are, and
         // the OfficeArt record there holds the blip the picture is.
         // A drawing that floats is in the table stream instead.
         let data = compound.stream("Data").unwrap_or_default();
-        let part = |fc: u32, lcb: u32| {
-            table
-                .get(fc as usize..(fc as usize).saturating_add(lcb as usize))
-                .unwrap_or_default()
+        let fonts = text_boxes::fonts(part(fib.fonts));
+        let look = text_boxes::Look {
+            papx: &papx,
+            chpx: &chpx,
+            styles: &styles,
+            fonts: &fonts,
         };
-        let mut drawings =
-            Drawings::read(part(fib.fc_spa, fib.lcb_spa), part(fib.fc_dgg, fib.lcb_dgg));
-
-        // The words in the shapes, after every other story.
-        let first = header_end
-            .saturating_add(fib.ccp_atn)
-            .saturating_add(fib.ccp_edn);
-        let last = first.saturating_add(fib.ccp_txbx);
-        let stories = text_boxes::stories(part(fib.fc_txbx, fib.lcb_txbx), fib.ccp_txbx);
-        // A character is a byte or two, so a longer text than the stream is false.
-        if !stories.is_empty() && last as usize <= word.len() {
+        // The words in the shapes, each story by the shape that shows it.
+        let words = |stories: Vec<(u32, std::ops::Range<usize>)>, first: u32, length: u32| {
+            let mut found = text_boxes::TextBoxes::new();
+            let last = first.saturating_add(length);
+            if stories.is_empty() || last as usize > end {
+                return anyhow::Ok(found);
+            }
             let chars = text_in_range(&word, &pieces, first, last, &guard)?;
-            let facts = facts_by_character(&papx, &pieces, last as usize, &guard)?;
-            let characters = character_facts_by_position(&chpx, &pieces, last as usize, &guard)?;
-            let fonts = text_boxes::fonts(part(fib.fc_ffn, fib.lcb_ffn));
-            let look = text_boxes::Look {
-                papx: &papx,
-                chpx: &chpx,
-                styles: &styles,
-                fonts: &fonts,
-            };
             for (shape, story) in stories {
                 let Some(chars) = chars.get(story.clone()) else {
                     continue;
@@ -246,15 +278,35 @@ impl DocDocument {
                 }
                 items.retain(|item| !matches!(item, DocItem::Picture { image: None }));
                 let markup = text_boxes::markup(chars, facts, characters, &look);
-                drawings.words.insert(shape, TextBox { items, markup });
+                found.insert(shape, TextBox { items, markup });
             }
-        }
-        let streams = Streams {
-            data: &data,
-            word: &word,
-            drawings: &drawings,
+            Ok(found)
         };
-        fill_picture_images(&streams, &locations, &mut items, &budget, &guard)?;
+        for (items, locations, anchors, header, words) in [
+            (
+                &mut items,
+                &locations,
+                fib.anchors,
+                false,
+                words(body_stories, boxes, fib.ccp_txbx)?,
+            ),
+            (
+                &mut furniture,
+                &header_locations,
+                fib.header_anchors,
+                true,
+                words(header_stories, header_boxes, fib.ccp_hdr_txbx)?,
+            ),
+        ] {
+            let mut drawings = Drawings::read(part(anchors), part(fib.drawings), header);
+            drawings.words = words;
+            let streams = Streams {
+                data: &data,
+                word: &word,
+                drawings: &drawings,
+            };
+            fill_picture_images(&streams, locations, items, &budget, &guard)?;
+        }
         if fib.comments > 0 {
             let stories = text_in_range(
                 &word,
@@ -1248,8 +1300,9 @@ struct Fib {
     ccp_hdd: u32,
     ccp_atn: u32,
     ccp_edn: u32,
-    /// The words in the body's shapes and text boxes.
+    /// The words in the shapes and text boxes of the body, and of the headers.
     ccp_txbx: u32,
+    ccp_hdr_txbx: u32,
     /// How many comments the document has, from `PlcfandRef`: one 30-byte
     /// annotation record each, after the leading character position.
     comments: u32,
@@ -1266,17 +1319,17 @@ struct Fib {
     /// Where the character-property FKPs live (`PlcfBteChpx`).
     fc_chpx: u32,
     lcb_chpx: u32,
-    /// Where the body's floating drawings are anchored (`PlcfSpaMom`), and the
+    /// Offset and length in the table stream of where the floating drawings of the
+    /// body and of the headers are anchored (`PlcfSpaMom`, `PlcfSpaHdr`), and of the
     /// drawing records themselves (`OfficeArtContent`).
-    fc_spa: u32,
-    lcb_spa: u32,
-    fc_dgg: u32,
-    lcb_dgg: u32,
-    /// Where each text box's story starts (`PlcftxbxTxt`), and the font table.
-    fc_txbx: u32,
-    lcb_txbx: u32,
-    fc_ffn: u32,
-    lcb_ffn: u32,
+    anchors: (u32, u32),
+    header_anchors: (u32, u32),
+    drawings: (u32, u32),
+    /// Where each text box's story starts, in the body and in the headers
+    /// (`PlcftxbxTxt`, `PlcfHdrtxbxTxt`), and the font table.
+    boxes: (u32, u32),
+    header_boxes: (u32, u32),
+    fonts: (u32, u32),
 }
 
 impl Fib {
@@ -1318,15 +1371,18 @@ impl Fib {
 
         // FibRgFcLcb97 pairs: `fcPlcfandRef` 4, `fcStshf` 1,
         // `fcPlcfbteChpx` 12, `fcPlcfbtePapx` 13, `fcClx` 33, `fcPlcSpaMom` 40,
-        // `fcDggInfo` 50, `fcPlcftxbxTxt` 56, `fcSttbfFfn` 15.
+        // `fcPlcSpaHdr` 41, `fcDggInfo` 50, `fcPlcftxbxTxt` 56,
+        // `fcPlcfHdrtxbxTxt` 58, `fcSttbfFfn` 15.
         const FC_PLCFANDREF_INDEX: usize = 4;
         const FC_STSHF_INDEX: usize = 1;
         const FC_PLCFBTECHPLX_INDEX: usize = 12;
         const FC_PLCFBTEPAPX_INDEX: usize = 13;
         const FC_CLX_INDEX: usize = 33;
         const FC_PLCSPAMOM_INDEX: usize = 40;
+        const FC_PLCSPAHDR_INDEX: usize = 41;
         const FC_DGGINFO_INDEX: usize = 50;
         const FC_PLCFTXBXTXT_INDEX: usize = 56;
+        const FC_PLCFHDRTXBXTXT_INDEX: usize = 58;
         const FC_STTBFFFN_INDEX: usize = 15;
         if cb_rg_fc_lcb <= FC_CLX_INDEX {
             bail!("document has no piece table (Clx)");
@@ -1340,10 +1396,6 @@ impl Fib {
                 (0, 0)
             }
         };
-        let (fc_spa, lcb_spa) = pair(FC_PLCSPAMOM_INDEX);
-        let (fc_dgg, lcb_dgg) = pair(FC_DGGINFO_INDEX);
-        let (fc_txbx, lcb_txbx) = pair(FC_PLCFTXBXTXT_INDEX);
-        let (fc_ffn, lcb_ffn) = pair(FC_STTBFFFN_INDEX);
         let at = offset + FC_CLX_INDEX * 8;
         let annotations = offset + FC_PLCFANDREF_INDEX * 8;
         // `PlcfandRef` is a character position per comment followed by a 30-byte
@@ -1358,6 +1410,7 @@ impl Fib {
             ccp_atn: ccp(7),
             ccp_edn: ccp(8),
             ccp_txbx: ccp(9),
+            ccp_hdr_txbx: ccp(10),
             comments,
             which_table,
             fc_clx: le32(word, at).unwrap_or(0),
@@ -1368,14 +1421,12 @@ impl Fib {
             lcb_papx: le32(word, offset + FC_PLCFBTEPAPX_INDEX * 8 + 4).unwrap_or(0),
             fc_chpx: le32(word, offset + FC_PLCFBTECHPLX_INDEX * 8).unwrap_or(0),
             lcb_chpx: le32(word, offset + FC_PLCFBTECHPLX_INDEX * 8 + 4).unwrap_or(0),
-            fc_spa,
-            lcb_spa,
-            fc_dgg,
-            lcb_dgg,
-            fc_txbx,
-            lcb_txbx,
-            fc_ffn,
-            lcb_ffn,
+            anchors: pair(FC_PLCSPAMOM_INDEX),
+            header_anchors: pair(FC_PLCSPAHDR_INDEX),
+            drawings: pair(FC_DGGINFO_INDEX),
+            boxes: pair(FC_PLCFTXBXTXT_INDEX),
+            header_boxes: pair(FC_PLCFHDRTXBXTXT_INDEX),
+            fonts: pair(FC_STTBFFFN_INDEX),
         })
     }
 

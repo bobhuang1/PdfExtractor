@@ -13121,3 +13121,36 @@ header text boxes are not read.
 **Checks.** Lint and formatting are clean. The Windows suite gave 1,541 passed, none failed
 and 42 ignored, without OCR and without the Docling oracle test. About 620 damaged copies of
 the new `.doc` ran with no crash or hang.
+
+## 2026-12-26 — header text boxes, bent WordArt, icons and placeholders
+
+- **`.doc` header text boxes.** The headers' boxes are a story of their own, after the
+  body's, and their shapes a drawing of their own. Both are read now, and a header's pictures
+  with them. The body's drawing was looked for only where the first one stands, so a header's
+  shape hid every shape of the body: also fixed.
+- **`.docx` words beside a text box.** Found while comparing the two formats: a paragraph
+  that anchors a text box lost its words after the box, and those before it were joined to
+  the box's first line. The anchoring paragraph now waits while the box's are read. The order
+  is Docling's own: the box, then the paragraph.
+- **WordArt.** Word's definitions of types 136 to 175 are in `vml_presets.txt`. Their paths
+  are guides: letters are bent to reach from one to the next, or stand on a single one.
+- **`limo`.** Twenty-two types state it. The unit of such a type stays square in a shape that
+  is not, so an icon, a rim, a corner or a cube's depth is no longer stretched.
+- **Slide placeholders.** What a placeholder's words inherit, from the layout, the master's
+  placeholder and the master's text styles, is put on the shape before it is painted. Levels,
+  margins and bullets are drawn. A placeholder that only its layout places is drawn too.
+
+Word's PDF of all 40 WordArt types and PowerPoint's picture of the filled placeholders were
+the references, and each drawing was looked at beside them. A `.doc` states a WordArt of a
+hand-written file about a tenth smaller than its `.docx`, and Word opens it at that size too.
+
+**Before and after**, over 111 files without LibreOffice: thirteen differ, five of them the new
+fixtures. No words are lost, and the changed pictures are shapes this change is about.
+
+**Limits.** A filled shape whose words a modern file bends (`a:prstTxWarp`) has them drawn
+straight, and a placeholder's numbered lines have no numbers in the picture.
+
+**Checks.** Lint and formatting are clean. The Windows suite gave 1,552 passed, none failed
+and 42 ignored, without OCR and without the Docling oracle test. The four crates that read
+and draw shapes also pass with the fonts switched off. 164 damaged `.doc` copies ran with no
+crash or hang.

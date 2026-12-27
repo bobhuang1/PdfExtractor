@@ -648,6 +648,8 @@ struct LayoutPlaceholder {
     /// The bullet of each level, `Some(BulletKind::None)` for an explicit
     /// `buNone`. `None` means the level said nothing, so the master decides.
     levels: Vec<Option<BulletKind>>,
+    /// How the words in it are set.
+    text: Option<DrawingNode>,
 }
 
 #[derive(Debug, Default)]
@@ -655,6 +657,10 @@ struct MasterStyle {
     /// Placement of the master's placeholders by type, the last resort for a
     /// slide placeholder that neither it nor its layout places.
     by_type: HashMap<String, [f64; 4]>,
+    /// How the words of the master's placeholders are set, by type.
+    text: HashMap<String, DrawingNode>,
+    /// `p:txStyles`: how the words of every title, body and other placeholder are.
+    styles: Option<DrawingNode>,
     title: Vec<Option<BulletKind>>,
     body: Vec<Option<BulletKind>>,
     other: Vec<Option<BulletKind>>,
@@ -699,6 +705,7 @@ impl SlideStyle {
                     LayoutPlaceholder {
                         bbox: own_bbox(shape),
                         levels,
+                        text: words_setting(shape),
                     },
                 );
             }
@@ -722,7 +729,14 @@ impl SlideStyle {
 
         if let Some(tree) = master.find("spTree") {
             for shape in tree.children_named("sp") {
-                if let (Some(placeholder), Some(bbox)) = (placeholder(shape), own_bbox(shape)) {
+                let Some(placeholder) = placeholder(shape) else {
+                    continue;
+                };
+                if let Some(text) = words_setting(shape) {
+                    let texts = &mut style.master.text;
+                    texts.entry(placeholder.kind.clone()).or_insert(text);
+                }
+                if let Some(bbox) = own_bbox(shape) {
                     style.master.by_type.entry(placeholder.kind).or_insert(bbox);
                 }
             }
@@ -731,6 +745,7 @@ impl SlideStyle {
             style.master.title = levels_from(styles.child("titleStyle"));
             style.master.body = levels_from(styles.child("bodyStyle"));
             style.master.other = levels_from(styles.child("otherStyle"));
+            style.master.styles = Some(drawing_node(styles));
         }
 
         // The master's theme is the file's colour scheme: a shape stating
@@ -1052,7 +1067,7 @@ fn painted_shape(shape: &Node, context: &ShapeContext) -> Option<PictureShape> {
         limits: context.limits.clone(),
     };
     let PaintedPicture { png, .. } =
-        render_node_with(&drawing_node(shape), &context.style.theme, &media)?;
+        render_node_with(&dressed_node(shape, context), &context.style.theme, &media)?;
     Some(PictureShape {
         bbox,
         // The painter produces a PNG; Docling's model names a picture it cannot
@@ -1088,6 +1103,134 @@ impl Media for FillMedia<'_> {
 
     fn limits(&self) -> limits::Limits {
         self.limits.clone()
+    }
+}
+
+/// How a placeholder of a layout or a master sets its words: its `p:txBody` without
+/// the paragraphs, which only prompt.
+fn words_setting(shape: &Node) -> Option<DrawingNode> {
+    let body = shape.child("txBody")?;
+    let mut setting = DrawingNode {
+        name: "txBody".to_string(),
+        ..DrawingNode::default()
+    };
+    for name in ["bodyPr", "lstStyle"] {
+        setting.children.extend(body.child(name).map(drawing_node));
+    }
+    Some(setting)
+}
+
+/// A shape as the painter reads it, and a placeholder with everything its words
+/// inherit stated on it: from its layout, from the master's placeholder of its type,
+/// and from the master's style for that type.
+fn dressed_node(shape: &Node, context: &ShapeContext) -> DrawingNode {
+    let mut node = drawing_node(shape);
+    let Some(placeholder) = placeholder(shape) else {
+        return node;
+    };
+    // One that is not placed stands where its layout puts it.
+    if own_bbox(shape).is_none() {
+        let properties = node.children.iter_mut().find(|node| node.name == "spPr");
+        if let (Some(properties), Some([left, top, right, bottom])) =
+            (properties, resolved_bbox(shape, context))
+        {
+            let pair = |name: &str, (x, y): (&str, f64), (z, w): (&str, f64)| DrawingNode {
+                name: name.to_string(),
+                attrs: vec![
+                    (x.to_string(), y.to_string()),
+                    (z.to_string(), w.to_string()),
+                ],
+                ..DrawingNode::default()
+            };
+            properties.children.retain(|node| node.name != "xfrm");
+            properties.children.push(DrawingNode {
+                name: "xfrm".to_string(),
+                children: vec![
+                    pair("off", ("x", left), ("y", top)),
+                    pair("ext", ("cx", right - left), ("cy", bottom - top)),
+                ],
+                ..DrawingNode::default()
+            });
+        }
+    }
+    let Some(body) = node.children.iter_mut().find(|node| node.name == "txBody") else {
+        return node;
+    };
+    let kind = master_type(&placeholder.kind);
+    let master = &context.style.master;
+    if let Some(text) = context
+        .style
+        .layout
+        .get(&placeholder.idx)
+        .and_then(|layout| layout.text.as_ref())
+    {
+        inherit(body, text);
+    }
+    if let Some(text) = master.text.get(kind) {
+        inherit(body, text);
+    }
+    let style = match kind {
+        "title" => "titleStyle",
+        "body" => "bodyStyle",
+        _ => "otherStyle",
+    };
+    if let Some(style) = master
+        .styles
+        .as_ref()
+        .and_then(|styles| styles.child(style))
+    {
+        inherit(
+            body,
+            &DrawingNode {
+                name: "txBody".to_string(),
+                children: vec![DrawingNode {
+                    name: "lstStyle".to_string(),
+                    children: style.children.clone(),
+                    ..DrawingNode::default()
+                }],
+                ..DrawingNode::default()
+            },
+        );
+    }
+    node
+}
+
+/// Give `node` what `from` states and it does not.
+fn inherit(node: &mut DrawingNode, from: &DrawingNode) {
+    /// Elements that answer one question, so that stating one leaves the rest out.
+    const ONE_OF: [&[&str]; 3] = [
+        &["buNone", "buChar", "buAutoNum", "buBlip"],
+        &[
+            "noFill",
+            "solidFill",
+            "gradFill",
+            "blipFill",
+            "pattFill",
+            "grpFill",
+        ],
+        &["noAutofit", "normAutofit", "spAutoFit"],
+    ];
+    for (name, value) in &from.attrs {
+        if node.attr(name).is_none() {
+            node.attrs.push((name.clone(), value.clone()));
+        }
+    }
+    let stated: Vec<String> = node.children.iter().map(|node| node.name.clone()).collect();
+    for child in &from.children {
+        let name = child.name.as_str();
+        let group = ONE_OF.iter().find(|group| group.contains(&name));
+        let answered = stated.iter().any(|stated| {
+            stated == name || group.is_some_and(|group| group.contains(&stated.as_str()))
+        });
+        if !answered {
+            node.children.push(child.clone());
+        } else if matches!(name, "bodyPr" | "lstStyle" | "defRPr")
+            || (name.starts_with("lvl") && name.ends_with("pPr"))
+        {
+            if let Some(own) = node.children.iter_mut().find(|node| node.name == name) {
+                inherit(own, child);
+            }
+        }
     }
 }
 

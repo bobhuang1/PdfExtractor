@@ -1,10 +1,11 @@
 """Write the shape definition tables `crates/drawingml` draws presets from.
 
-    python scripts/make_shape_presets.py presetShapeDefinitions.xml vml.docx
+    python scripts/make_shape_presets.py presetShapeDefinitions.xml vml.docx wordart.docx
 
 The first file is ECMA-376's own (Apache POI ships it, under Apache-2.0). The
 second is any DOCX that Word saved in Word 97-2003 compatibility mode with one
-of every autoshape in it: it states each VML `v:shapetype` whole.
+of every autoshape in it: it states each VML `v:shapetype` whole. The third is one
+with a WordArt of each type from 136 to 175.
 """
 import re
 import sys
@@ -62,8 +63,8 @@ def drawingml(source):
     return [shapes[name] for name in sorted(shapes)]
 
 
-def vml(source):
-    markup = zipfile.ZipFile(source).read("word/document.xml").decode()
+def vml(*sources):
+    markup = "".join(zipfile.ZipFile(source).read("word/document.xml").decode() for source in sources)
     shapes = {}
     for shape in re.findall(r"<v:shapetype.*?</v:shapetype>", markup, re.S):
         head = shape[: shape.index(">")]
@@ -74,7 +75,9 @@ def vml(source):
         formulas = re.findall(r'eqn="([^"]*)"', shape)
         paint = attribute("filled") + "," + attribute("stroked")
         shapes[kind] = "|".join([str(kind), paint, attribute("adj"), ";".join(formulas), attribute("path"), "",
-                                re.sub(";.*", "", (re.findall(r'textboxrect="([^"]*)"', shape) or [""])[0])])
+                                re.sub(";.*", "", (re.findall(r'textboxrect="([^"]*)"', shape) or [""])[0]),
+                                "textpath" if 'textpathok="t"' in shape else
+                                (re.findall(r'limo="([^"]*)"', shape) or [""])[0]]).rstrip("|")
     # Word gives these an element or a connector of their own, and the last (offline
     # storage) it no longer offers for this format.
     shapes[1] = "1|,|||m,l,21600r21600,l21600,xe"
@@ -162,4 +165,4 @@ if __name__ == "__main__":
     with open(OUT + "presets.txt", "w", encoding="utf-8", newline="\n") as out:
         print(note + "ECMA-376 presetShapeDefinitions.xml.", *drawingml(sys.argv[1]), sep="\n", file=out)
     with open(OUT + "vml_presets.txt", "w", encoding="utf-8", newline="\n") as out:
-        print(note + "The VML shape types, as Word states them.", *map(shaded, vml(sys.argv[2])), sep="\n", file=out)
+        print(note + "The VML shape types, as Word states them.", *map(shaded, vml(*sys.argv[2:])), sep="\n", file=out)

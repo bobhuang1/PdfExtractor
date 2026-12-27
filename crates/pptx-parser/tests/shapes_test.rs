@@ -163,3 +163,55 @@ fn the_words_of_a_shape_are_text_and_only_ink_is_a_picture() {
         deck.slides[0].shapes
     );
 }
+
+/// `filled_placeholders.pptx` fills placeholders that state nothing else: where they
+/// are, how large their words are and that a body's have bullets is the layout's and
+/// the master's to say.
+#[test]
+fn a_filled_placeholder_is_painted_with_its_words() {
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../test-data/filled_placeholders.pptx");
+    let deck = PptxDocument::parse_bytes(&std::fs::read(path).expect("the deck")).expect("parse");
+    let painted: Vec<image::RgbaImage> = deck
+        .slides
+        .iter()
+        .flat_map(|slide| &slide.shapes)
+        .filter_map(|shape| match shape {
+            Shape::Picture(picture) => image::load_from_memory(&picture.data).ok(),
+            _ => None,
+        })
+        .map(|image| image.to_rgba8())
+        .collect();
+    // A white one on white shows nothing.
+    assert_eq!(painted.len(), 3);
+    let inked = |image: &image::RgbaImage, light: bool| -> Vec<(u32, u32)> {
+        let shows = |pixel: &image::Rgba<u8>| {
+            if light {
+                pixel.0[0] > 200
+            } else {
+                pixel.0[2] < 60
+            }
+        };
+        let pixels = image.enumerate_pixels();
+        pixels
+            .filter(|(_, _, pixel)| shows(pixel))
+            .map(|(x, y, _)| (x, y))
+            .collect()
+    };
+    // A title is centred, and large.
+    for (index, light) in [(0, false), (2, true)] {
+        let image = &painted[index];
+        let words = inked(image, light);
+        let (left, right) = (
+            words.iter().map(|at| at.0).min().expect("words"),
+            words.iter().map(|at| at.0).max().expect("words"),
+        );
+        assert!(right - left > image.width() / 5, "{left} to {right}");
+        assert!((left + right).abs_diff(image.width()) < 60);
+    }
+    // The body's words start where its margin is, clear of the bullets.
+    let body = inked(&painted[1], false);
+    let first = |from: u32, to: u32| body.iter().any(|at| (from..to).contains(&at.0));
+    // The built-in font of a host without any has no bullet to draw.
+    assert!(!first(52, 64) && first(66, 110));
+}

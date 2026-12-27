@@ -524,3 +524,54 @@ fn the_words_of_a_shape_are_painted_in_it() {
         assert!(oval.pixels().filter(red).count() > 50, "{name}");
     }
 }
+
+/// A header's text box and the words beside it are both read, and so are the body's.
+#[test]
+fn words_beside_a_text_box_are_read() {
+    let bytes = std::fs::read("../../test-data/word_header_boxes.docx").expect("the fixture");
+    let doc = DocxDocument::parse_bytes(&bytes).expect("it parses");
+    assert_eq!(
+        body_text(&doc),
+        "A box in the body\nThe body of the first section.\nThe body of the second section."
+    );
+    let furniture: Vec<&str> = doc
+        .furniture
+        .iter()
+        .filter_map(|item| match item {
+            DocxItem::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        furniture,
+        [
+            "Draft of March",
+            "Foot of the page",
+            "Case number 4471",
+            "Sealed copy",
+            "First running head",
+            "Appendix B",
+            "Second running head",
+        ]
+    );
+}
+
+/// The document's own definitions bend its WordArt as the legacy file's numbers do.
+#[test]
+fn wordart_is_drawn_bent() {
+    let bytes = std::fs::read("../../test-data/word_wordart.docx").expect("the fixture");
+    let doc = DocxDocument::parse_bytes(&bytes).expect("it parses");
+    let sizes: Vec<(u32, u32)> = doc
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            DocxItem::Picture { data, .. } => image::load_from_memory(data).ok(),
+            _ => None,
+        })
+        .map(|image| (image.width(), image.height()))
+        .collect();
+    assert_eq!(sizes.len(), 40);
+    // One that is bent inside its frame, and one that stands on an arch.
+    assert_eq!(sizes[4], sizes[0]);
+    assert!(sizes[8].0 > sizes[0].0);
+}
