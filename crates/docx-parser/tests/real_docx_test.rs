@@ -495,3 +495,32 @@ fn every_vml_autoshape_word_writes_is_drawn() {
         .count();
     assert_eq!(drawn, 137);
 }
+
+/// The same shapes with words in them, as DrawingML and as the VML of a document in
+/// compatibility mode: the words are painted, and a plain text box is no picture.
+#[test]
+fn the_words_of_a_shape_are_painted_in_it() {
+    for (name, drawn) in [
+        ("word_shape_words.docx", 8),
+        ("word_shape_words_vml.docx", 10),
+    ] {
+        let path = std::path::Path::new("../../test-data").join(name);
+        let bytes = std::fs::read(path).expect("the fixture");
+        let doc = DocxDocument::parse_bytes(&bytes).expect("it parses");
+        let pictures: Vec<_> = doc
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                DocxItem::Picture { data, .. } => Some(data),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(pictures.len(), drawn, "{name}");
+        // The oval's words are red on its green.
+        let oval = image::load_from_memory(pictures[1])
+            .expect("a PNG")
+            .to_rgba8();
+        let red = |pixel: &&image::Rgba<u8>| pixel.0[0] > 150 && pixel.0[1] < 60;
+        assert!(oval.pixels().filter(red).count() > 50, "{name}");
+    }
+}

@@ -23,18 +23,13 @@
 //! is a head at that end of an open line, cut in the shared painter's five
 //! shapes.
 //!
-//! What is drawn is the *drawing*, not the shape's text: the words in a shape's
-//! `v:textbox` are the document's own text, reported where they stand, and
-//! painting them again would put the same words in the document twice. A
-//! WordArt is the other case — its string lives only in `v:textpath`, in an
-//! attribute no text item ever sees — so that string is drawn, stretched to the
-//! shape the way WordArt stretches it. It is drawn in
-//! [`pdfextractor_metafile`]'s built-in 5×7 font, for the reason stated there: a
-//! document extractor does not fetch glyph outlines from the machine it runs on.
-//! The string's place, size and colour are the file's; the letterforms are a
-//! substitute.
+//! The words in a shape's `v:textbox` are the document's own text, reported where
+//! they stand, and painted in the shape as the page shows them (`text`); a box with
+//! nothing else to show stays text. A WordArt's string lives only in `v:textpath`,
+//! in an attribute no text item ever sees, and is drawn stretched to the shape. Both
+//! are set in the family the file names, or the nearest the host has.
 //!
-//! Not drawn: patterns, 3-D, the shadow types other than a single offset copy,
+//! Not drawn: a WordArt's bend (a wave, an arch), patterns, 3-D, the shadow types other than a single offset copy,
 //! and anything whose markup this does not understand. A shape with `o:hr` is a horizontal
 //! rule — a paragraph's line, which Word draws as a border — and is left out on
 //! purpose. A drawing that puts no ink on the canvas is no picture, rather than
@@ -49,6 +44,8 @@ use crate::paint::{
     self, ellipse, ink_frame, polygon, rounded, ArrowEnd, Contour, Frame, Ink, Layer, Line, Node,
     Op, Space, Turn,
 };
+use crate::shape::Theme;
+use crate::text;
 use crate::vml_path::{self, ShapeType, Values};
 
 /// The stroke a shape has when it names no width: VML's hairline.
@@ -90,8 +87,17 @@ pub struct VmlPicture {
 /// Draw the `w:pict` in `pict`, or `None` when it is nothing a picture can be
 /// made of: no shape this understands, no size, or no ink.
 pub fn render(pict: &[u8]) -> Option<VmlPicture> {
+    render_with(pict, &Theme::default())
+}
+
+/// [`render`], its words set in what the document's `theme` and styles say.
+pub fn render_with(pict: &[u8], theme: &Theme) -> Option<VmlPicture> {
     let root = paint::parse(pict)?;
-    let mut renderer = Renderer::default();
+    let mut renderer = Renderer {
+        ops: Vec::new(),
+        bounds: None,
+        theme,
+    };
     renderer.draw_pict(&root);
     let (png, width_pt, height_pt) = paint::rasterize(&renderer.ops, renderer.bounds)?;
     Some(VmlPicture {
@@ -101,13 +107,13 @@ pub fn render(pict: &[u8]) -> Option<VmlPicture> {
     })
 }
 
-#[derive(Default)]
-struct Renderer {
+struct Renderer<'a> {
     ops: Vec<Op>,
     bounds: Option<Frame>,
+    theme: &'a Theme,
 }
 
-impl Renderer {
+impl Renderer<'_> {
     fn draw_pict(&mut self, root: &Node) {
         let types = shape_types(root);
         for child in &root.children {
@@ -197,24 +203,36 @@ impl Renderer {
                         return;
                     };
                     let style = textpath.attr("style").unwrap_or_default();
-                    self.ops.push(Op::Text {
-                        text: text.to_string(),
+                    let family = style_value(style, "font-family").unwrap_or("Arial Black");
+                    let is = |key: &str, value: &str| {
+                        style_value(style, key).is_some_and(|v| v.eq_ignore_ascii_case(value))
+                    };
+                    let turn = turn_of(node);
+                    let mut art = [text::wordart(
+                        text,
+                        family.trim_matches(['"', '\'']),
+                        (is("font-weight", "bold"), is("font-style", "italic")),
                         frame,
-                        color: fill_color(node).unwrap_or(Color::BLACK),
-                        stretch: textpath.is("fitshape") == Some(true)
+                        textpath.is("fitshape") == Some(true)
                             || textpath.is("xscale") == Some(true),
-                        font_pt: style_value(style, "font-size")
+                        style_value(style, "font-size")
                             .and_then(parse_length)
                             .map(length_in_points)
-                            .unwrap_or(12.0),
-                    });
-                    self.include(frame);
+                            .filter(|size| (0.5..=1_638.0).contains(size))
+                            .unwrap_or(36.0),
+                        fill_color(node).unwrap_or(Color::BLACK),
+                    )];
+                    turn.ops(&mut art, frame);
+                    self.ops.extend(art);
+                    let mut edge = vec![Layer::new(vec![rectangle(frame)])];
+                    turn.layers(&mut edge, frame);
+                    self.include(paint::ink_box(&edge, frame, &turn, None));
                 }
                 return;
             }
         }
 
-        let Some((mut layers, frame)) = geometry(node, preset, &kind, space, frame) else {
+        let Some((mut layers, frame, area)) = geometry(node, preset, &kind, space, frame) else {
             return;
         };
         let turn = turn_of(node);
@@ -264,6 +282,45 @@ impl Renderer {
             }
             self.include(ink);
         }
+        // Word turns the shape and leaves its words level.
+        if let Some((words, turn)) = self.words(node) {
+            self.ops.extend(text::set_turned(&words, area, turn));
+        }
+    }
+
+    /// The words of a shape's `v:textbox`, and which way their lines run.
+    fn words(&self, node: &Node) -> Option<(text::Words, f64)> {
+        let textbox = node.child("textbox")?;
+        let content = textbox.child("txbxContent")?;
+        let style = node.attr("style").unwrap_or_default();
+        let own = textbox.attr("style").unwrap_or_default();
+        let mut inset = [7.2, 3.6, 7.2, 3.6];
+        let stated = textbox.attr("inset").unwrap_or_default().split(',');
+        for (side, raw) in inset.iter_mut().zip(stated) {
+            *side = parse_length(raw).map_or(*side, length_in_points);
+        }
+        let anchor = style_value(style, "v-text-anchor").unwrap_or_default();
+        let vertical = style_value(own, "layout-flow").is_some_and(|flow| flow != "horizontal");
+        let upward = style_value(own, "mso-layout-flow-alt") == Some("bottom-to-top");
+        let words = text::Words {
+            inset,
+            anchor: match anchor.split('-').next() {
+                Some("middle") => 0.5,
+                Some("bottom") => 1.0,
+                _ => 0.0,
+            },
+            wrap: style_value(style, "mso-wrap-style") != Some("none"),
+            clip: true,
+            paragraphs: self.theme.paragraphs(content, Color::BLACK),
+        };
+        Some((
+            words,
+            match (vertical, upward) {
+                (false, _) => 0.0,
+                (true, true) => -90.0,
+                (true, false) => 90.0,
+            },
+        ))
     }
 
     fn include(&mut self, frame: Frame) {
@@ -463,6 +520,15 @@ fn turn_of(node: &Node) -> Turn {
     }
 }
 
+fn inset(frame: Frame, x: f64, y: f64) -> Frame {
+    Frame {
+        left: frame.left + x,
+        top: frame.top + y,
+        width: frame.width - 2.0 * x,
+        height: frame.height - 2.0 * y,
+    }
+}
+
 fn rectangle(frame: Frame) -> Contour {
     polygon(&[
         (frame.left, frame.top),
@@ -472,28 +538,31 @@ fn rectangle(frame: Frame) -> Contour {
     ])
 }
 
-/// A shape's outline, and the frame it is drawn in.
+/// A shape's outline, the frame it is drawn in, and the box its words are set in.
 fn geometry(
     node: &Node,
     preset: Option<&Node>,
     kind: &ShapeType,
     space: &Space,
     frame: Option<Frame>,
-) -> Option<(Vec<Layer>, Frame)> {
+) -> Option<(Vec<Layer>, Frame, Frame)> {
     let whole = |contour| vec![Layer::new(vec![contour])];
     match node.name.as_str() {
         "rect" => {
             let frame = frame?;
-            Some((whole(rectangle(frame)), frame))
+            Some((whole(rectangle(frame)), frame, frame))
         }
         "roundrect" => {
             let frame = frame?;
             let radius = roundness(node) * frame.width.min(frame.height);
-            Some((whole(rounded(frame, radius)), frame))
+            // The square the corner's arc bulges out of.
+            let area = inset(frame, radius * 0.292_89, radius * 0.292_89);
+            Some((whole(rounded(frame, radius)), frame, area))
         }
         "oval" => {
             let frame = frame?;
-            Some((whole(ellipse(frame)), frame))
+            let area = inset(frame, frame.width * 0.146_45, frame.height * 0.146_45);
+            Some((whole(ellipse(frame)), frame, area))
         }
         "line" | "polyline" => {
             let space = shape_space(node, preset, frame).unwrap_or(*space);
@@ -518,7 +587,7 @@ fn geometry(
                 points,
                 closed: false,
             };
-            Some((whole(contour), frame))
+            Some((whole(contour), frame, frame))
         }
         _ => {
             let frame = frame?;
@@ -548,8 +617,12 @@ fn geometry(
                 dy: frame.top,
             };
             let values = Values::new(kind, node.attr("adj"), size);
-            let layers = vml_path::outline(path, &values, &path_space);
-            (!layers.is_empty()).then_some((layers, frame))
+            let mut layers = vml_path::outline(path, &values, &path_space);
+            if node.attr("path").is_none() {
+                vml_path::shade(&mut layers, kind.shades);
+            }
+            let area = vml_path::words(kind, &values, &path_space).unwrap_or(frame);
+            (!layers.is_empty()).then_some((layers, frame, area))
         }
     }
 }

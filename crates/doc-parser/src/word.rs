@@ -31,11 +31,12 @@
 use anyhow::{bail, Context, Result};
 use pdfextractor_limits::Guard;
 use pdfextractor_metafile as metafile;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 
 use crate::cfb::CompoundFile;
 use crate::office_art::{self, Drawings, Floating, Inline};
+use crate::text_boxes::{self, TextBox};
 
 /// One block of document content, in document order.
 #[derive(Debug, Clone, PartialEq)]
@@ -205,7 +206,49 @@ impl DocDocument {
                 .get(fc as usize..(fc as usize).saturating_add(lcb as usize))
                 .unwrap_or_default()
         };
-        let drawings = Drawings::read(part(fib.fc_spa, fib.lcb_spa), part(fib.fc_dgg, fib.lcb_dgg));
+        let mut drawings =
+            Drawings::read(part(fib.fc_spa, fib.lcb_spa), part(fib.fc_dgg, fib.lcb_dgg));
+
+        // The words in the shapes, after every other story.
+        let first = header_end
+            .saturating_add(fib.ccp_atn)
+            .saturating_add(fib.ccp_edn);
+        let last = first.saturating_add(fib.ccp_txbx);
+        let stories = text_boxes::stories(part(fib.fc_txbx, fib.lcb_txbx), fib.ccp_txbx);
+        // A character is a byte or two, so a longer text than the stream is false.
+        if !stories.is_empty() && last as usize <= word.len() {
+            let chars = text_in_range(&word, &pieces, first, last, &guard)?;
+            let facts = facts_by_character(&papx, &pieces, last as usize, &guard)?;
+            let characters = character_facts_by_position(&chpx, &pieces, last as usize, &guard)?;
+            let fonts = text_boxes::fonts(part(fib.fc_ffn, fib.lcb_ffn));
+            let look = text_boxes::Look {
+                papx: &papx,
+                chpx: &chpx,
+                styles: &styles,
+                fonts: &fonts,
+            };
+            for (shape, story) in stories {
+                let Some(chars) = chars.get(story.clone()) else {
+                    continue;
+                };
+                let held = first as usize + story.start..first as usize + story.end;
+                let (facts, characters) = (&facts[held.clone()], &characters[held]);
+                let (mut items, places) =
+                    structure_with(chars, &papx, facts, &chpx, characters, &styles, &guard)?;
+                // A picture in the line is the box's; a drawing in a box is none.
+                if places.iter().all(|place| matches!(place, Place::Data(_))) {
+                    let streams = Streams {
+                        data: &data,
+                        word: &word,
+                        drawings: &Drawings::default(),
+                    };
+                    fill_picture_images(&streams, &places, &mut items, &budget, &guard)?;
+                }
+                items.retain(|item| !matches!(item, DocItem::Picture { image: None }));
+                let markup = text_boxes::markup(chars, facts, characters, &look);
+                drawings.words.insert(shape, TextBox { items, markup });
+            }
+        }
         let streams = Streams {
             data: &data,
             word: &word,
@@ -218,7 +261,6 @@ impl DocDocument {
                 &pieces,
                 header_end,
                 header_end
-                    .saturating_add(fib.ccp_mcr)
                     .saturating_add(fib.ccp_atn)
                     .saturating_add(fib.ccp_edn),
                 &guard,
@@ -277,11 +319,25 @@ fn fill_picture_images(
     };
     let mut places = locations.iter().copied();
     let mut dropped = Vec::new();
+    // The words of the shapes, which stand after the shape that shows them.
+    let mut words: Vec<(usize, Vec<DocItem>)> = Vec::new();
+    let mut told: HashSet<u32> = HashSet::new();
     for (index, item) in items.iter_mut().enumerate() {
         let DocItem::Picture { image: None } = item else {
             continue;
         };
-        let content = match places.next().unwrap_or(Place::Unnamed) {
+        let place = places.next().unwrap_or(Place::Unnamed);
+        let mut held = Vec::new();
+        if let Place::Floating(cp) = place {
+            for shape in streams.drawings.shapes_at(cp) {
+                if let Some(text) = streams.drawings.words.get(&shape) {
+                    if told.insert(shape) {
+                        held.extend(text.items.iter().cloned());
+                    }
+                }
+            }
+        }
+        let content = match place {
             Place::Unnamed => match ordered.next() {
                 Some(blip) => Content::of(blip.image(limits, guard)?),
                 None => Content::Empty,
@@ -309,16 +365,39 @@ fn fill_picture_images(
                 *item = DocItem::Picture { image: Some(image) };
             }
             Content::Placeholder => dropped.push(index),
+            // A box that only holds words is its words.
+            Content::Empty if !held.is_empty() => dropped.push(index),
             Content::Empty => {}
         }
+        if !held.is_empty() {
+            words.push((index, held));
+        }
+    }
+    // A shape whose anchor is not in the body, such as one in a table of pictures,
+    // still has its words told.
+    let mut rest: Vec<(&u32, &TextBox)> = streams
+        .drawings
+        .words
+        .iter()
+        .filter(|(shape, _)| !told.contains(shape))
+        .collect();
+    rest.sort_unstable_by_key(|(shape, _)| **shape);
+    if dropped.is_empty() && words.is_empty() && rest.is_empty() {
+        return Ok(());
     }
     let mut dropped = dropped.into_iter().peekable();
-    let mut index = 0usize;
-    items.retain(|_| {
-        let keep = dropped.next_if_eq(&index).is_none();
-        index += 1;
-        keep
-    });
+    let mut words = words.into_iter().peekable();
+    for (index, item) in std::mem::take(items).into_iter().enumerate() {
+        if dropped.next_if_eq(&index).is_none() {
+            items.push(item);
+        }
+        if let Some((_, held)) = words.next_if(|(at, _)| *at == index) {
+            items.extend(held);
+        }
+    }
+    for (_, text) in rest {
+        items.extend(text.items.iter().cloned());
+    }
     Ok(())
 }
 
@@ -371,6 +450,8 @@ impl Streams<'_> {
                     },
                 }
             }
+            // Word keeps the outline of a WordArt's type as a shape it does not show.
+            Place::Floating(cp) if self.drawings.hides(cp) => Content::Placeholder,
             Place::Floating(cp) => match self.drawings.at(cp) {
                 Some(Floating::Drawn(png)) => Content::drawn(png),
                 Some(Floating::Blip(at)) => match blip_at(self.word, at as usize) {
@@ -595,23 +676,23 @@ fn blip_at(data: &[u8], at: usize) -> Option<(Found, usize)> {
 
 // --- control characters in the Word character stream ----------------------
 
-const PARAGRAPH: char = '\u{000D}';
-const CELL_MARK: char = '\u{0007}';
-const LINE_BREAK: char = '\u{000B}';
+pub(crate) const PARAGRAPH: char = '\u{000D}';
+pub(crate) const CELL_MARK: char = '\u{0007}';
+pub(crate) const LINE_BREAK: char = '\u{000B}';
 const PAGE_BREAK: char = '\u{000C}';
 const COLUMN_BREAK: char = '\u{000E}';
-const FIELD_BEGIN: char = '\u{0013}';
-const FIELD_SEPARATOR: char = '\u{0014}';
-const FIELD_END: char = '\u{0015}';
+pub(crate) const FIELD_BEGIN: char = '\u{0013}';
+pub(crate) const FIELD_SEPARATOR: char = '\u{0014}';
+pub(crate) const FIELD_END: char = '\u{0015}';
 const PICTURE: char = '\u{0001}';
 const DRAWN_OBJECT: char = '\u{0008}';
 const FOOTNOTE_REF: char = '\u{0002}';
 const OPTIONAL_HYPHEN: char = '\u{001F}';
 const NON_BREAKING_HYPHEN: char = '\u{001E}';
 const NON_BREAKING_SPACE: char = '\u{00A0}';
-const TAB: char = '\u{0009}';
+pub(crate) const TAB: char = '\u{0009}';
 /// The second position of a character two UTF-16 units long.
-const FILLER: char = '\u{0000}';
+pub(crate) const FILLER: char = '\u{0000}';
 
 /// Resolve the control characters into ordered blocks.
 ///
@@ -1124,13 +1205,17 @@ struct Field {
 
 /// What a stylesheet says about one style.
 #[derive(Debug, Clone, Default)]
-struct StyleFacts {
+pub(crate) struct StyleFacts {
     /// The name the stylesheet gives it.
     name: Option<String>,
     /// `sprmPIlfo` in the style's paragraph properties: the list it is in.
     ilfo: Option<u16>,
     /// `sprmPIlvl`: the level in that list.
     ilvl: Option<u8>,
+    /// How it sets a paragraph and its words, with what the styles it is based on say.
+    pub(crate) paragraph: ParagraphFacts,
+    pub(crate) character: CharacterFacts,
+    base: u16,
 }
 
 /// Collapse a cell's paragraphs onto one line, the way a cell's words are one
@@ -1157,13 +1242,14 @@ const WORD_SIGNATURE: u16 = 0xA5EC;
 struct Fib {
     /// Whole main-document text length, in character positions.
     ccp_text: u32,
-    /// Length of the footnotes, headers/footers, macro, comment and endnote
+    /// Length of the footnotes, headers/footers, comment and endnote
     /// subdocuments that follow the body in the same character stream.
     ccp_ftn: u32,
     ccp_hdd: u32,
-    ccp_mcr: u32,
     ccp_atn: u32,
     ccp_edn: u32,
+    /// The words in the body's shapes and text boxes.
+    ccp_txbx: u32,
     /// How many comments the document has, from `PlcfandRef`: one 30-byte
     /// annotation record each, after the leading character position.
     comments: u32,
@@ -1186,6 +1272,11 @@ struct Fib {
     lcb_spa: u32,
     fc_dgg: u32,
     lcb_dgg: u32,
+    /// Where each text box's story starts (`PlcftxbxTxt`), and the font table.
+    fc_txbx: u32,
+    lcb_txbx: u32,
+    fc_ffn: u32,
+    lcb_ffn: u32,
 }
 
 impl Fib {
@@ -1227,7 +1318,7 @@ impl Fib {
 
         // FibRgFcLcb97 pairs: `fcPlcfandRef` 4, `fcStshf` 1,
         // `fcPlcfbteChpx` 12, `fcPlcfbtePapx` 13, `fcClx` 33, `fcPlcSpaMom` 40,
-        // `fcDggInfo` 50.
+        // `fcDggInfo` 50, `fcPlcftxbxTxt` 56, `fcSttbfFfn` 15.
         const FC_PLCFANDREF_INDEX: usize = 4;
         const FC_STSHF_INDEX: usize = 1;
         const FC_PLCFBTECHPLX_INDEX: usize = 12;
@@ -1235,6 +1326,8 @@ impl Fib {
         const FC_CLX_INDEX: usize = 33;
         const FC_PLCSPAMOM_INDEX: usize = 40;
         const FC_DGGINFO_INDEX: usize = 50;
+        const FC_PLCFTXBXTXT_INDEX: usize = 56;
+        const FC_STTBFFFN_INDEX: usize = 15;
         if cb_rg_fc_lcb <= FC_CLX_INDEX {
             bail!("document has no piece table (Clx)");
         }
@@ -1249,6 +1342,8 @@ impl Fib {
         };
         let (fc_spa, lcb_spa) = pair(FC_PLCSPAMOM_INDEX);
         let (fc_dgg, lcb_dgg) = pair(FC_DGGINFO_INDEX);
+        let (fc_txbx, lcb_txbx) = pair(FC_PLCFTXBXTXT_INDEX);
+        let (fc_ffn, lcb_ffn) = pair(FC_STTBFFFN_INDEX);
         let at = offset + FC_CLX_INDEX * 8;
         let annotations = offset + FC_PLCFANDREF_INDEX * 8;
         // `PlcfandRef` is a character position per comment followed by a 30-byte
@@ -1260,9 +1355,9 @@ impl Fib {
             ccp_text,
             ccp_ftn: ccp(4),
             ccp_hdd: ccp(5),
-            ccp_mcr: ccp(7),
-            ccp_atn: ccp(8),
-            ccp_edn: ccp(9),
+            ccp_atn: ccp(7),
+            ccp_edn: ccp(8),
+            ccp_txbx: ccp(9),
             comments,
             which_table,
             fc_clx: le32(word, at).unwrap_or(0),
@@ -1277,6 +1372,10 @@ impl Fib {
             lcb_spa,
             fc_dgg,
             lcb_dgg,
+            fc_txbx,
+            lcb_txbx,
+            fc_ffn,
+            lcb_ffn,
         })
     }
 
@@ -1293,9 +1392,9 @@ impl Fib {
 
 /// What a paragraph's PAPX says about it.
 #[derive(Debug, Clone, Copy, Default)]
-struct ParagraphFacts {
+pub(crate) struct ParagraphFacts {
     /// Index into the stylesheet: which style the paragraph is set in.
-    istd: u16,
+    pub(crate) istd: u16,
     /// `sprmPFInTable`: the paragraph is a table cell's (or the row's end).
     in_table: bool,
     /// `sprmPFTtp`: this is the mark that ends a table row.
@@ -1304,6 +1403,12 @@ struct ParagraphFacts {
     ilfo: Option<u16>,
     /// `sprmPIlvl`: the level in that list.
     ilvl: Option<u8>,
+    /// `sprmPJc`: 0 left, 1 centred, 2 right, 3 justified.
+    pub(crate) align: Option<u8>,
+    /// The space before and after, in twips, and the lines' height in 240ths.
+    pub(crate) before: Option<u16>,
+    pub(crate) after: Option<u16>,
+    pub(crate) line: Option<u16>,
 }
 
 /// The cell layout a row-end paragraph carries (`sprmTDefTable`).
@@ -1318,10 +1423,10 @@ struct RowGrid {
 
 /// One PAPX run: the `WordDocument` byte range it covers, its facts and, for a
 /// row-end paragraph, its row's layout.
-struct PapxRun {
+pub(crate) struct PapxRun {
     fc_start: usize,
     fc_end: usize,
-    facts: ParagraphFacts,
+    pub(crate) facts: ParagraphFacts,
     row: Option<RowGrid>,
 }
 
@@ -1329,8 +1434,8 @@ struct PapxRun {
 ///
 /// `STSH` is a `STSHI` header followed by `STD` records; a record with a zero
 /// length is an empty slot, one that is not is a length, the base record, a
-/// name and its properties. Only the name is needed: it is what says the
-/// paragraph is a title or a heading.
+/// name and its properties. The name is what says the paragraph is a title or a
+/// heading; the properties are what the words of a shape are painted with.
 fn stylesheet(table: &[u8], fib: &Fib) -> Vec<StyleFacts> {
     let Some(bytes) =
         table.get(fib.fc_stshf as usize..fib.fc_stshf as usize + fib.lcb_stshf as usize)
@@ -1340,7 +1445,9 @@ fn stylesheet(table: &[u8], fib: &Fib) -> Vec<StyleFacts> {
     let cb_stshi = le16(bytes, 0).unwrap_or(0) as usize;
     let cstd = le16(bytes, 2).unwrap_or(0) as usize;
     let cb_base = le16(bytes, 4).unwrap_or(0) as usize;
-    let mut styles = Vec::with_capacity(cstd.min(4096));
+    // The font of a style that names none.
+    let font = (cb_stshi >= 14).then(|| le16(bytes, 14)).flatten();
+    let mut styles: Vec<StyleFacts> = Vec::with_capacity(cstd.min(4096));
     let mut at = 2 + cb_stshi;
     while styles.len() < cstd && styles.len() < 4096 {
         let Some(cb_std) = le16(bytes, at) else {
@@ -1369,8 +1476,12 @@ fn stylesheet(table: &[u8], fib: &Fib) -> Vec<StyleFacts> {
         let upx = name_at + 2 + le16(bytes, name_at).unwrap_or(0) as usize * 2 + 2;
         let mut facts = StyleFacts {
             name,
+            // The kind of style is the low four bits, and the style it is based on
+            // the rest; 0xFFF is none.
+            base: le16(bytes, at + 4).unwrap_or(u16::MAX) >> 4,
             ..StyleFacts::default()
         };
+        let paragraph_style = le16(bytes, at + 4).is_some_and(|word| word & 0xF == 1);
         if cupx > 0 {
             if let Some(grpprl) =
                 le16(bytes, upx).and_then(|cb| bytes.get(upx + 2..upx + 2 + cb as usize))
@@ -1378,10 +1489,42 @@ fn stylesheet(table: &[u8], fib: &Fib) -> Vec<StyleFacts> {
                 let (paragraph, _) = paragraph_properties(grpprl);
                 facts.ilfo = paragraph.ilfo;
                 facts.ilvl = paragraph.ilvl;
+                facts.paragraph = paragraph;
+                // Its words' properties are the next, at an even place.
+                let next = upx + 2 + grpprl.len().next_multiple_of(2);
+                let words = le16(bytes, next)
+                    .and_then(|cb| bytes.get(next + 2..next + 2 + cb as usize))
+                    .filter(|_| paragraph_style);
+                facts.character = words.map(character_properties).unwrap_or_default();
             }
         }
         styles.push(facts);
         at = at.saturating_add(2 + cb_std as usize);
+    }
+    let own: Vec<(ParagraphFacts, CharacterFacts, u16)> = styles
+        .iter()
+        .map(|style| (style.paragraph, style.character, style.base))
+        .collect();
+    for style in &mut styles {
+        let (paragraph, character) = (&mut style.paragraph, &mut style.character);
+        let mut base = style.base;
+        // A style is at most a few steps from the one it all rests on.
+        for _ in 0..12 {
+            let Some((of, words, next)) = own.get(usize::from(base)) else {
+                break;
+            };
+            paragraph.align = paragraph.align.or(of.align);
+            paragraph.before = paragraph.before.or(of.before);
+            paragraph.after = paragraph.after.or(of.after);
+            paragraph.line = paragraph.line.or(of.line);
+            character.bold_state = character.bold_state.or(words.bold_state);
+            character.italic_state = character.italic_state.or(words.italic_state);
+            character.size = character.size.or(words.size);
+            character.font = character.font.or(words.font);
+            character.color = character.color.or(words.color);
+            base = *next;
+        }
+        character.font = character.font.or(font);
     }
     styles
 }
@@ -1454,20 +1597,27 @@ fn papx_runs(word: &[u8], table: &[u8], fib: &Fib, guard: &Guard<'_>) -> Result<
 /// What a run's `CHPX` says that the model can hold: whether it is bold, the
 /// size it is set in, in points, and where a picture's records are.
 #[derive(Debug, Clone, Copy, Default)]
-struct CharacterFacts {
+pub(crate) struct CharacterFacts {
     bold: bool,
     italic: bool,
-    size: Option<f64>,
+    /// What `sprmCFBold` and `sprmCFItalic` hold: off, on, as the style, not as the
+    /// style.
+    pub(crate) bold_state: Option<u8>,
+    pub(crate) italic_state: Option<u8>,
+    pub(crate) size: Option<f64>,
+    /// `sprmCRgFtc0`: a number in the font table.
+    pub(crate) font: Option<u16>,
+    pub(crate) color: Option<[u8; 3]>,
     /// `sprmCPicLocation`: the offset in the Data stream of the `PICF` a picture
     /// character stands for.
     pic_location: Option<u32>,
 }
 
 /// One CHPX run: the `WordDocument` byte range it covers and its facts.
-struct ChpxRun {
+pub(crate) struct ChpxRun {
     fc_start: usize,
     fc_end: usize,
-    facts: CharacterFacts,
+    pub(crate) facts: CharacterFacts,
 }
 
 /// Every CHPX run the document's FKPs describe.
@@ -1536,6 +1686,26 @@ fn chpx_runs(word: &[u8], table: &[u8], fib: &Fib, guard: &Guard<'_>) -> Result<
     Ok(runs)
 }
 
+/// The colours `sprmCIco` counts, from one.
+const ICO: [[u8; 3]; 16] = [
+    [0, 0, 0],
+    [0, 0, 255],
+    [0, 255, 255],
+    [0, 255, 0],
+    [255, 0, 255],
+    [255, 0, 0],
+    [255, 255, 0],
+    [255, 255, 255],
+    [0, 0, 128],
+    [0, 128, 128],
+    [0, 128, 0],
+    [128, 0, 128],
+    [128, 0, 0],
+    [128, 128, 0],
+    [128, 128, 128],
+    [192, 192, 192],
+];
+
 /// Read the character properties out of a CHPX grpprl: `sprmCFBold`,
 /// `sprmCFItalic` and `sprmCHps` are the three the model can hold.
 fn character_properties(grpprl: &[u8]) -> CharacterFacts {
@@ -1558,13 +1728,33 @@ fn character_properties(grpprl: &[u8]) -> CharacterFacts {
             // `sprmCFBold` and `sprmCFItalic`: 1 is on, 0 is off; 128
             // (`use style`) and 129 (`invert style`) state nothing the
             // stylesheet here says.
-            0x0835 => facts.bold = operand.first().is_some_and(|b| *b == 1),
-            0x0836 => facts.italic = operand.first().is_some_and(|b| *b == 1),
+            0x0835 => {
+                facts.bold_state = operand.first().copied();
+                facts.bold = facts.bold_state == Some(1);
+            }
+            0x0836 => {
+                facts.italic_state = operand.first().copied();
+                facts.italic = facts.italic_state == Some(1);
+            }
             // `sprmCHps`: half-points.
             0x4A43 => {
                 facts.size = le16(operand, 0)
                     .filter(|half| *half > 0)
                     .map(|half| half as f64 / 2.0);
+            }
+            0x4A4F => facts.font = le16(operand, 0),
+            // `sprmCCv`: a colour whose last byte says it is the window's.
+            0x6870 => {
+                if let &[r, g, b, 0] = operand {
+                    facts.color = Some([r, g, b]);
+                }
+            }
+            // `sprmCIco`: one of sixteen.
+            0x2A42 => {
+                facts.color = operand
+                    .first()
+                    .and_then(|index| ICO.get(usize::from(*index).checked_sub(1)?))
+                    .copied();
             }
             // `sprmCPicLocation`: where the picture's records are in the Data
             // stream. The stream's first picture sits at 0, so zero is a
@@ -1610,6 +1800,14 @@ fn paragraph_properties(grpprl: &[u8]) -> (ParagraphFacts, Option<RowGrid>) {
             0x460B => facts.ilfo = le16(operand, 0),
             0x260A => facts.ilvl = operand.first().copied(),
             0xD608 => row = row_grid(operand),
+            // `sprmPJc80` and `sprmPJc`.
+            0x2403 | 0x2461 => facts.align = operand.first().copied(),
+            0xA413 => facts.before = le16(operand, 0),
+            0xA414 => facts.after = le16(operand, 0),
+            // `sprmPDyaLine`, when it counts lines and is not a height.
+            0x6412 if le16(operand, 2) == Some(1) => {
+                facts.line = le16(operand, 0).filter(|line| (1..=2_400).contains(line));
+            }
             _ => {}
         }
         at += header + length;
@@ -2308,11 +2506,13 @@ mod tests {
                 name: Some("List Number".into()),
                 ilfo: Some(4),
                 ilvl: Some(0),
+                ..StyleFacts::default()
             },
             StyleFacts {
                 name: Some("List Bullet".into()),
                 ilfo: Some(1),
                 ilvl: Some(0),
+                ..StyleFacts::default()
             },
         ];
         // `First bullet\r` and `Second bullet\r` are 13 and 14 characters, so

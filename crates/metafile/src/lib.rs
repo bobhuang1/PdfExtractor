@@ -50,7 +50,7 @@ pub use paint::{pt, Bitmap, Canvas, Clip, Color, FillRule, Point, Rect, Rop, Tra
 // into the same kind of canvas, and it faces the same problem — a shape names a
 // font family and the host is asked for outlines it may not have. Exposing it
 // keeps one substitute rather than two.
-pub use font::{draw_text, text_width, Horizontal, TextAlign, Vertical};
+pub use font::{draw_text, letter, text_width, Horizontal, TextAlign, Vertical};
 
 use std::fmt;
 

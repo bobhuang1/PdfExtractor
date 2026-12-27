@@ -32,10 +32,11 @@
 //! relationship id: [`Media`] is that lookup, and [`NoMedia`] the painter's
 //! answer for a drawing with no package behind it.
 //!
-//! What is not drawn is the shape's text: the words in a `wps:txbx` or a
-//! `p:txBody` are the document's own text, reported where they stand. That is
-//! also why the text subtree is never descended into — a picture inside a text
-//! box is placed by its own drawing, not painted again into its container.
+//! The words in a `wps:txbx` or a `p:txBody` are the document's own text, reported
+//! where they stand, and they are painted in the shape as well (`text`), as the page
+//! shows them. They are never what makes a shape a picture: a box that shows nothing
+//! else stays text. A picture inside a text box is placed by its own drawing, not
+//! painted again into its container.
 //!
 //! Colours are the file's, resolved through the package's theme: a
 //! `a:schemeClr val="accent1"` is the accent the theme declares, its `shade`
@@ -53,6 +54,7 @@ pub mod vml;
 
 mod geometry;
 mod shape;
+mod text;
 mod vml_path;
 
 pub use shape::{

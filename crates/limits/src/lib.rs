@@ -569,7 +569,9 @@ impl Deadline {
     /// Return the stage's name when the budget is spent.
     pub fn check(&self, stage: &str) -> Result<()> {
         let elapsed = self.start.elapsed();
-        if elapsed > self.limit {
+        // At the limit the budget is spent: with a limit of zero the clock may not
+        // have moved yet, and no work is still too much.
+        if elapsed >= self.limit {
             return Err(LimitError::Timeout {
                 stage: stage.to_string(),
                 elapsed,
@@ -951,6 +953,18 @@ pub type Result<T> = std::result::Result<T, LimitError>;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A coarse clock can read the same twice, and no time at all is still spent.
+    #[test]
+    fn a_zero_deadline_is_spent_from_the_start() {
+        for _ in 0..1_000 {
+            let limits = Limits {
+                timeout: Duration::ZERO,
+                ..Limits::default()
+            };
+            assert!(limits.deadline().check("starting").is_err());
+        }
+    }
 
     #[test]
     fn a_default_budget_accepts_a_modest_input() {

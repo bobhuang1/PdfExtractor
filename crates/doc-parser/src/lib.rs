@@ -6,6 +6,7 @@
 
 pub mod cfb;
 mod office_art;
+mod text_boxes;
 pub mod word;
 
 pub use cfb::CompoundFile;

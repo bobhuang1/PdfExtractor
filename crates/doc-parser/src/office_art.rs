@@ -19,6 +19,7 @@ use std::fmt::Write;
 
 use pdfextractor_drawingml::vml;
 
+use crate::text_boxes::TextBoxes;
 use crate::word::{le16, le32};
 
 /// Most shapes one drawing may hold, and how deep its groups may nest. Every
@@ -114,6 +115,8 @@ struct Shape {
     /// The simple properties by their number, and the WordArt string.
     properties: HashMap<u16, u32>,
     wordart: Option<String>,
+    /// The family a WordArt's letters are.
+    font: Option<String>,
     /// The arrays an outline of the shape's own is stated in.
     arrays: HashMap<u16, Vec<u8>>,
     /// Where a child sits, in its group's coordinates.
@@ -174,8 +177,8 @@ impl Shape {
                 let value = body.get(complex..end).unwrap_or_default();
                 self.arrays.insert(id, value.to_vec());
             }
-            // `gtextUNICODE`: the words of a WordArt.
-            if id == 0x00C0 {
+            // `gtextUNICODE` and `gtextFont`: a WordArt's words, and their family.
+            if matches!(id, 0x00C0 | 0x00C5) {
                 let units: Vec<u16> = body
                     .get(complex..end)
                     .unwrap_or_default()
@@ -186,7 +189,11 @@ impl Shape {
                     .take_while(|unit| *unit != 0)
                     .take(MAX_WORDART)
                     .collect();
-                self.wordart = Some(String::from_utf16_lossy(&units));
+                let value = Some(String::from_utf16_lossy(&units));
+                match id {
+                    0x00C0 => self.wordart = value,
+                    _ => self.font = value,
+                }
             }
             complex = end;
         }
@@ -224,8 +231,14 @@ impl Shape {
             .or_else(|| self.children.iter().find_map(Shape::blip))
     }
 
-    /// The shape as VML, in `edges` of the unit `unit`.
-    fn write(&self, edges: [f64; 4], unit: &str, out: &mut String) {
+    /// The shape's own number, and those of the shapes in it.
+    fn ids(&self) -> Vec<u32> {
+        let inner = self.children.iter().flat_map(Shape::ids);
+        std::iter::once(self.id).chain(inner).collect()
+    }
+
+    /// The shape as VML, in `edges` of the unit `unit`, with its words in it.
+    fn write(&self, edges: [f64; 4], unit: &str, words: &TextBoxes, out: &mut String) {
         // `fHidden`.
         if self.flag(0x03BF, 1, false) {
             return;
@@ -248,9 +261,18 @@ impl Shape {
             (false, true) => ";flip:y",
             (true, true) => ";flip:xy",
         };
+        let anchor = match self.properties.get(&0x0087) {
+            Some(1 | 4) => "middle",
+            Some(2 | 5) => "bottom",
+            _ => "top",
+        };
+        let wrap = match self.properties.get(&0x0085) {
+            Some(2) => "none",
+            _ => "square",
+        };
         let style = format!(
             "left:{left}{unit};top:{top}{unit};width:{}{unit};height:{}{unit};\
-             rotation:{rotation}{flip}",
+             rotation:{rotation}{flip};v-text-anchor:{anchor};mso-wrap-style:{wrap}",
             right - left,
             bottom - top
         );
@@ -268,7 +290,7 @@ impl Shape {
             );
             for child in &self.children {
                 if let Some(Edges(edges)) = child.anchor {
-                    child.write(edges.map(f64::from), "", out);
+                    child.write(edges.map(f64::from), "", words, out);
                 }
             }
             out.push_str("</v:group>");
@@ -309,8 +331,40 @@ impl Shape {
         if let Some(words) = &self.wordart {
             let _ = write!(
                 out,
-                "<v:textpath on=\"t\" fitshape=\"t\" string=\"{}\"/>",
-                escape(words)
+                "<v:textpath on=\"t\" fitshape=\"t\" string=\"{}\" \
+                 style=\"font-family:{};font-weight:{};font-style:{}\"/>",
+                escape(words),
+                escape(self.font.as_deref().unwrap_or("Arial Black")).replace(';', " "),
+                if self.flag(0x00FF, 5, false) {
+                    "bold"
+                } else {
+                    "normal"
+                },
+                if self.flag(0x00FF, 4, false) {
+                    "italic"
+                } else {
+                    "normal"
+                },
+            );
+        }
+        if let Some(text) = words.get(&self.id) {
+            let side = |id: u16, default: u32| {
+                let stated = self.properties.get(&id).copied().unwrap_or(default);
+                f64::from(stated as i32) / EMU_PER_POINT
+            };
+            let flow = match self.properties.get(&0x0088) {
+                Some(1 | 3 | 5) => "layout-flow:vertical",
+                Some(2) => "layout-flow:vertical;mso-layout-flow-alt:bottom-to-top",
+                _ => "",
+            };
+            let _ = write!(
+                out,
+                "<v:textbox style=\"{flow}\" inset=\"{}pt,{}pt,{}pt,{}pt\">{}</v:textbox>",
+                side(0x0081, 91_440),
+                side(0x0082, 45_720),
+                side(0x0083, 91_440),
+                side(0x0084, 45_720),
+                text.markup
             );
         }
         let head = |id| match self.properties.get(&id) {
@@ -458,10 +512,9 @@ impl Shape {
     }
 
     /// The drawing painted into a PNG, `width` by `height` points.
-    fn paint_png(&self, (width, height): (f64, f64)) -> Option<Vec<u8>> {
-        // A box that only holds text is not a picture: its frame would be drawn
-        // empty. A horizontal rule (`fHorizRule`) is a paragraph's line.
-        if self.kind == TEXT_BOX || self.flag(0x03BF, 11, false) {
+    fn paint_png(&self, (width, height): (f64, f64), words: &TextBoxes) -> Option<Vec<u8>> {
+        // A text box whose words were not found would be an empty frame. A horizontal rule (`fHorizRule`) is a paragraph's line.
+        if self.kind == TEXT_BOX && !words.contains_key(&self.id) || self.flag(0x03BF, 11, false) {
             return None;
         }
         if !(width > 0.0 && height > 0.0 && width <= MAX_SIDE_PT && height <= MAX_SIDE_PT) {
@@ -471,7 +524,7 @@ impl Shape {
             return None;
         }
         let mut markup = String::from("<w:pict xmlns:w=\"w\" xmlns:v=\"v\">");
-        self.write([0.0, 0.0, width, height], "pt", &mut markup);
+        self.write([0.0, 0.0, width, height], "pt", words, &mut markup);
         markup.push_str("</w:pict>");
         vml::render(markup.as_bytes()).map(|picture| picture.png)
     }
@@ -488,7 +541,7 @@ fn array(raw: &[u8]) -> Option<(usize, usize, &[u8])> {
 }
 
 /// `words` as an attribute's value. A control character is not XML at all.
-fn escape(words: &str) -> String {
+pub(crate) fn escape(words: &str) -> String {
     let mut out = String::with_capacity(words.len());
     for c in words.chars() {
         match c {
@@ -551,7 +604,7 @@ pub(crate) fn inline(picf: &[u8]) -> Inline {
         let goal = f64::from(le16(picf, goal).unwrap_or(0) as i16);
         goal / 20.0 * f64::from(le16(picf, scale).unwrap_or(0)) / 1000.0
     };
-    match shape.paint_png((side(28, 32), side(30, 34))) {
+    match shape.paint_png((side(28, 32), side(30, 34)), &TextBoxes::new()) {
         Some(png) => Inline::Drawn(png),
         None => Inline::Unknown,
     }
@@ -573,6 +626,8 @@ pub(crate) struct Drawings {
     shapes: HashMap<u32, Shape>,
     /// Where each picture of the blip store starts, when it is stored outside it.
     blips: Vec<Option<u32>>,
+    /// The words each shape shows.
+    pub(crate) words: TextBoxes,
 }
 
 impl Drawings {
@@ -636,11 +691,23 @@ impl Drawings {
         self.anchors.get(&cp).map(|(id, _)| *id)
     }
 
+    /// Whether the shape anchored at `cp` is one that is not shown (`fHidden`).
+    pub(crate) fn hides(&self, cp: u32) -> bool {
+        let shape = self.shape_at(cp).and_then(|id| self.shapes.get(&id));
+        shape.is_some_and(|shape| shape.flag(0x03BF, 1, false))
+    }
+
+    /// The shape anchored at character position `cp`, and those in it.
+    pub(crate) fn shapes_at(&self, cp: u32) -> Vec<u32> {
+        let shape = self.shape_at(cp).and_then(|id| self.shapes.get(&id));
+        shape.map(Shape::ids).unwrap_or_default()
+    }
+
     /// What is drawn at character position `cp`.
     pub(crate) fn at(&self, cp: u32) -> Option<Floating> {
         let (id, size) = self.anchors.get(&cp)?;
         let shape = self.shapes.get(id)?;
-        if let Some(png) = shape.paint_png(*size) {
+        if let Some(png) = shape.paint_png(*size, &self.words) {
             return Some(Floating::Drawn(png));
         }
         let index = shape.blip()? as usize - 1;

@@ -5,9 +5,14 @@
 //! types are in `vml_presets.txt`, a line each: `number|filled,stroked|handles|
 //! formulas|path`, written by `scripts/make_shape_presets.py`. A legacy `.doc` names
 //! the same types by the same numbers.
+//!
+//! Word paints some types a part at a time — a cube's top is lighter than its front —
+//! and VML does not say so. The path of such a type states its parts apart, and a
+//! sixth field says how much lighter or darker each of them is. The seventh is the box
+//! the shape's words are set in.
 
 use crate::geometry::MAX_POINTS;
-use crate::paint::{cubic, quadratic, Contour, Layer, Node, Space};
+use crate::paint::{cubic, quadratic, Contour, Frame, Layer, Node, Space};
 
 const PRESETS: &str = include_str!("vml_presets.txt");
 
@@ -20,6 +25,10 @@ pub(crate) struct ShapeType<'a> {
     pub(crate) filled: Option<bool>,
     pub(crate) stroked: Option<bool>,
     pub(crate) path: Option<&'a str>,
+    /// How much lighter (above zero) or darker than the shape each path is.
+    pub(crate) shades: &'a str,
+    /// The box the shape's words are set in, in the path's own space.
+    pub(crate) words: &'a str,
     handles: &'a str,
     formulas: Vec<&'a str>,
 }
@@ -27,6 +36,17 @@ pub(crate) struct ShapeType<'a> {
 impl<'a> ShapeType<'a> {
     /// The type a document defines.
     pub(crate) fn of(node: &'a Node) -> ShapeType<'a> {
+        // Word goes by the type's number, and paints the parts of one that has them.
+        if let Some(known) = node.attr("spt").and_then(ShapeType::numbered) {
+            if !known.shades.is_empty() {
+                return ShapeType {
+                    filled: node.is("filled"),
+                    stroked: node.is("stroked"),
+                    handles: node.attr("adj").unwrap_or(known.handles),
+                    ..known
+                };
+            }
+        }
         let formulas = node
             .child("formulas")
             .map_or(&[][..], |list| &list.children);
@@ -34,6 +54,12 @@ impl<'a> ShapeType<'a> {
             filled: node.is("filled"),
             stroked: node.is("stroked"),
             path: node.attr("path"),
+            shades: "",
+            words: node
+                .child("path")
+                .and_then(|path| path.attr("textboxrect"))
+                .and_then(|boxes| boxes.split(';').next())
+                .unwrap_or_default(),
             handles: node.attr("adj").unwrap_or_default(),
             formulas: formulas.iter().filter_map(|f| f.attr("eqn")).collect(),
         }
@@ -53,6 +79,8 @@ impl<'a> ShapeType<'a> {
             handles: fields.next()?,
             formulas: fields.next()?.split(';').collect(),
             path: fields.next(),
+            shades: fields.next().unwrap_or_default(),
+            words: fields.next().unwrap_or_default(),
         })
     }
 }
@@ -149,6 +177,30 @@ impl Values {
             },
         }
         .unwrap_or(0.0)
+    }
+}
+
+/// Where a type's words are set, in the frame `space` maps its paths to.
+pub(crate) fn words(kind: &ShapeType, values: &Values, space: &Space) -> Option<Frame> {
+    let sides = numbers(kind.words, values);
+    let &[left, top, right, bottom] = sides.as_slice() else {
+        return None;
+    };
+    let (from, to) = (space.point(left, top), space.point(right, bottom));
+    (to.x > from.x && to.y > from.y).then_some(Frame {
+        left: from.x,
+        top: from.y,
+        width: to.x - from.x,
+        height: to.y - from.y,
+    })
+}
+
+/// Shade the paths of a type as Word does.
+pub(crate) fn shade(layers: &mut [Layer], shades: &str) {
+    for (layer, shade) in layers.iter_mut().zip(shades.split(',')) {
+        if let (Some(fill), Ok(shade)) = (&mut layer.fill, shade.parse()) {
+            *fill = shade;
+        }
     }
 }
 
@@ -383,7 +435,7 @@ fn commands(path: &str) -> impl Iterator<Item = (&str, &str)> {
 
 /// The numbers after a command. Commas part them, one left out is zero, and a
 /// handle, a formula or a minus sign starts another without one.
-fn numbers(raw: &str, values: &Values) -> Vec<f64> {
+pub(crate) fn numbers(raw: &str, values: &Values) -> Vec<f64> {
     let raw = raw.trim();
     let mut out = Vec::new();
     if raw.is_empty() {

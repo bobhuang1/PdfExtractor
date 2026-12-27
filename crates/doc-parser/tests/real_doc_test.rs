@@ -392,10 +392,8 @@ fn every_picture_has_an_image() {
 
 /// The images of a document Word drew, from `test-data`.
 fn drawings(name: &str) -> Vec<image::RgbaImage> {
-    let path = PathBuf::from("../../test-data").join(name);
-    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let doc = DocDocument::parse_bytes(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
-    doc.items
+    parse_fixture(name)
+        .items
         .iter()
         .filter_map(|item| match item {
             DocItem::Picture { image } => Some(image.as_ref().expect("a drawn shape")),
@@ -443,4 +441,69 @@ fn shapes_are_turned_mirrored_and_joined_as_word_shows_them() {
     let dark = |x: u32, y: u32| (0..6).any(|dy| line.get_pixel(x, y + dy).0[0] < 128);
     assert!(dark(right, 0) && dark(7, bottom), "the line climbs");
     assert!(!dark(7, 0) && !dark(right, bottom));
+}
+
+/// `word_shape_words.doc` holds words in shapes and in a plain text box, and two
+/// WordArts. The words are the document's where the shape is anchored, and are painted
+/// in the shape; the plain box is its words alone.
+#[test]
+fn the_words_of_shapes_are_read_and_painted() {
+    let doc = parse_fixture("word_shape_words.doc");
+    let texts: Vec<&str> = doc
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            DocItem::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            "Before the shapes.",
+            "Rectangle with words that wrap onto a second line",
+            "Oval centred",
+            "Go this way",
+            "First paragraph",
+            "Second, right",
+            "Star",
+            "A callout says something",
+            "A plain text box",
+            "with two paragraphs",
+            "On a cube",
+            "Turned",
+            "After the shapes.",
+        ]
+    );
+
+    let drawings = drawings("word_shape_words.doc");
+    assert_eq!(drawings.len(), 10, "eight shapes and two WordArts");
+    // The oval's words are red on its green, and the arrow's are white.
+    let near = |image: &image::RgbaImage, color: [u8; 3]| {
+        let close = |pixel: &&image::Rgba<u8>| {
+            (0..3).all(|channel| pixel.0[channel].abs_diff(color[channel]) < 60)
+        };
+        image.pixels().filter(close).count()
+    };
+    assert!(near(&drawings[1], [192, 0, 0]) > 50, "the oval's words");
+    let arrow = &drawings[2];
+    let middle = |x: u32| arrow.get_pixel(x, arrow.height() / 2).0;
+    let row = 40..arrow.width() - 40;
+    assert!(
+        row.clone().any(|x| middle(x) != [68, 114, 196, 255]),
+        "the arrow's words"
+    );
+    // Word paints a cube's top lighter than its front, and its side darker.
+    let cube = &drawings[6];
+    let (width, height) = cube.dimensions();
+    let red = |x: u32, y: u32| cube.get_pixel(x, y).0[0];
+    let front = red(10, height - 10);
+    assert!(red(width / 2, 10) > front, "the top");
+    assert!(red(width - 8, height / 2) < front, "the side");
+}
+
+fn parse_fixture(name: &str) -> DocDocument {
+    let path = PathBuf::from("../../test-data").join(name);
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    DocDocument::parse_bytes(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"))
 }

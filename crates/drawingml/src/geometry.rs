@@ -4,7 +4,7 @@
 //! its adjustment handles — and paths whose coordinates name them. A shape with a
 //! geometry of its own (`a:custGeom`) is written the same way, so one reading
 //! serves both. The presets' definitions are in `presets.txt`, a line each:
-//! `name|handles|guides|paths`, written by `scripts/make_shape_presets.py`.
+//! `name|handles|guides|paths|text area`, written by `scripts/make_shape_presets.py`.
 
 use std::collections::HashMap;
 
@@ -22,10 +22,16 @@ const EMU_PER_POINT: f64 = 12_700.0;
 /// An angle is stated in 60,000ths of a degree.
 const PER_DEGREE: f64 = 60_000.0;
 
+/// A shape's outline, and the box its words are set in.
+pub(crate) struct Shape {
+    pub(crate) layers: Vec<Layer>,
+    pub(crate) words: Frame,
+}
+
 /// The outline of the preset `name`, its handles moved as `geometry`'s `a:avLst`
 /// says. A preset that is not one answers `None`: a box drawn for a star would be
 /// a picture of something the file did not draw.
-pub(crate) fn preset(name: &str, geometry: &Node, frame: Frame) -> Option<Vec<Layer>> {
+pub(crate) fn preset(name: &str, geometry: &Node, frame: Frame) -> Option<Shape> {
     // Names some writers use for a preset that has another.
     let name = match name {
         "textBox" => "rect",
@@ -65,11 +71,12 @@ pub(crate) fn preset(name: &str, geometry: &Node, frame: Frame) -> Option<Vec<La
             outline.step(command, &words.collect::<Vec<_>>());
         }
     }
-    outline.finish()
+    let sides: Vec<&str> = fields.next()?.split(' ').collect();
+    outline.finish(&sides)
 }
 
 /// The outline an `a:custGeom` states.
-pub(crate) fn custom(geometry: &Node, frame: Frame) -> Option<Vec<Layer>> {
+pub(crate) fn custom(geometry: &Node, frame: Frame) -> Option<Shape> {
     let mut guides = Guides::new(frame);
     guides.define_all(geometry.child("avLst"));
     guides.define_all(geometry.child("gdLst"));
@@ -80,7 +87,7 @@ pub(crate) fn custom(geometry: &Node, frame: Frame) -> Option<Vec<Layer>> {
             path.attr("w"),
             path.attr("h"),
             path.attr("fill"),
-            path.is("stroke") != Some(false),
+            !matches!(path.attr("stroke"), Some("0" | "false")),
         );
         for step in &path.children {
             let points = || {
@@ -104,7 +111,10 @@ pub(crate) fn custom(geometry: &Node, frame: Frame) -> Option<Vec<Layer>> {
             }
         }
     }
-    outline.finish()
+    let area = geometry.child("rect");
+    let sides =
+        ["l", "t", "r", "b"].map(|side| area.and_then(|area| area.attr(side)).unwrap_or(side));
+    outline.finish(&sides)
 }
 
 /// The values a shape's formulas name.
@@ -321,12 +331,26 @@ impl Outline {
         self.points += contour.points.len() - before;
     }
 
-    fn finish(mut self) -> Option<Vec<Layer>> {
+    /// `sides` are the guides of the text area's left, top, right and bottom.
+    fn finish(mut self, sides: &[&str]) -> Option<Shape> {
         for layer in &mut self.layers {
             layer.contours.retain(|contour| contour.points.len() >= 2);
         }
         self.layers.retain(|layer| !layer.contours.is_empty());
-        (!self.layers.is_empty()).then_some(self.layers)
+        if self.layers.is_empty() {
+            return None;
+        }
+        let side = |at: usize| sides.get(at).map_or(0.0, |side| self.guides.value(side));
+        let [left, top, right, bottom] = [0, 1, 2, 3].map(|at| side(at) / EMU_PER_POINT);
+        Some(Shape {
+            layers: self.layers,
+            words: Frame {
+                left: self.frame.left + left,
+                top: self.frame.top + top,
+                width: (right - left).max(0.0),
+                height: (bottom - top).max(0.0),
+            },
+        })
     }
 }
 
@@ -385,9 +409,10 @@ mod tests {
                     handles(-9_000_000_000),
                     handles(i64::MAX),
                 ] {
-                    let layers = preset(name, &geometry, frame)
+                    let shape = preset(name, &geometry, frame)
                         .unwrap_or_else(|| panic!("{name} has no outline"));
-                    let finite = layers
+                    let finite = shape
+                        .layers
                         .iter()
                         .flat_map(|layer| &layer.contours)
                         .flat_map(|contour| &contour.points)
@@ -401,13 +426,17 @@ mod tests {
 
     #[test]
     fn a_handle_moves_the_outline_it_belongs_to() {
-        let plain = preset("homePlate", &geometry(""), FRAME).expect("an outline");
+        let plain = preset("homePlate", &geometry(""), FRAME)
+            .expect("an outline")
+            .layers;
         assert_eq!(
             corners(&plain[0]),
             [(10, 20), (75, 20), (100, 45), (75, 70), (10, 70)]
         );
         let moved = geometry("<avLst><gd name=\"adj\" fmla=\"val 20000\"/></avLst>");
-        let moved = preset("homePlate", &moved, FRAME).expect("an outline");
+        let moved = preset("homePlate", &moved, FRAME)
+            .expect("an outline")
+            .layers;
         assert_eq!(corners(&moved[0])[1], (90, 20));
     }
 
@@ -415,7 +444,9 @@ mod tests {
     /// outline that is only a line.
     #[test]
     fn a_shape_states_how_each_of_its_paths_is_painted() {
-        let cube = preset("cube", &geometry(""), FRAME).expect("an outline");
+        let cube = preset("cube", &geometry(""), FRAME)
+            .expect("an outline")
+            .layers;
         let painted: Vec<_> = cube
             .iter()
             .map(|layer| (layer.fill, layer.stroke))
@@ -441,7 +472,7 @@ mod tests {
             <moveTo><pt x="0" y="0"/></moveTo><lnTo><pt x="half" y="0"/></lnTo>
             <arcTo wR="100" hR="100" stAng="16200000" swAng="5400000"/><close/></path></pathLst>"#,
         );
-        let layers = custom(&shape, FRAME).expect("an outline");
+        let layers = custom(&shape, FRAME).expect("an outline").layers;
         let points = corners(&layers[0]);
         assert_eq!(points[1], (55, 20));
         assert_eq!(points.last(), Some(&(100, 70)));
@@ -456,7 +487,7 @@ mod tests {
             "<pathLst><path><moveTo><pt x=\"0\" y=\"0\"/></moveTo>{}</path></pathLst>",
             arc.repeat(5_000)
         ));
-        let layers = custom(&shape, FRAME).expect("an outline");
+        let layers = custom(&shape, FRAME).expect("an outline").layers;
         assert!(layers[0].contours[0].points.len() < MAX_POINTS + 100);
     }
 }

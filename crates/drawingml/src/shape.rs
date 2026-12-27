@@ -5,8 +5,7 @@
 //! and PowerPoint's `p:spPr`, Word's `wps:txbx/w:txbxContent` and PowerPoint's
 //! `p:txBody` — so the reading here works on local names and takes either. A
 //! shape is `sp`, `wsp` or `cxnSp`; a group is `wgp`, `wpc` or `grpSp`; the text
-//! of a shape is `txbxContent` or `txBody`, and is never painted (it is the
-//! document's own text) nor descended into.
+//! of a shape is `txbxContent` or `txBody`, and is painted in the shape by `text`.
 
 use std::collections::HashMap;
 
@@ -16,6 +15,7 @@ use pdfextractor_metafile::Color;
 
 use crate::geometry;
 use crate::paint::{self, polygon, Frame, Ink, Layer, Line, Node, Op, Space, Turn};
+use crate::text;
 
 /// An EMU is 1/12700 of a point; the drawing's lengths are written in it.
 const EMU_PER_POINT: f64 = 12700.0;
@@ -51,6 +51,10 @@ pub struct Theme {
     /// (`shade`, `satMod`, …), which every application applies to a line that
     /// takes its colour from `a:lnRef`.
     lines: Vec<Vec<(String, f64)>>,
+    /// The families of its headings and of its body text.
+    fonts: [Option<String>; 2],
+    /// What a Word document's styles set words in where they do not say.
+    text: text::Defaults,
 }
 
 impl Theme {
@@ -80,7 +84,34 @@ impl Theme {
                 lines.push(adjustments);
             }
         }
-        Theme { colors, lines }
+        let font = |name: &str| {
+            let latin = find(&root, name)?.child("latin")?.attr("typeface")?;
+            (!latin.is_empty()).then(|| latin.to_string())
+        };
+        Theme {
+            colors,
+            lines,
+            fonts: [font("majorFont"), font("minorFont")],
+            text: text::Defaults::default(),
+        }
+    }
+
+    /// Take what a document's `styles.xml` sets words in by default.
+    pub fn read_styles(&mut self, xml: &[u8]) {
+        if let Some(styles) = paint::parse(xml) {
+            self.text = text::defaults(&styles, &|name| self.font(name));
+        }
+    }
+
+    /// The family a theme name stands for: `minorHAnsi`, `+mj-lt`.
+    fn font(&self, name: &str) -> Option<String> {
+        let major = name.starts_with("major") || name.starts_with("+mj");
+        self.fonts[usize::from(!major)].clone()
+    }
+
+    /// The paragraphs of a `w:txbxContent`; `color` is what words that name none are.
+    pub(crate) fn paragraphs(&self, content: &Node, color: Color) -> Vec<text::Paragraph> {
+        text::word_paragraphs(content, &self.text, color, &|name| self.font(name))
     }
 
     /// The colour the theme's line style at `index` makes of `base`.
@@ -288,8 +319,12 @@ impl Renderer<'_> {
         let fill = fill(sp_pr, node, frame, turn.rotation, self.theme, self.media);
         let stroke = stroke(node, sp_pr, self.theme);
         let shadow = shadow(sp_pr, self.theme);
+        let mut area = frame;
         let mut layers = match outline(sp_pr, frame) {
-            Some(layers) => layers,
+            Some(shape) => {
+                area = shape.words;
+                shape.layers
+            }
             // A body that names no geometry at all — a PowerPoint placeholder
             // or text box that only says how it is painted — is the rectangle
             // the format draws by default. Only a shape that states ink is
@@ -335,6 +370,75 @@ impl Renderer<'_> {
             }
             self.include(ink);
         }
+        if let Some((words, lines)) = self.words(node) {
+            let mut ops = text::set_turned(&words, area, lines);
+            // Words turn with the shape, and are not mirrored with it.
+            let upright = Turn {
+                flip_h: false,
+                flip_v: false,
+                ..turn
+            };
+            upright.ops(&mut ops, frame);
+            self.ops.extend(ops);
+        }
+    }
+
+    /// The words of a shape, and which way their lines run. A placeholder's are its
+    /// layout's to size, and are left to the text they are reported as.
+    fn words(&self, node: &Node) -> Option<(text::Words, f64)> {
+        let reference = node.child("style").and_then(|style| style.child("fontRef"));
+        let referred = reference.and_then(|reference| first_color(reference, self.theme));
+        let slide = node.child("txBody");
+        let body = match slide {
+            Some(body) if find(node, "ph").is_none() => body.child("bodyPr"),
+            Some(_) => return None,
+            None => node.child("bodyPr"),
+        };
+        let paragraphs = match slide {
+            Some(words) => {
+                let dark = || self.theme.scheme("tx1").unwrap_or(Color::BLACK);
+                let family = self.theme.font("minor");
+                text::slide_paragraphs(
+                    words,
+                    family.as_deref().unwrap_or("Arial"),
+                    referred.unwrap_or_else(dark),
+                    &|fill| first_color(fill, self.theme),
+                    &|name| self.theme.font(name),
+                )
+            }
+            None => {
+                let content = node.child("txbx")?.child("txbxContent")?;
+                let color = referred.unwrap_or(Color::BLACK);
+                self.theme.paragraphs(content, color)
+            }
+        };
+        let stated = |name: &str| body.and_then(|body| body.attr(name));
+        let inset = |name: &str, default: f64| {
+            let own = stated(name).and_then(|raw| raw.trim().parse::<f64>().ok());
+            own.map_or(default, |emu| emu / EMU_PER_POINT)
+        };
+        let words = text::Words {
+            inset: [
+                inset("lIns", 7.2),
+                inset("tIns", 3.6),
+                inset("rIns", 7.2),
+                inset("bIns", 3.6),
+            ],
+            anchor: match stated("anchor") {
+                Some("ctr") => 0.5,
+                Some("b") => 1.0,
+                _ => 0.0,
+            },
+            wrap: stated("wrap") != Some("none"),
+            clip: slide.is_none(),
+            paragraphs,
+        };
+        let lines = match stated("vert") {
+            Some("vert" | "eaVert") => 90.0,
+            Some("vert270") => -90.0,
+            _ => 0.0,
+        };
+        Some((words, lines))
     }
 
     fn draw_group(&mut self, node: &Node, parent: &Space, top: bool) {
@@ -465,7 +569,7 @@ fn point_of(node: Option<&Node>, top: bool) -> Option<(f64, f64)> {
 }
 
 /// The shape's outline, from its preset geometry or its own path.
-fn outline(sp_pr: &Node, frame: Frame) -> Option<Vec<Layer>> {
+fn outline(sp_pr: &Node, frame: Frame) -> Option<geometry::Shape> {
     if let Some(preset) = sp_pr.child("prstGeom") {
         return geometry::preset(preset.attr("prst")?, preset, frame);
     }
@@ -1061,8 +1165,8 @@ fn is_group(name: &str) -> bool {
 }
 
 /// The elements a shape's text lives in: Word's `w:txbxContent`, PowerPoint's
-/// `p:txBody`. The words are the document's own text, and a picture inside them
-/// is placed by its own drawing, so neither is painted nor descended into.
+/// `p:txBody`. A picture inside them is placed by its own drawing, so they are not
+/// descended into.
 fn is_text(name: &str) -> bool {
     matches!(name, "txbxContent" | "txBody")
 }
@@ -1439,9 +1543,74 @@ mod tests {
             .expect("a PNG")
             .to_rgba8();
         assert_eq!(
-            image.get_pixel(72, 36).0,
+            image.get_pixel(72, 66).0,
             [21, 96, 130, 255],
-            "the theme's accent in the middle"
+            "the theme's accent below its words"
+        );
+    }
+
+    /// The words are drawn in the shape, turned with it, and are no picture alone.
+    #[test]
+    fn a_shape_is_painted_with_its_words() {
+        let shape = |paint: &str, words: &str| {
+            format!(
+                r#"<w:drawing xmlns:w="w" xmlns:a="a" xmlns:wps="wps"><wps:wsp><wps:spPr>
+                <a:xfrm><a:off x="0" y="0"/><a:ext cx="914400" cy="457200"/></a:xfrm>
+                <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>{paint}</wps:spPr>
+                <wps:txbx><w:txbxContent><w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r>
+                <w:rPr><w:color w:val="FF0000"/><w:sz w:val="40"/></w:rPr>
+                <w:t>{words}</w:t></w:r></w:p></w:txbxContent></wps:txbx>
+                <wps:bodyPr anchor="b"/></wps:wsp></w:drawing>"#
+            )
+        };
+        let pale = r#"<a:solidFill><a:srgbClr val="F0F0C0"/></a:solidFill>"#;
+        let drawn = render(shape(pale, "MM").as_bytes(), &theme()).expect("a picture");
+        let image = image::load_from_memory(&drawn.png)
+            .expect("a PNG")
+            .to_rgba8();
+        let red = |left: u32, right: u32| {
+            let columns = (left..right).flat_map(|x| (0..72).map(move |y| (x, y)));
+            columns
+                .filter(|(x, y)| image.get_pixel(*x, *y).0[1] < 128)
+                .count()
+        };
+        assert_eq!(red(0, 40), 0, "nothing on the left");
+        assert!(red(72, 144) > 100, "the words on the right");
+        assert!(render(shape("", "MM").as_bytes(), &theme()).is_none());
+    }
+
+    /// The text a document's styles set words in reaches the words of its shapes.
+    #[test]
+    fn words_are_set_as_the_document_says() {
+        let mut theme = Theme::parse(
+            br#"<a:theme xmlns:a="a"><a:clrScheme/><a:fontScheme><a:majorFont>
+            <a:latin typeface="Georgia"/></a:majorFont><a:minorFont>
+            <a:latin typeface="Verdana"/></a:minorFont></a:fontScheme></a:theme>"#,
+        );
+        theme.read_styles(
+            br#"<w:styles xmlns:w="w"><w:docDefaults><w:rPrDefault><w:rPr>
+            <w:rFonts w:asciiTheme="minorHAnsi"/><w:sz w:val="22"/></w:rPr></w:rPrDefault>
+            </w:docDefaults><w:style w:type="paragraph" w:default="1"><w:pPr>
+            <w:spacing w:after="160" w:line="360"/></w:pPr></w:style></w:styles>"#,
+        );
+        let content = paint::parse(
+            br#"<w:txbxContent xmlns:w="w"><w:p><w:r><w:t>One &amp; two </w:t></w:r><w:r>
+            <w:rPr><w:rFonts w:asciiTheme="majorHAnsi"/><w:b/><w:sz w:val="30"/></w:rPr>
+            <w:t>three</w:t></w:r></w:p></w:txbxContent>"#,
+        )
+        .expect("xml");
+        let set = &theme.paragraphs(&content, Color::BLACK)[0];
+        assert_eq!((set.after, set.line), (8.0, 1.5));
+        let runs = set.runs.iter();
+        let runs: Vec<_> = runs
+            .map(|run| (&*run.text, &*run.family, run.size, run.bold))
+            .collect();
+        assert_eq!(
+            runs,
+            [
+                ("One & two ", "Verdana", 11.0, false),
+                ("three", "Georgia", 15.0, true)
+            ]
         );
     }
 

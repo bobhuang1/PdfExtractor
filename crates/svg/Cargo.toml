@@ -13,6 +13,9 @@ rust-version.workspace = true
 # asks the drawing to be shown at, the pixels that come out, and the PNG they
 # are written as.
 resvg = "0.48"
+# The outlines of one letter, for the words of an office shape: the reader usvg's own
+# text goes through, named here because usvg does not hand its glyphs out.
+skrifa = { version = "0.44", default-features = false, features = ["std"] }
 # The drawing's own `preserveAspectRatio`: the same parser resvg uses, named
 # here so the frame's transform can be worked out before the drawing is shown.
 svgtypes = { version = "0.16", default-features = false }

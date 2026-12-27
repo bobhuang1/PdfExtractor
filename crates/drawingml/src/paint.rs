@@ -38,6 +38,8 @@ pub struct Node {
     pub name: String,
     pub attrs: Vec<(String, String)>,
     pub children: Vec<Node>,
+    /// The words of a `w:t` or an `a:t`; what else holds text is not read.
+    pub text: String,
 }
 
 impl Node {
@@ -70,7 +72,6 @@ impl Node {
 /// Read one XML part into a tree, or `None` when it does not parse.
 pub fn parse(xml: &[u8]) -> Option<Node> {
     let mut reader = Reader::from_reader(std::io::Cursor::new(xml));
-    reader.config_mut().trim_text(true);
     let mut root: Option<Node> = None;
     let mut stack: Vec<Node> = Vec::new();
     let mut buf = Vec::new();
@@ -90,6 +91,17 @@ pub fn parse(xml: &[u8]) -> Option<Node> {
                 match stack.last_mut() {
                     Some(parent) => parent.children.push(node),
                     None => root = Some(node),
+                }
+            }
+            Ok(Event::Text(words)) => {
+                if let Some(node) = stack.last_mut().filter(|node| node.name == "t") {
+                    node.text
+                        .push_str(&words.xml_content(XmlVersion::Implicit1_0));
+                }
+            }
+            Ok(Event::GeneralRef(reference)) => {
+                if let Some(node) = stack.last_mut().filter(|node| node.name == "t") {
+                    pdfextractor_limits::push_reference(&mut node.text, &reference);
                 }
             }
             Ok(Event::Eof) => break,
@@ -281,14 +293,12 @@ pub enum Op {
         width: f64,
         color: Color,
     },
-    Text {
-        text: String,
-        frame: Frame,
+    /// Letters: WordArt, or the words set in a shape.
+    Letters {
+        contours: Vec<Vec<metafile::Point>>,
         color: Color,
-        /// Whether the string is stretched across the shape (WordArt's
-        /// `fitshape`), or drawn at the size it declares and centred.
-        stretch: bool,
-        font_pt: f64,
+        /// Whether they are a shape's words, which no picture is made for alone.
+        words: bool,
     },
 }
 
@@ -547,7 +557,19 @@ impl Turn {
                     *quad = quad.map(|point| self.point(point, frame));
                 }
                 Op::Stroke { points, .. } => turn(points),
-                Op::Text { .. } => {}
+                Op::Letters { contours, .. } => {
+                    // Words turn with the group and are not mirrored by it.
+                    let points = contours.iter().flatten();
+                    let points: Vec<metafile::Point> = points.copied().collect();
+                    let (x, y) = ink_frame(&points, 0.0).center();
+                    let to = self.point(metafile::pt(x, y), frame);
+                    let (sin, cos) = self.rotation.to_radians().sin_cos();
+                    for point in contours.iter_mut().flatten() {
+                        let (dx, dy) = (point.x - x, point.y - y);
+                        *point =
+                            metafile::pt(to.x + dx * cos - dy * sin, to.y + dx * sin + dy * cos);
+                    }
+                }
             }
         }
     }
@@ -1100,6 +1122,101 @@ fn paint_picture(
 /// the size it was drawn.
 pub fn rasterize(ops: &[Op], bounds: Option<Frame>) -> Option<(Vec<u8>, f64, f64)> {
     let bounds = bounds?;
+    // A box whose words are all that shows is text, and is no picture.
+    let words = ops
+        .iter()
+        .any(|op| matches!(op, Op::Letters { words: true, .. }));
+    let mut raster = paint(ops, bounds, false)?;
+    if words {
+        raster = paint(ops, bounds, true)?;
+    }
+    let png = raster.to_png().ok()?;
+    Some((png, bounds.width, bounds.height))
+}
+
+/// Rows a pixel is cut into where a letter's edge crosses it.
+const ROWS: usize = 4;
+
+/// Fill letters, each pixel by how much of it they cover. A stroke of small print is
+/// thinner than a pixel, and filling whole pixels would lose it.
+fn fill_letters(
+    canvas: &mut metafile::Canvas,
+    polygons: &[Vec<metafile::Point>],
+    (width, height): (usize, usize),
+    color: Color,
+) {
+    // The part of the canvas the letters are in.
+    let (mut left, mut top) = (width as f64, height as f64);
+    let (mut right, mut bottom) = (0.0f64, 0.0f64);
+    for point in polygons.iter().flatten() {
+        if !(point.x.is_finite() && point.y.is_finite()) {
+            return;
+        }
+        (left, top) = (left.min(point.x), top.min(point.y));
+        (right, bottom) = (right.max(point.x), bottom.max(point.y));
+    }
+    let (left, top) = (left.max(0.0).floor(), top.max(0.0).floor());
+    let columns = (right.min(width as f64).ceil() - left).max(0.0) as usize;
+    let lines = (bottom.min(height as f64).ceil() - top).max(0.0) as usize;
+    if columns == 0 || lines == 0 {
+        return;
+    }
+
+    // Where the edges cross each row, and which way they go.
+    let mut rows: Vec<Vec<(f64, i32)>> = vec![Vec::new(); lines * ROWS];
+    let row_of = |y: f64| (y - top) * ROWS as f64 - 0.5;
+    for polygon in polygons {
+        for (index, from) in polygon.iter().enumerate() {
+            let to = polygon[(index + 1) % polygon.len()];
+            let (first, last) = (row_of(from.y.min(to.y)), row_of(from.y.max(to.y)));
+            let first = first.ceil().max(0.0) as usize;
+            let last = last.ceil().clamp(0.0, rows.len() as f64) as usize;
+            let slope = (to.x - from.x) / (to.y - from.y);
+            let way = if to.y > from.y { 1 } else { -1 };
+            for (row, crossings) in rows.iter_mut().enumerate().take(last).skip(first) {
+                let y = top + (row as f64 + 0.5) / ROWS as f64;
+                crossings.push((from.x + (y - from.y) * slope - left, way));
+            }
+        }
+    }
+    let mut cover = vec![0.0f32; columns * lines];
+    for (row, crossings) in rows.iter_mut().enumerate() {
+        crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let line = &mut cover[row / ROWS * columns..][..columns];
+        let (mut winding, mut start) = (0, 0.0);
+        for (x, way) in crossings.iter() {
+            if winding == 0 {
+                start = *x;
+            }
+            winding += way;
+            if winding != 0 {
+                continue;
+            }
+            let (from, to) = (start.max(0.0), x.min(columns as f64));
+            let mut column = from as usize;
+            while (column as f64) < to {
+                let part = to.min(column as f64 + 1.0) - from.max(column as f64);
+                line[column] += part as f32 / ROWS as f32;
+                column += 1;
+            }
+        }
+    }
+    let (right, bottom) = (left + columns as f64, top + lines as f64);
+    let area = vec![
+        metafile::pt(left, top),
+        metafile::pt(right, top),
+        metafile::pt(right, bottom),
+        metafile::pt(left, bottom),
+    ];
+    canvas.fill_polygons_shaded(&[area], metafile::FillRule::Winding, &mut |x, y| {
+        let column = ((x - left) as usize).min(columns - 1);
+        let line = ((y - top) as usize).min(lines - 1);
+        (color, f64::from(cover[line * columns + column].min(1.0)))
+    });
+}
+
+/// Paint `ops` onto a canvas the size of `bounds`, or `None` when no ink shows.
+fn paint(ops: &[Op], bounds: Frame, with_words: bool) -> Option<metafile::Raster> {
     if !(bounds.width > 0.0 && bounds.height > 0.0) {
         return None;
     }
@@ -1224,44 +1341,23 @@ pub fn rasterize(ops: &[Op], bounds: Option<Frame>) -> Option<(Vec<u8>, f64, f64
                 let points: Vec<metafile::Point> = points.iter().copied().map(map).collect();
                 canvas.stroke(&points, *closed, width * scale, *color);
             }
-            Op::Text {
-                text,
-                frame,
+            Op::Letters {
+                contours,
                 color,
-                stretch,
-                font_pt,
+                words,
             } => {
-                let cell = if *stretch {
-                    // WordArt stretches its string to the shape: the height
-                    // that makes the line as wide as the box, or the box's
-                    // own height where the box is the narrower limit.
-                    let per_unit = metafile::text_width(text, 1.0);
-                    let fitted = if per_unit > 0.0 {
-                        frame.width / per_unit
-                    } else {
-                        frame.height
-                    };
-                    fitted.min(frame.height).max(0.0)
-                } else {
-                    *font_pt
-                };
-                let width = metafile::text_width(text, cell);
-                let origin = map(metafile::pt(
-                    frame.left + (frame.width - width) / 2.0,
-                    frame.top + (frame.height - cell) / 2.0,
-                ));
-                metafile::draw_text(
+                if *words && !with_words {
+                    continue;
+                }
+                let polygons: Vec<Vec<metafile::Point>> = contours
+                    .iter()
+                    .map(|contour| contour.iter().copied().map(map).collect())
+                    .collect();
+                fill_letters(
                     &mut canvas,
-                    text,
-                    origin,
-                    cell * scale,
-                    metafile::TextAlign {
-                        horizontal: metafile::Horizontal::Left,
-                        vertical: metafile::Vertical::Top,
-                    },
-                    0.0,
+                    &polygons,
+                    (width as usize, height as usize),
                     *color,
-                    None,
                 );
             }
         }
@@ -1277,12 +1373,10 @@ pub fn rasterize(ops: &[Op], bounds: Option<Frame>) -> Option<(Vec<u8>, f64, f64
         tracing::debug!("a shape drawing rasterised to an empty picture");
         return None;
     }
-    let raster = metafile::Raster {
+    Some(metafile::Raster {
         width: width as u32,
         height: height as u32,
         pixels,
         unsupported: Vec::new(),
-    };
-    let png = raster.to_png().ok()?;
-    Some((png, bounds.width, bounds.height))
+    })
 }

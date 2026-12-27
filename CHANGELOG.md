@@ -18,6 +18,11 @@ for users, and the numbers the release was measured at.
 - A `.docx` page with many shapes converts faster: a shape is no longer painted again for
   every later shape in its paragraph.
 - A legacy `.doc` paragraph that holds several pictures keeps them all, not only the last.
+- The words in a legacy `.doc`'s shapes and text boxes are read. Without LibreOffice they
+  were missing from the output.
+- The words in a shape are painted in its picture, and WordArt is drawn in the font the file
+  names, in `.doc`, `.docx` and `.pptx`. An older shape has the lighter and darker faces Word
+  gives it.
 - Text in an EMF drawing stands where the drawing aligns it, in every format that carries
   one. Text aligned on its baseline was drawn low and could be cut at the edge, in WMF too.
 

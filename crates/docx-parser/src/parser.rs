@@ -266,7 +266,7 @@ impl DocxDocument {
         // A DrawingML shape's colours are the package's theme — a shape's fill
         // is usually `a:fillRef`/`a:schemeClr`, not a literal colour — so the
         // theme part is read once and resolved by every drawing in the package.
-        let theme = entries
+        let mut theme = entries
             .iter()
             .map(|(name, _)| name.clone())
             .filter(|name| name.starts_with("word/theme/") && name.ends_with(".xml"))
@@ -283,7 +283,10 @@ impl DocxDocument {
         // The style table: where a paragraph's style *name* lives, and the bold
         // and the size a paragraph of that style takes on.
         let styles = read_part(&mut archive, "word/styles.xml")
-            .map(|xml| Styles::parse(&xml))
+            .map(|xml| {
+                theme.read_styles(&xml);
+                Styles::parse(&xml)
+            })
             .unwrap_or_default();
 
         let mut doc = DocxDocument::default();
@@ -2081,7 +2084,7 @@ impl<'a> Extractor<'a> {
         picture
             .vml
             .as_deref()
-            .is_some_and(|markup| vml::render(markup).is_some())
+            .is_some_and(|markup| vml::render_with(markup, self.theme).is_some())
             || picture
                 .drawing
                 .as_deref()
@@ -2705,7 +2708,7 @@ impl<'a> Extractor<'a> {
                         height_pt: Some(drawing.height_pt),
                     });
                 }
-                let drawing = vml::render(pending.vml.as_deref()?)?;
+                let drawing = vml::render_with(pending.vml.as_deref()?, self.theme)?;
                 return Some(DocxItem::Picture {
                     mime: "image/png",
                     data: drawing.png,

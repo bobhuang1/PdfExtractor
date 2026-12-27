@@ -114,31 +114,17 @@ pub fn draw_text(
             ];
             canvas.fill_polygons(&[quad], FillRule::Alternate, color);
         }
-        if let Some(glyph) = glyph(character) {
-            for (row, bits) in glyph.iter().enumerate() {
-                let y = start_y + row as f64 * dot;
-                // Fill each run of set dots in the row as one rectangle.
-                let mut column = 0usize;
-                while column < GLYPH_COLS {
-                    if bits & (1 << (GLYPH_COLS - 1 - column)) == 0 {
-                        column += 1;
-                        continue;
-                    }
-                    let run_start = column;
-                    while column < GLYPH_COLS && bits & (1 << (GLYPH_COLS - 1 - column)) != 0 {
-                        column += 1;
-                    }
-                    let x = pen + run_start as f64 * dot;
-                    let right = pen + column as f64 * dot;
-                    let quad = vec![
-                        place(pt(x, y)),
-                        place(pt(right, y)),
-                        place(pt(right, y + dot)),
-                        place(pt(x, y + dot)),
-                    ];
-                    canvas.fill_polygons(&[quad], FillRule::Alternate, color);
-                }
-            }
+        for (row, columns) in dots(character) {
+            let y = start_y + row as f64 * dot;
+            let x = pen + columns.start as f64 * dot;
+            let right = pen + columns.end as f64 * dot;
+            let quad = vec![
+                place(pt(x, y)),
+                place(pt(right, y)),
+                place(pt(right, y + dot)),
+                place(pt(x, y + dot)),
+            ];
+            canvas.fill_polygons(&[quad], FillRule::Alternate, color);
         }
         pen += advance;
     }
@@ -155,6 +141,45 @@ pub fn text_width(text: &str, cell_height: f64) -> f64 {
         return 0.0;
     }
     text.chars().count() as f64 * (cell_height / GLYPH_ROWS as f64) * ADVANCE as f64
+}
+
+/// The runs of set dots a character is drawn with: each one's row, and its columns.
+fn dots(character: char) -> Vec<(usize, std::ops::Range<usize>)> {
+    let mut runs = Vec::new();
+    for (row, bits) in glyph(character).into_iter().flatten().enumerate() {
+        let set = |column: usize| bits & (1 << (GLYPH_COLS - 1 - column)) != 0;
+        let mut column = 0usize;
+        while column < GLYPH_COLS {
+            let start = column;
+            while column < GLYPH_COLS && set(column) {
+                column += 1;
+            }
+            if column > start {
+                runs.push((row, start..column));
+            }
+            column += 1;
+        }
+    }
+    runs
+}
+
+/// A character's outline as [`draw_text`] fills it, in a cell one unit high.
+pub fn letter(character: char) -> Vec<[Point; 4]> {
+    let at = |column: usize, row: usize| {
+        pt(
+            column as f64 / GLYPH_ROWS as f64,
+            row as f64 / GLYPH_ROWS as f64,
+        )
+    };
+    let quad = |(row, columns): (usize, std::ops::Range<usize>)| {
+        [
+            at(columns.start, row),
+            at(columns.end, row),
+            at(columns.end, row + 1),
+            at(columns.start, row + 1),
+        ]
+    };
+    dots(character).into_iter().map(quad).collect()
 }
 
 /// The dot pattern of a character, or `None` when the font has no glyph for it.

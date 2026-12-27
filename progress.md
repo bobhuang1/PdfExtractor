@@ -17,7 +17,7 @@ the known limitations — is [docs/history/progress-2026-11-19.md](docs/history/
 | WS7 | Documentation reset | done | plan.md, progress.md, README rows; `documentation_test` passes on both platforms (counts 1,105 / 128 / 35 / 49) |
 
 All workstreams finished, and v0.3.3 was published on 2026-12-26. What is left is
-listed in plan.md under *What is left*: code signing and the shading of a few old shapes.
+listed in plan.md under *What is left*: code signing and small differences in drawn shapes.
 
 ## Log
 
@@ -13089,3 +13089,35 @@ failure was a test that expected the old outline of the flowchart document, corr
 passing since. `a_zero_deadline_is_a_parser_timeout_with_a_stage_name` failed once in an
 earlier run and passed in the two after it: a zero deadline is only over once the clock has
 moved, so the test depends on the clock's precision.
+
+## 2026-12-26 — shading and words in shapes, and the timeout test
+
+- **Shading.** VML leaves the lighter and darker parts of a type, such as a cube's top, to
+  the application. `make_shape_presets.py` now states them for the 25 types that have any.
+- **Words.** A shape's picture shows its words, in `.doc`, `.docx` and `.pptx`. They are
+  still the document's text, and a box with nothing but words is no picture. Office pictures
+  are not read by OCR, so no word is read twice.
+- **Fonts.** These words and WordArt are set in the host's fonts, through the database the
+  SVG reader already loads, and letters are smoothed at their edges. With no font at all the
+  built-in one is drawn. EMF and WMF text is unchanged.
+- **`.doc` text boxes.** Their words are a story of their own that was never read, so they
+  were missing without LibreOffice. The length taken for the endnotes was the text boxes':
+  each count after the headers was read one place too late.
+- **The timeout test.** A zero deadline was over only once the clock had moved. A deadline is
+  now spent when its limit is reached, so zero is over from the start.
+
+Word 2013 saved shapes with words in five fonts (`test-data/word_shape_words.*`), and its
+PDF was the reference: line breaks, alignment, colours and turned words agree. The shaded
+types agree with Word's own page of all 137 old shapes.
+
+**Before and after**, over 103 files without LibreOffice: nine differ, only in their
+pictures, and each kind of change was looked at. The crates that draw were also tested with
+the fonts switched off, as on a Linux host with none.
+
+**Limits.** Bent WordArt is drawn straight. The icon on an old action button stretches with a
+wide button. A filled slide placeholder is drawn without its words. The words in a `.doc`'s
+header text boxes are not read.
+
+**Checks.** Lint and formatting are clean. The Windows suite gave 1,541 passed, none failed
+and 42 ignored, without OCR and without the Docling oracle test. About 620 damaged copies of
+the new `.doc` ran with no crash or hang.

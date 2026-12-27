@@ -168,7 +168,7 @@ widget census, C120's review and three refusals); **C115 and B2 are refused by m
 The workspace's minimum Rust is 1.92 (`rust-version` in `Cargo.toml`); the toolchain it is built
 with is pinned at 1.99.0 in `rust-toolchain.toml`, and README states both.
 
-The workspace builds with zero warnings, and the suite holds 1,627 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only). The count is held by `suite_facts_test`, beside `documentation_test`: listing the tests builds every target they are in, so that check runs in the full gate where the build is already paid, and the documentation gate alone reads only the files.
+The workspace builds with zero warnings, and the suite holds 1,642 tests on Linux (`cargo test --workspace -- --list`; Windows lists fewer, `job_test` being Unix-only). The count is held by `suite_facts_test`, beside `documentation_test`: listing the tests builds every target they are in, so that check runs in the full gate where the build is already paid, and the documentation gate alone reads only the files.
 A full-suite run also needs the `docling-core` oracle. `docling_core_accepts_our_documents`
 fails rather than passing silently when no interpreter loads it: point `DOCLING_PY` at a
 Python with `docling-core` installed (`~/.venvs/pdfextractor-docling/bin/python` on the
@@ -1376,9 +1376,11 @@ The push and the release are done: `main` is on GitHub, and **v0.3.3 was publish
 (progress.md, 2026-12-25). What remains:
 
 1. **Code signing.** It needs signing identities.
-2. **Shading and words in old shapes.** Every shape outline is drawn without LibreOffice
-   (progress.md, 2026-12-26). In a `.doc` or a VML drawing, the lighter and darker faces of
-   a few shapes, such as a cube, are one colour, and words inside a shape are not painted.
+2. **Small differences in drawn shapes.** Outlines, shading and words are drawn without
+   LibreOffice (progress.md, 2026-12-26). Four things still differ from Word: bent WordArt is
+   drawn straight, the icon on an old action button is stretched when the button is wide, a
+   filled slide placeholder is drawn without its words, and the words in a `.doc`'s header
+   text boxes are not read.
 
 The two-column splice is fixed (C290): a page with a column band is cut there
 before recognition, and its nine lines read whole. A page of **three or more**

@@ -29,6 +29,8 @@
 //! database; the host's is loaded lazily, and only for a drawing that mentions
 //! text at all, so a drawing of shapes never touches the font configuration.
 
+pub mod letters;
+
 use std::sync::{Arc, OnceLock};
 
 use resvg::tiny_skia;

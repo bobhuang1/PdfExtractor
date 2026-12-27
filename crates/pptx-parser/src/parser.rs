@@ -1092,8 +1092,7 @@ impl Media for FillMedia<'_> {
 }
 
 /// The slide's tree as the painter reads it: local element names, every
-/// attribute under its local name, and no text (the words of a shape are the
-/// slide's text, and the painter never draws them).
+/// attribute under its local name, and the words, which it draws in their shape.
 fn drawing_node(node: &Node) -> DrawingNode {
     DrawingNode {
         name: node.name.clone(),
@@ -1103,6 +1102,7 @@ fn drawing_node(node: &Node) -> DrawingNode {
             .map(|attribute| (attribute.local.clone(), attribute.value.clone()))
             .collect(),
         children: node.children.iter().map(drawing_node).collect(),
+        text: node.text.clone(),
     }
 }
 
@@ -2613,9 +2613,10 @@ mod tests {
             .to_rgba8();
         // 72 × 36 points at 144 dpi.
         assert_eq!(painted.dimensions(), (144, 72));
-        // The middle is the drawing the fill names, not the raster beside it.
+        // The fill is the drawing it names, not the raster beside it. The drawing
+        // keeps its proportions, so it starts at 12, and the words at 14.
         assert_eq!(
-            painted.get_pixel(72, 36).0,
+            painted.get_pixel(13, 36).0,
             [255, 0, 0, 255],
             "the fill is not the drawing its svgBlip names"
         );

@@ -3717,6 +3717,7 @@ version = "0.3.3"
 dependencies = [
  "image",
  "resvg",
+ "skrifa",
  "svgtypes",
  "tracing",
 ]
