@@ -217,7 +217,7 @@ cargo clippy --workspace --all-targets --locked --no-default-features -- -D warn
 cargo fmt --all --check
 ```
 
-Both exit 0. These are the same two commands `clippy.yml` and `fmt.yml` run, so a green pair
+Both exit 0. These are the same two commands the two jobs of `lint.yml` run, so a green pair
 here is the local equivalent of those gates.
 
 ### W2 — the release build the suite cannot cover (recommended)

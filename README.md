@@ -280,12 +280,12 @@ reads one comma for a full stop in `03_backlit.png`, so `ocr_quality_test` and
 # equivalently: cargo test --workspace --locked
 ```
 
-Every push runs that clippy command in CI (`.github/workflows/clippy.yml`) with
-`--locked` added, over the whole workspace and every target: a lint, or a warning
-only a test target reaches, fails the build instead of scrolling past in a log.
-`cargo fmt --all --check` runs beside it (`.github/workflows/fmt.yml`), so formatting
-drift — a hand-formatted file, a merge that kept both sides — fails the build too
-instead of arriving inside the diff of whatever change comes next. And every push runs
+Every push runs two lint gates in one workflow (`.github/workflows/lint.yml`): that
+clippy command with `--locked` added, over the whole workspace and every target, so a
+lint or a warning only a test target reaches fails the build instead of scrolling past
+in a log; and `cargo fmt --all --check` beside it, so formatting drift — a hand-formatted
+file, a merge that kept both sides — fails the build too instead of arriving inside the
+diff of whatever change comes next. And every push runs
 `cargo test --workspace --locked` (`.github/workflows/test.yml`) — the suite above with
 nothing filtered out: the unit tests, the corpus report, the golden suite and the
 command line's own integration tests, with the native libraries the workspace links and

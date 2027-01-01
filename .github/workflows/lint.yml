@@ -1,0 +1,145 @@
+# The two lint gates, on every push, in one workflow: rustfmt's own reading of
+# every crate and clippy over every crate and target, warnings refused.
+#
+# They were two workflow files until 2027-01-01 (`fmt.yml` and `clippy.yml`).
+# Every push started both, so one change paid for two workflow runs. They share
+# the same inputs (Rust sources, manifests, the toolchain pin), the same
+# `concurrency` group shape and the same push filter, so they live in one file
+# now: one push, one run, two jobs. Each job keeps its own name so the status
+# each one reports is the one it reported before.
+#
+# Both commands are the ones README's "Build and test" gives, run by hand the
+# same way:
+#
+#     cargo fmt --all --check
+#     cargo clippy --workspace --all-targets --locked -- -D warnings
+#
+# **rustfmt** formats every package in the workspace in memory and compares the
+# result with what is committed. It writes nothing, exits non-zero and names
+# each file whose text differs. Nothing is compiled, so that job installs no
+# native libraries and wants no cache; the toolchain comes from
+# `rust-toolchain.toml`.
+#
+# **clippy** compiles every target before it lints it, so that job installs
+# what the workspace's build scripts need on Linux: the CLI links the Tesseract
+# bindings (`libtesseract-dev`, `libleptonica-dev`) and builds those bindings
+# with libclang, and the desktop shell's default features need the WebKitGTK and
+# GTK development packages. `-D warnings` makes the check a verdict: an unused
+# import, a `clippy::` lint a dependency change brings in, or an `unused_mut`
+# only a test reaches ends the job non-zero. `--all-targets` holds the tests,
+# examples and benches to the same reading, and `--locked` proves the committed
+# lockfile is the one the workspace builds from.
+#
+# The clippy job pins `ubuntu-24.04` rather than `ubuntu-latest`, for the reason
+# `test.yml` pins its own: those build scripts read `libleptonica-dev`, and
+# Ubuntu 26.04 ships Leptonica 1.86, which `leptonica-sys 0.4.9` cannot generate
+# bindings for (`environ.h:70: error: unknown type name 'atomic_int'`, with no
+# newer release of that crate to take). On a floating image the job dies in
+# bindgen before a lint exists. The rustfmt job floats: it compiles nothing, so
+# a new image changes no reading.
+
+name: the lint gates
+
+# Lint only what a lint or a formatter can change: Rust sources and manifests,
+# lint or rustfmt config, the cargo config, or this workflow. Documentation-only
+# pushes spend no minutes. `branches` excludes tag pushes; releases have their
+# own workflow. The path list is the union of what the two gates read; a path
+# one gate ignores costs that job only its own short run.
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "**/*.rs"
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - "clippy.toml"
+      - "rustfmt.toml"
+      - ".rustfmt.toml"
+      - ".cargo/**"
+      - "rust-toolchain*"
+      - ".github/workflows/lint.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rustfmt:
+    name: every crate, formatted as rustfmt reads it
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # rustfmt is a toolchain component rather than a crate; the pinned toolchain
+      # with it added is the whole of this job's setup. The version is read from
+      # `rust-toolchain.toml` rather than repeated here, so the rustfmt that judges
+      # the tree is the one that builds it even after a bump — and it is installed
+      # explicitly, because rustup's automatic install of a missing toolchain is
+      # deprecated, and a future rustup would end this job instead of fetching it.
+      # `@stable` is the action's own ref; the `toolchain` input is the pin. (The
+      # runner image still floats: rustfmt compiles nothing, so a new image changes
+      # no reading.)
+      - name: The channel `rust-toolchain.toml` pins
+        id: toolchain
+        run: |
+          channel=$(sed -n 's/^channel *= *"\([^"]*\)"/\1/p' rust-toolchain.toml)
+          if [ -z "$channel" ]; then
+            echo "rust-toolchain.toml names no channel" >&2
+            exit 1
+          fi
+          echo "formatting with $channel, the channel rust-toolchain.toml pins"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: The pinned toolchain, with rustfmt
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          components: rustfmt
+
+      - name: rustfmt, with drift refused
+        run: cargo fmt --all --check
+
+  clippy:
+    name: every crate and target, warnings refused
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # The pin, installed rather than left to rustup: `rust-toolchain.toml`
+      # names 1.99.0, and rustup's automatic install of a toolchain it is missing
+      # is deprecated — a future rustup would end this job instead of fetching
+      # it. `@stable` is the action's own ref; the `toolchain` input is the pin.
+      # Clippy is a component, so it is named here rather than assumed.
+      - name: The pinned toolchain, with clippy
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.99.0
+          components: clippy
+
+      # The libraries the build scripts ask pkg-config for, and libclang for
+      # the Tesseract bindings' build.
+      - name: The native libraries the workspace needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libtesseract-dev libleptonica-dev libclang-dev \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev
+
+      - name: Cache the build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-clippy-${{ hashFiles('**/Cargo.lock') }}
+
+      # `--locked` so the gate also proves the committed lockfile is the one
+      # the workspace builds from; a lint failure and a stale lock are then the
+      # same red build.
+      - name: Clippy, with warnings refused
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
